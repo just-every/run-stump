@@ -3638,7 +3638,7 @@
       "executable": false
     },
     "src/server.ts": {
-      "sha256": "ed9ffe9c0e055ab973f6cf415b7684aea7b2b3a0681bd42bd098ddfc24434e76",
+      "sha256": "88c86e5adace54fb3f27f09d0d029057b9b20f7c560fcfd0a7a1ed9048dd48f9",
       "executable": false
     },
     "src/signin-page.ts": {
@@ -3791,6 +3791,30 @@
     },
     "src/stump/data/ui/BufferImport.tsx": {
       "sha256": "4025b9088e8cc4fa9f2570c633de6574b576869907a2218e91e1c16c4c333c24",
+      "executable": false
+    },
+    "src/stump/demo/community.ts": {
+      "sha256": "b9a152064d9a4d175b6bead7c1f0a1d6cd1dea348690f17a2679b00ff5a60f2f",
+      "executable": false
+    },
+    "src/stump/demo/company.ts": {
+      "sha256": "e27fcf4eb61464361b53796e5523128fd59b9d906f8ac8c58135cba6b6e5ff30",
+      "executable": false
+    },
+    "src/stump/demo/listening.ts": {
+      "sha256": "9ba4014733bec183361e0722f592b4dfac4c27ce72ca01ff73b91c3ae2acbc3a",
+      "executable": false
+    },
+    "src/stump/demo/publishing.ts": {
+      "sha256": "ffebfed3b7961623bd66e014bc54b263eded0507042bc64244481a6f1ab6978b",
+      "executable": false
+    },
+    "src/stump/demo/seed.ts": {
+      "sha256": "dd3e79571485fc3e30846dc9c0f0b895ab84ef347d8166d71cecccdfe4df9bc1",
+      "executable": false
+    },
+    "src/stump/demo/types.ts": {
+      "sha256": "cd86efe24feccce5c20451f07d80cb7a192697d8cd00ff8b17e34aefdb3f1a40",
       "executable": false
     },
     "src/stump/docs.ts": {
@@ -4866,7 +4890,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "53651d87458fb180e6aa9fdb3a0d639b24edd1af031208f8ace53aa67715e9ad",
+      "sha256": "d2677486fe4ffd928fae4322bb1e4687b8765904314ac089a6b0149e9499bca8",
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
@@ -4890,7 +4914,7 @@
       "executable": false
     },
     "tests/stump/instance.mjs": {
-      "sha256": "73fe28a9868c978d910e62ffa3960a653c216987c3bc25d931e61fa1474364a0",
+      "sha256": "49253f1e79e7828eee3bd4a307debcd74eb472173e507bbd11012ef1011c00f0",
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {

@@ -11,6 +11,7 @@ import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unstable_splitSqlQuery } from 'wrangler'
+import { claimKeys, signClaim } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
 
 const require = createRequire(import.meta.resolve('wrangler/package.json'))
 const { Miniflare, convertV4MiniflareOptions, Log, LogLevel } = require('miniflare')
@@ -19,7 +20,7 @@ const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
 
 /** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write. */
-export async function stump({ bindings = {}, edge = null } = {}) {
+export async function stump({ bindings = {}, edge = null, signedOwner = false } = {}) {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
   const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
@@ -29,6 +30,12 @@ export async function stump({ bindings = {}, edge = null } = {}) {
   const server = join(root, 'dist/server')
   const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
     MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
+  const keys = signedOwner ? await claimKeys() : null
+  const installationId = randomUUID()
+  if (keys) Object.assign(workerBindings, {
+    RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
+    RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
+  })
   let db
   const worker = new Miniflare(convertV4MiniflareOptions({
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
@@ -82,16 +89,22 @@ export async function stump({ bindings = {}, edge = null } = {}) {
     const body = await response.json().catch(() => null)
     return { status: response.status, result: body?.result, error: body?.result?._meta?.['com.runeditrun/error'] ?? null }
   }
+  async function claimOwner() {
+    if (!keys) return request('owner', '/auth/bootstrap', { method: 'POST', body: JSON.stringify({ token: setupToken, displayName: 'Synthetic Owner' }) })
+    const token = await signClaim(keys, { origin, installationId, email: workerBindings.OWNER_EMAIL, now: Date.now() })
+    return request('owner', '/auth/owner-claim', { method: 'POST', type: 'application/x-www-form-urlencoded', body: new URLSearchParams({ token }).toString() })
+  }
+
   let ownerReady = null
   /** The installation owner: claimed once with the setup token, then Base's first run confirmed. */
   function owner() {
     ownerReady ??= (async () => {
-      const claimed = await request('owner', '/auth/bootstrap', { method: 'POST', body: JSON.stringify({ token: setupToken, displayName: 'Synthetic Owner' }) })
+      const claimed = await claimOwner()
       if (claimed.status !== 303) throw new Error(`Owner bootstrap answered ${claimed.status}`)
       await request('owner', '/setup', { method: 'POST', type: 'application/x-www-form-urlencoded', body: 'confirm=yes' })
     })()
     return ownerReady.then(async () => (await json('owner', '/app/api/me')).body.person)
   }
-  return { origin, db, request, json, signIn, action, mcp, owner, sentTo, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
+  return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async stop() { await dispatcher.close(); await worker.dispose(); await rm(directory, { recursive: true, force: true }) } }
 }

@@ -6,6 +6,7 @@ import { stripVTControlCharacters } from 'node:util'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { stump } from './stump/instance.mjs'
 
 // The installed homepage reads the claim state from D1: run the emitted Worker
 // on its own migrated store, never the checkout's local data.
@@ -44,3 +45,33 @@ try {
   await new Promise(resolve => worker.exitCode !== null ? resolve() : worker.once('exit', resolve))
   await rm(persist, { recursive: true, force: true })
 }
+
+// Exercise the hosted demo's signed claim and readiness check against the same
+// emitted Worker in each mode, with independent migrated databases.
+for (const demo of [true, false]) {
+  const app = await stump({ signedOwner: true, bindings: demo ? { RER_DEMO: '1' } : {} })
+  try {
+    const claimed = await app.claimOwner()
+    assert.equal(claimed.status, 303)
+    assert.equal((await app.request('owner', '/health')).status, 200)
+    const landing = await app.request('owner', claimed.headers.get('location'))
+    if (demo) {
+      assert.equal(claimed.headers.get('location'), '/app')
+      assert.equal(landing.status, 200)
+      const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
+      const handoffs = await app.action('owner', 'stump.handoffs.manage', { action: 'queue' })
+      assert.ok(brand.body.result.items.length > 0)
+      assert.ok(handoffs.body.result.items.some(handoff => handoff.state === 'open' && brand.body.result.items.some(product => product.id === handoff.product_id)))
+    } else {
+      assert.equal(landing.headers.get('location'), '/setup')
+      const confirmed = await app.request('owner', '/setup', { method: 'POST', type: 'application/x-www-form-urlencoded', body: 'confirm=yes' })
+      assert.equal(confirmed.headers.get('location'), '/app/setup')
+      const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
+      assert.deepEqual(brand.body.result.items, [])
+      assert.deepEqual(brand.body.result.company_names, [])
+    }
+  } finally {
+    await app.stop()
+  }
+}
+console.log('Signed demo entry opens the seeded workspace; an ordinary install opens setup with an empty workspace.')
