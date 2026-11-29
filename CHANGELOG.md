@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.2 — 2026-11-29
+
+The Stump demo opens directly on Today with a sample workspace for Juniper Fieldwork. Review a hand-off, a held draft, listening findings, replies, and the publishing ledger. Each demo copy has its own sample records. New installations start empty.
+
 ## 0.1.1 — 2026-11-26
 
 Stump 0.1.1 gives Stump its first hosted demo and moves the pinned `@runeditrun/rer` from 0.2.91 to 0.2.141. Upgrading from 0.1.0: back up, update, run `pnpm install --frozen-lockfile` and deploy; migrations 0736 and 0737 apply in order.
