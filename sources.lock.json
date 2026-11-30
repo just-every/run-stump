@@ -434,7 +434,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "eebc500f64ad1f3bcd60e78cfb8366e350f6f21c470f0b1fd6af459ff3f48414",
+      "sha256": "efb474bcc259ec1ecb4d520c38cbe888b281e4d0f2c4800378df5d4a9843c0eb",
       "executable": false
     },
     "docs/accounts.md": {
@@ -1138,7 +1138,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "ed079aa690090ea70753be86bf8aba54ab342b8fa2881505e3ef7bf69f21e06d",
+      "sha256": "f822d5f3c2e96f34960ad1f2e91680aaf8f5882b2866020334861b9a40f2a53f",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -1310,7 +1310,7 @@
       "executable": false
     },
     "src/mail.server.mjs": {
-      "sha256": "74644ccf2cdbde3bc2fd6a84ab3b53b5388ab17546e4419cf95b390fcdca2365",
+      "sha256": "b59aad78b743417c87e9c6db0ddbb7aa92606899206176236efd81fcd2f9b8f1",
       "executable": false
     },
     "src/modules/agent-door/admission.ts": {
