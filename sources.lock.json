@@ -434,7 +434,7 @@
       "executable": false
     },
     "deploy.json": {
-      "sha256": "eebc500f64ad1f3bcd60e78cfb8366e350f6f21c470f0b1fd6af459ff3f48414",
+      "sha256": "261efe979162c1eb4ac5fb966e100de13f0771149a750d02e52725232532bb37",
       "executable": false
     },
     "docs/accounts.md": {
@@ -1138,7 +1138,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "ed079aa690090ea70753be86bf8aba54ab342b8fa2881505e3ef7bf69f21e06d",
+      "sha256": "2f3beb2e2fac034ce554845b61490d150cfa39ecc1aa40ac677efcf0aa0aa6c2",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -1310,7 +1310,7 @@
       "executable": false
     },
     "src/mail.server.mjs": {
-      "sha256": "74644ccf2cdbde3bc2fd6a84ab3b53b5388ab17546e4419cf95b390fcdca2365",
+      "sha256": "ecdbb75257cac3fef8894120a2083444b8f62994f186323d5fef8714424aa138",
       "executable": false
     },
     "src/modules/agent-door/admission.ts": {
@@ -4923,6 +4923,10 @@
     },
     "tests/stump/mail-off.test.mjs": {
       "sha256": "dd0137dd79b6e060f106a34a6fd18831cdfb17008927b5cbe27c44d91f4e3b62",
+      "executable": false
+    },
+    "tests/stump/mail-relay.test.mjs": {
+      "sha256": "9c74ed56a207a1a84dd272b04969000505dfa2fdb324b5289ecf42f4df98494d",
       "executable": false
     },
     "tests/stump/setup.test.mjs": {

@@ -62,6 +62,11 @@
       "verifyStandIn": "auth@example.test"
     },
     {
+      "binding": "MAIL_RELAY_URL",
+      "environment": "MAIL_RELAY_URL",
+      "optional": true
+    },
+    {
       "binding": "AI_ENABLED",
       "environment": "AI_ENABLED",
       "optional": true

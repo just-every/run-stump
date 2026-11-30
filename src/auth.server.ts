@@ -39,10 +39,12 @@ export interface Bindings {
  INSTALLATION_KEY: string
  INSTALLATION_KEY_PREVIOUS?: string
  SETUP_TOKEN?: string
- MAIL_PROVIDER?: 'none' | 'development' | 'resend' | 'sendgrid' | 'cloudflare'
+ MAIL_PROVIDER?: 'none' | 'development' | 'resend' | 'sendgrid' | 'cloudflare' | 'rer'
  MAIL_FROM?: string
  MAIL_API_KEY?: string
  MAIL_ACCOUNT_ID?: string
+ /** Run Edit Run's relay (MAIL_PROVIDER=rer): the assigned HTTPS relay address. */
+ MAIL_RELAY_URL?: string
  /** Signed Business pairing and owner-claim trust; absent on an independent installation. */
  RER_BUSINESS_TRUST?: string
  RER_OWNER_CLAIM_ISSUER?: string
