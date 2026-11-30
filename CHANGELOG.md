@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.3 — 2026-12-01
+
+Stump can send its sign-in and invitation mail through Run Edit Run's relay. With `MAIL_PROVIDER=rer`, Stump now passes the assigned relay address to the mail sender, and `deploy.json` declares the optional `MAIL_RELAY_URL` deploy secret. A deploy from a computer connected to a Business fills it in with `MAIL_PROVIDER`, `MAIL_FROM` and `MAIL_API_KEY`. Before this release, sign-in links sent through the relay failed with `mail_unavailable`. There are no new migrations.
+
 ## 0.1.2 — 2026-11-29
 
 The Stump demo opens directly on Today with a sample workspace for Juniper Fieldwork. Review a hand-off, a held draft, listening findings, replies, and the publishing ledger. Each demo copy has its own sample records. New installations start empty.
