@@ -1110,7 +1110,7 @@
       "executable": false
     },
     "scripts/test-budget-reporter.mjs": {
-      "sha256": "3b9e4687f8c400613f1882f1c0296e6f343e280096c5a1fc4382c05c5bf307b3",
+      "sha256": "3dbf6bca7d6f0e57fbde8cafea934f8be1b3d6c3027d7d61711781d62b7466a7",
       "executable": false
     },
     "scripts/verify-app.mjs": {
@@ -4938,7 +4938,7 @@
       "executable": false
     },
     "tests/stump/setup.test.mjs": {
-      "sha256": "5f97b84727f10196156c1c9166db5f63c50c6ef1932e55a8ea75ef525aca126e",
+      "sha256": "121019dd09c919bdeb577fc8557c2287f4769f60defc0c47f04e62b7c27293a5",
       "executable": false
     },
     "tests/stump/team.test.mjs": {
@@ -4966,7 +4966,7 @@
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "f43f26b256c52198d75990cf9c9fbdd8fbe9cc40e187258c92bb851e41ff2ab2",
+      "sha256": "8d48d8065dbc9137eefaee7b84450f34b3c485ce083748e0b8107677e52e585f",
       "executable": false
     },
     "vite.config.ts": {

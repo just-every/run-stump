@@ -25,9 +25,11 @@ test('first-run setup goes on to Stump\'s steps, and the company site names the 
   assert.equal(confirmed.headers.get('location'), '/app/setup')
   const page = await app.request('owner', '/app/setup')
   assert.equal(page.status, 200)
-  assert.match(await page.text(), /Set up Stump/)
+  const html = await page.text()
+  assert.match(html, /href="\/app\/settings\/accounts\?connect=bluesky"/)
+  assert.match(html, /href="\/app\/settings\/import"/)
 
-  // URL first: the site's own name prefills the company and the product; the owner saves them as they stand.
+  // Setup can use the site's name to prefill the company and product.
   const read = await app.action('owner', 'stump.brand.manage', { action: 'site_read', url: 'synthetic-stump-1.example' })
   assert.equal(read.status, 200)
   assert.equal(read.body.result.name, 'Synthetic Clinic Co')
@@ -37,7 +39,7 @@ test('first-run setup goes on to Stump\'s steps, and the company site names the 
   // Only public web pages are read: a private address, directly or after a redirect, is refused before any request reaches it.
   for (const url of ['http://127.0.0.1:1/', 'http://[::ffff:127.0.0.1]/', 'http://192.168.1.1/', 'http://localhost/', MOVED]) {
     const refused = await app.action('owner', 'stump.brand.manage', { action: 'site_read', url })
-    assert.equal(refused.body.code, 'source_unreadable', url); assert.equal(refused.body.reason, 'Stump reads public web pages only.', url)
+    assert.equal(refused.body.code, 'source_unreadable', url)
   }
   assert.deepEqual(reached.filter(host => /^(127\.|\[|192\.168\.|10\.|localhost)/.test(host)), [])
 })

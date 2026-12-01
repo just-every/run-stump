@@ -12,7 +12,9 @@ preserving product checks, package pins and the stable `verify` aggregate.
 | Nightly journeys dispatch | Every push and nightly shard |
 
 Stump uses branch pushes as its sole automatic verification trigger for commit
-events. Nightly journeys can still be dispatched for release verification.
+events. For a release, push the exact release commit to a branch and use its
+green Verify result. Dispatch Nightly journeys on that ref to run all shards
+if you need full release coverage.
 Main's concurrency key contains its run ID, so main runs cannot replace one
 another. Other refs cancel superseded runs. Event names keep scheduled and
 manual runs independent of branch pushes.
