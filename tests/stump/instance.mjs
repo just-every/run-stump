@@ -5,8 +5,10 @@
 // mail provider at the network edge, which keeps each message it is given.
 import { execFileSync } from 'node:child_process'
 import { randomBytes, randomUUID } from 'node:crypto'
+import { once } from 'node:events'
 import { createRequire } from 'node:module'
-import { createServer } from 'node:net'
+import { connect, createServer } from 'node:net'
+import { pipeline } from 'node:stream'
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -18,24 +20,42 @@ const { Miniflare, convertV4MiniflareOptions, Log, LogLevel } = require('minifla
 const { Agent } = require('undici')
 const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
+const host = '127.0.0.1'
+
+// Auth needs a stable HTTPS origin before Workerd starts. Hold its listener
+// throughout the test and forward TLS to Workerd's own OS-assigned port.
+async function listenOnTestOrigin() {
+  const clients = new Set()
+  let workerPort
+  const listener = createServer({ allowHalfOpen: true }, client => {
+    if (workerPort === undefined) { client.destroy(); return }
+    const upstream = connect({ port: workerPort, host, allowHalfOpen: true })
+    clients.add(client)
+    client.on('close', () => clients.delete(client))
+    pipeline(client, upstream, () => {})
+    pipeline(upstream, client, () => {})
+  })
+  listener.listen(0, host)
+  await once(listener, 'listening')
+  return {
+    origin: `https://${host}:${listener.address().port}`,
+    forwardTo(port) { workerPort = Number(port) },
+    async close() {
+      const closed = once(listener, 'close')
+      listener.close()
+      for (const client of clients) client.destroy()
+      await closed
+    },
+  }
+}
 
 /** `bindings` adds Worker bindings; `edge(request)` is the network edge; `clock()` optionally supplies a test time for sequential requests. */
 export async function stump({ bindings = {}, edge = null, signedOwner = false, clock = null } = {}) {
-  const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
-  const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
-  const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
-  execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem'), '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'pipe' })
-  const cert = await readFile(join(directory, 'cert.pem'), 'utf8'), origin = `https://127.0.0.1:${port}`, mail = []
+  const mail = []
   const setupToken = secret()
   const server = join(root, 'dist/server')
-  const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
-    MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
   const keys = signedOwner ? await claimKeys() : null
   const installationId = randomUUID()
-  if (keys) Object.assign(workerBindings, {
-    RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
-    RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
-  })
   // Wrap the built Worker only in this fixture, keeping the test clock out of the application.
   const clockModule = { type: 'ESModule', path: join(server, 'test-clock.js'), contents: `
     import worker from './index.js'
@@ -52,31 +72,54 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     const time = clock?.()
     return time === undefined ? {} : { 'stump-test-time': String(time) }
   }
-  let db
-  const worker = new Miniflare(convertV4MiniflareOptions({
-    https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
-    modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
-    modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
-    assets: { directory: join(root, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
-    bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
-    log: new Log(LogLevel.ERROR),
-    async outboundService(request) {
-      const faked = edge ? await edge(request) : null
-      if (faked) return faked
-      if (request.url !== 'https://api.sendgrid.com/v3/mail/send') return new Response('Undeclared network request', { status: 502 })
-      mail.push(await request.json())
-      return new Response(null, { status: 202, headers: { 'x-message-id': `synthetic-stump-${mail.length}` } })
-    },
-  }))
+  const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
+  let listener, worker, db, workerBindings, dispatcher
+  async function stop() {
+    try { await dispatcher?.close() }
+    finally {
+      try { await listener?.close() }
+      finally {
+        try { await worker?.dispose() }
+        finally { await rm(directory, { recursive: true, force: true }) }
+      }
+    }
+  }
   try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem'), '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'pipe' })
+    const cert = await readFile(join(directory, 'cert.pem'), 'utf8')
+    listener = await listenOnTestOrigin()
+    const { origin } = listener
+    workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
+      MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
+    if (keys) Object.assign(workerBindings, {
+      RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
+      RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
+    })
+    worker = new Miniflare(convertV4MiniflareOptions({
+      https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host, port: 0,
+      modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
+      modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
+      assets: { directory: join(root, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
+      bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
+      log: new Log(LogLevel.ERROR),
+      async outboundService(request) {
+        const faked = edge ? await edge(request) : null
+        if (faked) return faked
+        if (request.url !== 'https://api.sendgrid.com/v3/mail/send') return new Response('Undeclared network request', { status: 502 })
+        mail.push(await request.json())
+        return new Response(null, { status: 202, headers: { 'x-message-id': `synthetic-stump-${mail.length}` } })
+      },
+    }))
+    listener.forwardTo((await worker.ready).port)
     db = await worker.getD1Database('DB')
     for (const name of (await readdir(join(root, 'migrations/core'))).filter(file => file.endsWith('.sql')).sort()) {
       await db.batch(unstable_splitSqlQuery(await readFile(join(root, 'migrations/core', name), 'utf8')).map(sql => db.prepare(sql)))
     }
-    await worker.ready
-  } catch (error) { await worker.dispose(); await rm(directory, { recursive: true, force: true }); throw error }
+    dispatcher = new Agent({ connect: { ca: cert } })
+  } catch (error) { await stop(); throw error }
 
-  const dispatcher = new Agent({ connect: { ca: cert } }), sessions = new Map()
+  const { origin } = listener
+  const sessions = new Map()
   async function request(who, path, init = {}) {
     const jar = sessions.get(who) ?? new Map()
     const response = await fetch(origin + path, { dispatcher, redirect: 'manual', ...init, headers: { origin, cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
@@ -124,5 +167,5 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   const browserCookies = who => [...(sessions.get(who) ?? [])].map(([name, value]) => ({ name, value, url: origin, httpOnly: true, secure: true }))
   return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
-    async stop() { await dispatcher.close(); await worker.dispose(); await rm(directory, { recursive: true, force: true }) } }
+    stop }
 }

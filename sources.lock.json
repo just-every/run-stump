@@ -5362,7 +5362,7 @@
       "executable": false
     },
     "tests/stump/instance.mjs": {
-      "sha256": "d307578f6a7596b02965779986693ca6ac286a87dc6dc85899bc810ae2e18a6b",
+      "sha256": "72eba329e0a8d19b39398d35cfb13843b653d55eedb72ee7bc156d6818e0b7e7",
       "executable": false
     },
     "tests/stump/ledger-performance.test.mjs": {
