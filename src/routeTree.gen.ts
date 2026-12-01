@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppCampaignsRouteImport } from './routes/app.campaigns'
 import { Route as AppComposeRouteImport } from './routes/app.compose'
 import { Route as AppInboxRouteImport } from './routes/app.inbox'
 import { Route as AppLedgerRouteImport } from './routes/app.ledger'
@@ -39,6 +40,11 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCampaignsRoute = AppCampaignsRouteImport.update({
+  id: '/campaigns',
+  path: '/campaigns',
   getParentRoute: () => AppRoute,
 } as any)
 const AppComposeRoute = AppComposeRouteImport.update({
@@ -140,6 +146,7 @@ const OauthBlueskyClientMetadataDotjsonRoute =
 
 export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
+  '/app/campaigns': typeof AppCampaignsRoute
   '/app/compose': typeof AppComposeRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/ledger': typeof AppLedgerRoute
@@ -162,6 +169,7 @@ export interface FileRoutesByFullPath {
   '/app/venues/': typeof AppVenuesIndexRoute
 }
 export interface FileRoutesByTo {
+  '/app/campaigns': typeof AppCampaignsRoute
   '/app/compose': typeof AppComposeRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/ledger': typeof AppLedgerRoute
@@ -186,6 +194,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/app': typeof AppRouteWithChildren
+  '/app/campaigns': typeof AppCampaignsRoute
   '/app/compose': typeof AppComposeRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/ledger': typeof AppLedgerRoute
@@ -211,6 +220,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/app'
+    | '/app/campaigns'
     | '/app/compose'
     | '/app/inbox'
     | '/app/ledger'
@@ -233,6 +243,7 @@ export interface FileRouteTypes {
     | '/app/venues/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/app/campaigns'
     | '/app/compose'
     | '/app/inbox'
     | '/app/ledger'
@@ -256,6 +267,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/app'
+    | '/app/campaigns'
     | '/app/compose'
     | '/app/inbox'
     | '/app/ledger'
@@ -297,6 +309,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/campaigns': {
+      id: '/app/campaigns'
+      path: '/campaigns'
+      fullPath: '/app/campaigns'
+      preLoaderRoute: typeof AppCampaignsRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/compose': {
@@ -436,6 +455,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppCampaignsRoute: typeof AppCampaignsRoute
   AppComposeRoute: typeof AppComposeRoute
   AppInboxRoute: typeof AppInboxRoute
   AppLedgerRoute: typeof AppLedgerRoute
@@ -458,6 +478,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppCampaignsRoute: AppCampaignsRoute,
   AppComposeRoute: AppComposeRoute,
   AppInboxRoute: AppInboxRoute,
   AppLedgerRoute: AppLedgerRoute,

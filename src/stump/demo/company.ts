@@ -1,4 +1,4 @@
-import { CLAIM, CLAIM_TEXT, DAY, DISCLOSURE, PRODUCT, PROOF, SITE, TEAMMATE, type Sample } from './types.ts'
+import { CAMPAIGN, CLAIM, CLAIM_TEXT, DAY, DISCLOSURE, PRODUCT, PROOF, SITE, TEAMMATE, type Sample } from './types.ts'
 
 export async function seedCompany({ add, owner, now, stamp }: Sample, ownerEmail: string) {
   const team = [
@@ -35,6 +35,11 @@ export async function seedCompany({ add, owner, now, stamp }: Sample, ownerEmail
     id: CLAIM, product_id: PRODUCT, kind: 'allowed', text: CLAIM_TEXT,
     proof: JSON.stringify(PROOF), owner_id: owner, review_on: new Date(now + 45 * DAY).toISOString().slice(0, 10), ...stamp,
   })
+  add('stump_campaigns', {
+    id: 'demo-calendar-export', product_id: PRODUCT, name: 'Calendar export', goal: 'Help field crews take tomorrow’s bookings with them.',
+    starts_on: new Date(now - 7 * DAY).toISOString().slice(0, 10), ends_on: new Date(now + 7 * DAY).toISOString().slice(0, 10),
+    utm_campaign: CAMPAIGN, created_by: owner, created_at: now,
+  }, ['utm_campaign'])
   add('stump_claims', {
     id: 'demo-no-show-guarantee', product_id: PRODUCT, kind: 'banned', text: 'Never miss a visit again',
     reason: 'Reminders cannot guarantee that a customer or crew will show up.', owner_id: owner, ...stamp,

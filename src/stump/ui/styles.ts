@@ -128,6 +128,7 @@ code { font-family: var(--stump-mono); font-size: .9em; background: var(--stump-
 .st-page .st-panel-title, .st-panel-title { display: flex; align-items: center; gap: 14px; margin: 0; font-size: var(--stump-size-section); line-height: 26px; font-weight: 600; color: var(--stump-ink); }
 .st-page .st-panel-title { margin: 0; }
 .st-panel > .st-panel-title:first-child { margin-bottom: 16px; }
+.st-campaign-preview { white-space: pre-wrap; overflow-wrap: anywhere; }
 .st-status { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; justify-content: space-between; background: var(--stump-focus-tint); border-radius: var(--stump-radius); padding: 24px; }
 .st-status strong { font-size: var(--stump-size-section); font-weight: 600; }
 .st-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--stump-emerald); margin-right: var(--stump-space); vertical-align: middle; }

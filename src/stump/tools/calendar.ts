@@ -1,9 +1,10 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
+import * as campaigns from '../campaigns/store.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
-import { EDITORS, EVERYONE } from '../people/roles.ts'
+import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { moveItem, pauseFor, type ItemState } from '../items/state.ts'
 import { approvalLine } from '../publish/evidence.ts'
 import { readItem } from '../publish/items.ts'
@@ -42,6 +43,12 @@ async function releasable(ctx: ActionContext, args: Args) {
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
+const campaignId = { type: 'string', minLength: 1, maxLength: 64 }
+const campaignDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
+const campaignText = { type: 'string', minLength: 1, maxLength: 120 }
+const campaignTarget = (args: Args) => ({ kind: 'campaign', id: String(args.campaign_id) })
+const readCampaign = (args: Args, ctx: ActionContext) => campaigns.read(ctx.db, String(args.campaign_id))
+const standard = (measure: number) => [{ class: 'standard' as const, facts: { measure } }]
 
 interface Scope { scope: 'all' | 'account'; account_id: string | null }
 async function scopeOf(args: Args, ctx: ActionContext): Promise<Scope & { label: string }> {
@@ -131,10 +138,61 @@ export const calendarTools: StumpTool[] = [{
     },
   },
 }, {
-  name: 'stump.calendar.plan', title: 'Plan the queue',
-  description: 'Keep each account\'s queue slots in its own time zone, add an item to the account\'s next open slot, and release imported posts once their old tool\'s queue is cleared.',
-  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-002', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
+  name: 'stump.calendar.plan', title: 'Plan the queue and campaigns',
+  description: 'Keep queue slots, queue an item, release imported posts, and group posts, pitches and hand-offs into campaigns with recorded results.',
+  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   actions: {
+    campaign_create: {
+      roles: EDITORS,
+      properties: { name: campaignText, product_id: campaignId, goal: { type: 'string', minLength: 1, maxLength: 1000 },
+        starts_on: campaignDate, ends_on: campaignDate, utm_campaign: campaignText },
+      required: ['name', 'product_id', 'goal', 'starts_on', 'ends_on', 'utm_campaign'],
+      classify: () => standard(1),
+      summary: args => ({ target: { name: String(args.name) } }),
+      run: (args, ctx) => campaigns.create(ctx, args),
+    },
+    campaign_list: {
+      roles: READERS, read: true,
+      classify: () => standard(0),
+      run: (_args, ctx) => campaigns.list(ctx.db),
+    },
+    campaign_get: {
+      roles: READERS, read: true,
+      properties: { campaign_id: campaignId }, required: ['campaign_id'],
+      classify: () => standard(0),
+      target: campaignTarget,
+      async run(args, ctx) { return campaigns.workspace(ctx.db, await readCampaign(args, ctx)) },
+    },
+    campaign_candidates: {
+      roles: EDITORS, read: true,
+      properties: { campaign_id: campaignId, q: { type: 'string', maxLength: 150 } }, required: ['campaign_id'],
+      classify: () => standard(0),
+      target: campaignTarget,
+      async run(args, ctx) { return campaigns.candidates(ctx.db, await readCampaign(args, ctx), String(args.q ?? '')) },
+    },
+    campaign_add: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId, member_id: campaignId, member_kind: { enum: ['item', 'handoff'] } },
+      required: ['campaign_id', 'member_id', 'member_kind'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, items: [String(args.member_id)] }
+      },
+      async run(args, ctx) {
+        return campaigns.add(ctx, await readCampaign(args, ctx), args.member_kind as 'item' | 'handoff', String(args.member_id))
+      },
+    },
+    campaign_archive: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId }, required: ['campaign_id'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name } }
+      },
+      async run(args, ctx) { return campaigns.archive(ctx, await readCampaign(args, ctx)) },
+    },
     set_slots: {
       roles: EDITORS,
       properties: { account_id: accountId, time_zone: { type: 'string', minLength: 1, maxLength: 64 },

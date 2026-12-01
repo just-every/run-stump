@@ -1130,8 +1130,8 @@ Core · target · **partial** · From new
 3. Its results sum the results of its items.
 4. Archiving a campaign keeps its items and results readable.
 
-**Evidence.** `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15
-**Gap.** There is no campaign record or page: a campaign's items, hand-offs and pitches with their states (point 1), its summed results (point 3) and archiving (point 4) are not built.
+**Evidence.** `src/routes/app.campaigns.tsx`; `tests/stump/campaigns.test.mjs`; `tests/stump/ledger-stack.test.mjs`
+**Gap.** Native launch records are still missing from the workspace. Links on posts already sent retain their recorded tags, and author-supplied tags are preserved (point 2).
 
 #### STUMP-PLAN-004 — Rotation across products
 
