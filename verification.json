@@ -27,7 +27,7 @@
     },
     {
       "name": "stump",
-      "browser": false,
+      "browser": true,
       "hosted": false,
       "commands": [
         "pnpm run build",

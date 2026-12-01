@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 30 | 7 | 50 |
-| Target and push further | 10 | 40 | 80 | 130 |
-| All | 23 | 70 | 87 | 180 |
+| Target and push further | 10 | 41 | 79 | 130 |
+| All | 23 | 71 | 86 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2730,7 +2730,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-BRAND-008` | Media from Google Drive and Dropbox | target | missing | | Not built: no Google Drive or Dropbox connection. |
 | `STUMP-BRAND-009` | Unsplash photos and GIPHY GIFs with their licence | target | missing | | Not built: no Unsplash or GIPHY connection. |
 | `STUMP-DRAFT-011` | AI editing and drafts from an idea | target | partial | `src/stump/drafting/write.ts`; held-out acceptance A06 | Drafting from a prompt (point 4) is built and not proven. Rewriting a selection, tone, hooks, turning a post into a thread and undo (points 1 to 3) are not built. |
-| `STUMP-DRAFT-012` | Ideas backlog | target | missing | | Not built: no ideas board. |
+| `STUMP-DRAFT-012` | Ideas backlog | target | partial | `src/routes/app.ideas.tsx`, `src/routes/app.listening.tsx`, `src/stump/tools/ideas.ts`, `tests/stump/ideas.test.mjs`, `tests/stump/ideas-browser.test.mjs` | Browser extension capture remains under STUMP-DRAFT-013. |
 | `STUMP-DRAFT-013` | Browser extension | target | missing | | Not built: no browser extension. |
 | `STUMP-DRAFT-014` | Preview links for reviewers without a seat | target | missing | | Not built: no preview links. |
 | `STUMP-DRAFT-005` | Venue-fit check before ready | target | partial | `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready"; `src/stump/venues/rules.ts` | A link where the venue bans links is held, naming the rule (point 2), built and not proven. Flair, the thread's day and recording a pass (points 1, 3 and 4) are not built. |

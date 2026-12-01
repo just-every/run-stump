@@ -4,6 +4,7 @@ import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
+import type { Idea } from '../stump/ideas/model.ts'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
@@ -56,17 +57,19 @@ function Listening() {
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
   const items = watches.data?.list.items ?? []
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
+  const focused = search.finding
   const canBrowseHistory = selected?.history_source === 'brand24'
   const history = canBrowseHistory && (search.history ?? selected.sources.length === 0)
   const offset = history ? search.offset ?? 0 : 0
   const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', {
-    action: 'list', watch_id: selected.id, ...(history ? { history_offset: offset, limit: HISTORY_PAGE_SIZE } : {}),
+    action: 'list', watch_id: selected.id, ...(focused ? { finding_id: focused } : {}), ...(history ? { history_offset: offset, limit: HISTORY_PAGE_SIZE } : {}),
   }) : null)
   const selectedId = selected?.id
   const refreshFindings = findings.refresh
-  useEffect(() => { void refreshFindings() }, [selectedId, history, offset, refreshFindings])
-  const focused = search.finding, loaded = findings.data?.items.length ?? 0
-  useEffect(() => { if (focused && loaded) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' }) }, [focused, loaded])
+  useEffect(() => { void refreshFindings() }, [selectedId, focused, history, offset, refreshFindings])
+  useEffect(() => {
+    if (focused && findings.data) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' })
+  }, [focused, findings.data])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
   const reload = async () => { await watches.refresh(); await findings.refresh() }
   const role = watches.data?.me.person.role ?? 'viewer'
@@ -107,7 +110,7 @@ function Listening() {
           {editing === 'edit' && selected ? <Editor role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
           {!editing ? <Findings watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
             history={history} offset={offset}
-            context={{ me: watches.data?.me.person.id ?? '', role, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
+            context={{ me: watches.data?.me.person.id ?? '', role, maySaveIdeas: watches.data?.me.actions.includes('stump.ideas.manage') === true, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
             onFocus={id => void navigate({ search: { ...search, watch: selected?.id, finding: id, act: undefined } })}
             onPage={page => void navigate({ search: { watch: selected?.id, history: true, offset: page } })}
             onHistory={canBrowseHistory && selected.sources.length ? () => void navigate({ search: { watch: selected.id, history: !history } }) : undefined}
@@ -120,7 +123,7 @@ function Listening() {
 
 interface Account { id: string; network: string; handle: string; display_name: string | null; state: string }
 /** What a finding's action needs: who is acting, the products and the accounts that can reply. */
-interface Context { me: string; role: string; products: Array<{ id: string; name: string }>; accounts: Account[] }
+interface Context { me: string; role: string; maySaveIdeas: boolean; products: Array<{ id: string; name: string }>; accounts: Account[] }
 
 function Findings({ watch, data, error, focus, act, may, history, offset, context, onFocus, onPage, onHistory, onEdit, onChange }: { watch: WatchView | null; data: FindingList | null; error: string | null; focus?: string; act: boolean; may: boolean; history: boolean; offset: number; context: Context; onFocus(id: string): void; onPage(offset: number): void; onHistory?(): void; onEdit(): void; onChange(): Promise<void> }) {
   const { busy, message, run } = useRun()
@@ -153,6 +156,7 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     <Outcome message={message} />
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
+    {focus && data && !data.items.some(finding => finding.id === focus) ? <p className="st-meta" role="status">This finding is no longer available in this watch.</p> : null}
     {data && !data.items.length ? <p className="st-listen-none">{history ? 'No Brand24 mentions on this page.' : 'No findings yet. Matches from the last 30 days and anything new will show here.'}</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
     <ol className="st-findings">
@@ -183,6 +187,12 @@ const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^w
 
 function Finding({ finding, rank, more: inThread, watch, focal, act, may, context, onFocus, onChange }: { finding: FindingView; rank: number; more: number; watch: WatchView; focal: boolean; act: boolean; may: boolean; context: Context; onFocus(): void; onChange(): Promise<void> }) {
   const { run } = useRun()
+  const capture = useRun()
+  const navigate = useNavigate()
+  async function saveIdea() {
+    const idea = await capture.run(() => runAction<Idea>('stump.ideas.manage', { action: 'create', finding_id: finding.id, idempotency_key: key() }))
+    if (idea) await navigate({ to: '/app/ideas', search: { idea: idea.id } })
+  }
   const job = context.role === 'viewer' ? null : jobOf(finding)
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
@@ -207,8 +217,10 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         {job && !working ? <button type="button" className="st-button primary" onClick={() => setWorking(true)}>{JOB_WORDS[job]} <Icon name="arrowRight" /></button> : null}
         {/* A hand-off goes to a member of a venue: with no venue recorded for this thread's site, the way there is to add it. */}
         {!job && context.role !== 'viewer' && !finding.venue && finding.routes.some(route => route.startsWith('handoff')) ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
+        {context.maySaveIdeas ? <button className="st-button outline" type="button" disabled={capture.busy} onClick={() => void saveIdea()}>Save as idea</button> : null}
         <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">Open thread ↗</a>
       </div> : null}
+      {capture.message ? <Outcome message={capture.message} /> : null}
       {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
       {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
     </div>

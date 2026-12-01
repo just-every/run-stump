@@ -7,8 +7,9 @@ import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.ts
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
-import type { ItemRecord } from '../stump/drafting/records.ts'
+import type { itemView } from '../stump/drafting/items.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
+import { EDITORS, type Role } from '../stump/people/roles.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
 
 // `master` opens a master post and its variants; `item` opens one draft that has no master; `fix` names the
@@ -24,13 +25,13 @@ export const Route = createFileRoute('/app/compose')({
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
 async function draftAlone(itemId: string, accounts: Account[]): Promise<Variant> {
-  const [item, shown] = await Promise.all([runAction<ItemRecord>('stump.drafts.revise', { action: 'get', item_id: itemId }),
+  const [item, shown] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId })])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
-  return { item_id: item.id, network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
+  return { item_id: item.id, person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     handle: account?.handle ?? null, account_name: account?.display_name ?? null,
-    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
+    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
 
 const key = () => crypto.randomUUID()
@@ -116,7 +117,6 @@ function ComposePage() {
   const alone = data?.alone ?? null
   const aloneAccount = alone ? alone.account_id ?? (postFrom || null) : null
   useEffect(() => { if (preview) setText(preview.master.text) }, [preview?.master.id, preview?.master.revision])
-  useEffect(() => { if (preview?.master.sources[0]) setSource(preview.master.sources[0].url) }, [preview?.master.id])
 
   const accounts = data?.accounts ?? []
   const chosen = preview ? preview.master.account_ids : picked
@@ -211,6 +211,8 @@ function ComposePage() {
 
   // Scheduling is editors' work; a contributor marks their variants ready for sign-off (STUMP-TEAM-001, STUMP-TEAM-002.7).
   const schedules = !!data && ['owner', 'admin', 'editor'].includes(data.who.person.role)
+  const mayEditMedia = (variant: Variant) => !!data && data.who.actions.includes('stump.items.media')
+    && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === variant.person_id)
   async function markReady() {
     setNote(null)
     try {
@@ -276,9 +278,9 @@ function ComposePage() {
     </ul>
   </section>
 
-  const variantCards = allVariants.map(variant => <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} claims={claimRanges(variant)}
+  const variantCards = allVariants.map(variant => <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} initiallyOpen={!!alone} claims={claimRanges(variant)}
     select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
-    onSave={next => void saveVariant(variant, next)} />)
+    onSave={next => void saveVariant(variant, next)} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined} />)
 
   const variantsPanel = <section className="st-card" aria-labelledby="variants-title">
     <h2 className="st-card-head" id="variants-title"><Disc icon="grid" />Variants</h2>
@@ -304,6 +306,7 @@ function ComposePage() {
               <option value="">Choose an account</option>{accounts.filter(account => !alone.network || account.network === alone.network).map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
           {GONE[alone.state] ? null : aimForm([alone])}
+          <DraftLinks sources={alone.sources ?? []} />
           <div className="st-variants">{variantCards}</div>
         </section>
         {checks}
@@ -327,7 +330,7 @@ function ComposePage() {
           </div>
           {/* Once a variant is edited, the master is not every account's text: say which text each account posts and Checks reads. */}
           {preview && followWords(variants) ? <p className="st-meta st-compose-follow" role="status">{followWords(variants)}</p> : null}
-          {preview ? source ? <div className="st-source-chip"><Disc icon="pencil" /><span><span className="st-meta">From a source</span><br />{source.replace(/^https?:\/\//, '')}</span></div> : null
+          {preview ? <DraftLinks sources={preview.master.sources} />
             : <div className="st-source">
               <label className="st-field">From a source
                 <input type="url" value={source} placeholder="Changelog or docs link" onChange={event => setSource(event.target.value)} />
@@ -387,12 +390,20 @@ function ComposePage() {
   </HydrationUnit>
 }
 
-function VariantCard({ variant, claims, select, onSelected, onSave }: { variant: Variant; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void }) {
+function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
+  const links = sources.filter(source => /^https?:\/\//i.test(source.url))
+  return links.length ? <ul className="st-list st-draft-resources" aria-label="Source links">
+    {links.map((link, index) => <li key={`${link.url}-${index}`}><a href={link.url} target="_blank" rel="noopener noreferrer">{link.title || link.url}</a></li>)}
+  </ul> : null
+}
+
+function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave, onMediaSaved }: { variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void; onMediaSaved?: () => Promise<void> }) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
-  const [open, setOpen] = useState(flags.length > 0 || !!GONE[variant.state])
+  const [open, setOpen] = useState(initiallyOpen || flags.length > 0 || !!GONE[variant.state])
   // Once it has left, the card shows the exact text the account sends: its links tagged, or as the network read it back.
   const [text, setText] = useState(variant.sent_text ?? variant.text)
+  const mediaEdit = useRun()
   const field = useRef<HTMLTextAreaElement>(null)
   const over = variant.count ? variant.count.count > variant.count.limit : false
   // "Fix claim": open the card, put the cursor in its text and select the claim, so typing replaces it.
@@ -423,6 +434,22 @@ function VariantCard({ variant, claims, select, onSelected, onSave }: { variant:
         <Marked text={text} network={variant.network} limit={over ? variant.count!.limit : null} claims={text === variant.text ? claims : []} />
         <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={!!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
+      {variant.media?.length ? <ul className="st-list st-draft-resources" aria-label="Images">
+        {variant.media.map(image => <li key={image.id}>
+          {image.name}{image.alt ? ` · ${image.alt}` : ''}
+          {!image.alt && onMediaSaved ? <form className="st-actions" onSubmit={async event => {
+            event.preventDefault()
+            const alt = String(new FormData(event.currentTarget).get('alt')).trim()
+            if (!alt) return
+            const saved = await mediaEdit.run(() => runAction('stump.items.media', { action: 'set_alt', media_id: image.id, alt, idempotency_key: key() }))
+            if (saved) await onMediaSaved()
+          }}>
+            <label className="st-field">Alt text for {image.name}<input name="alt" required maxLength={2000} /></label>
+            <button className="st-button outline" disabled={mediaEdit.busy}>Save alt text</button>
+          </form> : null}
+        </li>)}
+      </ul> : null}
+      {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
     </div>
   </article>
 }

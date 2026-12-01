@@ -176,6 +176,12 @@ async function contactFor(ctx: ActionContext, recipient: unknown) {
 
 /** One item: written by hand, or drafted through the provider from a prompt or a source. */
 export async function createItem(ctx: ActionContext, args: Args) {
+  const item = await prepareItem(ctx, args)
+  const [check] = await insertItems(ctx, [item])
+  return { id: item.id, check: check! }
+}
+
+export async function prepareItem(ctx: ActionContext, args: Args): Promise<NewItem> {
   const item = await target(ctx, args, 'create', ctx.person.id)
   // A reply carries the thread it answers; a pitch its recipient and subject (STUMP-DRAFT-001.3-.4, STUMP-PITCH-001).
   if (item.format === 'reply' && typeof (args.reply_to as { url?: unknown } | undefined)?.url !== 'string') refuse('invalid_arguments', { field: 'reply_to', reason: 'A reply names the post it answers.' })
@@ -192,14 +198,12 @@ export async function createItem(ctx: ActionContext, args: Args) {
   if (item.format !== 'thread' && drafted.parts?.length) drafted = { ...drafted, text: drafted.parts.join('\n\n'), parts: null }
   const subject = (args.subject as string | undefined) ?? drafted.subject ?? null
   if (item.format === 'pitch' && !subject) refuse('invalid_arguments', { field: 'subject', reason: 'A pitch carries its subject.' })
-  const id = crypto.randomUUID()
-  const [check] = await insertItems(ctx, [{
-    id, format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
+  return {
+    id: crypto.randomUUID(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
     text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: source ? [sourceRef(source)] : [], subject,
     recipient: recipient ? { contact_id: recipient.id, name: recipient.name, kind: recipient.kind, route: (recipient.contact_route as { kind?: string } | null)?.kind ?? null } : null,
     reply_to: args.reply_to ?? null, campaign: (args.campaign as string | undefined) ?? null, options: options(args),
-  }])
-  return { id, check: check! }
+  }
 }
 
 const sourceRef = (source: Source) => ({ url: source.url, title: source.title, read_at: source.read_at, sha256: source.sha256 })
@@ -227,6 +231,12 @@ export async function draftFromSource(ctx: ActionContext, args: Args) {
 
 /** One master text opened as a variant per account, each its own item (the master data contract, STUMP-DRAFT-010). */
 export async function createMaster(ctx: ActionContext, args: Args) {
+  const { id, master, items } = await prepareMaster(ctx, args)
+  await insertItems(ctx, items, [master])
+  return { master_id: id, ids: items.map(item => item.id) }
+}
+
+export async function prepareMaster(ctx: ActionContext, args: Args, references?: unknown[]) {
   const accountIds = [...new Set(args.account_ids as string[])]
   const accounts = await Promise.all(accountIds.map(async accountId => { const account = await readAccount(ctx.db, accountId); if (!account) refuse('not_found', { account_id: accountId }); return account }))
   const author = await speaker(ctx, args.person_id ?? ctx.person.id, 'master')
@@ -245,13 +255,13 @@ export async function createMaster(ctx: ActionContext, args: Args) {
   }
   if (!text) refuse('invalid_arguments', { field: 'text', reason: 'Give the master text, or ask for a generated draft.' })
   // A source given with hand-written text is kept as a reference, unread.
-  const masterId = crypto.randomUUID(), now = ctx.now(), sources = source ? [sourceRef(source)] : typeof args.source_url === 'string' ? [{ url: args.source_url }] : []
-  const ids = variants.map(() => crypto.randomUUID())
+  const id = crypto.randomUUID(), now = ctx.now()
+  const sources = references ?? (source ? [sourceRef(source)] : typeof args.source_url === 'string' ? [{ url: args.source_url }] : [])
   const master = ctx.db.prepare('INSERT INTO stump_masters(id,person_id,product_id,text,account_ids,sources,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
-    .bind(masterId, author.id, (args.product_id as string | undefined) ?? null, text, JSON.stringify(accountIds), JSON.stringify(sources), ctx.person.id, now, now)
-  await insertItems(ctx, variants.map((variant, index) => ({
-    id: ids[index]!, format: 'post', network: variant.network, account_id: variant.account!.id, venue_id: variant.venue_id, person_id: variant.person_id, product_id: variant.product_id,
-    master_id: masterId, text, parts: null, differs_from_master: 0 as const, sources, ...(ai ? { ai } : {}),
-  })), [master])
-  return { master_id: masterId, ids }
+    .bind(id, author.id, (args.product_id as string | undefined) ?? null, text, JSON.stringify(accountIds), JSON.stringify(sources), ctx.person.id, now, now)
+  const items: NewItem[] = variants.map(variant => ({
+    id: crypto.randomUUID(), format: 'post', network: variant.network, account_id: variant.account!.id, venue_id: variant.venue_id, person_id: variant.person_id, product_id: variant.product_id,
+    master_id: id, text, parts: null, differs_from_master: 0, sources, ...(ai ? { ai } : {}),
+  }))
+  return { id, master, items }
 }

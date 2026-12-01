@@ -16,7 +16,7 @@ export const findingsTools: StumpTool[] = [{
   actions: {
     list: {
       roles: READERS, read: true,
-      properties: { watch_id: schemas.watch_id, limit: { type: 'integer', minimum: 1, maximum: 200 }, history_offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Page through the Brand24 history watch, most recent first.' } }, required: ['watch_id'],
+      properties: { watch_id: schemas.watch_id, finding_id: schemas.finding_id, limit: { type: 'integer', minimum: 1, maximum: 200 }, history_offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Page through the Brand24 history watch, most recent first.' } }, required: ['watch_id'],
       classify: () => [{ class: 'standard', facts: { measure: 0 } }],
       target: args => ({ kind: 'watch', id: String(args.watch_id) }),
       async run(args, ctx) {
@@ -24,7 +24,7 @@ export const findingsTools: StumpTool[] = [{
         if (!watch) refuse('not_found', { watch_id: String(args.watch_id) })
         const offset = args.history_offset as number | undefined
         if (offset !== undefined && watch.id !== WATCH_ID) refuse('invalid_arguments', { field: 'history_offset', reason: 'History paging is available on the Brand24 watch.' })
-        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100, offset)
+        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100, { historyOffset: offset, focus: args.finding_id as string | undefined })
         return { watch: { id: watch.id, name: watch.name }, items, total }
       },
     },

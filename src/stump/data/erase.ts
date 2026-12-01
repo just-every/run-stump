@@ -17,6 +17,7 @@ import type { ActionContext, Args } from '../actions/types.ts'
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 import { eraseSproutCustody } from '../imports/sprout-erasure.ts'
 import { brand24FindingsByAuthor, eraseBrand24Custody } from '../imports/brand24-custody.ts'
+import { eraseIdeaSources } from '../ideas/erasure.ts'
 import { holdOnPost, networkDelete } from '../ledger/correct.ts'
 import type { SproutPost } from '../lib/imports/sprout.ts'
 import { fullNameMatcher, nameMatcher, nameParts, pitchStatements } from './anonymise.ts'
@@ -308,11 +309,12 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   if (scope.subject.kind === 'engager') {
     // Digests of each erased finding's address and of the person's handle on each source keep them out of later polls;
     // on X, their handle and the author id X gave their posts keep the inbox from storing a post of theirs as a thread's context.
-    const found = scope.findings.length ? (await db.prepare(`SELECT url_key,source,json_extract(raw,'$.author_id') AS author_id FROM stump_findings WHERE id IN (${list(scope.findings)})`)
-      .bind(...scope.findings).all<ErasedFinding>()).results : []
+    const found = scope.findings.length ? (await db.prepare(`SELECT id,url,title,url_key,source,json_extract(raw,'$.author_id') AS author_id FROM stump_findings WHERE id IN (${list(scope.findings)})`)
+      .bind(...scope.findings).all<ErasedFinding & { id: string; url: string; title: string | null }>()).results : []
     const xAuthors = scope.inbox.items.length ? (await db.prepare(`SELECT DISTINCT author_id FROM stump_inbox_items WHERE network='x' AND author_id IS NOT NULL AND id IN (${list(scope.inbox.items)})`)
       .bind(...scope.inbox.items).all<{ author_id: string }>()).results.map(row => ({ source: 'x', handle: row.author_id })) : []
-    statements.push(...await tombstoneStatements(db, id, found, [...TOMBSTONE_SOURCES.flatMap(source => on(scope.subject.handles, source).map(handle => ({ source, handle }))), ...xAuthors]))
+    statements.push(...await tombstoneStatements(db, id, found, [...TOMBSTONE_SOURCES.flatMap(source => on(scope.subject.handles, source).map(handle => ({ source, handle }))), ...xAuthors]),
+      ...eraseIdeaSources(found, now))
   }
   if (scope.findings.length) {
     statements.push(sql(`DELETE FROM stump_watch_deliveries WHERE finding_id IN (${list(scope.findings)})`, ...scope.findings),

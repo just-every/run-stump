@@ -7,6 +7,7 @@ import { dataTools } from './data.ts'
 import { draftTools } from './drafts.ts'
 import { findingsTools } from './findings.ts'
 import { handoffTools } from './handoffs.ts'
+import { ideaTools } from './ideas.ts'
 import { inboxTools } from './inbox.ts'
 import { itemTools } from './items.ts'
 import { ledgerTools } from './ledger.ts'
@@ -28,6 +29,7 @@ export const stumpTools: readonly StumpTool[] = [
   ...draftTools,
   ...findingsTools,
   ...handoffTools,
+  ...ideaTools,
   ...inboxTools,
   ...itemTools,
   ...ledgerTools,

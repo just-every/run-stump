@@ -31,7 +31,7 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * text never changes its rank by instruction (D-7, STUMP-WATCH-005.5). Routes come from the venue's rules.
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
-export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, historyOffset?: number) {
+export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, { historyOffset, focus }: { historyOffset?: number; focus?: string } = {}) {
   const blocked = blockRefs(await blockedAuthors(db))
   const listed = (finding: Finding | null) => !finding || !isListedAuthor(finding, blocked)
   const columns = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
@@ -48,17 +48,25 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   } else {
     total = (await db.prepare(`SELECT COUNT(*) AS total ${history}`).bind(watch.id).first<{ total: number }>())?.total ?? 0
   }
+  const extra = focus && !rows.some(row => row.id === focus)
+    ? await db.prepare(`SELECT ${columns} ${historyOffset === undefined ? scope : history} AND id=?`).bind(watch.id, focus).first<Row>() : null
   const products = await loadProducts(db), venues = await loadVenues(db), context = rankContext(watch, products, now), terms = compileTerms(watch.terms)
   const findVenue = venueFinder(venues)
-  const read = rows.map(row => {
+  const score = (row: Row) => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null
     return { row, finding, ranked: finding ? scoreFinding(finding, context) : null }
-  }).filter(item => listed(item.finding))
+  }
+  const read = rows.map(score).filter(item => listed(item.finding))
   // Each thread is listed once at its rank; a further finding in it (another comment under the same story) counts half.
   const spread = new Map(spreadThreads(read.flatMap(item => item.ranked ? [item.ranked] : [])).map(ranked => [ranked.finding, ranked]))
   const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
+  const page = scored.slice(0, limit)
+  if (focus && !page.some(item => item.row.id === focus)) {
+    const focused = extra ? score(extra) : scored.find(item => item.row.id === focus)
+    if (focused && listed(focused.finding)) page.push(focused)
+  }
   const items = []
-  for (const { row, finding, ranked } of scored.slice(0, limit)) {
+  for (const { row, finding, ranked } of page) {
     const where = finding ? routesFor(findVenue, finding) : { routes: [], venue: null }
     const details = ranked?.reasons ?? []
     items.push({

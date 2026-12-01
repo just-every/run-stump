@@ -19,12 +19,12 @@ const settings = navigation.filter(entry => entry.group === 'settings')
 const isSettings = (path: string) => settings.some(entry => path === entry.to || path.startsWith(`${entry.to}/`))
 
 /** The sidebar (SPEC §4.1): daily work, then Settings pinned at the bottom. Settings screens show as tabs, not rows. */
-function Sidebar({ path, onNavigate }: { path: string; onNavigate(): void }) {
+function Sidebar({ path, showIdeas, onNavigate }: { path: string; showIdeas: boolean; onNavigate(): void }) {
   const inSettings = isSettings(path)
   return <nav className="st-side" id="st-side" aria-label="Stump">
     <a className="st-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
     <div className="st-nav">
-      {work.map(entry => <Link key={entry.to} to={entry.to} onClick={onNavigate} activeOptions={{ exact: entry.to === '/app' }} activeProps={{ 'aria-current': 'page' }}>
+      {work.filter(entry => entry.to !== '/app/ideas' || showIdeas).map(entry => <Link key={entry.to} to={entry.to} onClick={onNavigate} activeOptions={{ exact: entry.to === '/app' }} activeProps={{ 'aria-current': 'page' }}>
         <Icon name={navIcon(entry.to)} />{entry.label}</Link>)}
     </div>
     {settings.length ? <div className="st-nav st-nav-foot">
@@ -118,7 +118,7 @@ function AppLayout() {
   return <>
     <style>{appStyles}</style>
     <div className={drawer ? 'st-shell drawer-open' : 'st-shell'}>
-      <HydrationUnit><Sidebar path={path} onNavigate={closeDrawer} /></HydrationUnit>
+      <HydrationUnit><Sidebar path={path} showIdeas={data?.actions.includes('stump.ideas.manage') === true} onNavigate={closeDrawer} /></HydrationUnit>
       <HydrationUnit><button type="button" className="st-scrim" aria-label="Close menu" tabIndex={-1} onClick={closeDrawer} /></HydrationUnit>
       <div className="st-frame">
         <HydrationUnit>

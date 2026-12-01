@@ -43,7 +43,7 @@ export function Icon({ name, label }: { name: IconName; label?: string }) {
  * one: the longest matching prefix wins, and every settings screen is the gear.
  */
 const byPath: ReadonlyArray<readonly [string, IconName]> = [
-  ['/app/compose', 'pencil'], ['/app/handoffs', 'arrows'], ['/app/venues', 'store'], ['/app/listening', 'ear'],
+  ['/app/compose', 'pencil'], ['/app/ideas', 'list'], ['/app/handoffs', 'arrows'], ['/app/venues', 'store'], ['/app/listening', 'ear'],
   ['/app/inbox', 'mail'], ['/app/ledger', 'ledger'], ['/app/settings', 'gear'], ['/app', 'home'],
 ]
 export function navIcon(path: string): IconName {
