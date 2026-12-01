@@ -2776,7 +2776,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-020` | Mentions in AI assistants' answers | target | missing | | Not built: no AI-assistant answer tracking. |
 | `STUMP-WATCH-021` | Competitor account benchmarks | target | missing | | Not built: no competitor account benchmarks. |
 | `STUMP-LAUNCH-001` | Launch plans with Cradle | target | missing | | Not built: no launch plans. |
-| `STUMP-LAUNCH-002` | Product Hunt launch | target | partial | `tests/stump/launches.test.mjs`; `src/stump/handoffs/ui/ProductHunt.tsx` | Covers the six kit fields, a named maker hand-off, a launch URL confirmed by the maker and checked by host and path, and linked announcement drafts. Other fields in Product Hunt's submission form and follow-up comment replies are still prepared on Product Hunt. |
+| `STUMP-LAUNCH-002` | Product Hunt launch | target | partial | `tests/stump/launches.test.mjs`; `src/stump/handoffs/ui/ProductHunt.tsx` | Covers the required submission details, a named maker hand-off, launch URL verification with approved API access or maker confirmation, and linked company announcement drafts. Optional submission fields and follow-up comment replies are still prepared on Product Hunt. |
 | `STUMP-LAUNCH-003` | Show HN | target | missing | | Not built: no Show HN plan. |
 | `STUMP-LAUNCH-004` | Directory submissions | target | missing | | Not built: no directory submissions. |
 | `STUMP-PITCH-001` | Journalists, publications and podcasts | target | partial | `agent-surface.json` journey steps publication, journalist; held-out acceptance A06 | A publication listing its journalists and past coverage (point 4) is not built. |

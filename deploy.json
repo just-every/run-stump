@@ -85,6 +85,11 @@
       "binding": "AI_API_KEY",
       "environment": "AI_API_KEY",
       "optional": true
+    },
+    {
+      "binding": "STUMP_PRODUCT_HUNT_TOKEN",
+      "environment": "STUMP_PRODUCT_HUNT_TOKEN",
+      "optional": true
     }
   ]
 }

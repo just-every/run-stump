@@ -11,7 +11,7 @@ import { extractUrls } from '../lib/text/index.ts'
 import { EDITORS } from '../people/roles.ts'
 import { notActiveReason, readPerson } from '../people/store.ts'
 import { placeKey, type VenueRow } from '../venues/model.ts'
-import { PRODUCT_HUNT_GUIDE, PRODUCT_HUNT_HOME, productHuntLaunchUrl, type ProductHuntKit } from './product-hunt.ts'
+import { PRODUCT_HUNT_FIELDS, PRODUCT_HUNT_GUIDE, PRODUCT_HUNT_HOME, productHuntLaunchUrl, type ProductHuntKit } from './product-hunt.ts'
 
 export const LAUNCH_TOOL = 'stump.launches.kit'
 const PLATFORM = 'producthunt'
@@ -21,6 +21,17 @@ const venueRules = JSON.stringify({ posting: { value: 'members_only', source_url
 function nonblank(value: string, field: string) {
   const clean = value.trim()
   if (!clean) refuse('invalid_arguments', { field, reason: 'Fill in ' + field.replace(/_/g, ' ') + '.' })
+  return clean
+}
+
+function kitUrl(value: string, field: string, label: string) {
+  const clean = nonblank(value, field)
+  const address = extractUrls(clean, { bare: false }).find(link => link.url === clean)
+  if (!address || !/^https:\/\//i.test(clean)) {
+    refuse('invalid_arguments', { field, reason: `Give ${label} a full HTTPS address.`, source: PRODUCT_HUNT_FIELDS })
+  }
+  const url = new URL(clean)
+  if (url.username || url.password) refuse('invalid_arguments', { field, reason: `Remove the credentials from ${label}'s address.` })
   return clean
 }
 
@@ -34,18 +45,21 @@ export async function screenText(ctx: ActionContext, action: string, field: stri
 
 export async function readKit(ctx: ActionContext, args: Args) {
   const input = args.kit as ProductHuntKit
+  if (!input.product_url || !input.logo_url) {
+    const field = !input.product_url ? 'product_url' : 'logo_url'
+    refuse('invalid_arguments', { field, reason: `Add the ${field === 'product_url' ? 'product link' : 'logo link'} required by Product Hunt.`, source: PRODUCT_HUNT_FIELDS })
+  }
   const kit: ProductHuntKit = {
+    product_url: kitUrl(input.product_url, 'product_url', 'the product'),
+    logo_url: kitUrl(input.logo_url, 'logo_url', 'the logo'),
     name: nonblank(input.name, 'name'),
     tagline: nonblank(input.tagline, 'tagline'),
     description: nonblank(input.description, 'description'),
-    gallery: input.gallery.map((image, index) => {
-      const address = extractUrls(image.url, { bare: false }).find(link => link.url === image.url)
-      if (!address || !/^https:\/\//i.test(address.url) || new URL(address.url).username || new URL(address.url).password) {
-        refuse('invalid_arguments', { field: 'gallery', reason: `Give gallery image ${index + 1} a full HTTPS address.` })
-      }
-      return { url: address.url, alt_text: nonblank(image.alt_text, 'alt_text') }
-    }),
-    topics: [...new Set(input.topics.map(topic => nonblank(topic, 'topics')))],
+    gallery: input.gallery.map((image, index) => ({ url: kitUrl(image.url, 'gallery', `gallery image ${index + 1}`), alt_text: nonblank(image.alt_text, 'alt_text') })),
+    topics: [...new Set(input.topics.map(topic => {
+      if (/[\r\n]/.test(topic.trim())) refuse('invalid_arguments', { field: 'topics', reason: 'Put each topic on one line.' })
+      return nonblank(topic, 'topics')
+    }))],
     maker_comment: nonblank(input.maker_comment, 'maker_comment'),
   }
   for (const field of ['name', 'tagline', 'description', 'maker_comment'] as const) await screenText(ctx, String(args.action), field, kit[field])

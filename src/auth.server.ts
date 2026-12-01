@@ -53,6 +53,8 @@ export interface Bindings {
  RER_OWNER_CLAIM_PUBLIC_KEYS?: string
  /** Local runtimes only (.dev.vars): the origin every outbound network request goes to. Build and deploy refuse it. */
  STUMP_NETWORK_EDGE?: string
+ /** Optional Product Hunt public-read token approved for this installation's use. */
+ STUMP_PRODUCT_HUNT_TOKEN?: string
 }
 
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env

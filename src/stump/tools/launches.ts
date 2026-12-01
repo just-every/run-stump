@@ -8,8 +8,9 @@ const text = (maxLength: number): JsonSchema => ({ type: 'string', minLength: 1,
 const id = text(80)
 const kit: JsonSchema = {
   type: 'object', additionalProperties: false,
-  required: ['name', 'tagline', 'description', 'gallery', 'topics', 'maker_comment'],
+  required: ['product_url', 'logo_url', 'name', 'tagline', 'description', 'gallery', 'topics', 'maker_comment'],
   properties: {
+    product_url: text(2048), logo_url: text(2048),
     name: text(KIT_LIMITS.name), tagline: text(KIT_LIMITS.tagline), description: text(KIT_LIMITS.description),
     gallery: { type: 'array', minItems: 1, maxItems: KIT_LIMITS.gallery, items: {
       type: 'object', additionalProperties: false, required: ['url', 'alt_text'],

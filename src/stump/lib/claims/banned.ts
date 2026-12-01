@@ -304,6 +304,7 @@ export interface TextFinding {
 const VOTE_REQUEST_PATTERNS: RegExp[] = [
   /\b(?:please\s+|pls\s+|kindly\s+)?(?:up-?vot(?:e|es|ed|ing))\b/giu,
   /\b(?:vote|voting)\s+(?:for|on)\s+(?:us|me|it|this|our|my|the launch|the product)\b/giu,
+  /\b(?:please\s+vote|cast\s+(?:a|your)\s+vote|vote\s+(?:on|at)\s+(?:product\s*hunt|hacker\s*news))\b/giu,
   /\b(?:give|show|send)\s+(?:us|me|it|this)\s+(?:an?\s+)?(?:up-?vote|vote|boost|push|bump)\b/giu,
   /\byour\s+(?:up-?)?vote\b/giu,
   /\b(?:hit|click|tap|smash|press)\s+(?:the\s+)?(?:up-?vote|arrow|triangle|up arrow|vote button)\b/giu,

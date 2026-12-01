@@ -56,7 +56,7 @@ export const handoffTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.handoffs.check_link', title: 'Record and check a posted link',
-  description: 'Record the link to a hand-off\'s post. Stump checks the link is on the venue, confirms the post and its author through the network where it has a public API (Bluesky, Mastodon, X, Hacker News), records Reddit, LinkedIn and members-only links as confirmed by the person, writes the ledger entry and marks the hand-off posted.',
+  description: 'Record the link to a hand-off\'s post. Stump checks the link is on the venue, confirms the post and its author through the network where supported, writes the ledger entry and marks the hand-off posted. For a Product Hunt launch, the named maker records the link and Stump checks it with Product Hunt when API access is configured.',
   scope: 'stump:handoffs', classes: ['standard', 'external'], clauses: ['STUMP-HANDOFF-002'],
   actions: {
     record: strict({

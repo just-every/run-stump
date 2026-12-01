@@ -4,6 +4,7 @@
 // result, and stores its outcome in the item's flags as {code, blocking, ...facts}.
 import { bannedAct, checkClaims, checkDisclosure, claimsUsed, extractMentions, screenDraftForVenue, type ClaimFinding, type MentionSet } from '../lib/claims/index.ts'
 import { countText, extractUrls, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
+import { productHuntLaunchUrl } from '../launches/product-hunt.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
@@ -185,8 +186,12 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   // The Product Hunt rules follow a launch announcement onto the company's own accounts.
   const launchUrl = draft.options?.product_hunt_launch_url
   const voteVenue = typeof launchUrl === 'string' ? 'producthunt' : venue?.platform
-  if (typeof launchUrl === 'string' && !extractUrls(text, { bare: false }).some(link => link.url === launchUrl)) {
-    flags.push({ code: 'launch_link_missing', blocking: true, url: launchUrl })
+  if (typeof launchUrl === 'string') {
+    const links = extractUrls(text, { bare: false }).map(link => productHuntLaunchUrl(link.url))
+    if (!links.includes(launchUrl)) flags.push({ code: 'launch_link_missing', blocking: true, url: launchUrl })
+    const other = links.find(link => link && link !== launchUrl)
+    if (other) flags.push({ code: 'launch_link_conflict', blocking: true, url: launchUrl, other_url: other })
+    if (account && account.owner_kind !== 'company') flags.push({ code: 'launch_company_account', blocking: true })
   }
   for (const finding of voteVenue ? screenDraftForVenue(text, voteVenue) : []) {
     const act = bannedAct(finding.act)

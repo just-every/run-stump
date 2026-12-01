@@ -29,7 +29,7 @@ async function draftAlone(itemId: string, accounts: Account[]): Promise<Variant>
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
   return { item_id: item.id, network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
-    handle: account?.handle ?? null, account_name: account?.display_name ?? null,
+    company_only: typeof item.options.product_hunt_launch_url === 'string', handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
 
@@ -119,6 +119,8 @@ function ComposePage() {
   useEffect(() => { if (preview?.master.sources[0]) setSource(preview.master.sources[0].url) }, [preview?.master.id])
 
   const accounts = data?.accounts ?? []
+  const postAccounts = accounts.filter(account => (!alone?.network || account.network === alone.network) &&
+    (!alone?.company_only || account.owner_kind === 'company' && account.state === 'connected'))
   const chosen = preview ? preview.master.account_ids : picked
   const allVariants = preview?.items ?? (alone ? [alone] : [])
   const open = !!(preview || alone)
@@ -299,9 +301,9 @@ function ComposePage() {
       {alone ? <div className="st-compose">
         <section className="st-card" aria-labelledby="variants-title">
           <h2 className="st-card-head" id="variants-title"><Disc icon="pencil" />{alone.handle ? accountLabel({ handle: alone.handle, network: alone.network ?? '', display_name: alone.account_name }) : alone.network ? `${networkName(alone.network)} post` : 'Draft'}</h2>
-          {!alone.account_id && !GONE[alone.state] ? accounts.length ? <div className="st-form st-compose-from">
+          {!alone.account_id && !GONE[alone.state] ? postAccounts.length ? <div className="st-form st-compose-from">
             <SelectField label="Post from" value={postFrom} onChange={event => setPostFrom(event.target.value)}>
-              <option value="">Choose an account</option>{accounts.filter(account => !alone.network || account.network === alone.network).map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
+              <option value="">Choose an account</option>{postAccounts.map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
           {GONE[alone.state] ? null : aimForm([alone])}
           <div className="st-variants">{variantCards}</div>

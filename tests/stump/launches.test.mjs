@@ -6,6 +6,8 @@ import { stump } from './instance.mjs'
 const GUIDE = 'https://www.producthunt.com/launch'
 const launchTool = 'stump.launches.kit'
 const kit = {
+  product_url: 'https://brightwell.example/',
+  logo_url: 'https://assets.example/logo.png',
   name: 'Brightwell',
   tagline: 'A quieter booking calendar',
   description: 'Organize appointments and reminders in one calendar.',
@@ -65,16 +67,19 @@ test('a Product Hunt kit reaches the named maker and the company drafts an annou
   assert.equal(blockedMaker.body.source, GUIDE)
   assert.match(blockedMaker.body.reason, /personal account/)
   for (const fields of [
-    { name: 'x'.repeat(41) }, { tagline: 'x'.repeat(61) }, { description: 'x'.repeat(261) },
+    { name: 'x'.repeat(41) }, { tagline: 'x'.repeat(61) }, { description: 'x'.repeat(501) }, { maker_comment: 'x'.repeat(5001) },
+    { product_url: undefined }, { logo_url: undefined }, { logo_url: 'http://assets.example/logo.png' },
     { gallery: [{ url: 'https://assets.example/agenda.png', alt_text: '' }] },
     { gallery: [{ url: 'javascript:alert(1)', alt_text: 'An agenda' }] },
     { topics: ['Calendar', 'Productivity', 'Design', 'Business'] },
   ]) assert.equal((await prepare(maker.id, fields)).body.code, 'invalid_arguments', JSON.stringify(fields))
 
-  const upvotes = await prepare(maker.id, { maker_comment: 'Please upvote us on Product Hunt.' })
-  assert.equal(upvotes.body.code, 'act_refused')
-  assert.equal(upvotes.body.rule, 'D-4')
-  assert.equal(upvotes.body.source, GUIDE)
+  for (const maker_comment of ['Please upvote us on Product Hunt.', 'Cast a vote to help Brightwell.', 'Vote on Product Hunt today.']) {
+    const upvotes = await prepare(maker.id, { maker_comment })
+    assert.equal(upvotes.body.code, 'act_refused')
+    assert.equal(upvotes.body.rule, 'D-4')
+    assert.equal(upvotes.body.source, GUIDE)
+  }
   assert.equal(ok(await app.action('owner', 'stump.handoffs.manage', { action: 'queue' })).total, 0)
 
   assert.equal((await app.json('owner', '/agents/api/policy', { document: {
@@ -96,8 +101,8 @@ test('a Product Hunt kit reaches the named maker and the company drafts an annou
   assert.equal((await app.action('Priya', 'stump.handoffs.manage', { action: 'get', handoff_id })).body.code, 'not_found')
   assert.equal((await app.request('Maya', `/app/handoffs/${handoff_id}`)).status, 200)
 
-  const edit = { action: 'edit', handoff_id, expected_revision: handoff.revision, kit: { ...kit, tagline: 'A calendar for small studios' } }
-  assert.equal(ok(await app.action('Maya', launchTool, edit)).launch_kit.tagline, edit.kit.tagline)
+  const edit = { action: 'edit', handoff_id, expected_revision: handoff.revision, kit: { ...kit, tagline: 'A calendar for small studios', description: 'b'.repeat(500) } }
+  assert.deepEqual(ok(await app.action('Maya', launchTool, edit)).launch_kit, edit.kit)
   assert.equal((await app.action('Maya', launchTool, edit)).body.code, 'revision_conflict')
 
   const announce = args => app.action('owner', launchTool, { action: 'announcement', handoff_id, account_id, ...args })
@@ -134,6 +139,9 @@ test('a Product Hunt kit reaches the named maker and the company drafts an annou
   assert.equal(item.text, `Come see Brightwell on Product Hunt.\n\n${launch}`)
   assert.equal(ok(await revise({ action: 'mark_ready' })).state, 'ready')
 
+  ok(await revise({ action: 'save', text: `See the launch. ${launch} https://www.producthunt.com/posts/another-product` }))
+  assert.ok((await revise({ action: 'mark_ready' })).body.flags.some(flag => flag.code === 'launch_link_conflict'))
+
   ok(await revise({ action: 'save', text: 'Please upvote Brightwell on Product Hunt.' }))
   const ready = await revise({ action: 'mark_ready' })
   assert.equal(ready.body.code, 'checks_failed')
@@ -144,4 +152,50 @@ test('a Product Hunt kit reaches the named maker and the company drafts an annou
   const legacyUrl = 'https://www.producthunt.com/posts/brightwell'
   const legacyRecord = ok(await app.action('Maya', 'stump.handoffs.check_link', { action: 'record', handoff_id: legacy.id, url: legacyUrl }))
   assert.equal(legacyRecord.url, legacyUrl)
+})
+
+test('the Product Hunt API confirms the public launch, rejects missing or future launches and records only one ledger entry', async t => {
+  const launch = 'https://www.producthunt.com/products/brightwell/launches/brightwell-calendar'
+  const checked = []
+  const app = await stump({ bindings: { STUMP_PRODUCT_HUNT_TOKEN: randomBytes(16).toString('hex') }, async edge(request) {
+    if (request.url !== 'https://api.producthunt.com/v2/api/graphql') return null
+    assert.equal(request.method, 'POST')
+    assert.ok(request.headers.get('authorization')?.startsWith('Bearer '))
+    const { query, variables: { slug } } = await request.json()
+    assert.match(query, /post\(slug: \$slug\)/)
+    checked.push(slug)
+    if (slug === 'missing') return Response.json({ data: { post: null } })
+    if (slug === 'unavailable') return new Response(null, { status: 503 })
+    const url = slug === 'upcoming' ? 'https://www.producthunt.com/posts/upcoming' : launch
+    return Response.json({ data: { post: {
+      slug, id: '12345', url, scheduledAt: slug === 'upcoming' ? '2099-01-01T00:01:00Z' : '2026-11-01T08:01:00Z',
+    } } })
+  } })
+  t.after(() => app.stop())
+  const owner = await app.owner()
+  const handoff = ok(await app.action('owner', launchTool, { action: 'prepare', person_id: owner.id, kit }))
+  const record = url => app.action('owner', 'stump.handoffs.check_link', { action: 'record', handoff_id: handoff.id, url })
+  assert.equal((await record('https://www.producthunt.com/@brightwell')).body.code, 'link_not_on_venue')
+  assert.deepEqual(checked, [])
+  assert.equal((await record('https://www.producthunt.com/posts/missing')).body.code, 'post_not_found')
+  assert.equal((await record('https://www.producthunt.com/posts/upcoming')).body.code, 'post_not_found')
+  assert.equal((await record('https://www.producthunt.com/posts/unavailable')).body.code, 'link_check_failed')
+  assert.equal((await record(launch.replace('/products/brightwell/', '/products/wrong-product/'))).body.code, 'post_not_found')
+  assert.equal(ok(await app.action('owner', 'stump.handoffs.manage', { action: 'get', handoff_id: handoff.id })).state, 'open')
+  assert.equal(ok(await app.action('owner', 'stump.ledger.search', { action: 'search' })).total, 0)
+
+  const queryLink = 'https://www.producthunt.com/products/brightwell?launch=brightwell-calendar&utm_source=test'
+  const attempts = await Promise.all([record(queryLink), record(queryLink)])
+  const result = ok(attempts.find(attempt => attempt.status === 200))
+  assert.equal(result.url, launch)
+  assert.equal(result.confirmation, 'network')
+  assert.ok(attempts.every(attempt => attempt.status === 200 || attempt.body.code === 'revision_conflict'))
+  const ledger = ok(await app.action('owner', 'stump.ledger.search', { action: 'search' }))
+  assert.equal(ledger.total, 1)
+  assert.equal(ledger.items[0].id, result.ledger_id)
+  assert.equal(ledger.items[0].network_id, '12345')
+  assert.equal(ledger.items[0].url, launch)
+  const reads = checked.length
+  assert.equal(ok(await record('https://www.producthunt.com/posts/brightwell-calendar')).repeated, true)
+  assert.equal(checked.length, reads)
 })

@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
-import { KIT_LIMITS, PRODUCT_HUNT_GUIDE, type ProductHuntKit } from '../../launches/product-hunt.ts'
+import { KIT_LIMITS, PRODUCT_HUNT_FIELDS, PRODUCT_HUNT_GUIDE, type ProductHuntKit } from '../../launches/product-hunt.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../../people/roles.ts'
 import { runAction } from '../../ui/api.ts'
 import { Outcome, useLoaded } from '../../ui/kit.tsx'
@@ -27,6 +27,8 @@ function useLaunchAction() {
 function KitFields({ kit }: { kit?: ProductHuntKit }) {
   const [gallery, setGallery] = useState(() => (kit?.gallery ?? [null]).map((image, index) => ({ key: String(index), image })))
   return <>
+    <label className="st-field">Product URL<input name="product_url" type="url" required maxLength={2048} defaultValue={kit?.product_url} /></label>
+    <label className="st-field">Logo URL<input name="logo_url" type="url" required maxLength={2048} defaultValue={kit?.logo_url} /></label>
     <label className="st-field">Product name<input name="name" required maxLength={KIT_LIMITS.name} defaultValue={kit?.name} /></label>
     <label className="st-field">Tagline<input name="tagline" required maxLength={KIT_LIMITS.tagline} defaultValue={kit?.tagline} /></label>
     <label className="st-field">Description<textarea name="description" rows={4} required maxLength={KIT_LIMITS.description} defaultValue={kit?.description} /></label>
@@ -39,7 +41,7 @@ function KitFields({ kit }: { kit?: ProductHuntKit }) {
       </div>)}
       <button className="st-button small" type="button" disabled={gallery.length >= KIT_LIMITS.gallery} onClick={() => setGallery([...gallery, { key: crypto.randomUUID(), image: null }])}>Add image</button>
     </fieldset>
-    <label className="st-field">Topics<input name="topics" required maxLength={KIT_LIMITS.topics * (KIT_LIMITS.topic + 2)} defaultValue={kit?.topics.join(', ')} placeholder="Up to 3, separated by commas" /></label>
+    <label className="st-field">Topics<textarea name="topics" rows={3} required maxLength={KIT_LIMITS.topics * (KIT_LIMITS.topic + 2)} defaultValue={kit?.topics.join('\n')} placeholder="Up to 3, one per line" /></label>
     <label className="st-field">Maker comment<textarea name="maker_comment" rows={5} required maxLength={KIT_LIMITS.maker_comment} defaultValue={kit?.maker_comment} /></label>
   </>
 }
@@ -47,9 +49,10 @@ function KitFields({ kit }: { kit?: ProductHuntKit }) {
 function formKit(form: FormData): ProductHuntKit {
   const alts = form.getAll('alt_text')
   return {
+    product_url: String(form.get('product_url')), logo_url: String(form.get('logo_url')),
     name: String(form.get('name')), tagline: String(form.get('tagline')), description: String(form.get('description')),
     gallery: form.getAll('image_url').map((url, index) => ({ url: String(url), alt_text: String(alts[index]) })),
-    topics: String(form.get('topics')).split(',').map(topic => topic.trim()).filter(Boolean),
+    topics: String(form.get('topics')).split(/\r?\n/).map(topic => topic.trim()).filter(Boolean),
     maker_comment: String(form.get('maker_comment')),
   }
 }
@@ -89,7 +92,7 @@ function StartForm({ person, onCancel }: { person: { id: string; role: string };
     && (EDITORS.includes(person.role as Role) || member.id === person.id))
   return <section className="st-ho-card" aria-labelledby="ph-prepare">
     <h2 className="st-panel-title" id="ph-prepare">Product Hunt launch kit</h2>
-    <p>The maker schedules the launch from their own account. <a href={PRODUCT_HUNT_GUIDE} target="_blank" rel="noreferrer">Product Hunt launch guide</a></p>
+    <p>The maker schedules the launch from their own account. <a href={PRODUCT_HUNT_FIELDS} target="_blank" rel="noreferrer">Product Hunt submission requirements</a></p>
     {error ? <p className="st-error" role="alert">{error}</p> : null}
     {makers ? <KitForm label="Hand off to maker" onCancel={onCancel} onSave={async (kit, form, run) => {
       const due = String(form.get('due_at'))
@@ -121,6 +124,8 @@ export function ProductHuntBrief({ handoff, role, mine, onChanged }: {
         }
       }} /> : <>
         <dl className="st-ho-launch-details">
+          {kit.product_url ? <><dt>Product URL</dt><dd><a href={kit.product_url} target="_blank" rel="noreferrer">{kit.product_url}</a></dd></> : null}
+          {kit.logo_url ? <><dt>Logo</dt><dd><a href={kit.logo_url} target="_blank" rel="noreferrer">Open logo</a></dd></> : null}
           <dt>Product name</dt><dd>{kit.name}</dd>
           <dt>Tagline</dt><dd>{kit.tagline}</dd>
           <dt>Description</dt><dd>{kit.description}</dd>

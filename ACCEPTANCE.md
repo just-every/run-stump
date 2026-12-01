@@ -1745,7 +1745,7 @@ Core · target · **partial** · From new · Rules D-1, D-4 · Register R-7
 5. A company account cannot be named as a maker.
 
 **Evidence.** `tests/stump/launches.test.mjs`; `src/stump/handoffs/ui/ProductHunt.tsx`
-**Gap.** Covers the six kit fields, a named maker hand-off, a launch URL confirmed by the maker and checked by host and path, and linked announcement drafts. Other fields in Product Hunt's submission form and follow-up comment replies are still prepared on Product Hunt.
+**Gap.** Covers the required submission details, a named maker hand-off, launch URL verification with approved API access or maker confirmation, and linked company announcement drafts. Optional submission fields and follow-up comment replies are still prepared on Product Hunt.
 
 #### STUMP-LAUNCH-003 — Show HN
 

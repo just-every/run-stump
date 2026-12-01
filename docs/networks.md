@@ -56,7 +56,7 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 | Threads | Threads API for the company's profiles; otherwise person-confirmed |
 | Hacker News | Algolia HN API item and author |
 | GitHub | REST API |
-| Product Hunt | Product Hunt API |
+| Product Hunt launch kits | Product Hunt API with approved access. Otherwise, Stump checks the launch URL format and records the named maker's confirmation. |
 | DEV | DEV API |
 | YouTube | oEmbed or the Data API |
 | Stack Exchange | Stack Exchange API |
@@ -65,3 +65,5 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 | LinkedIn | Person-confirmed; no request to linkedin.com |
 | Members-only venues (Slack, Discord, private forums) | Person-confirmed |
 | Other public pages | Person-confirmed unless the venue's recorded terms allow a single fetch |
+
+For Product Hunt API checks, set the installation's optional Worker secret `STUMP_PRODUCT_HUNT_TOKEN` to a public-read token. Product Hunt asks businesses to obtain permission before using its API. A configured check that fails leaves the hand-off open. See the [Product Hunt API documentation](https://www.producthunt.com/v2/docs).

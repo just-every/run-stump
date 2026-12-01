@@ -5,7 +5,8 @@
 import { shortContent } from './link-content.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
-import { PRODUCT_HUNT_GUIDE, productHuntLaunchUrl } from '../launches/product-hunt.ts'
+import { checkProductHuntLaunch } from '../launches/check.ts'
+import { PRODUCT_HUNT_GUIDE, productHuntLaunchSlug, productHuntLaunchUrl } from '../launches/product-hunt.ts'
 import { tagOwnLinks } from '../links/index.ts'
 import { readPerson } from '../people/store.ts'
 import { annotateLedgerEntry } from '../stack/index.ts'
@@ -24,6 +25,9 @@ export async function linkClasses(args: Args, ctx: ActionContext) {
   const row = await handoffOrRefuse(ctx, args.handoff_id)
   if (row.launch_kit) {
     await launchRecorder(ctx, row)
+    if (ctx.env.STUMP_PRODUCT_HUNT_TOKEN?.trim() && row.state !== 'posted') {
+      return [{ class: 'external' as const, facts: { measure: 1, counterparty: 'known' as const, provider: 'Product Hunt' } }]
+    }
     return [{ class: 'standard' as const, facts: { measure: 1 } }]
   }
   const venue = await venueOrRefuse(ctx.db, row.venue_id), method = venueMethod(venue)
@@ -66,11 +70,13 @@ export async function record(args: Args, ctx: ActionContext) {
   if (launch) await launchRecorder(ctx, row!)
   const launchUrl = launch ? productHuntLaunchUrl(String(args.url)) : null
   if (launch && !launchUrl) refuse('link_not_on_venue', { field: 'url', reason: 'Paste the public Product Hunt launch page address. It uses /posts/… or /products/…/launches/….' })
-  const link = parseLink(launchUrl ?? String(args.url))
+  let link = parseLink(launchUrl ?? String(args.url))
   await agentLimits(ctx, row!, venue, args)
   // STUMP-HANDOFF-002.8: the same link twice has one effect; a different one asks which is the post.
   if (row!.state === 'posted') {
-    if (sameLink(row!.url!, link.href)) return answer(row!, { repeated: true })
+    const launchAlias = launch && row!.confirmation === 'network' && (row!.url!.includes('/posts/') || link.pathname.startsWith('/posts/'))
+      && productHuntLaunchSlug(row!.url!) === productHuntLaunchSlug(link.href)
+    if (sameLink(row!.url!, link.href) || launchAlias) return answer(row!, { repeated: true })
     refuse('link_conflict', { handoff_id: row!.id, recorded_url: row!.url, url: link.href, reason: 'This hand-off already has a posted link. Which is the post?' })
   }
   if (row!.state !== 'open') {
@@ -85,10 +91,13 @@ export async function record(args: Args, ctx: ActionContext) {
   // D-2: words that name the product say how the person is connected before they are recorded as posted, checked before any request.
   if (ownWords !== null) await recordedDisclosure(ctx.db, row!, ownWords, 'own_words', methodFor(venue, link).network, ctx.now())
 
+  const launchPost = launchUrl ? await checkProductHuntLaunch(ctx.env, launchUrl, ctx.now()) : null
+  if (launchPost) link = new URL(launchPost.url)
   const checked: Checked = launch
-    ? { network: 'producthunt', method: 'person', confirmation: 'person', network_id: null, author: null, text: null, posted_at: null }
+    ? { network: 'producthunt', method: 'person', confirmation: launchPost ? 'network' : 'person',
+      network_id: launchPost?.id ?? null, author: null, text: null, posted_at: launchPost?.posted_at ?? null }
     : await checkLink(ctx.env, venue, link)
-  if (checked.confirmation === 'network') {
+  if (!launch && checked.confirmation === 'network') {
     const member = (await memberOf(ctx.db, venue.id, row!.person_id)).member
     if (!member || !await authorMatches(ctx.env, checked, member.handle, link.hostname)) {
       const author = checked.author_handle ?? checked.author
