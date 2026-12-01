@@ -9,8 +9,8 @@ import { readPerson } from '../people/store.ts'
  */
 export async function recheckItems(db: D1Database, ids: string[], now: number): Promise<void> {
   if (!ids.length) return
-  const rows = (await db.prepare(`SELECT id,format,network,account_id,venue_id,person_id,product_id,master_id,text,parts,reply_to,options FROM stump_items WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids)
-    .all<{ id: string; format: string; network: string | null; account_id: string | null; venue_id: string | null; person_id: string; product_id: string | null; master_id: string | null; text: string | null; parts: string | null; reply_to: string | null; options: string }>()).results
+  const rows = (await db.prepare(`SELECT id,format,network,account_id,venue_id,person_id,product_id,master_id,text,parts,reply_to,options,inbox_template_id FROM stump_items WHERE id IN (${ids.map(() => '?').join(',')})`).bind(...ids)
+    .all<{ id: string; format: string; network: string | null; account_id: string | null; venue_id: string | null; person_id: string; product_id: string | null; master_id: string | null; text: string | null; parts: string | null; reply_to: string | null; options: string; inbox_template_id: string | null }>()).results
   const brand = await loadBrand(db), statements: D1PreparedStatement[] = []
   for (const row of rows) {
     // Where the item is aimed (the post it answers, its thread) is read as a save reads it, so the venue's rules judge the same item.

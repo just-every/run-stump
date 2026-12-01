@@ -3,6 +3,7 @@
 // it names, so a person and an agent submitting the same item get the same
 // result, and stores its outcome in the item's flags as {code, blocking, ...facts}.
 import { bannedAct, checkClaims, checkDisclosure, claimsUsed, extractMentions, screenDraftForVenue, type ClaimFinding, type MentionSet } from '../lib/claims/index.ts'
+import { matchingTemplate, sameTemplate } from '../inbox/templates.ts'
 import { countText, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
@@ -53,6 +54,7 @@ export interface CheckResult {
   counts: Array<TextCount & { part?: number }>
   disclosure: { required: boolean; status: string; because: string[] }
   duplicates: Array<{ id: string; kind: 'item' | 'ledger'; score: number; url: string | null }>
+  inbox_template_id: string | null
   claims_used: string[]
   /** The venue rule that holds the item where it is aimed, if any (D-3, STUMP-VENUE-002.3). */
   venue_hold: (VenueHold & { venue_id: string; venue_name: string }) | null
@@ -97,9 +99,11 @@ const QUEUED = "('ready','scheduled','posting','posted','partly_posted','paused'
 async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDays: number) {
   const since = now - windowDays * 86_400_000
   const [items, ledger] = await db.batch([
-    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.inbox_template_id,i.url,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
+    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.url,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind,
+      ${sameTemplate('i.inbox_template_id', '?')} AS same_template
       FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
-      WHERE i.state IN ${QUEUED} AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
+      WHERE i.state IN ${QUEUED} AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`)
+      .bind(draft.inbox_template_id ?? null, draft.inbox_template_id ?? null, draft.id ?? '', since),
     db.prepare(`SELECT l.id,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
       WHERE l.state IN ('posted','uncertain') AND l.text IS NOT NULL AND COALESCE(l.item_id,'')<>? AND COALESCE(l.posted_at,l.created_at)>=?`).bind(draft.id ?? '', since),
   ])
@@ -113,7 +117,7 @@ async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDay
   ]
   // An untouched saved reply also repeats when the author's name or product differs, even if it is short.
   const templateRepeats = draft.inbox_template_id ? (items!.results as Row[])
-    .filter(row => row.account_id === draft.account_id && row.inbox_template_id === draft.inbox_template_id).slice(0, 5)
+    .filter(row => row.account_id === draft.account_id && row.same_template === 1).slice(0, 5)
     .map(row => ({ id: String(row.id), kind: 'item' as const, score: 1, url: (row.url as string | null) ?? null })) : []
   return { texts, kinds, templateRepeats }
 }
@@ -194,7 +198,10 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   }
 
   // Near-duplicates of what is queued or posted in the company's window (STUMP-TRUTH-004).
-  const earlier = await earlierTexts(db, draft, now, brand.window_days)
+  const replyUrl = (draft.reply_to as { url?: unknown } | null)?.url
+  const templateId = draft.inbox_template_id ?? (draft.format === 'reply' && draft.account_id && typeof replyUrl === 'string'
+    ? await matchingTemplate(db, draft.account_id, replyUrl, text, brand.products) : null)
+  const earlier = await earlierTexts(db, { ...draft, inbox_template_id: templateId }, now, brand.window_days)
   const repeat = nearDuplicates(text, earlier.texts, { window_days: brand.window_days, now: new Date(now).toISOString(),
     scope: { network: network ?? undefined, account_id: draft.account_id ?? undefined, venue_id: draft.venue_id ?? undefined, own_account: account?.owner_kind === 'company', group_id: draft.master_id ?? undefined } })
   const textRepeats = repeat.matches.map(match => {
@@ -202,15 +209,18 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
     return { id, kind: kind.kind, score: Math.round(match.score * 1000) / 1000, url: kind.url, ...(kind.handoff_id ? { handoff_id: kind.handoff_id } : {}) }
   })
   const duplicates = [...earlier.templateRepeats, ...textRepeats.filter(match => !earlier.templateRepeats.some(template => template.kind === match.kind && template.id === match.id))].slice(0, 5)
-  if (duplicates.length) flags.push({ code: 'near_duplicate', blocking: true, rule: 'STUMP-TRUTH-004', window_days: brand.window_days, matches: duplicates })
+  if (duplicates.length) flags.push(duplicateFlag(duplicates, brand.window_days))
 
   // A draft passes when nothing stops it and every claim it makes is matched (STUMP-BRAND-004.1, .4): a statement only flagged for a
   // person to back leaves it free to be marked ready, but it has not passed until someone backs or removes it.
   return {
     passed: !flags.some(flag => flag.blocking) && claimCheck.claims.every(finding => finding.status === 'matched'), claims: claimCheck.claims, mentions: claimCheck.mentions, flags, counts: counts.counts,
-    disclosure: { required: disclosure.required, status: disclosure.status, because: disclosure.because }, duplicates, claims_used: claimsUsed(claimCheck.claims), venue_hold: held,
+    disclosure: { required: disclosure.required, status: disclosure.status, because: disclosure.because }, duplicates, inbox_template_id: templateId, claims_used: claimsUsed(claimCheck.claims), venue_hold: held,
   }
 }
+
+export const duplicateFlag = (matches: CheckResult['duplicates'], windowDays: number): Flag =>
+  ({ code: 'near_duplicate', blocking: true, rule: 'STUMP-TRUTH-004', window_days: windowDays, matches })
 
 /** The check as both doors return it from stump.drafts.check run (V1: passed, claims, mentions, flags). */
 export const checkView = (result: CheckResult) => JSON.parse(JSON.stringify({

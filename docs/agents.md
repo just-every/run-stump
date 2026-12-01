@@ -83,8 +83,8 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
-| `stump.inbox.read` | `poll` (account_id), `list` (account_id), `check` (inbox_item_id, account_id, text, optional template_id and product_id) |
-| `stump.inbox.reply` | `reply` (inbox_item_id, account_id, text or generate, optional template_id and product_id) |
+| `stump.inbox.read` | `poll` (account_id), `list` (account_id), `check` (inbox_item_id, account_id, text) |
+| `stump.inbox.reply` | `reply` (inbox_item_id, account_id, text or generate) |
 | `stump.inbox.triage` | `template_list`, `template_save` (name, text), `template_fill` (inbox_item_id, account_id, template_id, product_id if the template uses `{{product}}`) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |

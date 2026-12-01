@@ -176,7 +176,6 @@ function Item({ item, account, mayAct, templates, onBack, onChange }: { item: In
   const reply = item.reply, posted = !!reply && ['posted', 'posting', 'scheduled', 'partly_posted', 'uncertain'].includes(reply.state)
   const [text, setText] = useState(reply && !posted ? reply.text ?? '' : '')
   const [checked, setChecked] = useState<Checked | null>(null)
-  const [inserted, setInserted] = useState<TemplateSelection | null>(null)
   const composer = useRef<HTMLTextAreaElement>(null)
   const { busy, message, run } = useRun()
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
@@ -187,11 +186,11 @@ function Item({ item, account, mayAct, templates, onBack, onChange }: { item: In
     if (!mayAct || !item.may_reply || !text.trim()) return
     let current = true
     const timer = setTimeout(() => {
-      runAction<Checked>('stump.inbox.read', { action: 'check', inbox_item_id: item.id, account_id: account.id, text, ...inserted })
+      runAction<Checked>('stump.inbox.read', { action: 'check', inbox_item_id: item.id, account_id: account.id, text })
         .then(result => { if (current) setChecked(result) }, () => { if (current) setChecked(null) })
     }, 400)
     return () => { current = false; clearTimeout(timer) }
-  }, [text, inserted, item.id, item.may_reply, account.id, mayAct])
+  }, [text, item.id, item.may_reply, account.id, mayAct])
 
   async function insert(selection: TemplateSelection) {
     setNote(null)
@@ -203,15 +202,13 @@ function Item({ item, account, mayAct, templates, onBack, onChange }: { item: In
     })
     if (!filled) return
     setText(filled)
-    setInserted(selection)
     composer.current?.focus()
   }
 
   async function send(generate: boolean) {
     setNote(null)
-    const done = await run(() => runAction<Replied>('stump.inbox.reply', { action: 'reply', inbox_item_id: item.id, account_id: account.id, idempotency_key: key(), ...(generate ? { generate: true } : { text, ...inserted }) }))
+    const done = await run(() => runAction<Replied>('stump.inbox.reply', { action: 'reply', inbox_item_id: item.id, account_id: account.id, idempotency_key: key(), ...(generate ? { generate: true } : { text }) }))
     if (!done) return
-    if (generate || done.posted) setInserted(null)
     if (done.step) { setText(done.text ?? ''); setNote({ text: 'X asks for its approval before an app posts AI-drafted replies, and it is not recorded for the company. Rewrite this in your own words, then reply.', error: false }) }
     else if (done.posted) { setText(''); setNote({ text: 'Replied. It is on the ledger.', error: false }) }
     else if (done.hold?.reason === 'near_duplicate') setNote({ text: 'Held: it nearly repeats an earlier post. Rewrite it to send.', error: true })
@@ -257,7 +254,10 @@ function Item({ item, account, mayAct, templates, onBack, onChange }: { item: In
       <textarea ref={composer} id={`reply-${item.id}`} placeholder="Write a reply…" value={text} maxLength={4000} readOnly={busy} onChange={event => setText(event.target.value)} />
       {reply?.hold && !posted && reply.state === 'held' ? <p className="st-note">{reply.hold && (reply.hold as { reason?: string }).reason === 'near_duplicate' ? 'Held: it nearly repeats an earlier post. Rewrite it to send.' : 'Held at X\'s approval step for AI-drafted replies. Write your own reply to send.'}</p> : null}
       {checked ? <ul className="st-inbox-checks" aria-label="Checks">
-        {blocking.length ? blocking.map((flag, index) => <li key={`${flag.code}-${index}`} className="bad">{flagLine(flag)}</li>)
+        {blocking.length ? blocking.map((flag, index) => <li key={`${flag.code}-${index}`} className="bad">{flagLine(flag)}
+          {flag.code === 'near_duplicate' ? flag.matches?.map((match, i) => match.url && /^https?:\/\//i.test(match.url)
+            ? <a key={`${match.kind}:${match.id}`} href={match.url} target="_blank" rel="noreferrer noopener"> · View match {i + 1}</a> : null) : null}
+        </li>)
           : <li className="ok">Claims, disclosure and repeats check out{account.network === 'x' && checked.charge_usd ? ` · X charges ${usd(checked.charge_usd)}` : ''}</li>}
       </ul> : null}
       {text.length ? <span className="st-meta st-inbox-count">{[...new Intl.Segmenter().segment(text)].length}{'\u00a0'}characters</span> : null}

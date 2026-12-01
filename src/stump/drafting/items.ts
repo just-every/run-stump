@@ -5,6 +5,7 @@
 // approval and the old one never posts (STUMP-SURFACE-009, D-2).
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
+import { replyWording } from '../inbox/templates.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
 import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
@@ -26,7 +27,8 @@ export const draftOf = (row: Row, next?: { text: string | null; parts: string[] 
   id: String(row.id), format: String(row.format), network: row.network as string | null, account_id: row.account_id as string | null, venue_id: row.venue_id as string | null,
   person_id: String(row.person_id), product_id: row.product_id as string | null, master_id: row.master_id as string | null,
   text: next ? next.text : row.text as string | null, parts: next ? next.parts : parse<string[] | null>(row.parts, null),
-  inbox_template_id: !next || next.text === row.text && !next.parts ? row.inbox_template_id as string | null : null,
+  inbox_template_id: !next || !next.parts && typeof next.text === 'string' && typeof row.text === 'string' && replyWording(next.text) === replyWording(row.text)
+    ? row.inbox_template_id as string | null : null,
   reply_to: parse(row.reply_to, null), options: parse(row.options, {}),
 })
 
@@ -42,7 +44,8 @@ export async function checkRow(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row)
  */
 export async function storeCheck(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row, check?: CheckResult) {
   const result = check ?? await checkRow(ctx, row)
-  await ctx.db.prepare('UPDATE stump_items SET flags=?,claims_used=? WHERE id=? AND revision=?').bind(JSON.stringify(result.flags), JSON.stringify(result.claims_used), row.id, row.revision).run()
+  await ctx.db.prepare('UPDATE stump_items SET flags=?,claims_used=?,inbox_template_id=? WHERE id=? AND revision=?')
+    .bind(JSON.stringify(result.flags), JSON.stringify(result.claims_used), result.inbox_template_id, row.id, row.revision).run()
   return result
 }
 
@@ -60,7 +63,7 @@ function nextState(current: ItemState, check: CheckResult, saved: boolean): Item
   return saved && ['ready', 'scheduled', 'paused', 'failed'].includes(current) ? 'draft' : current
 }
 /** The hold a check puts on an item, naming what holds it: the near-duplicate match, or the venue rule with its source (D-3). */
-export function holdOf(check: CheckResult, ownerId: string) {
+export function holdOf(check: Pick<CheckResult, 'duplicates' | 'venue_hold'>, ownerId: string) {
   if (check.duplicates.length) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${check.duplicates.map(match => `${match.kind} ${match.id}`).join(', ')}. Rewrite it to clear the hold.`, matches: check.duplicates, next_attempt_at: null })
   const venue = check.venue_hold
   return venue ? JSON.stringify({ owner_id: ownerId, reason: venue.rule, rule: venue.rule, detail: venue.reason, source_url: venue.source_url, venue_id: venue.venue_id, next_attempt_at: null }) : null
@@ -89,7 +92,7 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
         .bind(item.id, item.format, item.network, item.account_id, item.venue_id, item.person_id, item.product_id, item.master_id, state, item.parts?.length ? null : item.text,
           item.parts?.length ? JSON.stringify(item.parts) : null, JSON.stringify(check.flags), JSON.stringify(check.claims_used), JSON.stringify(item.sources ?? []),
           item.ai ? JSON.stringify(item.ai) : null, holdOf(check, item.person_id), item.recipient ? JSON.stringify(item.recipient) : null, item.subject ?? null,
-          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now, item.inbox_template_id ?? null),
+          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now, check.inbox_template_id),
       ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) VALUES(?,1,?,?,?,?,?)')
         .bind(item.id, item.parts?.length ? null : item.text, item.parts?.length ? JSON.stringify(item.parts) : null, ctx.person.id, ctx.agent?.id ?? null, now),
       ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) VALUES(?,?,NULL,?,?,?,?,?)")
@@ -110,7 +113,6 @@ export async function insertItems(ctx: ActionContext, items: NewItem[], before: 
 /** What a save writes: the text, and, when the item is aimed again, its venue, product and the routes the venue allows. */
 export interface SaveNext {
   text: string | null; parts: string[] | null; differs_from_master?: 0 | 1
-  inbox_template_id?: string | null
   aim?: { venue_id: string | null; product_id: string | null; routes: string[] }
 }
 
@@ -125,7 +127,6 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const aimed = next.aim ? { ...row, venue_id: next.aim.venue_id, product_id: next.aim.product_id } : row
   const routes = next.aim ? JSON.stringify(next.aim.routes) : row.routes ?? '[]'
   const draft: Draft = draftOf(aimed, next)
-  if (next.inbox_template_id !== undefined) draft.inbox_template_id = next.inbox_template_id
   const person = await readPerson(ctx.db, draft.person_id), now = ctx.now()
   const check = await checkDraft(ctx.db, brand, draft, person, now)
   // An imported post keeps waiting for the person's release through a rewrite; its flags name what the release will meet.
@@ -139,7 +140,7 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
     ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
       scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?,inbox_template_id=? WHERE id=? AND revision=?`)
       .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? row.hold : holdOf(check, draft.person_id),
-        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, draft.inbox_template_id ?? null, row.id, row.revision),
+        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, check.inbox_template_id, row.id, row.revision),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
     ...(state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)

@@ -256,7 +256,9 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   const row = await item(ctx, id)
   const pause = await pauseFor(ctx.db, row.account_id)
   if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
-  if (!await claim(ctx.db, row, from, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')) refuse('conflict', { item_id: row.id, state: (await readItem(ctx.db, row.id))?.state })
+  const claimed = await claim(ctx.db, row, from, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')
+  if (claimed === 'held') return { outcome: 'held' as const, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
+  if (claimed === 'conflict') refuse('conflict', { item_id: row.id, state: (await readItem(ctx.db, row.id))?.state })
   const outcome = await deliver(ctx.env, row, mover(ctx))
   return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
 }

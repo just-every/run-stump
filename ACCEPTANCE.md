@@ -1441,7 +1441,7 @@ Core · target · **partial** · From new · Rules D-2
 5. A reply sent by one person marks the item answered for the other at once.
 6. Time to first reply and to done match the fixture by person, account and week, counting only working hours.
 
-**Evidence.** `src/routes/app.inbox.tsx`; `tests/stump/inbox.test.mjs` "teammates fill saved replies, edit and send after the usual checks, and hold an untouched repeat"
+**Evidence.** `src/routes/app.inbox.tsx`; `tests/stump/inbox.test.mjs` "teammates fill saved replies, edit and send after the usual checks, and hold an untouched repeat" and "two prepared replies using the same unchanged template produce one post when sent together" (points 1–2)
 **Gap.** Presence, collision warnings, immediate updates for colleagues and working-hours response-time reporting remain open (points 3–6).
 
 #### STUMP-INBOX-005 — Likes, reposts and quotes by a person

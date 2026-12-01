@@ -174,6 +174,7 @@ test('people who engaged first with substance become offers to Orbit, signed, wi
 
 test('teammates fill saved replies, edit and send after the usual checks, and hold an untouched repeat', async () => {
   const product = ok(await inbox('stump.brand.manage', { action: 'product_create', name: 'Synthetic Canvas' }))
+  const otherProduct = ok(await inbox('stump.brand.manage', { action: 'product_create', name: 'Synthetic Easel' }))
   const tool = 'stump.inbox.triage'
   const editorEmail = app.email('inbox-editor')
   ok(await inbox('stump.team.manage', { action: 'invite', email: editorEmail, display_name: 'Synthetic Editor', role: 'editor', connection: 'employee' }))
@@ -186,15 +187,16 @@ test('teammates fill saved replies, edit and send after the usual checks, and ho
   x.mentions.push(...arrivals)
   ok(await inbox('stump.inbox.read', { action: 'poll', account_id: account.id }))
   const listed = ok(await inbox('stump.inbox.read', { action: 'list', account_id: account.id }))
-  const args = arrivals.map(arrival => ({ inbox_item_id: listed.items.find(item => item.network_id === arrival.id).id, account_id: account.id, template_id: saved.id, product_id: product.id }))
-  const fill = fields => inbox(tool, { action: 'template_fill', ...fields }).then(ok)
+  const args = arrivals.map(arrival => ({ inbox_item_id: listed.items.find(item => item.network_id === arrival.id).id, account_id: account.id }))
+  const fill = (fields, templateId = saved.id, productId = product.id) =>
+    inbox(tool, { action: 'template_fill', ...fields, template_id: templateId, product_id: productId }).then(ok)
   const check = (fields, text) => inbox('stump.inbox.read', { action: 'check', ...fields, text }).then(ok)
   const reply = (fields, text) => inbox('stump.inbox.reply', { action: 'reply', ...fields, text })
   const postsBefore = x.created.length
 
-  const missingProduct = await inbox(tool, { action: 'template_fill', ...args[0], product_id: undefined })
+  const missingProduct = await inbox(tool, { action: 'template_fill', ...args[0], template_id: saved.id })
   assert.deepEqual([missingProduct.body.code, missingProduct.body.field], ['invalid_arguments', 'product_id'])
-  const fromAgent = await app.mcp(agent.token, tool, { action: 'template_fill', ...args[0] })
+  const fromAgent = await app.mcp(agent.token, tool, { action: 'template_fill', ...args[0], template_id: saved.id, product_id: product.id })
   assert.deepEqual(fromAgent.error, null)
   const { text: filled } = fromAgent.result.structuredContent
   assert.equal(filled, 'Hi Synthetic Linh, from Synthetic Canvas!')
@@ -213,16 +215,47 @@ test('teammates fill saved replies, edit and send after the usual checks, and ho
   assert.equal(firstUse, 'Hi Synthetic Bo, from Synthetic Canvas!')
   const untouched = ok(await reply(args[1], firstUse))
   assert.equal(untouched.state, 'posted')
-  const secondUse = (await fill(args[2])).text
-  assert.equal(secondUse, 'Hi Synthetic Ana, from Synthetic Canvas!')
+  const copy = ok(await inbox(tool, { action: 'template_save', name: 'Another greeting', text: template }))
+  const secondUse = (await fill(args[2], copy.id, otherProduct.id)).text
+  assert.equal(secondUse, 'Hi Synthetic Ana, from Synthetic Easel!')
   assert.ok((await check(args[2], secondUse)).flags.some(flag => flag.code === 'near_duplicate'))
-  const repeat = ok(await reply(args[2], secondUse))
+  ok(await inbox('stump.accounts.connect', { action: 'record_label', account_id: account.id, automated_label: true, operator_bio: true }))
+  const sentByAgent = await app.mcp(agent.token, 'stump.inbox.reply', { action: 'reply', ...args[2], text: secondUse })
+  assert.equal(sentByAgent.error, null)
+  const repeat = sentByAgent.result.structuredContent
   assert.deepEqual([repeat.state, repeat.hold.reason, x.created.length], ['held', 'near_duplicate', postsBefore + 2])
-  assert.ok(repeat.hold.matches.some(match => match.id === untouched.item_id))
+  assert.ok(repeat.hold.matches.some(match => match.id === untouched.item_id && match.url === untouched.url))
 
-  const { inbox_item_id, account_id } = args[2]
-  const reopened = ok(await reply({ inbox_item_id, account_id }, secondUse))
+  const reopened = ok(await reply(args[2], secondUse.replace('!', '.')))
   assert.deepEqual([reopened.state, reopened.item_id, x.created.length], ['held', repeat.item_id, postsBefore + 2])
-  const personalised = ok(await reply({ inbox_item_id, account_id }, 'Happy to walk you through the options, Ana. What are you looking for?'))
+  const personalised = ok(await reply(args[2], 'Happy to walk you through the options, Ana. What are you looking for?'))
   assert.deepEqual([personalised.state, personalised.item_id, x.created.length], ['posted', repeat.item_id, postsBefore + 3])
+})
+
+test('two prepared replies using the same unchanged template produce one post when sent together', async () => {
+  const template = ok(await inbox('stump.inbox.triage', { action: 'template_save', name: 'Acknowledgement', text: 'Thanks, {{author}}!' }))
+  const arrivals = [PEOPLE.linh, PEOPLE.ana].map(person => post(person, `@${COMPANY.username} I found the answer!`))
+  x.mentions.push(...arrivals)
+  ok(await inbox('stump.inbox.read', { action: 'poll', account_id: account.id }))
+  const listed = ok(await inbox('stump.inbox.read', { action: 'list', account_id: account.id }))
+  const drafts = await Promise.all(arrivals.map(async arrival => {
+    const item = listed.items.find(item => item.network_id === arrival.id)
+    const target = { account_id: account.id, inbox_item_id: item.id }
+    const { text } = ok(await inbox('stump.inbox.triage', { action: 'template_fill', ...target, template_id: template.id }))
+    return ok(await inbox('stump.drafts.write', { action: 'create', account_id: account.id, format: 'reply', text, reply_to: { url: item.url } }))
+  }))
+  assert.deepEqual(drafts.map(draft => draft.state), ['draft', 'draft'])
+  const postsBefore = x.created.length
+  const replies = await Promise.all(drafts.map(draft => inbox('stump.items.schedule', { action: 'publish', item_id: draft.id }).then(ok)))
+  assert.deepEqual(replies.map(reply => reply.item.state).sort(), ['held', 'posted'])
+  assert.equal(replies.find(reply => reply.item.state === 'held').item.hold.reason, 'near_duplicate')
+  assert.equal(x.created.length, postsBefore + 1)
+})
+
+test('saved replies stay in the company installation that saved them', async t => {
+  const other = await stump()
+  t.after(() => other.stop())
+  await other.owner()
+  assert.ok(ok(await inbox('stump.inbox.triage', { action: 'template_list' })).total > 0)
+  assert.deepEqual(ok(await other.action('owner', 'stump.inbox.triage', { action: 'template_list' })), { items: [], total: 0 })
 })

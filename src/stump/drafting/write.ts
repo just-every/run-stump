@@ -175,7 +175,7 @@ async function contactFor(ctx: ActionContext, recipient: unknown) {
 }
 
 /** One item: written by hand, or drafted through the provider from a prompt or a source. */
-export async function createItem(ctx: ActionContext, args: Args, inboxTemplateId?: string | null) {
+export async function createItem(ctx: ActionContext, args: Args) {
   const item = await target(ctx, args, 'create', ctx.person.id)
   // A reply carries the thread it answers; a pitch its recipient and subject (STUMP-DRAFT-001.3-.4, STUMP-PITCH-001).
   if (item.format === 'reply' && typeof (args.reply_to as { url?: unknown } | undefined)?.url !== 'string') refuse('invalid_arguments', { field: 'reply_to', reason: 'A reply names the post it answers.' })
@@ -195,7 +195,7 @@ export async function createItem(ctx: ActionContext, args: Args, inboxTemplateId
   const id = crypto.randomUUID()
   const [check] = await insertItems(ctx, [{
     id, format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
-    text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: source ? [sourceRef(source)] : [], subject, inbox_template_id: inboxTemplateId ?? null,
+    text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: source ? [sourceRef(source)] : [], subject,
     recipient: recipient ? { contact_id: recipient.id, name: recipient.name, kind: recipient.kind, route: (recipient.contact_route as { kind?: string } | null)?.kind ?? null } : null,
     reply_to: args.reply_to ?? null, campaign: (args.campaign as string | undefined) ?? null, options: options(args),
   }])

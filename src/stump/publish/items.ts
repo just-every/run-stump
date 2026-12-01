@@ -6,7 +6,6 @@ const json = <T>(value: string | null): T | null => value ? JSON.parse(value) as
 const iso = (value: number | null) => value === null ? null : new Date(value).toISOString()
 
 export interface FullItemRow extends ItemRow {
-  inbox_template_id: string | null
   master_id: string | null; routes: string; sources: string; ai: string | null; url: string | null; network_id: string | null; time_zone: string | null
   posted_at: number | null; error: string | null; recipient: string | null; subject: string | null; differs_from_master: number; created_at: number; updated_at: number
 }

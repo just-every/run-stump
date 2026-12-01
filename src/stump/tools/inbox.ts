@@ -55,7 +55,7 @@ export const inboxTools: StumpTool[] = [{
     },
     check: {
       roles: EDITORS, read: true,
-      properties: { inbox_item_id: id, account_id: id, text, ...templateSelection }, required: ['inbox_item_id', 'account_id', 'text'],
+      properties: { inbox_item_id: id, account_id: id, text }, required: ['inbox_item_id', 'account_id', 'text'],
       classify: () => [{ class: 'standard' as const, facts: { measure: 1 } }],
       run: (args, ctx) => checkReply(ctx, args),
     },
@@ -67,7 +67,7 @@ export const inboxTools: StumpTool[] = [{
   actions: {
     reply: {
       roles: EDITORS,
-      properties: { inbox_item_id: id, account_id: id, text, generate: { type: 'boolean' }, ...templateSelection }, required: ['inbox_item_id', 'account_id'],
+      properties: { inbox_item_id: id, account_id: id, text, generate: { type: 'boolean' } }, required: ['inbox_item_id', 'account_id'],
       async classify(args, ctx) { const plan = await planReply(ctx, args); return replyClasses(plan, plan.generate ? await draftingHost(ctx.env, ctx.db) : null) },
       async summary(args, ctx) {
         const plan = await planReply(ctx, args)
@@ -99,6 +99,7 @@ export const inboxTools: StumpTool[] = [{
       roles: EDITORS, read: true,
       properties: { inbox_item_id: id, account_id: id, ...templateSelection }, required: ['template_id', 'inbox_item_id', 'account_id'],
       classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      target: args => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
       async run(args, ctx) { return fillTemplate(ctx.db, (await inboxItemOn(ctx, args)).inbox, args) },
     },
   },

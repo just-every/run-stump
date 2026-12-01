@@ -12,7 +12,7 @@ import { xPrices } from '../accounts/apps.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { checkDraft, checkView, loadBrand } from '../drafting/check.ts'
 import { createItem, screen } from '../drafting/write.ts'
-import { readItem as readDraft, saveItem } from '../drafting/items.ts'
+import { draftOf, readItem as readDraft, saveItem } from '../drafting/items.ts'
 import { moveItem, pauseFor, type ItemState } from '../items/state.ts'
 import { quoteXPost } from '../lib/x/index.ts'
 import { readPerson } from '../people/store.ts'
@@ -20,7 +20,6 @@ import { readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from '../publish/rules.ts'
 import { blockingFlags, commit, earlierReply, mover, prepare, sendNow } from '../publish/schedule.ts'
 import { ANSWERED, readInboxItem, type InboxRow } from './store.ts'
-import { fillTemplate } from './templates.ts'
 
 export const REPLY_TOOL = 'stump.inbox.reply'
 
@@ -31,16 +30,16 @@ export const NO_DM: RuleSource = UNENGAGED
 /** Draft states a new reply rewrites in place: nothing of it has gone out. */
 const PENDING: readonly ItemState[] = ['draft', 'ready', 'held', 'failed']
 
-export interface ReplyPlan { inbox: InboxRow; account: AccountRow; speaker: string; text: string | null; generate: boolean; gated: boolean; charge_micro: number; pending: FullItemRow | null; templateId: string | null }
+export interface ReplyPlan { inbox: InboxRow; account: AccountRow; speaker: string; text: string | null; generate: boolean; gated: boolean; charge_micro: number; pending: FullItemRow | null }
 
 /** The inbox item a call names, on the account it names. */
-export async function inboxItemOn(ctx: ActionContext, args: Args): Promise<{ inbox: InboxRow; account: AccountRow }> {
+export async function inboxItemOn(ctx: ActionContext, args: Args): Promise<{ inbox: InboxRow; account: AccountRow; speaker: string }> {
   const inbox = await readInboxItem(ctx.db, String(args.inbox_item_id))
   if (!inbox) refuse('not_found', { inbox_item_id: String(args.inbox_item_id) })
   if (args.account_id !== inbox.account_id) refuse('invalid_arguments', { field: 'account_id', reason: 'The post arrived on another account.', account_id: inbox.account_id })
   const account = await readAccount(ctx.db, inbox.account_id)
   if (!account) refuse('not_found', { account_id: inbox.account_id })
-  return { inbox, account }
+  return { inbox, account, speaker: speakerOf(ctx, account) }
 }
 
 /** Who a reply from this account speaks for: a personal account's own person, else the person answering. */
@@ -59,9 +58,8 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   const text = typeof args.text === 'string' ? args.text : null, generate = args.generate === true
   if (text !== null && generate) refuse('invalid_arguments', { field: 'generate', reason: 'Give your own text, or ask for a generated draft, not both.' })
   if (!generate && !text?.trim()) refuse('invalid_arguments', { field: 'text', reason: 'Write the reply, or ask for a generated draft.' })
-  const { inbox, account } = await inboxItemOn(ctx, args)
+  const { inbox, account, speaker } = await inboxItemOn(ctx, args)
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
-  const speaker = speakerOf(ctx, account)
   if (inbox.engaged_first !== 1) {
     await refuseAct(ctx, REPLY_TOOL, 'reply', UNENGAGED, { act: 'x_unengaged_reply', inbox_item_id: inbox.id, route: 'handoff' }, { author: inbox.author_handle, url: inbox.url })
   }
@@ -77,33 +75,28 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   const broken = ctx.agent ? agentRuleBroken(account) : null
   if (broken) await refuseAct(ctx, REPLY_TOOL, 'reply', broken.source, { account_id: account.id, reason: broken.reason })
   const pending = earlier && PENDING.includes(earlier.state) ? earlier : null
-  const templateId = text === null ? null : await unchangedTemplate(ctx.db, inbox, args, text, pending)
   // The claim, disclosure and limit checks stop a reply before anything is written, as they stop every other publish door
   // (item_flagged). A near-duplicate is the one finding that is written and held until rewritten (STUMP-TRUTH-004).
   if (text !== null) {
-    const flags = (await checkText(ctx, account, speaker, text, templateId, pending?.id)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
+    const flags = (await checkText(ctx, inbox, account, speaker, text, pending)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
     if (flags.length) refuse('item_flagged', { item_id: pending?.id ?? null, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })
   }
   // X keeps an AI-drafted reply for its own prior approval, which Stump has no record of yet (STUMP-CONNECT-002.3).
   const gated = generate && account.network === 'x'
   const charge_micro = text !== null && account.network === 'x' ? quoteXPost(text, await xPrices(ctx.db)).usd_micro : 0
-  return { inbox, account, speaker, text, generate, gated, charge_micro, pending, templateId }
+  return { inbox, account, speaker, text, generate, gated, charge_micro, pending }
 }
 
 /** Findings a reply is written and held for, rather than refused: it repeats something recent and waits for a rewrite. */
 const HELD = ['near_duplicate']
 
-async function unchangedTemplate(db: D1Database, inbox: InboxRow, args: Args, text: string, pending: FullItemRow | null) {
-  if (pending?.text?.trim() === text.trim() && pending.inbox_template_id) return pending.inbox_template_id
-  if (typeof args.template_id !== 'string') return null
-  const filled = await fillTemplate(db, inbox, args)
-  return filled.text === text.trim() ? args.template_id : null
-}
-
 /** The drafting module's full check of a reply's text from this account, for the person it speaks for. Writes nothing. */
-async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, templateId: string | null, itemId?: string) {
-  return checkDraft(ctx.db, await loadBrand(ctx.db), { ...(itemId ? { id: itemId } : {}), format: 'reply', network: account.network, account_id: account.id, venue_id: null, person_id: speaker,
-    product_id: null, master_id: null, text, parts: null, inbox_template_id: templateId }, await readPerson(ctx.db, speaker), ctx.now())
+async function checkText(ctx: ActionContext, inbox: InboxRow, account: AccountRow, speaker: string, text: string, pending: FullItemRow | null) {
+  const draft = pending && !pending.ai ? draftOf({ ...pending }, { text, parts: null }) : {
+    format: 'reply', network: account.network, account_id: account.id, venue_id: null, person_id: speaker,
+    product_id: null, master_id: null, text, parts: null, reply_to: { url: inbox.url },
+  }
+  return checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, draft.person_id), ctx.now())
 }
 
 /** The answered reply is this caller's own, with these words. */
@@ -155,10 +148,10 @@ export async function runReply(ctx: ActionContext, args: Args) {
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   } else if (plan.pending && !plan.pending.ai) {
     // A rewrite of a reply that has not gone out: the new text is checked again, and only a rewrite clears a hold.
-    await saveItem(ctx, await readDraft(ctx, plan.pending.id), { text: plan.text, parts: null, inbox_template_id: plan.templateId }, 'rewritten')
+    await saveItem(ctx, await readDraft(ctx, plan.pending.id), { text: plan.text, parts: null }, 'rewritten')
     itemId = plan.pending.id
   } else {
-    itemId = (await createItem(ctx, { ...base, text: plan.text }, plan.templateId)).id
+    itemId = (await createItem(ctx, { ...base, text: plan.text })).id
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   }
   await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=?').bind(itemId, inbox.id).run()
@@ -184,11 +177,11 @@ export async function runReply(ctx: ActionContext, args: Args) {
 
 /** The checks a reply's text meets, without writing anything: what the composer shows before Reply. */
 export async function checkReply(ctx: ActionContext, args: Args) {
-  const { inbox, account } = await inboxItemOn(ctx, args)
-  const speaker = speakerOf(ctx, account), text = String(args.text)
+  const { inbox, account, speaker } = await inboxItemOn(ctx, args)
+  const text = String(args.text)
   const earlier = inbox.reply_item_id ? await readItem(ctx.db, inbox.reply_item_id) : null
   const pending = earlier && PENDING.includes(earlier.state) ? earlier : null
-  const result = await checkText(ctx, account, speaker, text, await unchangedTemplate(ctx.db, inbox, args, text, pending), pending?.id)
+  const result = await checkText(ctx, inbox, account, speaker, text, pending)
   return {
     ...checkView(result), may_reply: inbox.engaged_first === 1 && !(earlier && (ANSWERED as readonly string[]).includes(earlier.state))
       && !(account.network === 'x' && await earlierReply(ctx.db, account.id, inbox.network_id, [inbox.reply_item_id])),
