@@ -88,7 +88,7 @@ function Listening() {
       {none ? mayEdit && !setAside
         ? <div className="st-card st-listen-first"><Editor role={role} onDone={async id => { await reload(); choose(id) }} onCancel={() => setSetAside(true)} /></div>
         : <Empty title="No watches yet" actions={mayEdit ? <button className="st-button primary" type="button" onClick={() => setSetAside(false)}>+ New watch</button> : undefined}>
-          A watch follows Hacker News, feeds, Bluesky and Mastodon for threads you could answer.</Empty> : null}
+          A watch follows Hacker News, feeds, Bluesky, Mastodon and public Discourse forums for threads you could answer.</Empty> : null}
       {watches.data && !none ? <div className="st-listen-grid">
         <div className="st-card" aria-label="Your watches">
           <h2>Your watches</h2>
@@ -135,14 +135,15 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
       result => pollWords(result, watch!))
     await onChange()
   }
-  const failing = watch.last_error
+  const discourseIssues = watch.sources.filter(source => source.kind === 'discourse' && (source.last_error || source.forum_retry_at))
+  const failing = discourseIssues.some(source => source.key === watch.last_error?.source) ? null : watch.last_error
   const showHn = watch.sources.some(source => source.hn_story_id)
   // Each thread is listed once, at its best finding's rank, saying how many more findings it holds; a finding opened by its
   // own link (an alert's) is always listed.
   const threads: Array<{ finding: FindingView; more: number }> = []
   const listed = new Map<string, { finding: FindingView; more: number }>()
   for (const finding of data?.items ?? []) {
-    const thread = showHn ? finding.url : finding.thread_url ?? finding.url, first = listed.get(thread)
+    const thread = showHn || finding.source === 'discourse' ? finding.url : finding.thread_url ?? finding.url, first = listed.get(thread)
     if (first && finding.id !== focus) { first.more += 1; continue }
     const row = { finding, more: 0 }
     if (!first) listed.set(thread, row)
@@ -157,6 +158,13 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     {onHistory ? <button className="st-button" type="button" onClick={onHistory}>{history ? 'Top findings' : 'Browse Brand24 history'}</button> : null}
     {!history ? <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p> : null}
     <Outcome message={message} />
+    {discourseIssues.map(source => <div key={source.key} className="st-banner error" role="status">
+      <strong>{source.url}{source.category ? ` · ${source.category}` : ''}</strong>
+      {source.last_error ? <p>{source.last_error.message}.</p> : null}
+      {source.forum_retry_at && source.last_error?.retry_at !== source.forum_retry_at
+        ? <p>The forum has asked Stump to wait.</p> : null}
+      {source.next_poll_at ? <span>Next check <time dateTime={source.next_poll_at}>{until(source.next_poll_at)}</time>.</span> : null}
+    </div>)}
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
     {focus && data && !data.items.some(finding => finding.id === focus) ? <p className="st-meta" role="status">This finding is no longer available in this watch.</p> : null}
@@ -203,14 +211,16 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const title = wordClip(showHn ? finding.text : finding.title || finding.text) || siteOf(finding.url)
   const source = KINDS[finding.source] ?? finding.source
   const date = finding.source === 'brand24' ? finding.published_at?.slice(0, 10) : ago(finding.published_at)
+  const isDiscoursePost = finding.source === 'discourse' && finding.kind === 'post'
+  const openLabel = showHn ? 'Reply on Hacker News ↗' : isDiscoursePost ? 'Open post ↗' : 'Open thread ↗'
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
   return <li className={focal ? 'st-finding focal' : 'st-finding'} id={`finding-${finding.id}`}>
     <span className="st-numeral" aria-hidden="true">{rank}</span>
     <div className="st-finding-body">
       <h3>{focal ? title : <button type="button" className="st-finding-title" onClick={onFocus}>{title}</button>}</h3>
-      <div className="st-meta">{focal ? <Parts parts={[source, date, finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
-        : [source, date, threadMore(inThread)].filter(Boolean).join(' · ')}</div>
+      <div className="st-meta">{focal ? <Parts parts={[source, finding.category?.name, date, finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
+        : [source, finding.category?.name, finding.source === 'discourse' ? finding.author : null, date, threadMore(inThread)].filter(Boolean).join(' · ')}</div>
       {shown.length ? <ul className="st-chips" aria-label="Why it ranks here">
         {shown.map(chip => <li className="st-chip" key={chip.label} title={chip.title}>{chip.label}</li>)}
         {more > 0 ? <li className="st-meta st-chip-more" title={chips.slice(1).map(chip => chip.label).join(', ')}>+{more} more {more === 1 ? 'reason' : 'reasons'}</li> : null}
@@ -222,14 +232,15 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         {/* A hand-off goes to a member of a venue: with no venue recorded for this thread's site, the way there is to add it. */}
         {!job && context.role !== 'viewer' && !finding.venue && finding.routes.some(route => route.startsWith('handoff')) ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
         {context.maySaveIdeas ? <button className="st-button outline" type="button" disabled={capture.busy} onClick={() => void saveIdea()}>Save as idea</button> : null}
-        <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">{showHn ? "Reply on Hacker News ↗" : "Open thread ↗"}</a>
+        <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">{openLabel}</a>
+        {isDiscoursePost && finding.thread_url ? <a className="st-open-link" href={finding.thread_url} target="_blank" rel="noopener noreferrer">Open topic ↗</a> : null}
       </div> : null}
       {capture.message ? <Outcome message={capture.message} /> : null}
       {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
       {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
     </div>
     {may || !focal ? <MoreMenu items={[
-      ...(focal ? [] : [{ label: showHn ? 'Reply on Hacker News ↗' : 'Open thread ↗', run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
+      ...(focal ? [] : [{ label: openLabel, run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
       ...(may ? [{ label: watch.muted ? 'Unmute watch' : 'Mute watch', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'mute', watch_id: watch.id, muted: !watch.muted, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && finding.author && finding.source !== 'brand24' ? [{ label: 'Block author', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'block_author', watch_id: watch.id, handle: finding.author, source: finding.source, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && (finding.routes.includes('dismiss') || finding.source === 'brand24') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
@@ -309,6 +320,7 @@ type HnTypes = 'both' | 'ask_show' | 'stories' | 'keep'
 interface Draft {
   name: string; all: string; any: string; none: string
   hn: boolean; hnTypes: HnTypes; feeds: string; bluesky: boolean; mastodon: Array<{ instance: string; hashtags: string }>
+  discourse: Array<{ url: string; category: string; tag: string }>
   interval: number; minRelevance: number; slack: string; webhookUrl: string; webhookSecret: string
 }
 const list = (text: string) => text.split(/[,\n]/).map(item => item.trim()).filter(Boolean)
@@ -320,6 +332,7 @@ function draftOf(watch?: WatchView): Draft {
     hn: watch ? !!hn : true, hnTypes: !types ? 'both' : same(types, ['ask_hn', 'show_hn']) ? 'ask_show' : same(types, ['story']) ? 'stories' : same(types, ['story', 'comment']) ? 'both' : 'keep',
     feeds: (watch?.sources.filter(source => source.kind === 'rss').map(source => source.url) ?? []).join('\n'), bluesky: watch ? watch.sources.some(source => source.kind === 'bluesky') : false,
     mastodon: watch?.sources.filter(source => source.kind === 'mastodon').map(source => ({ instance: source.instance ?? '', hashtags: (source.hashtags ?? []).join(', ') })) ?? [],
+    discourse: watch?.sources.filter(source => source.kind === 'discourse').map(source => ({ url: source.url ?? '', category: source.category ?? '', tag: source.tag ?? '' })) ?? [],
     interval: watch?.interval_minutes ?? 15, minRelevance: watch?.alerts?.immediate_min_relevance ?? 60, slack: '', webhookUrl: '', webhookSecret: '',
   }
 }
@@ -332,6 +345,9 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
   const [alertsOpen, setAlertsOpen] = useState(() => !!(watch?.alerts?.slack || watch?.alerts?.webhook))
   const alertsId = `alerts-${watch?.id ?? 'new'}`
   const set = <K extends keyof Draft>(field: K, value: Draft[K]) => setDraft(current => ({ ...current, [field]: value }))
+  function setForum(index: number, field: keyof Draft['discourse'][number], value: string) {
+    set('discourse', draft.discourse.map((row, at) => at === index ? { ...row, [field]: value } : row))
+  }
   async function submit(event: FormEvent) {
     event.preventDefault()
     const original = watch?.sources.find(source => source.kind === 'hn')
@@ -340,6 +356,9 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
       ...list(draft.feeds).map(url => ({ kind: 'rss', url })),
       ...(draft.bluesky ? [{ kind: 'bluesky', ...(watch?.sources.find(source => source.kind === 'bluesky')?.lang ? { lang: watch.sources.find(source => source.kind === 'bluesky')!.lang } : {}) }] : []),
       ...draft.mastodon.filter(row => row.instance.trim()).map(row => ({ kind: 'mastodon', instance: row.instance.trim(), hashtags: list(row.hashtags) })),
+      ...draft.discourse.map(row => ({
+        kind: 'discourse', url: row.url.trim(), ...(row.category.trim() ? { category: row.category.trim() } : {}), ...(row.tag.trim() ? { tag: row.tag.trim() } : {}),
+      })),
     ]
     const terms = { all: list(draft.all), any: list(draft.any), none: list(draft.none) }
     const alerts = { immediate_min_relevance: draft.minRelevance,
@@ -390,6 +409,16 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
           <button className="st-button" type="button" onClick={() => set('mastodon', draft.mastodon.filter((_, at) => at !== index))}>Remove instance</button>
         </div>)}
         <div><button className="st-button" type="button" onClick={() => set('mastodon', [...draft.mastodon, { instance: '', hashtags: '' }])}>Add an instance</button></div>
+      </div>
+      <div className="st-source-box">
+        <strong>Public Discourse forums</strong>
+        {draft.discourse.map((row, index) => <div className="st-form" key={index}>
+          <label className="st-field">Forum URL<input type="url" required value={row.url} placeholder="https://forum.example.com" onChange={event => setForum(index, 'url', event.target.value)} /></label>
+          <label className="st-field">Category slug or ID (optional)<input value={row.category} maxLength={100} onChange={event => setForum(index, 'category', event.target.value)} /></label>
+          <label className="st-field">Tag (optional)<input value={row.tag} maxLength={100} onChange={event => setForum(index, 'tag', event.target.value)} /></label>
+          <button className="st-button" type="button" onClick={() => set('discourse', draft.discourse.filter((_, at) => at !== index))}>Remove forum</button>
+        </div>)}
+        <div><button className="st-button" type="button" onClick={() => set('discourse', [...draft.discourse, { url: '', category: '', tag: '' }])}>Add a Discourse forum</button></div>
       </div>
     </fieldset>
     <button className="st-editor-more" type="button" aria-expanded={alertsOpen} aria-controls={alertsId} onClick={() => setAlertsOpen(!alertsOpen)}>

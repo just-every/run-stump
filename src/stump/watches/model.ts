@@ -1,11 +1,11 @@
 import { refuse } from '../actions/refusals.ts'
 import {
-  assertFeedUrlAllowed, canonicalUrl, compileTerms, hasPositiveTerms, instanceOrigin, normalizeHashtag, REDDIT_REFUSAL, SourceError, TermError,
-  type HnStoryType, type TermLogic,
+  assertFeedUrlAllowed, canonicalUrl, compileTerms, discourseUrl, hasPositiveTerms, instanceOrigin, normalizeHashtag, REDDIT_REFUSAL, SourceError, TermError,
+  type HnStoryType, type SourceKind, type TermLogic,
 } from '../lib/discovery/index.ts'
 
-export type SourceKind = 'hn' | 'rss' | 'bluesky' | 'mastodon'
-export const SOURCE_KINDS: readonly SourceKind[] = ['hn', 'rss', 'bluesky', 'mastodon']
+export type { SourceKind } from '../lib/discovery/index.ts'
+export const SOURCE_KINDS: readonly SourceKind[] = ['hn', 'rss', 'bluesky', 'mastodon', 'discourse']
 export const HN_TYPES: readonly HnStoryType[] = ['story', 'show_hn', 'ask_hn', 'comment', 'poll']
 
 /** A source as the person configured it, normalised. `key` names it for its state rows. */
@@ -19,6 +19,8 @@ export interface WatchSource {
   instance?: string
   hashtags?: string[]
   lang?: string
+  category?: string
+  tag?: string
 }
 
 export interface AlertsInput {
@@ -42,6 +44,8 @@ const sourceItem = {
     instance: { type: 'string', minLength: 1, maxLength: 253 },
     hashtags: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 100 } },
     lang: { type: 'string', minLength: 2, maxLength: 12 },
+    category: { type: 'string', minLength: 1, maxLength: 100 },
+    tag: { type: 'string', minLength: 1, maxLength: 100 },
   },
 } as const
 
@@ -50,7 +54,7 @@ export const schemas = {
   name: { type: 'string', minLength: 1, maxLength: 120 },
   product_ids: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 64 } },
   terms: { type: 'object', additionalProperties: false, properties: { all: termList, any: termList, none: termList } },
-  /** One source: its kind alone (hn, rss, bluesky, mastodon) or the object add_source and create take. */
+  /** One source: its kind alone or the object add_source and create take. */
   source: { anyOf: [{ enum: [...SOURCE_KINDS] }, sourceItem] },
   sources: { type: 'array', maxItems: 20, items: sourceItem },
   alerts: {
@@ -124,6 +128,17 @@ export function normaliseSource(input: unknown, terms: TermLogic, index = 0): Wa
     }
     return { kind, key: `rss:${canonicalUrl(parsed.href)}`, url: parsed.href }
   }
+  if (kind === 'discourse') {
+    if (typeof raw.url !== 'string') refuse('invalid_arguments', { field: `${field}.url`, reason: 'A Discourse source needs its forum URL.' })
+    let url: string
+    try { url = discourseUrl(raw.url) } catch (error) {
+      if (error instanceof SourceError) refuse('invalid_arguments', { field: `${field}.url`, reason: error.message })
+      throw error
+    }
+    const category = discourseFilter(raw.category, `${field}.category`)
+    const tag = discourseFilter(raw.tag, `${field}.tag`)
+    return { kind, key: `discourse:${url}`, url, ...(category ? { category } : {}), ...(tag ? { tag } : {}) }
+  }
   if (typeof raw.instance !== 'string') refuse('invalid_arguments', { field: `${field}.instance`, reason: 'A Mastodon source needs its instance.' })
   let host: string, origin: string
   try { ({ host, origin } = instanceOrigin(raw.instance)) } catch (error) {
@@ -141,6 +156,14 @@ export function normaliseSource(input: unknown, terms: TermLogic, index = 0): Wa
   return { kind, key: `mastodon:${host}`, instance: origin.startsWith('https:') ? host : origin, hashtags }
 }
 
+function discourseFilter(value: unknown, field: string): string | undefined {
+  if (typeof value !== 'string') return undefined
+  const name = value.trim().toLowerCase()
+  if (!name) return undefined
+  if (!/^[\p{L}\p{M}\p{N}_-]+$/u.test(name)) refuse('invalid_arguments', { field, reason: 'Use the category slug, category ID or tag as it appears on the forum.' })
+  return name
+}
+
 export function normaliseSources(input: unknown, terms: TermLogic): WatchSource[] {
   const list = Array.isArray(input) ? input : []
   const sources = list.map((item, index) => normaliseSource(item, terms, index))
@@ -155,4 +178,4 @@ export function normaliseSources(input: unknown, terms: TermLogic): WatchSource[
 /** The handle form blocks and comparisons use (the library's own). */
 export const handleKey = (value: string) => value.trim().replace(/^@+/, '').replace(/\s+/g, ' ').toLowerCase().normalize('NFKC')
 
-export const sourceLabel = (source: WatchSource): string => source.kind === 'hn' ? 'Hacker News' : source.kind === 'rss' ? 'RSS' : source.kind === 'bluesky' ? 'Bluesky' : 'Mastodon'
+export const sourceLabel = (source: WatchSource): string => source.kind === 'hn' ? 'Hacker News' : source.kind === 'rss' ? 'RSS' : source.kind === 'bluesky' ? 'Bluesky' : source.kind === 'mastodon' ? 'Mastodon' : 'Discourse'

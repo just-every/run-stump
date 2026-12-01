@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 59 | 63 | 144 |
+| Core | 23 | 59 | 62 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 27 | 78 | 75 | 180 |
+| Full target | 28 | 78 | 74 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1583,7 +1583,7 @@ Core · target · **missing** · From new · Rules D-3, D-7
 
 #### STUMP-WATCH-017 — Public Discourse forums
 
-Core · target · **missing** · From new · Rules D-7
+Core · target · **done** · From new · Rules D-7
 
 **Requirement.** A watch follows the public Discourse forums the company names (product communities and open-source project forums) through each forum's public JSON search and latest-topics endpoints, by category and tag, at the pace each forum's rate limits allow. Findings carry the topic, post, author, category and link. Stump reads only what a signed-out visitor can see.
 
@@ -1594,8 +1594,8 @@ Core · target · **missing** · From new · Rules D-7
 4. A rate-limit response is honoured, and the watch shows when it will poll next.
 5. A category that needs sign-in is never read, and the watch says so.
 
-**Evidence.** None.
-**Gap.** Not built: no Discourse watch.
+**Evidence.** `tests/stump/watches.test.mjs` "public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required". The fixture also covers empty searches, clipped search blurbs, tag slugs, nested public categories and forum backoffs shared only within an installation.
+**Gap.** None.
 
 #### STUMP-WATCH-018 — Web and news search
 

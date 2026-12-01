@@ -11,7 +11,7 @@ A product claim is done when every clause behind it is done, missing when every 
 | 3 | Post to X, Bluesky, Mastodon, LinkedIn and Threads from one calendar. | `STUMP-PUBLISH-002` partial; `STUMP-PUBLISH-003` partial; `STUMP-PUBLISH-004` partial; `STUMP-PUBLISH-005` done; `STUMP-PUBLISH-007` missing; `STUMP-PLAN-001` partial | partial |
 | 4 | Where a community wants a real member, the post goes to the person who belongs there. | `STUMP-HANDOFF-001` done; `STUMP-HANDOFF-002` partial | partial |
 | 5 | Every post, reply and pitch is on the record, with its link and who wrote it. | `STUMP-LEDGER-001` partial; `STUMP-LEDGER-002` partial | partial |
-| 6 | Find the threads worth answering on Hacker News, Bluesky, Mastodon and the feeds you follow. | `STUMP-WATCH-001` done; `STUMP-WATCH-002` done; `STUMP-WATCH-003` partial; `STUMP-WATCH-005` partial | partial |
+| 6 | Find the threads worth answering on Hacker News, Bluesky, Mastodon, public Discourse forums and the feeds you follow. | `STUMP-WATCH-001` done; `STUMP-WATCH-002` done; `STUMP-WATCH-003` partial; `STUMP-WATCH-005` partial; `STUMP-WATCH-017` done | partial |
 | 7 | See which posts brought signups. | `STUMP-LINK-001` done; `STUMP-LINK-003` partial; `STUMP-STACK-007` missing; `STUMP-LOOP-003` missing | partial |
 | 8 | Real people only, and every post says who is speaking. | `STUMP-TRUTH-001` partial; `STUMP-TRUTH-002` done | partial |
 | 9 | Launch on Product Hunt and Show HN the way they ask. | `STUMP-LAUNCH-002` missing; `STUMP-LAUNCH-003` done | partial |

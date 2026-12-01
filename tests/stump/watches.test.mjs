@@ -2,17 +2,19 @@ import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
+import { discourseEdge } from './discourse-edge.mjs'
 import { watchEdge } from './watch-edge.mjs'
 
 // The watches flows through their public doors with only the providers faked at the network edge (tests/stump/watch-edge.mjs).
 const secret = randomBytes(16).toString('hex')
 const slackAddress = `https://hooks.slack.com/services/T${randomBytes(4).toString('hex')}/B${randomBytes(4).toString('hex')}/${randomBytes(12).toString('hex')}`
 const fake = watchEdge({ webhookSecret: secret })
+const forum = discourseEdge()
 const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
 
 let app, token
 before(async () => {
-  app = await stump({ edge: fake.edge })
+  app = await stump({ edge: async request => forum.edge(request) ?? await fake.edge(request) })
   await app.owner()
   assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
   token = (await app.json('owner', '/app/api/agent-credentials', { name: 'watches agent' })).body.token
@@ -226,4 +228,112 @@ test('weekly mention trends count each finding once per name, break down share o
   assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-overlap' })).items[0].id, 'trend-two', 'a deep link cannot fetch a finding from the wrong watch')
   const blocked = await person('stump.findings.work', { action: 'list', watch_id: overlap.id, finding_id: 'trend-block' })
   assert.equal(blocked.items.some(item => item.id === 'trend-block'), false, 'a deep link honors blocks on findings without a raw payload')
+})
+
+test('public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required', async () => {
+  const source = { kind: 'discourse', url: forum.url, category: 'support', tag: 'integrations' }
+  const viaApp = async (tool, args) => {
+    const answer = await app.action('owner', tool, args)
+    assert.equal(answer.status, 200, JSON.stringify(answer.body))
+    return answer.body.result
+  }
+  const create = args => viaApp('stump.watches.manage', { action: 'create', ...args })
+  const read = id => viaApp('stump.findings.work', { action: 'list', watch_id: id })
+  const watch = await create({ name: 'Orbit CRM on Discourse', terms: { all: ['Orbit CRM'], none: ['hiring'] }, sources: [source] })
+  assert.equal(watch.last_error, null)
+  assert.equal(watch.poll.added, 2)
+  assert.deepEqual(watch.sources.map(({ kind, url, category, tag }) => ({ kind, url, category, tag })), [source])
+  const root = `${forum.url}/t/crm-setup/30`
+  const listed = await findings(watch.id)
+  assert.deepEqual(await read(watch.id), listed, 'the person and MCP findings doors return the same records')
+  assert.deepEqual(listed.items.map(({ kind, author, url, thread_url, category, backfill }) => ({ kind, author, url, thread_url, category, backfill })).sort((a, b) => a.author.localeCompare(b.author)), [
+    { kind: 'topic', author: 'michelle', url: root, thread_url: root, category: { id: 1, slug: 'support', name: 'Support' }, backfill: true },
+    { kind: 'post', author: 'sam', url: `${root}/4`, thread_url: root, category: { id: 1, slug: 'support', name: 'Support' }, backfill: true },
+  ])
+  assert.equal(listed.items.find(item => item.author === 'sam').text, 'Orbit CRM works for us.')
+  const searched = forum.state.requests.find(request => request.path === '/search.json')
+  assert.match(searched.query, /"orbit crm".*category:1.*tags:integrations/i)
+
+  assert.ok(forum.state.requests.some(request => request.path === '/t/30/posts.json'), 'search checks the full text when the blurb is clipped')
+  const empty = await create({ name: 'Discourse watch without a match', terms: { all: ['no-such-match'] }, sources: [source] })
+  assert.equal(empty.last_error, null, 'Discourse omits topics from an empty search result')
+  assert.equal(empty.poll.sources[0].status, 'ok')
+  assert.equal((await read(empty.id)).total, 0)
+
+  const browseStart = forum.state.requests.length
+  const browse = await manage({ action: 'create', name: 'Latest Discourse topics', terms: { none: ['hiring'] }, sources: [{ ...source, category: '1' }] })
+  assert.equal(browse.last_error, null)
+  assert.deepEqual((await read(browse.id)).items.map(item => item.author).sort(), ['michelle', 'off-topic', 'sam'])
+  const browsePaths = forum.state.requests.slice(browseStart).map(request => request.path)
+  assert.ok(browsePaths.includes('/c/community/support/1/l/latest.json'), 'a subcategory uses its full path')
+  assert.ok(browsePaths.includes('/t/30/posts.json'))
+  assert.ok(!forum.state.requests.some(request => /^\/t\/(31|32|34)\.json$/.test(request.path)), 'filtered topics are never opened')
+
+  const listening = await app.request('owner', `/app/listening?watch=${watch.id}`)
+  assert.equal(listening.status, 200)
+  assert.match(await listening.text(), /Listening/)
+
+  forum.movePost()
+  assert.equal((await manage({ action: 'poll', watch_id: watch.id })).added, 0, 'new URLs for the same post IDs are duplicates')
+  assert.equal((await read(watch.id)).total, 2)
+  await manage({ action: 'block_author', source: 'discourse', handle: 'sam' })
+  assert.deepEqual((await read(watch.id)).items.map(item => item.author), ['michelle'])
+  await manage({ action: 'unblock_author', source: 'discourse', handle: 'sam' })
+
+  for (const category of ['team-only', 'hidden-category']) {
+    const start = forum.state.requests.length
+    const privateWatch = await manage({ action: 'create', name: category, terms: { all: ['Orbit CRM'] }, sources: [{ ...source, category }] })
+    assert.equal(privateWatch.sources[0].last_error.kind, 'auth_required')
+    assert.match(privateWatch.sources[0].last_error.message, /require sign-in/i)
+    assert.deepEqual(forum.state.requests.slice(start).map(request => request.path), ['/categories.json'])
+    assert.equal((await findings(privateWatch.id)).total, 0)
+  }
+  forum.state.redirectToLogin = true
+  try {
+    const start = forum.state.requests.length
+    const redirected = await manage({ action: 'poll', watch_id: watch.id })
+    assert.equal(redirected.sources[0].error.kind, 'auth_required')
+    assert.deepEqual(forum.state.requests.slice(start).map(request => request.path), ['/categories.json'])
+  } finally { forum.state.redirectToLogin = false }
+
+  forum.state.retryAfter = '120'
+  try {
+    const limited = await manage({ action: 'poll', watch_id: watch.id })
+    assert.equal(limited.sources[0].error.kind, 'rate_limited')
+    assert.equal(limited.sources[0].error.status, 429)
+    const status = await viaApp('stump.watches.manage', { action: 'get', watch_id: watch.id })
+    const next = status.sources[0].next_poll_at
+    assert.equal(next, limited.sources[0].error.retry_at)
+    const wait = Date.parse(next) - Date.now()
+    assert.ok(wait > 100_000 && wait <= 120_000, 'the source reports the forum’s retry time')
+    assert.equal(status.next_poll_at, next)
+    const start = forum.state.requests.length
+    const deferredStatus = await viaApp('stump.watches.manage', { action: 'get', watch_id: empty.id })
+    assert.equal(deferredStatus.sources[0].forum_retry_at, next, 'another watch sees the forum’s backoff before it checks again')
+    assert.ok(Date.parse(deferredStatus.sources[0].next_poll_at) >= Date.parse(next))
+    assert.equal(deferredStatus.next_poll_at, deferredStatus.sources[0].next_poll_at)
+    const retry = await manage({ action: 'poll', watch_id: watch.id })
+    const sibling = await manage({ action: 'poll', watch_id: browse.id })
+    assert.equal(retry.sources[0].status, 'waiting')
+    assert.equal(sibling.sources[0].status, 'waiting')
+    assert.equal(retry.sources[0].next_poll_at, next)
+    assert.ok(Date.parse(sibling.sources[0].next_poll_at) >= Date.parse(next))
+    const deferred = await create({ name: 'Discourse watch during Retry-After', sources: [source] })
+    assert.equal(deferred.poll.sources[0].status, 'waiting')
+    assert.equal(deferred.sources[0].next_poll_at, next)
+    assert.equal(forum.state.requests.length, start, 'no watch calls the forum again during Retry-After')
+    assert.equal((await findings(watch.id)).total, 2, 'earlier findings stay visible')
+
+    const otherForum = discourseEdge()
+    const other = await stump({ edge: otherForum.edge })
+    try {
+      await other.owner()
+      const foreign = await other.action('owner', 'stump.watches.manage', { action: 'get', watch_id: watch.id })
+      assert.equal(foreign.status, 404, 'another installation cannot read the watch')
+      const own = await other.action('owner', 'stump.watches.manage', { action: 'create', name: 'Other company forum watch', sources: [source] })
+      assert.equal(own.status, 200)
+      assert.equal(own.body.result.poll.sources[0].status, 'ok', 'another installation has its own backoff state')
+    } finally { await other.stop() }
+  } finally { forum.state.retryAfter = null }
+  assert.ok(forum.state.requests.every(request => request.method === 'GET' && !request.authenticated))
 })

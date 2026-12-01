@@ -7,7 +7,7 @@
  */
 import type { HnStoryType } from './hn.ts'
 import { compileTerms, matchTerms, type CompiledTerms, type TermLogic } from './terms.ts'
-import { canonicalUrl } from './url.ts'
+import { canonicalUrl, findingKey } from './url.ts'
 import type { Finding, HandleRef, SourceKind } from './types.ts'
 
 export interface SourceFilters {
@@ -36,8 +36,8 @@ export interface ScreenSpec {
   team_handles?: HandleRef[]
   /** Authors the company blocked. */
   blocked_authors?: HandleRef[]
-  /** Canonical URLs of findings already stored; a finding with one of these is a duplicate. */
-  known_urls?: Iterable<string>
+  /** Deduplication keys for findings already stored. */
+  known_keys?: Iterable<string>
   /** Findings of a person the company erased (their post, or anything they wrote on that source). */
   erased?: ReadonlySet<Finding>
 }
@@ -120,7 +120,7 @@ function passesFilters(f: Finding, filters: SourceFilters | undefined): boolean 
 export function screenFindings(findings: Finding[], spec: ScreenSpec): ScreenResult {
   const terms = compileTerms(spec.terms ?? {})
   const seen = new Map<string, string>()
-  for (const u of spec.known_urls ?? []) seen.set(canonicalUrl(u), 'known')
+  for (const key of spec.known_keys ?? []) seen.set(key, 'known')
   const kept: Finding[] = []
   const dropped: Dropped[] = []
   for (const f of findings) {
@@ -148,7 +148,7 @@ export function screenFindings(findings: Finding[], spec: ScreenSpec): ScreenRes
       dropped.push({ finding: f, reason: 'terms', detail: m.excluded_by[0] ?? m.missing_all[0] })
       continue
     }
-    const key = canonicalUrl(f.url)
+    const key = findingKey(f)
     const prior = seen.get(key)
     if (prior) {
       dropped.push({ finding: f, reason: 'duplicate', detail: prior })

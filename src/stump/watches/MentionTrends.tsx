@@ -5,7 +5,7 @@ import { SelectField, useLoaded } from '../ui/kit.tsx'
 import type { MentionFilters, MentionFindingPage, MentionReport } from './ui-types.ts'
 
 const TOOL = 'stump.mentions.report'
-export const SOURCE_NAMES = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon', brand24: 'Brand24' }
+export const SOURCE_NAMES = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon', brand24: 'Brand24', discourse: 'Discourse' }
 const labelDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 const labelWeek = (week: string) => labelDate.format(new Date(week))
 const countMentions = (count: number) => `${count} ${count === 1 ? 'mention' : 'mentions'}`

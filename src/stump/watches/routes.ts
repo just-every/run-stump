@@ -37,7 +37,8 @@ export function venueRoutes(rulesJson: string): Route[] {
  */
 export function routesFor(findVenue: ReturnType<typeof venueFinder>, finding: FindingAddress): FindingRoutes {
   const venue = findVenue(finding)
-  const open: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
+  const routesAtVenue: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
+  const open = finding.source === 'discourse' ? routesAtVenue.filter(route => route !== 'publish') : routesAtVenue
   const routes: Route[] = [...open, 'dismiss']
   return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }
 }

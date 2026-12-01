@@ -14,8 +14,9 @@ export interface MentionFindingPage { items: MentionFinding[]; total: number; of
 
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
-  kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; hn_story_id?: string; url?: string; instance?: string; hashtags?: string[]; lang?: string
+  kind: 'hn' | 'rss' | 'bluesky' | 'mastodon' | 'discourse'; key: string; story_types?: string[]; hn_story_id?: string; url?: string; instance?: string; hashtags?: string[]; lang?: string; category?: string; tag?: string
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
+  forum_retry_at?: string
 }
 export interface WatchView {
   id: string; name: string; product_ids: string[]
@@ -41,6 +42,7 @@ export interface FindingView {
   backfill: boolean; mentions: Array<{ kind: 'product' | 'competitor'; product: string; matched: string }>
   /** The thread a comment or reply sits in, when it is not the finding itself. */
   thread_url: string | null
+  category: { id: number; name: string; slug: string } | null
 }
 export interface BlockedAuthor { handle: string; source: WatchSourceView['kind'] | null }
 export interface WatchList { items: WatchView[]; total: number; blocked_authors: BlockedAuthor[] }
