@@ -133,10 +133,10 @@ function editable(idea: Idea) {
 }
 
 async function change(ctx: ActionContext, idea: Idea, update: D1PreparedStatement, after: D1PreparedStatement[] = []) {
-  const [write] = await ctx.db.batch([update, ...after])
-  const current = await readIdea(ctx, idea.id)
-  if (!write!.meta.changes) refuse('revision_conflict', { current_revision: current.revision })
-  return current
+  const results = await ctx.db.batch([update, ...after, ctx.db.prepare(`${SELECT} WHERE i.id=?`).bind(idea.id)])
+  const current = results.at(-1)!.results[0] as IdeaRow
+  if (!results[0]!.meta.changes) refuse('revision_conflict', { current_revision: current.revision })
+  return view(current)
 }
 
 export async function editIdea(args: Args, ctx: ActionContext) {

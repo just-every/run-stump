@@ -114,6 +114,13 @@ test('MCP and the person door share the backlog, drop reasons, and draft rights'
   }
   const idea = await mcp('create', { title: 'A scratch idea from MCP', tags: ['mcp'] })
   assert.equal(idea.owner_id, owner.id)
+  const edited = await mcp('edit', { idea_id: idea.id, notes: 'An updated plan.', expected_revision: idea.revision })
+  const stale = await app.action('owner', TOOL, { action: 'edit', idea_id: idea.id, notes: 'An outdated plan.', expected_revision: idea.revision })
+  assert.equal(stale.body.code, 'revision_conflict')
+  assert.equal(stale.body.current_revision, edited.revision)
+  const staleMove = await app.mcp(agent.token, TOOL, { action: 'move', idea_id: idea.id, state: 'ready', expected_revision: idea.revision })
+  assert.equal(staleMove.error?.code, 'revision_conflict')
+  assert.equal((await ideas('get', { idea_id: idea.id })).notes, edited.notes)
   const drop = await mcp('move', { idea_id: idea.id, state: 'dropped', reason: 'The event was cancelled.' })
   assert.equal(drop.drop_reason, 'The event was cancelled.')
   assert.equal((await ideas('list', { state: 'dropped', tag: 'mcp' })).items[0].id, idea.id)

@@ -143,7 +143,7 @@ function IdeaCard({ idea, list, mayWrite, onEdit, onChange, onDraft }: {
   const { run, busy, message } = useRun()
   const [drop, setDrop] = useState(false)
   async function move(state: IdeaState, reason?: string) {
-    const updated = await run(() => write('move', { idea_id: idea.id, state, ...(reason ? { reason } : {}) }))
+    const updated = await run(() => write('move', { idea_id: idea.id, expected_revision: idea.revision, state, ...(reason ? { reason } : {}) }))
     if (updated) { setDrop(false); await onChange() }
   }
   async function draft() {
@@ -195,6 +195,8 @@ function IdeaEditor({ idea, options, accounts, personId, canAssign, canEdit, onC
   onClose(): void; onSaved(idea: Idea): Promise<void>; onChange(): Promise<void>; onDraft(draft: NonNullable<Idea['draft']>): Promise<void>
 }) {
   const { run, busy, message } = useRun()
+  const [formRevision, setFormRevision] = useState(idea?.revision)
+  const [dirty, setDirty] = useState(false)
   const heading = useId()
   const owners = options.owners.filter(owner => owner.id === idea?.owner_id || owner.status === 'active' && CONTRIBUTORS.includes(owner.role))
   const editable = canEdit && !idea?.draft
@@ -207,8 +209,12 @@ function IdeaEditor({ idea, options, accounts, personId, canAssign, canEdit, onC
       product_id: form.get('product') || null, campaign: String(form.get('campaign')).trim() || null,
       ...(canAssign ? { owner_id: form.get('owner') } : {}),
     }
-    const updated = await run(() => idea ? write('edit', { idea_id: idea.id, ...fields }) : write('create', fields), () => 'Idea saved.')
-    if (updated) await onSaved(updated)
+    const updated = await run(() => idea ? write('edit', { idea_id: idea.id, expected_revision: formRevision, ...fields }) : write('create', fields), () => 'Idea saved.')
+    if (updated) {
+      setFormRevision(updated.revision)
+      setDirty(false)
+      await onSaved(updated)
+    }
   }
   async function attach(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -224,9 +230,9 @@ function IdeaEditor({ idea, options, accounts, personId, canAssign, canEdit, onC
         reader.onerror = () => reject(reader.error)
         reader.readAsDataURL(file)
       })
-      return write('attach', { idea_id: idea.id, file: { name: file.name, type: file.type, base64: dataUrl.split(',')[1] }, alt: form.get('alt') })
+      return write('attach', { idea_id: idea.id, expected_revision: formRevision, file: { name: file.name, type: file.type, base64: dataUrl.split(',')[1] }, alt: form.get('alt') })
     }, () => 'Image attached.')
-    if (uploaded) { target.reset(); await onChange() }
+    if (uploaded) { setFormRevision(uploaded.revision); target.reset(); await onChange() }
   }
   async function convert(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -241,7 +247,7 @@ function IdeaEditor({ idea, options, accounts, personId, canAssign, canEdit, onC
       <button className="st-button outline" type="button" onClick={onClose}>Close</button>
     </div>
     {idea ? <IdeaReferences idea={idea} /> : null}
-    {editable ? <form className="st-idea-fields" onSubmit={save}>
+    {editable ? <form className="st-idea-fields" onSubmit={save} onChange={() => setDirty(true)}>
       <label className="st-field">Title<input name="title" required maxLength={200} defaultValue={idea?.title} /></label>
       <label className="st-field">Notes<textarea name="notes" rows={4} maxLength={20_000} defaultValue={idea?.notes} /></label>
       <label className="st-field">Links (one per line)<textarea name="links" rows={3} defaultValue={idea?.links.join('\n')} /></label>
@@ -269,7 +275,8 @@ function IdeaEditor({ idea, options, accounts, personId, canAssign, canEdit, onC
         <legend>Accounts for variants (optional)</legend>
         <div className="st-actions">{accounts.map(account => <label key={account.id}><input name="account" type="checkbox" value={account.id} /> {accountWord(account)}</label>)}</div>
       </fieldset> : null}
-      <div className="st-actions"><button className="st-button outline" disabled={busy}>Create draft</button></div>
+      {dirty ? <p className="st-meta">Save your edits before creating a draft.</p> : null}
+      <div className="st-actions"><button className="st-button outline" disabled={busy || dirty}>Create draft</button></div>
     </form> : null}
     {idea?.draft ? <Link className="st-button outline" to="/app/compose" search={composeSearch(idea.draft)}>Open draft</Link> : null}
     {message ? <Outcome message={message} /> : null}
