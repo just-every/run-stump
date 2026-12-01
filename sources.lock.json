@@ -3866,7 +3866,7 @@
       "executable": false
     },
     "src/stump/drafting/ReleasePlan.tsx": {
-      "sha256": "72027a1860d27e65223e9ba8bd97b6223025f95e007d48156911728931ea5cae",
+      "sha256": "56e084bf02e7c6ba494622498bd9e363e17f7a8ebaf3c1d23beac49748b55d7a",
       "executable": false
     },
     "src/stump/drafting/view.ts": {
@@ -3882,7 +3882,7 @@
       "executable": false
     },
     "src/stump/handoffs/brief.ts": {
-      "sha256": "c4b51fd6eb2d42a9c80ab585949e3f051ef180e962a73e5f7fb31d890ead925d",
+      "sha256": "a372c6ea42aa6605d2bd291c36e8d7eaf1e4657156022decbb14eb207ecb52ac",
       "executable": false
     },
     "src/stump/handoffs/disclosure.ts": {
@@ -3922,7 +3922,7 @@
       "executable": false
     },
     "src/stump/handoffs/prepare.ts": {
-      "sha256": "2284d9880ab3f99edc5ae425bc186da232c13b786dc5c31684fb5fec7b6cc508",
+      "sha256": "9293cf37646daee9056c9984010dd456205dc9a1c4289126ba95f356494c75ff",
       "executable": false
     },
     "src/stump/handoffs/refresh.ts": {
@@ -4946,7 +4946,7 @@
       "executable": false
     },
     "tests/stump/release.test.mjs": {
-      "sha256": "c4aff70fdf2ba2c20b80606acd3702d5aeceac7494409f6c8141070c641cb26d",
+      "sha256": "0995c9cadf2f5930736bfe403b6a9c410610ffa1900b88bf7f5d7654ae6e186a",
       "executable": false
     },
     "tests/stump/setup.test.mjs": {

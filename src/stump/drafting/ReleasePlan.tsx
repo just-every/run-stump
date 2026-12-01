@@ -116,6 +116,7 @@ export function ReleaseReview({ plan, claims, canApprove, refresh }: { plan: Rel
             <p className="st-meta">{handoff.person ?? 'Member unavailable'} · {when(handoff.due_at)}{handoff.state ? ` · ${words(handoff.state)}` : ''}</p>
             {handoff.thread_url && !handoff.blocked ? <p><a href={handoff.thread_url} target="_blank" rel="noreferrer">Promotion thread</a></p> : null}
             {handoff.brief ? <ul>{handoff.brief.talking_points.map((point, index) => <li key={index} className="st-release-text">{point}</li>)}</ul> : null}
+            {handoff.brief?.attestation_required ? <p className="st-meta">The member must confirm they wrote the post.</p> : null}
             {handoff.blocked ? <p className="st-error">{handoff.blocked}</p> : null}
           </div>
           {canApprove && plan.product_id && handoff.person && !handoff.handoff_id && !handoff.blocked ? <button className="st-button quiet" type="button" disabled={busy}

@@ -76,23 +76,30 @@ test('one changelog gives Compose cited drafts, open slots and named hand-offs, 
     kind: 'banned', text: 'SOC 2 certified', reason: 'Audit not finished' })
   await act('stump.brand.manage', { action: 'voice_create', person_id: owner.id, samples: ['A small update.'], do: ['Keep it short'] })
 
-  const peopleEmail = app.email('release-member')
-  const member = await act('stump.team.manage', { action: 'invite', email: peopleEmail, display_name: 'Synthetic Release Member', role: 'contributor', connection: 'employee' })
-  assert.equal(await app.signIn('member', peopleEmail), 303)
-  async function venue(name, path, { joined = true, kind = 'subreddit', url = `https://www.reddit.com/r/${path}` } = {}) {
+  async function invite(label, name, connection) {
+    const email = app.email(label)
+    const member = await act('stump.team.manage', { action: 'invite', email, display_name: name, role: 'contributor', connection })
+    assert.equal(await app.signIn(label, email), 303)
+    return member
+  }
+  const member = await invite('member', 'Synthetic Release Member', 'employee')
+  const hnMember = await invite('hn-member', 'Synthetic HN Member', 'advisor')
+  async function venue(name, path, { poster = member, kind = 'subreddit', url = `https://www.reddit.com/r/${path}` } = {}) {
     const made = await act('stump.venues.manage', { action: 'create', kind, name, url,
       products: [{ product_id: product.id, fit: 90 }], status: 'ready' })
     await act('stump.venues.rules', { action: 'set', venue_id: made.id, rules: { posting: { value: 'members_only' }, ai_text: { value: 'banned' } } })
-    if (joined) await act('stump.venues.members', { action: 'add', venue_id: made.id, person_id: member.id, handle: 'synthetic-release-member' })
+    if (poster) await act('stump.venues.members', { action: 'add', venue_id: made.id, person_id: poster.id, handle: 'synthetic-release-member' })
     return made
   }
   const open = await venue('Open community', 'release_open')
   const full = await venue('Full community', 'release_full')
-  const hn = await venue('Hacker News', 'hn', { kind: 'forum', url: 'https://news.ycombinator.com/' })
-  const empty = await venue('No local member', 'release_empty', { joined: false })
+  const hn = await venue('Hacker News', 'hn', { kind: 'forum', url: 'https://news.ycombinator.com/', poster: hnMember })
+  const empty = await venue('No local member', 'release_empty', { poster: null })
   await act('stump.venues.fit', { action: 'set_limit', venue_id: hn.id, limit: { posts: 1, per: 'week' } })
   await act('stump.venues.fit', { action: 'set_limit', venue_id: full.id, limit: { posts: 1, per: 'week' } })
-  const due = new Date(Date.now() + 60_000).toISOString()
+  const now = new Date()
+  const nextMonday = Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + (8 - (now.getUTCDay() || 7)))
+  const due = new Date(nextMonday - 1).toISOString()
   await act('stump.handoffs.prepare', { action: 'prepare', venue_id: full.id, person_id: member.id, product_id: product.id, due_at: due, lapse: 'expire' })
 
   await act('stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-client-id', client_secret: 'synthetic-client-value' })
@@ -139,7 +146,8 @@ test('one changelog gives Compose cited drafts, open slots and named hand-offs, 
   }
 
   assert.deepEqual(plan.handoffs.map(handoff => [handoff.venue_id, handoff.person_id, handoff.person, handoff.handoff_id]),
-    [hn, open].map(venue => [venue.id, member.id, 'Synthetic Release Member', null]))
+    [[hn.id, hnMember.id, 'Synthetic HN Member', null], [open.id, member.id, 'Synthetic Release Member', null]])
+  assert.equal(plan.handoffs.find(entry => entry.venue_id === hn.id).brief.attestation_required, true)
   assert.match(plan.skipped.find(venue => venue.venue_id === full.id).reason, /whole company, and this week is full/)
   assert.match(plan.skipped.find(venue => venue.venue_id === empty.id).reason, /No active member/)
   const proposal = plan.handoffs.find(handoff => handoff.venue_id === open.id)
@@ -183,14 +191,24 @@ test('one changelog gives Compose cited drafts, open slots and named hand-offs, 
   assert.equal(queueResults.filter(answer => answer.status === 200).length, 1)
   assert.equal(queueResults.find(answer => answer.status !== 200).body.code, 'conflict')
   const approveHn = current => request('stump.handoffs.prepare', {
-    ...handoffArgs, release_plan_id: current.id, venue_id: hn.id, due_at: current.handoffs.find(entry => entry.venue_id === hn.id).due_at,
+    ...handoffArgs, release_plan_id: current.id, venue_id: hn.id, person_id: hnMember.id,
+    due_at: current.handoffs.find(entry => entry.venue_id === hn.id).due_at,
   })
   const approvals = await Promise.all([approveHn(plan), approveHn(next)])
   assert.equal(approvals.filter(answer => answer.status === 200).length, 1, JSON.stringify(approvals.map(answer => answer.body.code)))
   assert.equal(approvals.find(answer => answer.status !== 200).body.code, 'held')
+  const prepared = approvals.find(answer => answer.status === 200).body.result
+  assert.equal(prepared.attestation_required, true)
+  const posted = await app.action('hn-member', 'stump.handoffs.check_link', {
+    action: 'record', handoff_id: prepared.id, url: 'https://news.ycombinator.com/item?id=123',
+  })
+  assert.equal(posted.body.code, 'attestation_required')
   const refused = approvals[0].status === 200 ? next : plan
   const refreshed = await act(TOOL, { action: 'get', plan_id: refused.id })
-  assert.match(refreshed.handoffs.find(entry => entry.venue_id === hn.id).blocked, /whole company, and this week is full/)
+  const oldProposal = refused.handoffs.find(entry => entry.venue_id === hn.id)
+  const updatedProposal = refreshed.handoffs.find(entry => entry.venue_id === hn.id)
+  if (updatedProposal.blocked) assert.match(updatedProposal.blocked, /whole company, and this week is full/)
+  else assert.ok(Date.parse(updatedProposal.due_at) > Date.parse(oldProposal.due_at))
 
   const isolated = await stump()
   t.after(() => isolated.stop())

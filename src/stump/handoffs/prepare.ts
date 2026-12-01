@@ -23,7 +23,7 @@ export const TOOL = 'stump.handoffs.prepare'
 
 export interface Plan {
   venue: VenueRow; person: StumpPerson; product: Brand['products'][number]; brand: Brand; due: number
-  route: 'handoff_draft' | 'handoff_brief'; d8: boolean; writes: boolean
+  route: 'handoff_draft' | 'handoff_brief'; d8: boolean; recommends: boolean; writes: boolean
   release: { id: string; source_url: string; due_at: string } | null
   /** Text the call asked for or gave that the brief does not use, and the rule why (D-3, D-8). */
   unused: { field: 'generate' | 'text'; rule: 'D-3' | 'D-8'; source: string; because: string } | null
@@ -75,7 +75,8 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
   }
 
   // D-8: an outside voice recommending the product, or one Stump would write about it for, gets talking points and facts only.
-  const d8 = outsideVoice(person) && (args.recommends === true || args.generate === true)
+  const recommends = args.recommends === true || release !== null
+  const d8 = outsideVoice(person) && (recommends || args.generate === true)
   const route = routes.routes.includes('handoff_draft') && !d8 && !release ? 'handoff_draft' : 'handoff_brief'
   const asked = args.generate === true ? 'generate' : typeof args.text === 'string' ? 'text' : null
   // The drafting module's own refusals, as stump.drafts.write meets them (D-1, D-4), for a draft the brief will carry.
@@ -85,7 +86,7 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
     ? d8 ? { field: asked, rule: 'D-8', source: 'STUMP-HANDOFF-001', because: `${person.display_name} is not a founder or employee: they post their own words from talking points and facts.` }
       : { field: asked, rule: 'D-3', source: rulesOf(venue).ai_text?.source_url ?? 'STUMP-VENUE-002', because: `${venue.name}: ${draftReason?.because ?? 'AI-written text is not allowed.'} The member writes their own words from talking points and facts.` }
     : null
-  return { venue, person, product, brand, due, route, d8, writes: !!asked && route === 'handoff_draft', unused, release }
+  return { venue, person, product, brand, due, route, d8, recommends, writes: !!asked && route === 'handoff_draft', unused, release }
 }
 
 /**
@@ -120,7 +121,7 @@ export async function classes(args: Args, ctx: ActionContext) {
 /** Writes the hand-off: the draft item through the drafting module where the route takes one, then the brief. */
 export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Promise<string> {
   const { eligibility, full } = await admit(ctx, planned)
-  const { venue, person, product, brand, due, route, d8, unused, release } = planned
+  const { venue, person, product, brand, due, route, d8, recommends, unused, release } = planned
   const thread = (args.thread_url as string | undefined) ?? null
   if (release) {
     if (!eligibility.eligible) refuse('gate_unmet', { venue_id: venue.id, person_id: person.id, unmet: eligibility.unmet })
@@ -166,7 +167,7 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Pr
       .bind(id, itemId, venue.id, person.id, product.id, state, due, String(args.lapse), venue.rules, JSON.stringify(facts), disclosure, draft,
         JSON.stringify(points), draft === null ? 1 : 0, d8 ? 1 : 0, JSON.stringify(eligibility.join_steps),
         opening, holdJson, thread, (args.campaign as string | undefined) ?? null,
-        ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route, args.recommends === true ? 1 : 0, release?.id ?? null, ...room.args),
+        ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route, recommends ? 1 : 0, release?.id ?? null, ...room.args),
     history(actor, id, 'prepared', null, state, { route, lapse: args.lapse, due_at: new Date(due).toISOString(), item_id: itemId,
       ...(hold ? { rule: hold.rule, reason: hold.reason, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } : {}),
       ...(eligibility.join_first ? { join_first: true } : {}), ...(d8 ? { d8: true } : {}),

@@ -61,7 +61,10 @@ export function talkingPoints(venue: VenueRow, product: { name: string; descript
 export function releaseBrief(venue: VenueRow, person: StumpPerson, product: Brand['products'][number], brand: Brand, now: number, source: string) {
   const facts = factsFor(brand, product.id, now)
   const disclosure_line = disclosureFor(venue, person, brand, product.name)
-  return { facts, disclosure_line, talking_points: [`Release notes: ${source}`, ...talkingPoints(venue, product, facts, disclosure_line)] }
+  return {
+    facts, disclosure_line, talking_points: [`Release notes: ${source}`, ...talkingPoints(venue, product, facts, disclosure_line)],
+    attestation_required: outsideVoice(person),
+  }
 }
 
 const DAY = 86_400_000
