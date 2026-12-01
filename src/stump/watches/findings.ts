@@ -64,6 +64,7 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
       backfill: row.backfill === 1,
       mentions: finding ? mentionsOf(finding, products) : [],
       transcript_url: finding?.transcript_url ?? null, transcript_match: finding?.transcript_match ?? null, thread_url: finding?.thread_url ?? null,
+      category: finding?.category ?? null,
       counts: finding?.counts ?? {},
       found_at: new Date(row.created_at).toISOString(),
     })

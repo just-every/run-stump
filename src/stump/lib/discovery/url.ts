@@ -1,3 +1,5 @@
+import type { Finding } from './types.ts'
+
 /**
  * URL handling: safe http(s) parsing, redirect unwrapping (Google Alerts), canonical form for
  * de-duplication (STUMP-WATCH-002.5, .6), and the Reddit host test (STUMP-WATCH-002.8).
@@ -88,3 +90,7 @@ export function isRedditUrl(url: string): boolean {
 export function hostOf(url: string): string {
   return parseHttpUrl(url)?.hostname.toLowerCase().replace(/^www\./, '') ?? ''
 }
+
+/** Discourse post IDs are stable when a topic's slug or a post's position changes. */
+export const findingKey = (finding: Pick<Finding, 'source' | 'source_id' | 'url'>): string =>
+  finding.source === 'discourse' ? finding.source_id : canonicalUrl(finding.url)

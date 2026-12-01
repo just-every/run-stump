@@ -1,7 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
 import { publicFetch } from '../net/fetch.ts'
-import { canonicalUrl, describeError, scoreFinding, screenFindings, type Finding, type DropReason } from '../lib/discovery/index.ts'
+import { findingKey, describeError, scoreFinding, screenFindings, type Finding, type DropReason } from '../lib/discovery/index.ts'
 import { erasedAmong } from '../data/tombstones.ts'
 import { sendImmediateAlerts } from './alerts.ts'
 import { blockedAuthors, blockRefs } from './blocks.ts'
@@ -78,10 +78,14 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     const previous = states.get(source.key) ?? blankState(watch.id, source.key)
     const backfill = options.backfill === true || previous.backfilled_at === null
     const mode = backfill ? 'backfill' as const : 'poll' as const
-    const waitUntil = options.manual ? previous.blocked_until : dueAt(previous)
-    if (waitUntil !== null && waitUntil > now) {
-      outcome.sources.push({ source: source.key, status: 'waiting', mode, added: 0, dropped: {}, next_poll_at: dueAt(previous) })
-      nextStates.push(previous)
+    const forum = source.kind === 'discourse' ? new URL(source.url!).origin : null
+    const forumRetry = forum ? await db.prepare('SELECT retry_at FROM stump_discourse_backoffs WHERE origin=? AND retry_at>?').bind(forum, now).first<number>('retry_at') : null
+    const blockedUntil = Math.max(previous.blocked_until ?? 0, forumRetry ?? 0)
+    const waitUntil = options.manual ? blockedUntil : Math.max(blockedUntil, dueAt(previous) ?? 0)
+    if (waitUntil > now) {
+      const waiting = forumRetry ? { ...previous, blocked_until: blockedUntil } : previous
+      outcome.sources.push({ source: source.key, status: 'waiting', mode, added: 0, dropped: {}, next_poll_at: dueAt(waiting) })
+      nextStates.push(waiting)
       continue
     }
     const known = new Set<string>()
@@ -94,6 +98,10 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     } catch (cause) {
       const described = describeError(cause)
       const recorded: RecordedError = { at: now, kind: described.kind, message: described.message, source: source.key, ...(described.status ? { status: described.status } : {}), ...(described.retry_at ? { retry_at: described.retry_at } : {}), ...(described.code ? { code: described.code } : {}) }
+      if (forum && described.retry_at) {
+        await db.prepare(`INSERT INTO stump_discourse_backoffs(origin,retry_at) VALUES(?,?)
+          ON CONFLICT(origin) DO UPDATE SET retry_at=MAX(retry_at,excluded.retry_at)`).bind(forum, described.retry_at).run()
+      }
       next.failures = previous.failures + 1
       next.last_error = recorded
       // A source that says when to come back (a rate limit, Retry-After) is polled then; any other failure backs off from the watch's own interval.
@@ -104,10 +112,10 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
       nextStates.push(next)
       continue
     }
-    const stored = await storedKeys(db, watch.id, run.findings.map(item => canonicalUrl(item.url)))
+    const stored = await storedKeys(db, watch.id, run.findings.map(findingKey))
     // An erased person's post, or anything they wrote on this source, is never stored again (STUMP-DATA-002).
     const erased = await erasedAmong(db, run.findings)
-    const screened = screenFindings(run.findings, { terms: watch.terms, filters: filtersFor(source), team_handles: team, blocked_authors: blocked, known_urls: stored, erased })
+    const screened = screenFindings(run.findings, { terms: watch.terms, filters: filtersFor(source), team_handles: team, blocked_authors: blocked, known_keys: stored, erased })
     const dropped: Partial<Record<DropReason, number>> = {}
     for (const item of screened.dropped) dropped[item.reason] = (dropped[item.reason] ?? 0) + 1
     const added = await store(ctx, watch, source.key, screened.kept, { products, rank, backfill }, fresh)
@@ -121,12 +129,14 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     nextStates.push(next)
   }
 
-  await db.batch(nextStates.map(state => writeSourceState(db, state)))
-  const due = nextStates.map(dueAt).filter((value): value is number => value !== null)
+  if (nextStates.length) await db.batch(nextStates.map(state => writeSourceState(db, state)))
+  for (const state of nextStates) states.set(state.source_key, state)
+  const currentStates = [...states.values()]
+  const due = currentStates.map(dueAt).filter((value): value is number => value !== null)
   outcome.next_poll_at = due.length ? Math.min(...due) : null
   // A watch shows its newest source error with the time; a poll with no error clears it. A source skipped
   // while it waits keeps showing the error that made it wait.
-  const waiting = nextStates.map(state => state.last_error).filter((item): item is RecordedError => item !== null)
+  const waiting = currentStates.map(state => state.last_error).filter((item): item is RecordedError => item !== null)
   const shown = error ?? waiting.sort((a, b) => b.at - a.at)[0] ?? null
   await db.prepare('UPDATE stump_watches SET last_error=?,next_poll_at=?,lease_until=NULL,updated_at=? WHERE id=?')
     .bind(shown ? JSON.stringify(shown) : null, outcome.next_poll_at, now, watch.id).run()
@@ -141,7 +151,7 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
 
 interface Basis { products: Awaited<ReturnType<typeof loadProducts>>; rank: ReturnType<typeof rankContext>; backfill: boolean }
 
-/** Stores what is new (a finding already stored under its canonical URL is left as it is) and lists it in `fresh`. */
+/** Stores what is new (a finding already stored under its deduplication key is left as it is) and lists it in `fresh`. */
 async function store(ctx: PollContext, watch: WatchRow, sourceKey: string, kept: Finding[], basis: Basis, fresh: Stored[]): Promise<number> {
   if (!kept.length) return 0
   const { db } = ctx, now = ctx.now()
@@ -150,7 +160,7 @@ async function store(ctx: PollContext, watch: WatchRow, sourceKey: string, kept:
     const row: Stored = { id: crypto.randomUUID(), finding, relevance: ranked.relevance, reasons: ranked.reasons.filter(reason => reason.points > 0).map(reason => reason.label), backfill: basis.backfill }
     return { row, statement: db.prepare(`INSERT INTO stump_findings(id,watch_id,source,url,url_key,title,text,author,points,published_at,relevance,reasons,routes,backfill,mentions,state,created_at,raw,source_key)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'[]',?,?,'new',?,?,?) ON CONFLICT(watch_id,url_key) DO NOTHING RETURNING id`)
-      .bind(row.id, watch.id, finding.source, finding.url, canonicalUrl(finding.url), finding.title, finding.text, finding.author, finding.points, Date.parse(finding.published_at), ranked.relevance,
+      .bind(row.id, watch.id, finding.source, finding.url, findingKey(finding), finding.title, finding.text, finding.author, finding.points, Date.parse(finding.published_at), ranked.relevance,
         JSON.stringify(ranked.reasons), basis.backfill ? 1 : 0, JSON.stringify(mentionsOf(finding, basis.products)), now, JSON.stringify(finding), sourceKey) }
   })
   const results = await db.batch(statements.map(item => item.statement))

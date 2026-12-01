@@ -1,5 +1,5 @@
 // What an erasure leaves behind so the erased person stays erased (STUMP-DATA-002):
-// a digest of each erased finding's canonical address and of the person's handle
+// a digest of each erased finding's deduplication key and of the person's handle
 // (and author id) on each source findings come from and on X, where the inbox reads.
 // A poll drops a finding whose address or author is among them before it is stored,
 // and the inbox stores no post of theirs as a thread's context, so no later poll,
@@ -9,10 +9,10 @@
 // guesses a handle without the key; the key travels in the archive with the
 // digests, so a restore keeps the erasure in force.
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
-import { canonicalUrl, type Finding } from '../lib/discovery/index.ts'
+import { findingKey, type Finding } from '../lib/discovery/index.ts'
 
 /** The sources findings come from, each a key an engager's handle is named by. */
-export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon'] as const
+export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon', 'discourse'] as const
 /** Where an erased author is kept out: the finding sources, and X, whose inbox reads a thread's earlier posts. */
 export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x'] as const
 const CHUNK = 80
@@ -86,7 +86,7 @@ export async function erasedAuthors(db: D1Database, source: string, authors: Arr
 export async function erasedAmong(db: D1Database, findings: Finding[]): Promise<Set<Finding>> {
   if (!findings.length) return new Set()
   const key = await erasureKey(db, false)
-  const marks = await Promise.all(findings.map(async finding => ({ finding, keys: await forms(key, canonicalUrl(finding.url)) })))
+  const marks = await Promise.all(findings.map(async finding => ({ finding, keys: await forms(key, findingKey(finding)) })))
   const keys = await present(db, 'stump_erased_findings', 'key_hash', marks.flatMap(mark => mark.keys))
   const erased = new Set(marks.filter(mark => mark.keys.some(hash => keys.has(hash))).map(mark => mark.finding))
   for (const source of new Set(findings.map(finding => finding.source))) {

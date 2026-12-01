@@ -35,7 +35,7 @@ export function chipsFor(finding: FindingView, watch: Pick<WatchView, 'product_i
   return chips.filter((chip, index) => chips.findIndex(other => other.label === chip.label) === index).sort((a, b) => rank(a.label) - rank(b.label)).slice(0, 3)
 }
 
-const SOURCE_NAMES: Record<string, string> = { hn: 'Hacker News', rss: 'The feed', bluesky: 'Bluesky', mastodon: 'Mastodon' }
+const SOURCE_NAMES: Record<string, string> = { hn: 'Hacker News', rss: 'The feed', bluesky: 'Bluesky', mastodon: 'Mastodon', discourse: 'Discourse' }
 
 /**
  * What a "Check now" found, in words: how many new findings, or why there are none and how to find more.

@@ -9,7 +9,7 @@ export { SourceError, describeError, type ErrorDescription } from './errors.ts'
 export { compileTerms, matchTerms, matchExcerpts, hasPositiveTerms, remoteQueries, normalizeForMatch, wordForms, TermError } from './terms.ts'
 export type { Area, CasedTerm, CompiledTerms, Haystack, TermInput, TermLogic, TermMatch } from './terms.ts'
 
-export { canonicalUrl, unwrapRedirect, isRedditUrl, isRedditHost, parseHttpUrl, hostOf } from './url.ts'
+export { canonicalUrl, findingKey, unwrapRedirect, isRedditUrl, isRedditHost, parseHttpUrl, hostOf } from './url.ts'
 export { htmlToText, stripControls, truncateGraphemes, excerptTitle } from './text.ts'
 
 export { searchHackerNews, backfillHackerNews, backfillSince, hnNextSince, hnHitToFinding, hnItemUrl, BACKFILL_DAYS, DEFAULT_HN_OVERLAP_SECONDS } from './hn.ts'
@@ -27,6 +27,8 @@ export type { BlueskyResult, BlueskySearchOptions } from './bluesky.ts'
 
 export { pollMastodonTags, backfillMastodonTags, mastodonStatusToFinding, instanceOrigin, normalizeHashtag, compareIds, MASTODON_BACKFILL_REQUESTS } from './mastodon.ts'
 export type { MastodonResult, MastodonTagOptions } from './mastodon.ts'
+
+export { discourseUrl, pollDiscourse } from './discourse.ts'
 
 export { screenFindings, isListedAuthor, normalizeHandle } from './screen.ts'
 export type { DropReason, Dropped, ScreenResult, ScreenSpec, SourceFilters } from './screen.ts'

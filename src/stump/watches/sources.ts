@@ -1,5 +1,5 @@
 import {
-  backfillHackerNews, backfillMastodonTags, hnNextSince, pollFeed, pollMastodonTags, searchBluesky, searchHackerNews, BACKFILL_DAYS,
+  backfillHackerNews, backfillMastodonTags, hnNextSince, pollDiscourse, pollFeed, pollMastodonTags, searchBluesky, searchHackerNews, BACKFILL_DAYS,
   type FetchFn, type Finding, type SourceFilters, type SourceWarning, type TermLogic,
 } from '../lib/discovery/index.ts'
 import type { WatchSource } from './model.ts'
@@ -36,7 +36,7 @@ export function filtersFor(source: WatchSource): SourceFilters {
   if (source.kind === 'hn') return source.story_types?.length ? { hn: { story_types: source.story_types } } : {}
   if (source.kind === 'rss') return { rss: { feeds: [source.url!] } }
   if (source.kind === 'mastodon') return { mastodon: { instances: [source.instance!], hashtags: source.hashtags } }
-  return source.lang ? { bluesky: { langs: [source.lang] } } : {}
+  return source.kind === 'bluesky' && source.lang ? { bluesky: { langs: [source.lang] } } : {}
 }
 
 /** One poll of one source: from its cursors, or its whole 30-day history when `backfill` is set. */
@@ -61,6 +61,13 @@ export async function runSource(source: WatchSource, previous: SourceState, back
       ? await backfillMastodonTags(options)
       : await pollMastodonTags({ ...options, cursors: (state.cursors as Record<string, string> | undefined) ?? {} })
     return { findings: result.findings, state: { cursors: result.cursors }, warnings: [], truncated: result.truncated, unchanged: false }
+  }
+  if (source.kind === 'discourse') {
+    const result = await pollDiscourse({
+      fetch, now, terms, url: source.url!, category: source.category, tag: source.tag,
+      since: now() - BACKFILL_DAYS * 86_400_000, timeout_ms: 5_000,
+    })
+    return { ...result, state: {}, warnings: [], unchanged: false }
   }
   const poll = await pollFeed({
     fetch, now, terms, url: source.url!, min_interval_ms: input.interval_ms,

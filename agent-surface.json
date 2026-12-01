@@ -34,7 +34,7 @@
     {"name": "stump.venues.manage", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-001"]},
     {"name": "stump.venues.members", "scope": "stump:venues", "readOnly": false, "classes": ["standard", "gated"], "clauses": ["STUMP-VENUE-006"]},
     {"name": "stump.venues.rules", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-002"]},
-    {"name": "stump.watches.manage", "scope": "stump:watches", "readOnly": false, "classes": ["standard", "external", "security"], "clauses": ["STUMP-WATCH-001", "STUMP-WATCH-002", "STUMP-WATCH-003", "STUMP-WATCH-004", "STUMP-WATCH-013"], "sponsorEscalation": false}
+    {"name": "stump.watches.manage", "scope": "stump:watches", "readOnly": false, "classes": ["standard", "external", "security"], "clauses": ["STUMP-WATCH-001", "STUMP-WATCH-002", "STUMP-WATCH-003", "STUMP-WATCH-004", "STUMP-WATCH-013", "STUMP-WATCH-017"], "sponsorEscalation": false}
   ],
   "notTools": [
     {"clauses": ["STUMP-VENUE-004", "STUMP-IMPORT-001"], "reason": "import-door"},
