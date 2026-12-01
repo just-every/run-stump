@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import branding from '../../../branding.json'
 import { runAction } from '../../ui/api.ts'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun, when } from '../../ui/kit.tsx'
 import { applyPlan, ImportError, planFile, undoPlan, type ImportSourceId, type Kept, type Plan } from '../../venues/ui/importer.ts'
@@ -62,7 +63,7 @@ export function BufferImport() {
       <p className="st-name">{nothing ? 'Nothing new in this file. It matches what Stump already holds.'
         : `${plural(plan.summary.channels ?? 0, 'channel')} · ${plural(plan.summary.sent ?? 0, 'sent post')} · ${plural(plan.summary.queued ?? 0, 'queued post')}`}</p>
       {!nothing ? <p className="st-meta">Channels arrive as accounts that wait for their owners to connect. Queued posts arrive paused until you confirm Buffer's queue is cleared.</p> : null}
-      {plan.existing?.length ? <><h3>Already in Stump</h3><ul className="st-list">{plan.existing.map(row => <li className="st-row" key={row.source_id}>
+      {plan.existing?.length ? <><h3>Already in {branding.name}</h3><ul className="st-list">{plan.existing.map(row => <li className="st-row" key={row.source_id}>
         <span className="st-row-main">{row.name ?? row.id}<div className="st-meta">{row.reason}</div></span></li>)}</ul></> : null}
       {plan.changes.length ? <><h3>Changed since the last import</h3><ul className="st-list">{plan.changes.map(change => <li className="st-row" key={change.source_id}>
         <span className="st-row-main" style={{ overflowWrap: 'anywhere' }}>{change.name ?? change.id}<div className="st-meta">{change.conflict ? 'Edited in Stump; your edit stays' : change.fields.map(field => field.field).join(', ')}</div></span></li>)}</ul></> : null}

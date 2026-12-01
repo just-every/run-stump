@@ -19,15 +19,15 @@ const { Agent } = require('undici')
 const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
 
-/** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write. */
-export async function stump({ bindings = {}, edge = null, signedOwner = false } = {}) {
+/** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write; `checkout` serves another checkout's build. */
+export async function stump({ bindings = {}, edge = null, signedOwner = false, checkout = root } = {}) {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
   const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem'), '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'pipe' })
   const cert = await readFile(join(directory, 'cert.pem'), 'utf8'), origin = `https://127.0.0.1:${port}`, mail = []
   const setupToken = secret()
-  const server = join(root, 'dist/server')
+  const server = join(checkout, 'dist/server')
   const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
     MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
   const keys = signedOwner ? await claimKeys() : null
@@ -41,7 +41,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
     modules: [{ type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
     modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
-    assets: { directory: join(root, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
+    assets: { directory: join(checkout, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
     bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
     log: new Log(LogLevel.ERROR),
     async outboundService(request) {
@@ -54,8 +54,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
   }))
   try {
     db = await worker.getD1Database('DB')
-    for (const name of (await readdir(join(root, 'migrations/core'))).filter(file => file.endsWith('.sql')).sort()) {
-      await db.batch(unstable_splitSqlQuery(await readFile(join(root, 'migrations/core', name), 'utf8')).map(sql => db.prepare(sql)))
+    for (const name of (await readdir(join(checkout, 'migrations/core'))).filter(file => file.endsWith('.sql')).sort()) {
+      await db.batch(unstable_splitSqlQuery(await readFile(join(checkout, 'migrations/core', name), 'utf8')).map(sql => db.prepare(sql)))
     }
     await worker.ready
   } catch (error) { await worker.dispose(); await rm(directory, { recursive: true, force: true }); throw error }

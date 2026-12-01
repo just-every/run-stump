@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
+import branding from '../branding.json'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Outcome, Saved, accountWord, useLoaded, useRun, useSaved } from '../stump/ui/kit.tsx'
@@ -9,7 +10,7 @@ import { Outcome, Saved, accountWord, useLoaded, useRun, useSaved } from '../stu
 // /setup, Stump asks only what must be answered (L6): the company, its product,
 // one account and the venues. The company site prefills the names (L5); every
 // value stays editable and saves as you go.
-export const Route = createFileRoute('/app/setup')({ head: () => ({ meta: [{ title: 'Set up Stump' }] }), component: SetupPage })
+export const Route = createFileRoute('/app/setup')({ head: () => ({ meta: [{ title: `Set up ${branding.name}` }] }), component: SetupPage })
 
 const key = () => crypto.randomUUID()
 interface Product { id: string; name: string; urls: string[] }
@@ -82,9 +83,9 @@ function SetupPage() {
 
   return <HydrationUnit>
     <div className="st-setup">
-      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />Stump</a>
+      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" /><span data-rer-name>{branding.name}</span></a>
       <img className="st-setup-plate" src="/art/stump-small.webp" alt="" width="180" height="116" />
-      <h1>Set up Stump</h1>
+      <h1>Set up {branding.name}</h1>
       <section className="st-setup-card" aria-label="Setup steps">
         <ol className="st-setup-steps">
           <li>

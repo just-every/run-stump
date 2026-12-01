@@ -21,8 +21,8 @@ const isSettings = (path: string) => settings.some(entry => path === entry.to ||
 /** The sidebar (SPEC §4.1): daily work, then Settings pinned at the bottom. Settings screens show as tabs, not rows. */
 function Sidebar({ path, onNavigate }: { path: string; onNavigate(): void }) {
   const inSettings = isSettings(path)
-  return <nav className="st-side" id="st-side" aria-label="Stump">
-    <a className="st-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
+  return <nav className="st-side" id="st-side" aria-label={branding.name}>
+    <a className="st-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" /><span data-rer-name>{branding.name}</span></a>
     <div className="st-nav">
       {work.map(entry => <Link key={entry.to} to={entry.to} onClick={onNavigate} activeOptions={{ exact: entry.to === '/app' }} activeProps={{ 'aria-current': 'page' }}>
         <Icon name={navIcon(entry.to)} />{entry.label}</Link>)}
@@ -126,7 +126,7 @@ function AppLayout() {
             <Tip label="Menu" side="below" className="st-menu-tip">
               <button type="button" className="st-icon-button st-menu-button" aria-label="Menu" aria-controls="st-side" aria-expanded={drawer} onClick={() => setDrawer(!drawer)}><Icon name="menu" /></button>
             </Tip>
-            <a className="st-topbar-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="28" height="28" />{branding.name}</a>
+            <a className="st-topbar-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="28" height="28" /><span data-rer-name>{branding.name}</span></a>
             <PauseControl role={data?.person.role} personId={data?.person.id} />
             <span className="st-topbar-divider" aria-hidden="true" />
             {data ? <Avatar name={data.person.display_name} email={data.person.email} /> : <span className="st-avatar" aria-hidden="true" />}

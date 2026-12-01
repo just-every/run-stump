@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.4 — 2026-12-02
+
+Stump's signed-in screens carry the company's name. The sidebar and narrow top-bar wordmark, the setup page's wordmark, heading and browser title, the sidebar's accessible label, the browser title of every page, the import panels' "Already in" headings and the name Bluesky and Mastodon show when a person connects an account all read the name `rer setup` saves in `src/branding.json`, as sign-in already did. A long name wraps instead of widening the screen, and dev and demo keep their suffix. Stump moves its pinned `@runeditrun/rer` from 0.2.141 to 0.2.158, and its agent connection now refuses a Business token until a signed policy binds the Business, as rer 0.2.153 and later check. AGENTS.md now says to run the changed files' tests and `rer build` before a deploy; `rer verify` is CI's whole suite. There are no new migrations.
+
 ## 0.1.3 — 2026-12-01
 
 Stump can send its sign-in and invitation mail through Run Edit Run's relay. With `MAIL_PROVIDER=rer`, Stump now passes the assigned relay address to the mail sender, and `deploy.json` declares the optional `MAIL_RELAY_URL` deploy secret. A deploy from a computer connected to a Business fills it in with `MAIL_PROVIDER`, `MAIL_FROM` and `MAIL_API_KEY`. Before this release, sign-in links sent through the relay failed with `mail_unavailable`. There are no new migrations.

@@ -62,6 +62,11 @@ code { font-family: var(--stump-mono); font-size: .9em; background: var(--stump-
 .st-side { position: sticky; top: 0; height: 100vh; overflow-y: auto; background: var(--stump-paper-side); padding: 32px 16px 32px; display: flex; flex-direction: column; gap: 8px; }
 .st-brand { display: inline-flex; align-items: center; gap: 10px; margin: 0 0 36px 24px; color: var(--stump-ink); text-decoration: none; font: 800 24px/1 var(--stump-font); letter-spacing: -0.02em; min-height: 40px; }
 .st-brand img { width: 40px; height: 40px; display: block; }
+/* The setup name can be long: it wraps to two lines and never pushes the shell wider (390 px included). */
+.st-brand, .st-topbar-brand, .st-setup-brand { min-width: 0; max-width: 100%; line-height: 1.1; }
+.st-brand img, .st-topbar-brand img, .st-setup-brand img { flex: none; }
+.st-brand span, .st-topbar-brand span, .st-setup-brand span { min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.st-brand span { -webkit-line-clamp: 3; }
 .st-nav { display: flex; flex-direction: column; gap: 8px; }
 .st-nav-label { font-size: var(--stump-size-chip); color: var(--stump-muted); padding: 0 24px; margin-bottom: 4px; }
 .st-nav a { display: flex; align-items: center; gap: 18px; min-height: 52px; padding: 0 16px 0 24px; border-radius: var(--stump-radius-row); color: var(--stump-ink); text-decoration: none; font-size: 16px; font-weight: 500; transition: background-color var(--stump-motion); }
