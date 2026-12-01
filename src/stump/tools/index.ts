@@ -14,6 +14,7 @@ import { launchTools } from './launches.ts'
 import { ledgerTools } from './ledger.ts'
 import { linksTools } from './links.ts'
 import { pressTools } from './press.ts'
+import { resultsTools } from './results.ts'
 import { setupTools } from './setup.ts'
 import { stackTools } from './stack.ts'
 import { teamTools } from './team.ts'
@@ -37,6 +38,7 @@ export const stumpTools: readonly StumpTool[] = [
   ...ledgerTools,
   ...linksTools,
   ...pressTools,
+  ...resultsTools,
   ...setupTools,
   ...stackTools,
   ...teamTools,

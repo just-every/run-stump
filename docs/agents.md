@@ -88,6 +88,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.items.schedule` | `schedule` (item_id, account_id, at), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
 | `stump.ledger.search` | `search`, `get` (entry_id), `history`, `export_csv` |
+| `stump.results.read` | `report` (period and optional UTC date, with CSV) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content) |
 | `stump.press.contacts` | `create` (kind, name), `get` (contact_id), `list` |

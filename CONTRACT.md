@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 30 | 7 | 50 |
-| Target and push further | 11 | 41 | 78 | 130 |
-| All | 24 | 71 | 85 | 180 |
+| Target and push further | 11 | 42 | 77 | 130 |
+| All | 24 | 72 | 84 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2787,7 +2787,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-LINK-002` | Short links on the company's domain | target | missing | | Not built: no short links. |
 | `STUMP-LINK-004` | Link-in-bio page | target | missing | | Not built: no link-in-bio page. |
 | `STUMP-LINK-003` | Signups by post through Vane | target | partial | `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16 | Each post's utm_content tag and its Vane annotation let Vane count the signups it brought. Reading those signups back onto the post and venue in Stump (points 1 and 2) and short-link clicks (point 3) are not built. |
-| `STUMP-LEDGER-004` | Reports and scheduled reports | target | missing | | Not built: no reports. |
+| `STUMP-LEDGER-004` | Reports and scheduled reports | target | partial | `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries", "the report uses the ledger’s access scope through the person and agent doors" and "a report reads only its own installation" | The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign, including current inactive venues for readers with company-wide access (parts of points 1 and 2). Results, clicks and Vane signups, best posts, PDF and scheduled email and Slack delivery are pending. |
 | `STUMP-STACK-001` | Penny releases as a source | target | missing | | Not built: no Penny release intake. |
 | `STUMP-STACK-008` | Releases from GitHub and changelog feeds | target | missing | | Not built: no GitHub or changelog release intake. |
 | `STUMP-STACK-002` | Engagers and signals to Orbit | target | partial | `tests/stump/inbox.test.mjs` "people who engaged first with substance become offers to Orbit, signed, with only a publicly shown email and one identity each; a failed send stays offered"; `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; `agent-surface.json` journey steps stack-offers; held-out acceptance A16 | Engagers on Bluesky (point 1) and the labelled engager fixture (point 5) are not built. |

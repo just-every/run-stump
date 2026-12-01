@@ -1,4 +1,5 @@
 import { toEntry, type LedgerRow } from './entry.ts'
+import { REPORT_GROUPS, type LedgerReport } from './reports.ts'
 
 // Each id that points at a venue, account or product sits beside its name, so a spreadsheet joining signups reads "Indie Hackers", not an id.
 const COLUMNS = ['id', 'url', 'network', 'network_id', 'venue_id', 'venue_name', 'account_id', 'account_handle', 'person_id', 'agent_id', 'agent_name', 'by', 'text', 'disclosure_line', 'claims',
@@ -28,6 +29,20 @@ export function toCsv(rows: LedgerRow[], versions: (row: LedgerRow) => number): 
       ...entry, account_handle: row.account_handle, product_name: row.product_name, agent_id: entry.agent && (entry.agent as { id?: string }).id, agent_name: entry.agent && (entry.agent as { name?: string }).name, versions: versions(row),
     }
     lines.push(COLUMNS.map(column => cell(values[column])).join(','))
+  }
+  return `${lines.join('\n')}\n`
+}
+
+/** Export the same snapshot the Reports view displays, with all five breakdowns. */
+export function reportCsv(report: LedgerReport): string {
+  const lines = ['period,from_utc,through_utc,group,id,name,posts,replies,hand_offs']
+  const prefix = [report.period, report.from, report.through]
+  const { posts, replies, hand_offs } = report.totals
+  lines.push([...prefix, 'total', null, 'Total', posts, replies, hand_offs].map(cell).join(','))
+  for (const group of REPORT_GROUPS) {
+    for (const row of report.groups[group]) {
+      lines.push([...prefix, group, row.id, row.name, row.posts, row.replies, row.hand_offs].map(cell).join(','))
+    }
   }
   return `${lines.join('\n')}\n`
 }
