@@ -64,6 +64,7 @@ function InboxPage() {
     return { who, accounts: accounts.items.filter(account => account.network === 'x'), teammates: teammates?.items ?? [] }
   })
   const accounts = context.data?.accounts ?? []
+  const accountsById = new Map(accounts.map(account => [account.id, account]))
   const account = accounts.find(item => item.id === search.account) ?? accounts.find(item => item.state === 'connected') ?? accounts[0] ?? null
   const scopedAccount = view === 'active' ? account?.id : undefined
   const scope = `${view}:${scopedAccount ?? ''}`
@@ -93,7 +94,7 @@ function InboxPage() {
   const items = queue?.items ?? []
   const open = items.find(item => item.id === search.item) ?? null
   const current = open ?? items[0] ?? null
-  const currentAccount = accounts.find(account => account.id === current?.account_id)
+  const currentAccount = current ? accountsById.get(current.account_id) : undefined
   const choose = (item?: string) => void navigate({ search: { account: account?.id, view: search.view, item } })
 
   async function triage(itemId: string, action: string, fields: Record<string, unknown>, confirmation: string, movesItem = false) {
@@ -174,6 +175,7 @@ function InboxPage() {
               <span className="st-inbox-handle">{handle(item.author)}{item.may_reply && !item.reply ? <span className="st-visually-hidden">, waiting for a reply</span> : null}</span>
               <span className="st-inbox-time">{shortTime(item.occurred_at)}</span>
               <span className="st-inbox-line">{shown(item.text)}</span>
+              {view !== 'active' ? <span className="st-inbox-line st-meta">{handle(accountsById.get(item.account_id)?.handle ?? null)}</span> : null}
               {item.labels.length ? <span className="st-inbox-line st-meta">{item.labels.join(' · ')}</span> : null}
             </button>
           </li>)}</ul>
@@ -277,7 +279,7 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
     <header className="st-inbox-who">
       <Initials name={item.author ?? '?'} />
       <div><div className="st-name" id={`inbox-${item.id}`}>{handle(item.author)}</div>
-        <div className="st-meta">{did(item)} on {networkName(item.network)} · {longTime(item.occurred_at)}</div></div>
+        <div className="st-meta">{did(item)} on {networkName(item.network)} · {handle(account.handle)} · {longTime(item.occurred_at)}</div></div>
     </header>
     {parent ? <div className="st-inbox-quote">
       <div className="st-inbox-quote-head"><span className="st-name">@{account.handle}</span>{parent.url ? <a className="st-meta" href={parent.url} target="_blank" rel="noreferrer noopener">Your post ↗</a> : null}</div>

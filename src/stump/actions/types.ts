@@ -63,6 +63,8 @@ export interface StumpTool {
   scope: string
   classes: ClassId[]
   clauses: string[]
+  /** The result may contain text supplied by an external source. */
+  untrusted?: boolean
   actions: Record<string, StumpAction>
   /** Acts this tool never performs, named so a request for one answers act_refused with its rule (D-1, D-4). */
   refused?: Record<string, RuleSource>

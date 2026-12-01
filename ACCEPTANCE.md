@@ -1424,7 +1424,7 @@ Core · target · **partial** · From new
 3. Hiding an X reply is confirmed by read-back.
 4. Sending an item to HappyToHelp creates a conversation there with its link.
 
-**Evidence.** `tests/stump/inbox.test.mjs`; `agent-surface.json` journey steps inbox-assign and inbox-mine; `src/routes/app.inbox.tsx`
+**Evidence.** `tests/stump/inbox.test.mjs` covers assignment notices, role changes, labels, snooze, Done, cross-account My Inbox and installation isolation; `agent-surface.json` journey steps inbox-assign and inbox-mine; `src/routes/app.inbox.tsx`
 **Gap.** Network hiding and muting, X hide read-back (point 3), and HappyToHelp routing (point 4) remain outstanding.
 
 #### STUMP-INBOX-004 — Saved replies, collisions and response times

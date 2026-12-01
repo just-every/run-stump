@@ -7,13 +7,14 @@ import { stump } from './instance.mjs'
 // creation) and Orbit's signed signal door, faked at the network edge in their
 // published shapes. Everything else runs through Stump's own doors.
 const COMPANY = { id: '1500000000000000001', username: 'synthetic_co', name: 'Synthetic Co' }
+const SECOND_ACCOUNT = { id: '1500000000000000002', username: 'synthetic_help', name: 'Synthetic Help' }
 const PEOPLE = {
   linh: { id: '1600000000000000001', username: 'synthetic_linh', name: 'Synthetic Linh' },
   bo: { id: '1600000000000000002', username: 'synthetic_bo', name: 'Synthetic Bo', description: 'Front desk lead. Write to bo@synthetic-clinic.test about scheduling.' },
   ana: { id: '1600000000000000003', username: 'synthetic_ana', name: 'Synthetic Ana' },
   kit: { id: '1600000000000000004', username: 'synthetic_kit', name: 'Synthetic Kit' },
 }
-const x = { tokens: new Set(), posts: new Map(), mentions: [], created: [], mentionReads: 0, next: 1900000000000000100n }
+const x = { tokens: new Map(), posts: new Map(), mentions: [], secondMentions: [], created: [], mentionReads: 0, next: 1900000000000000100n }
 const orbitSecret = randomBytes(32).toString('hex'), signals = []
 let orbitDown = false
 
@@ -33,15 +34,18 @@ async function edge(request) {
   }
   if (url.origin !== 'https://api.x.com') return null
   if (url.pathname === '/2/oauth2/token') {
-    const token = randomBytes(16).toString('hex'); x.tokens.add(token)
+    const token = randomBytes(16).toString('hex')
+    x.tokens.set(token, (await request.formData()).get('code') === 'synthetic-second-code' ? SECOND_ACCOUNT : COMPANY)
     return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: token, refresh_token: randomBytes(16).toString('hex'), scope: 'tweet.read tweet.write users.read offline.access' })
   }
-  if (!x.tokens.has(request.headers.get('authorization')?.slice(7))) return Response.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
-  if (url.pathname === '/2/users/me') return Response.json({ data: COMPANY })
-  if (url.pathname === `/2/users/${COMPANY.id}/mentions`) {
+  const connected = x.tokens.get(request.headers.get('authorization')?.slice(7))
+  if (!connected) return Response.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
+  if (url.pathname === '/2/users/me') return Response.json({ data: connected })
+  if (url.pathname === `/2/users/${connected.id}/mentions`) {
     x.mentionReads++
     const since = url.searchParams.get('since_id')
-    const data = x.mentions.filter(item => !since || longer(item.id, since)).sort((a, b) => longer(a.id, b.id) ? -1 : 1)
+    const mentions = connected === COMPANY ? x.mentions : x.secondMentions
+    const data = mentions.filter(item => !since || longer(item.id, since)).sort((a, b) => longer(a.id, b.id) ? -1 : 1)
     if (!data.length) return Response.json({ meta: { result_count: 0 } })
     return Response.json({ data, includes: { users: users(url) }, meta: { result_count: data.length, newest_id: data[0].id, oldest_id: data.at(-1).id } })
   }
@@ -56,14 +60,18 @@ async function edge(request) {
 }
 
 let app, account, agent, clock
+async function connectX(code) {
+  const started = ok(await inbox('stump.accounts.connect', { action: 'start', network: 'x', owner: 'company' }))
+  const back = await app.request('owner', `/app/connected/x?${new URLSearchParams({ state: new URL(started.consent_url).searchParams.get('state'), code })}`)
+  const shown = ok(await inbox('stump.accounts.connect', { action: 'list', connection_id: new URL(back.headers.get('location'), app.origin).searchParams.get('connection') }))
+  return shown.items.find(item => item.id === shown.connection.outcome.account_id)
+}
+
 before(async () => {
   app = await stump({ edge, clock: () => clock })
   await app.owner()
   await app.action('owner', 'stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-stump-client', client_secret: randomBytes(20).toString('hex') })
-  const started = await app.action('owner', 'stump.accounts.connect', { action: 'start', network: 'x', owner: 'company' })
-  const back = await app.request('owner', `/app/connected/x?${new URLSearchParams({ state: new URL(started.body.result.consent_url).searchParams.get('state'), code: 'synthetic-code' })}`)
-  const shown = await app.action('owner', 'stump.accounts.connect', { action: 'list', connection_id: new URL(back.headers.get('location'), app.origin).searchParams.get('connection') })
-  account = shown.body.result.items.find(item => item.id === shown.body.result.connection.outcome.account_id)
+  account = await connectX('synthetic-code')
   const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
   assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
   agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic inbox agent' })).body
@@ -247,6 +255,42 @@ test('an assignment reaches its teammate, labels persist, and snooze and Done co
   assert.ok(has(await queue('owner', 'done'), item))
   ok(await triage('editor', { action: 'reopen', ...itemArgs }))
   assert.ok(has(await queue('editor', 'mine'), item))
+  const setRole = role => inbox('stump.team.manage', { action: 'set_role', person_id: editor.id, role })
+  ok(await setRole('viewer'))
+  assert.equal((await queue('owner')).items.find(row => row.id === item.id).assignee_id, null)
+  assert.equal(has(await queue('editor', 'mine'), item), false)
+  assert.deepEqual((await queue('editor', 'mine')).notifications, [])
+  ok(await setRole('editor'))
+  ok(await triage('owner', assign))
   ok(await inbox('stump.team.manage', { action: 'remove', person_id: editor.id }))
   assert.equal((await queue('owner')).items.find(row => row.id === item.id).assignee_id, null)
+})
+
+test('My Inbox shows assignments across connected accounts and keeps other installations out', async t => {
+  const other = await stump()
+  t.after(() => other.stop())
+  const outsider = await other.owner()
+  const owner = await app.owner()
+  const tool = 'stump.inbox.triage'
+  const second = await connectX('synthetic-second-code')
+  const mention = post(PEOPLE.kit, `@${SECOND_ACCOUNT.username} Please help with reminders.`)
+  x.secondMentions.push(mention)
+  assert.equal(ok(await inbox('stump.inbox.read', { action: 'poll', account_id: second.id })).added, 1)
+
+  const first = ok(await inbox(tool, { action: 'list', account_id: account.id })).items[0]
+  const secondQueue = ok(await inbox(tool, { action: 'list', account_id: second.id }))
+  assert.deepEqual(secondQueue.items.map(item => item.network_id), [mention.id])
+  const item = secondQueue.items[0]
+  assert.equal((await inbox(tool, { action: 'assign', inbox_item_id: item.id, assignee_id: outsider.id })).status, 400)
+  for (const row of [first, item]) ok(await inbox(tool, { action: 'assign', inbox_item_id: row.id, assignee_id: owner.id }))
+
+  const mine = await app.mcp(agent.token, tool, { action: 'list', view: 'mine' })
+  assert.equal(mine.error, null)
+  assert.equal(mine.result._meta['com.runeditrun/untrusted'], true)
+  assert.deepEqual(mine.result.structuredContent.items.map(row => row.account_id).sort(), [account.id, second.id].sort())
+  assert.deepEqual(mine.result.structuredContent.notifications.map(note => note.inbox_item_id).sort(), [first.id, item.id].sort())
+
+  const foreign = ok(await other.action('owner', tool, { action: 'list', view: 'mine', inbox_item_id: item.id }))
+  assert.deepEqual([foreign.items, foreign.notifications], [[], []])
+  assert.equal((await other.action('owner', tool, { action: 'done', inbox_item_id: item.id })).status, 404)
 })

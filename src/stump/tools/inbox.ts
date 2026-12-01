@@ -87,7 +87,7 @@ export const inboxTools: StumpTool[] = [{
 }, {
   name: 'stump.inbox.triage', title: 'Triage inbox items',
   description: 'Read the active, assigned-to-me, snoozed or done inbox, with your unread assignments. Assign an item to an active teammate who can work the inbox (or use null to unassign), replace its labels, snooze it until a time with a time zone, mark it done, or reopen it.',
-  scope: 'stump:inbox', classes: ['standard'], clauses: ['STUMP-INBOX-003'], refused: NO_MESSAGES,
+  scope: 'stump:inbox', classes: ['standard'], clauses: ['STUMP-INBOX-003'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     list: {
       ...triageRead,

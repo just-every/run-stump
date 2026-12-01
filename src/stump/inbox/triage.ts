@@ -8,6 +8,13 @@ export const INBOX_QUEUES = ['active', 'mine', 'snoozed', 'done'] as const
 export type InboxQueue = typeof INBOX_QUEUES[number]
 
 const iso = (stamp: number | null) => stamp === null ? null : new Date(stamp).toISOString()
+const canTakeAssignments = `status='active' AND role IN (${EDITORS.map(role => `'${role}'`).join(',')})`
+
+/** Release work in the same batch as a role change or removal. */
+export function releaseInboxAssignments(db: D1Database, personId: string) {
+  return db.prepare(`UPDATE stump_inbox_items SET assignee_id=NULL,assignment_unread_at=NULL WHERE assignee_id=?
+    AND NOT EXISTS(SELECT 1 FROM stump_people WHERE id=? AND ${canTakeAssignments})`).bind(personId, personId)
+}
 
 function stateOf(row: InboxRow, now: number): Exclude<InboxQueue, 'mine'> {
   if (row.done_at !== null) return 'done'
@@ -110,7 +117,7 @@ export async function changeTriage(ctx: ActionContext, itemId: string, change: C
       }
       // Updating the assignment and its notice together keeps a repeat of the same assignment from sending again.
       row = await update(ctx, itemId, 'assignment_unread_at=CASE WHEN ? IS NULL THEN NULL WHEN assignee_id IS NOT ? THEN ? ELSE assignment_unread_at END,assignee_id=?',
-        [id, id, now, id], id ? " AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status='active' AND role IN ('owner','admin','editor'))" : '', id ? [id] : [])
+        [id, id, now, id], id ? ` AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND ${canTakeAssignments})` : '', id ? [id] : [])
       break
     }
     case 'label': {
