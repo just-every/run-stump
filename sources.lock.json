@@ -4590,7 +4590,7 @@
       "executable": false
     },
     "src/stump/signoff/store.ts": {
-      "sha256": "ec32191ca2382bbe2a66e7825bb953963c3486b3c27270f56332040f5d3f7dde",
+      "sha256": "62490303cc0f9ac761c506cfeede063621152f7bae244e45e9610ab291672cd8",
       "executable": false
     },
     "src/stump/stack/connections.ts": {
@@ -4698,7 +4698,7 @@
       "executable": false
     },
     "src/stump/tools/team.ts": {
-      "sha256": "b32bdbfa7d78689ca76e88b4c56c14391ff988472a7e765714f888b28d8ffefd",
+      "sha256": "93528f6bc2deefb8c4d27451fc149180e9670c23ba597b42a9b38800449b5e86",
       "executable": false
     },
     "src/stump/tools/venues.ts": {

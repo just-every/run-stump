@@ -45,8 +45,18 @@ export async function checkedSteps(ctx: ActionContext, steps: SignoffStep[]) {
   return steps.map(step => 'role' in step ? { role: step.role, mode: step.mode } : { person_ids: [...step.person_ids].sort(), mode: step.mode })
 }
 
+export function sameSteps(current: SignoffStep[], proposed: unknown[]) {
+  return current.length === proposed.length && current.every((step, index) => {
+    const next = proposed[index] as Partial<{ mode: string; role: string; person_ids: unknown[] }> | null
+    if (step.mode !== next?.mode) return false
+    if ('role' in step) return step.role === next.role
+    const ids = next.person_ids
+    return Array.isArray(ids) && ids.length === step.person_ids.length && step.person_ids.every(id => ids.includes(id))
+  })
+}
+
 export async function savePath(ctx: ActionContext, accountId: string, current: Path | null, steps: SignoffStep[]) {
-  if (JSON.stringify(current?.steps ?? []) === JSON.stringify(steps)) return
+  if (sameSteps(current?.steps ?? [], steps)) return
   const id = crypto.randomUUID()
   const write = !current
     ? ctx.db.prepare('INSERT INTO stump_signoff_paths(account_id,id,steps) VALUES(?,?,?) ON CONFLICT DO NOTHING').bind(accountId, id, JSON.stringify(steps))

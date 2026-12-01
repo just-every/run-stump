@@ -6,7 +6,7 @@ import { answerRemovedPerson } from '../handoffs/lapse.ts'
 import { outsideVoice } from '../handoffs/brief.ts'
 import { disconnectAccount } from '../accounts/connect.ts'
 import type { AccountRow } from '../accounts/store.ts'
-import { checkedSteps, companyAccount, savePath, signoffPath, type SignoffStep } from '../signoff/store.ts'
+import { checkedSteps, companyAccount, sameSteps, savePath, signoffPath, type SignoffStep } from '../signoff/store.ts'
 import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
 
 const email = { type: 'string', format: 'email', minLength: 3, maxLength: 254 }
@@ -263,11 +263,13 @@ teamTools.push({
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async classify(args, ctx) {
         const { id } = await companyAccount(ctx, String(args.account_id))
-        return access(await signoffPath(ctx.db, id) ? 'widens' : 'narrows')
+        const current = await signoffPath(ctx.db, id)
+        return access(current && !sameSteps(current.steps, args.steps as unknown[]) ? 'widens' : 'narrows')
       },
       async authority(args, ctx) {
         if (!ctx.agent || !Array.isArray(args.steps) || typeof args.account_id !== 'string') return null
         const current = await signoffPath(ctx.db, args.account_id)
+        if (current && sameSteps(current.steps, args.steps)) return null
         const namesSponsor = args.steps.some(step => step?.role === ctx.person.role || (Array.isArray(step?.person_ids) && step.person_ids.includes(ctx.person.id)))
         return { subject: ctx.person.id, widens: !!current || namesSponsor }
       },
@@ -279,7 +281,7 @@ teamTools.push({
         const { id } = await companyAccount(ctx, String(args.account_id))
         const current = await signoffPath(ctx.db, id)
         const steps = await checkedSteps(ctx, args.steps as SignoffStep[])
-        if (ctx.agent && current) refuse('self_escalation')
+        if (ctx.agent && current && !sameSteps(current.steps, steps)) refuse('self_escalation')
         await savePath(ctx, id, current, steps)
         return { account_id: id, steps }
       },
