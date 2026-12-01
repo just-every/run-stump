@@ -212,7 +212,7 @@ Core · published · **partial** · From new · Register R-1, R-3, R-4
 8. Each account's follower count shows daily over a fixture month.
 
 **Evidence.** `tests/stump/ledger-performance.test.mjs`, `src/routes/app.ledger.tsx`
-**Gap.** The ledger and MCP show first-week public likes, reposts and replies for Bluesky and Mastodon (points 1, 2 and 7 in part). X, Threads and LinkedIn results (points 3–6), manual results, additional metrics and daily follower history (point 8) remain open.
+**Gap.** The ledger and MCP show first-week public likes, reposts and replies for Bluesky and Mastodon, with temporary read failures retried in the same 24-hour window (points 1, 2 and 7 in part). X, Threads and LinkedIn results (points 3–6), manual results, additional metrics and daily follower history (point 8) remain open.
 
 ### Discovery on open sources
 

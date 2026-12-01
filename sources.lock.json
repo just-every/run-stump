@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "b6b216747890b5f79167f46490b96974b438e642e47fd46cd8c17cd146f06754",
+      "sha256": "16f703ae1e825ab1d9d11aed17b9fd8441445eec6d31f7130ee469ae5c4c2bbe",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "836eda06524afc2dd2885acc08a8f1309535e6eb1ff2a4d885d9509bd04cfdda",
+      "sha256": "4a3e6f6c2283b8794b2ec72543cf30ee03d932dbe25178071a35288238c7d0c6",
       "executable": false
     },
     "deploy-demo.json": {
@@ -791,6 +791,10 @@
     },
     "migrations/core/0738_stump_ledger_performance.sql": {
       "sha256": "1facebe5b9054cfe3fc5b9f96cd882300703d2828c1fedc68079986b7d7d123c",
+      "executable": false
+    },
+    "migrations/core/0739_stump_ledger_performance_retry.sql": {
+      "sha256": "789c9e5c879f3a2ff20b1a0d12a2fae6f2a1d5ded87dfd08610fcc07f91ad96d",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -4018,7 +4022,7 @@
       "executable": false
     },
     "src/stump/ledger/performance.ts": {
-      "sha256": "3f593b685a5b1d78bf71b2f369b518f21f9759890ac162c05f7a459a76f90d38",
+      "sha256": "70db45015206f60e91e0a58dc01bf534081315e6abd6c0158675d893046925c4",
       "executable": false
     },
     "src/stump/ledger/query.ts": {
@@ -4926,7 +4930,7 @@
       "executable": false
     },
     "tests/stump/ledger-performance.test.mjs": {
-      "sha256": "90a8fe057b17c61aefffb1d94de2e6c3c6fa06973e9f88258efab8df7db1594b",
+      "sha256": "103a3ce0e904d3b5c5407d213dbec1d255defa9a97c8994cbcfe6e1c40e0b14e",
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {

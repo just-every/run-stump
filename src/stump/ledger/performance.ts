@@ -1,72 +1,83 @@
 import type { StumpEnv } from '../env.ts'
 import { parseAtUri } from '../lib/bluesky/post.ts'
+import { rateLimitRetryAt } from '../lib/discovery/http.ts'
 import { publicFetch } from '../net/fetch.ts'
 import { hasPublicPerformance, type LedgerEntry, type PerformanceSnapshot } from './entry.ts'
 
 const DAY = 86_400_000
+const RETRY_DELAY = 15 * 60_000
 const PER_TICK = 5
 
-type DuePost = { id: string; network: 'bluesky' | 'mastodon'; network_id: string; account_id: string | null; instance: string | null; posted_at: number; day: number }
+type DuePost = { id: string; network: 'bluesky' | 'mastodon'; network_id: string; url: string | null; account_id: string | null; instance: string | null; posted_at: number; day: number }
 type Counts = Pick<PerformanceSnapshot, 'likes' | 'reposts' | 'replies'>
-const unavailable: Counts = { likes: null, reposts: null, replies: null }
+type Reading = Counts & { retry_at: number | null }
+const unavailable: Reading = { likes: null, reposts: null, replies: null, retry_at: null }
 const count = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value >= 0 ? value : null
 
-async function publicCounts(env: StumpEnv, post: DuePost): Promise<Counts> {
+async function publicCounts(env: StumpEnv, post: DuePost, now: number): Promise<Reading> {
+  const retry = { ...unavailable, retry_at: now + RETRY_DELAY }
+  let url: URL
+  if (post.network === 'bluesky') {
+    if (parseAtUri(post.network_id)?.collection !== 'app.bsky.feed.post') return unavailable
+    url = new URL('https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts')
+    url.searchParams.append('uris', post.network_id)
+  } else {
+    if (!post.instance || !post.url || !/^\d+$/.test(post.network_id)) return unavailable
+    // A Mastodon status ID is local to its API instance. The public web link can have a different host.
+    try { url = new URL(`/api/v1/statuses/${post.network_id}`, post.instance) } catch { return unavailable }
+  }
   try {
-    let url: URL
-    if (post.network === 'bluesky') {
-      if (parseAtUri(post.network_id)?.collection !== 'app.bsky.feed.post') return unavailable
-      url = new URL('https://public.api.bsky.app/xrpc/app.bsky.feed.getPosts')
-      url.searchParams.append('uris', post.network_id)
-    } else {
-      if (!post.instance || !/^\d+$/.test(post.network_id)) return unavailable
-      // A Mastodon status ID is local to its API instance. The public web link can have a different host.
-      url = new URL(`/api/v1/statuses/${post.network_id}`, post.instance)
-    }
-
     const response = await publicFetch(env, fetch, { maxBytes: 256 * 1024 })(url, {
       headers: { accept: 'application/json' }, signal: AbortSignal.timeout(10_000),
     })
     if (!response.ok) {
       await response.body?.cancel()
+      if (response.status === 429 || response.status === 408 || response.status >= 500) {
+        return { ...retry, retry_at: Math.max(retry.retry_at, rateLimitRetryAt(response.headers, now) ?? 0) }
+      }
       return unavailable
     }
     const body = await response.json() as {
       posts?: Array<{ uri: string; likeCount?: unknown; repostCount?: unknown; replyCount?: unknown }>
-      id?: string; favourites_count?: unknown; reblogs_count?: unknown; replies_count?: unknown
+      id?: string; url?: string; uri?: string; favourites_count?: unknown; reblogs_count?: unknown; replies_count?: unknown
     } | null
     if (post.network === 'bluesky') {
       const record = body?.posts?.find(item => item?.uri === post.network_id)
-      return { likes: count(record?.likeCount), reposts: count(record?.repostCount), replies: count(record?.replyCount) }
+      // AppView indexing can lag behind the publisher's read-back from the PDS.
+      if (!record) return retry
+      return { likes: count(record.likeCount), reposts: count(record.repostCount), replies: count(record.replyCount), retry_at: null }
     }
-    if (body?.id !== post.network_id) return unavailable
-    return { likes: count(body.favourites_count), reposts: count(body.reblogs_count), replies: count(body.replies_count) }
+    if (body?.id !== post.network_id || (body.url !== post.url && body.uri !== post.url)) return unavailable
+    return { likes: count(body.favourites_count), reposts: count(body.reblogs_count), replies: count(body.replies_count), retry_at: null }
   } catch {
-    return unavailable
+    return retry
   }
 }
 
-/** Take one snapshot per 24-hour window, starting on publication day. Missed windows are not backfilled. */
+/** Keep one snapshot per 24-hour window. Retry temporary failures while that window is open. */
 export async function snapshotDuePosts(env: StumpEnv, now: number): Promise<void> {
   const due = (await env.DB.prepare(`WITH candidates AS (
-    SELECT l.id,l.network,l.network_id,l.account_id,a.instance,l.posted_at,1+CAST((?-l.posted_at)/? AS INTEGER) AS day
+    SELECT l.id,l.network,l.network_id,l.url,l.account_id,a.instance,l.posted_at,1+CAST((?-l.posted_at)/? AS INTEGER) AS day
     FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id AND a.network=l.network
     WHERE l.posted_at>? AND l.posted_at<=? AND l.route='published' AND l.state='posted'
       AND l.confirmation='network' AND l.network_id IS NOT NULL AND l.network IN ('bluesky','mastodon')
-  ) SELECT c.* FROM candidates c WHERE NOT EXISTS (
-    SELECT 1 FROM stump_ledger_performance p
-    WHERE p.entry_id=c.id AND p.network_id=c.network_id AND p.posted_at=c.posted_at AND p.day=c.day
-  ) ORDER BY c.posted_at,c.id LIMIT ?`).bind(now, DAY, now - 7 * DAY, now, PER_TICK).all<DuePost>()).results
+  ) SELECT c.* FROM candidates c LEFT JOIN stump_ledger_performance p
+    ON p.entry_id=c.id AND p.network_id=c.network_id AND p.posted_at=c.posted_at AND p.day=c.day
+  WHERE p.entry_id IS NULL OR p.retry_at<=?
+  ORDER BY p.entry_id IS NOT NULL,c.posted_at,c.id LIMIT ?`).bind(now, DAY, now - 7 * DAY, now, now, PER_TICK).all<DuePost>()).results
   if (!due.length) return
 
   const snapshots = await Promise.all(due.map(async post => {
-    const { likes, reposts, replies } = await publicCounts(env, post)
+    const { likes, reposts, replies, retry_at } = await publicCounts(env, post, now)
     // A correction, removal or import undo can land during the public read. Overlapping ticks keep one row per day.
-    return env.DB.prepare(`INSERT INTO stump_ledger_performance(entry_id,network_id,posted_at,day,read_at,likes,reposts,replies)
-      SELECT id,network_id,posted_at,?,?,?,?,? FROM stump_ledger
-      WHERE id=? AND network_id=? AND posted_at=? AND account_id IS ? AND network=? AND state='posted'
-      ON CONFLICT(entry_id,network_id,posted_at,day) DO NOTHING`)
-      .bind(post.day, now, likes, reposts, replies, post.id, post.network_id, post.posted_at, post.account_id, post.network)
+    return env.DB.prepare(`INSERT INTO stump_ledger_performance(entry_id,network_id,posted_at,day,read_at,likes,reposts,replies,retry_at)
+      SELECT id,network_id,posted_at,?,?,?,?,?,? FROM stump_ledger
+      WHERE id=? AND network_id=? AND posted_at=? AND account_id IS ? AND network=? AND url IS ?
+        AND route='published' AND confirmation='network' AND state='posted'
+      ON CONFLICT(entry_id,network_id,posted_at,day) DO UPDATE SET
+        read_at=excluded.read_at,likes=excluded.likes,reposts=excluded.reposts,replies=excluded.replies,retry_at=excluded.retry_at
+      WHERE stump_ledger_performance.retry_at<=excluded.read_at`)
+      .bind(post.day, now, likes, reposts, replies, retry_at, post.id, post.network_id, post.posted_at, post.account_id, post.network, post.url)
   }))
   await env.DB.batch(snapshots)
 }
