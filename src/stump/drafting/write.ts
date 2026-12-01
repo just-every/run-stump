@@ -175,7 +175,7 @@ async function contactFor(ctx: ActionContext, recipient: unknown) {
 }
 
 /** One item: written by hand, or drafted through the provider from a prompt or a source. */
-export async function createItem(ctx: ActionContext, args: Args) {
+export async function buildItem(ctx: ActionContext, args: Args): Promise<NewItem> {
   const item = await target(ctx, args, 'create', ctx.person.id)
   // A reply carries the thread it answers; a pitch its recipient and subject (STUMP-DRAFT-001.3-.4, STUMP-PITCH-001).
   if (item.format === 'reply' && typeof (args.reply_to as { url?: unknown } | undefined)?.url !== 'string') refuse('invalid_arguments', { field: 'reply_to', reason: 'A reply names the post it answers.' })
@@ -192,14 +192,18 @@ export async function createItem(ctx: ActionContext, args: Args) {
   if (item.format !== 'thread' && drafted.parts?.length) drafted = { ...drafted, text: drafted.parts.join('\n\n'), parts: null }
   const subject = (args.subject as string | undefined) ?? drafted.subject ?? null
   if (item.format === 'pitch' && !subject) refuse('invalid_arguments', { field: 'subject', reason: 'A pitch carries its subject.' })
-  const id = crypto.randomUUID()
-  const [check] = await insertItems(ctx, [{
-    id, format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
+  return {
+    id: crypto.randomUUID(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
     text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: source ? [sourceRef(source)] : [], subject,
     recipient: recipient ? { contact_id: recipient.id, name: recipient.name, kind: recipient.kind, route: (recipient.contact_route as { kind?: string } | null)?.kind ?? null } : null,
     reply_to: args.reply_to ?? null, campaign: (args.campaign as string | undefined) ?? null, options: options(args),
-  }])
-  return { id, check: check! }
+  }
+}
+
+export async function createItem(ctx: ActionContext, args: Args, opportunityId?: string) {
+  const item = await buildItem(ctx, args)
+  const [check] = await insertItems(ctx, [{ ...item, opportunity_id: opportunityId }])
+  return { id: item.id, check: check! }
 }
 
 const sourceRef = (source: Source) => ({ url: source.url, title: source.title, read_at: source.read_at, sha256: source.sha256 })

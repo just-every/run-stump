@@ -1,3 +1,5 @@
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { checkOpportunityReply } from '../watches/opportunities.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { readAccount, saveFollowers, type AccountRow } from '../accounts/store.ts'
 import type { StumpEnv } from '../env.ts'
@@ -9,7 +11,7 @@ import { agentRuleBroken } from './rules.ts'
 import type { DueItem, Media, Publisher, PublishOutcome } from './types.ts'
 
 export interface ItemRow extends LedgerItem {
-  state: ItemState; format: DueItem['format']; reply_to: string | null; options: string; scheduled_at: number | null; flags: string; hold: string | null; queued: number
+  state: ItemState; format: DueItem['format']; reply_to: string | null; options: string; scheduled_at: number | null; flags: string; hold: string | null; queued: number; opportunity_id: string | null
 }
 
 /** The due item as its network receives it: links to the company's own domains tagged. */
@@ -65,7 +67,13 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
   const account = row.account_id ? await readAccount(db, row.account_id) : null
   const publisher = account ? publishers[account.network] : undefined
   let outcome: PublishOutcome
-  if (!account || !publisher) {
+  const closed = account ? await checkOpportunityReply(db, row, account.network).catch(error => {
+    if (!(error instanceof ToolRefusal)) throw error
+    return error
+  }) : null
+  if (closed) {
+    outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: closed.code, message: 'The Listening opportunity’s reply route is closed.' } }
+  } else if (!account || !publisher) {
     outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'no_publisher', message: `Stump cannot publish to ${row.network ?? 'this item\'s network'} yet.` } }
   } else {
     const broken = agentScheduled(row) ? agentRuleBroken(account) : null

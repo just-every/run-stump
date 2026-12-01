@@ -87,7 +87,7 @@ const said = (rule: Rule | null, ...values: string[]) => rule !== null && values
  * rule decides by its value whether or not it is sourced, and `unsourced` names
  * the rules that have no source yet (STUMP-VENUE-002.5).
  */
-export function routesFor(venue: VenueRow): RouteAnswer {
+export function routesFor(venue: Pick<VenueRow, 'id' | 'rules' | 'archived' | 'status'>): RouteAnswer {
   const rules = rulesOf(venue), reasons: RouteReason[] = []
   const unsourced = RULE_KEYS.filter(key => rules[key] !== null && !rules[key]!.sourced)
   const closeAll = (rule: RouteReason['rule'], because: string) => ROUTES.forEach(route => reasons.push({ route, open: false, rule, because }))

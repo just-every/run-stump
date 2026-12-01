@@ -1,3 +1,4 @@
+import { opportunityId } from '../watches/opportunities.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/types.ts'
 import { CONTRIBUTORS, EVERYONE } from '../people/roles.ts'
@@ -38,20 +39,20 @@ export const handoffTools: StumpTool[] = [{
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
+        opportunity_id: opportunityId, venue_id: id, person_id: id, product_id: id, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
-      required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
+      required: ['product_id', 'lapse'],
       classify: classes,
       // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
         const carries = planned.route === 'handoff_brief' || !planned.writes ? 'Talking points and facts; the member writes the post'
           : args.generate === true ? 'A draft written through the AI provider' : `A draft written by ${ctx.agent?.name ?? ctx.person.display_name}`
-        return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries] }
+        return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries] }
       },
-      target: args => ({ kind: 'venue', id: String(args.venue_id) }),
-      async run(args, ctx) { return one(ctx, await prepare(ctx, args, await plan(ctx, args))) },
+      target: args => args.opportunity_id ? ({ kind: 'finding', id: String(args.opportunity_id) }) : ({ kind: 'venue', id: String(args.venue_id) }),
+      async run(args, ctx) { return one(ctx, await prepare(ctx, await plan(ctx, args))) },
     }),
   },
 }, {

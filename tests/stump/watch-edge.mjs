@@ -69,7 +69,33 @@ export function watchEdge({ webhookSecret }) {
     return reply(200, body, url.pathname === '/atom.xml' || url.pathname === '/alerts.xml' ? 'application/atom+xml' : 'application/rss+xml', { etag, 'last-modified': modified, 'cache-control': 'max-age=60' })
   }
 
-  const bsky = (n, o) => ({ uri: `at://did:plc:${o.did}/app.bsky.feed.post/${n}`, cid: `bafy${n}`, author: { did: `did:plc:${o.did}`, handle: o.handle, displayName: o.handle },
+  const did = 'did:plc:listening-owner', handle = 'listening.bsky.example', pds = 'https://listening-pds.example.test'
+  const written = new Map()
+  async function blueskyPds(request, url) {
+    const record = (repo, collection, rkey) => `at://${repo}/${collection}/${rkey}`
+    const method = url.pathname.split('/').at(-1)
+    if (method === 'com.atproto.identity.resolveHandle') return Response.json({ did: 'did:plc:aaa' })
+    if (method === 'com.atproto.server.getSession') return Response.json({ did, handle })
+    if (method === 'com.atproto.server.createSession') {
+      const fixtureJwt = scope => ['fixture', Buffer.from(JSON.stringify({ exp: Math.floor(Date.now() / 1000) + 3600, scope })).toString('base64url'), 'fixture'].join('.')
+      return Response.json({ did, handle, accessJwt: fixtureJwt('com.atproto.appPass'), refreshJwt: fixtureJwt('com.atproto.refresh') })
+    }
+    if (method === 'app.bsky.actor.getProfile') return Response.json({ followersCount: 5 })
+    if (method === 'com.atproto.repo.createRecord') {
+      const body = await request.json()
+      const uri = record(body.repo, body.collection, body.rkey), cid = 'bafyfixturepostedaaaaaaaaaaaa'
+      written.set(uri, { uri, cid, value: body.record })
+      return Response.json({ uri, cid })
+    }
+    if (method === 'com.atproto.repo.getRecord') {
+      const uri = record(...['repo', 'collection', 'rkey'].map(key => url.searchParams.get(key)))
+      const original = posts.find(post => post.uri === uri)
+      if (original) return Response.json({ uri, cid: original.cid, value: original.record })
+      if (written.has(uri)) return Response.json(written.get(uri))
+    }
+    return Response.json({ error: 'RecordNotFound', message: 'Fixture record not found' }, { status: 404 })
+  }
+  const bsky = (n, o) => ({ uri: `at://did:plc:${o.did}/app.bsky.feed.post/${n}`, cid: `bafy${n}aaaaaaaaaaaaaaaaaaaa`, author: { did: `did:plc:${o.did}`, handle: o.handle, displayName: o.handle },
     record: { $type: 'app.bsky.feed.post', text: o.text, createdAt: new Date(o.at).toISOString(), langs: ['en'] }, replyCount: 1, repostCount: 0, likeCount: 3, quoteCount: 0, indexedAt: new Date(o.at).toISOString() })
   const posts = [
     bsky('3kaaa', { did: 'aaa', handle: 'sara.bsky.example', at: minutes(40), text: 'Anyone have an orbit crm they like for a five person team? Looking for recommendations.' }),
@@ -99,8 +125,15 @@ export function watchEdge({ webhookSecret }) {
   async function edge(request) {
     const url = new URL(request.url)
     state.requests.push(`${url.origin}${url.pathname}`)
+    if (url.href === 'https://hn.algolia.com/api/v1/items/9191') {
+      return Response.json({ id: 9191, author: 'listeningmember', text: '<p>Write down which tasks the team repeats first.</p>', parent_id: 1 })
+    }
     if (url.origin === 'https://hn.algolia.com') return state.fail.hn ? reply(500, 'boom') : reply(200, JSON.stringify(hackerNews(url)), 'application/json')
     if (url.origin === 'https://feeds.example.test') return feed(request, url)
+    if (url.origin === pds) return blueskyPds(request, url)
+    if (url.href === `https://plc.directory/${did}`) {
+      return Response.json({ id: did, alsoKnownAs: [`at://${handle}`], service: [{ id: '#atproto_pds', type: 'AtprotoPersonalDataServer', serviceEndpoint: pds }] })
+    }
     if (url.origin === 'https://api.bsky.app') return bluesky(url)
     if (instances[url.hostname]) return mastodon(url.hostname, url)
     if (url.origin === 'https://hooks.slack.com') { state.slack.push(await request.text()); return state.fail.slack ? reply(404, 'no_service') : reply(200, 'ok') }
@@ -115,5 +148,5 @@ export function watchEdge({ webhookSecret }) {
     return null
   }
   const addHn = o => hn.push(hit(o.id, { at: Date.now(), tags: ['story', 'ask_hn'], ...o }))
-  return { edge, state, addHn, minutes }
+  return { edge, state, addHn, minutes, written, did }
 }

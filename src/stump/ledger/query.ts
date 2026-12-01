@@ -100,6 +100,12 @@ export async function one(ctx: ActionContext, id: string) {
   const scope = ctx.person.role === 'poster' ? ' AND person_id=?' : ''
   const row = await ctx.db.prepare(`SELECT ${COLUMNS} FROM stump_ledger WHERE id=?${scope}`).bind(id, ...(scope ? [ctx.person.id] : [])).first<LedgerRow>()
   if (!row) refuse('not_found', { entry_id: id })
-  const versions = (await ctx.db.prepare('SELECT * FROM stump_ledger_versions WHERE entry_id=? ORDER BY at,rowid').bind(id).all<LedgerRow>()).results
-  return { row, versions: versions.map((version, index) => toVersion(version, index + 1)), entry: toEntry(row, versions.map((version, index) => toVersion(version, index + 1))) }
+  const [stored, opportunity] = await Promise.all([
+    ctx.db.prepare('SELECT * FROM stump_ledger_versions WHERE entry_id=? ORDER BY at,rowid').bind(id).all<LedgerRow>(),
+    ctx.db.prepare(`SELECT f.id AS finding_id,f.watch_id FROM stump_findings f
+      WHERE f.id=COALESCE((SELECT opportunity_id FROM stump_handoffs WHERE id=?),(SELECT opportunity_id FROM stump_items WHERE id=?))`)
+      .bind(row.handoff_id ?? null, row.item_id ?? null).first<{ finding_id: string; watch_id: string }>(),
+  ])
+  const versions = stored.results.map((version, index) => toVersion(version, index + 1))
+  return { row, versions, entry: { ...toEntry(row, versions), opportunity } }
 }

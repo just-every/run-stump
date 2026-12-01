@@ -23,7 +23,7 @@ export interface Hold {
 }
 
 export interface HandoffRow {
-  id: string; item_id: string | null; venue_id: string; person_id: string; product_id: string | null; state: HandoffState; due_at: number | null
+  id: string; opportunity_id: string | null; item_id: string | null; venue_id: string; person_id: string; product_id: string | null; state: HandoffState; due_at: number | null
   lapse: Lapse | null; rules: string; facts: string; disclosure_line: string | null; draft_text: string | null; talking_points: string; own_words: string | null
   own_words_required: number; attestation_required: number; join_steps: string; next_open_at: number | null; hold: string | null; thread_url: string | null
   url: string | null; ledger_id: string | null; campaign: string | null; agent: string | null; revision: number; created_by: string; created_at: number; updated_at: number
@@ -76,7 +76,7 @@ interface HistoryRow { action: string; from_state: string | null; to_state: stri
 export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_name: string | null; product_name: string | null; history: HistoryRow[]; flags: unknown[]; draft_text: string | null; drafted?: Drafted | null; link?: string | null }) {
   const howTo = json<Record<string, unknown>>(venue.how_to_post, {})
   return {
-    id: row.id, venue_id: row.venue_id, venue: { id: venue.id, name: venue.name, url: venue.url, kind: venue.kind, platform: venue.platform, how_to_post: howTo, shared_limit: limitOf(venue) },
+    id: row.id, opportunity_id: row.opportunity_id, venue_id: row.venue_id, venue: { id: venue.id, name: venue.name, url: venue.url, kind: venue.kind, platform: venue.platform, how_to_post: howTo, shared_limit: limitOf(venue) },
     person_id: row.person_id, person_name: extra.person_name, product_id: row.product_id, product_name: extra.product_name, item_id: row.item_id, state: row.state, route: row.route,
     due_at: iso(row.due_at), lapse: row.lapse, rules: rulesOf(venue), why: venue.why, thread_url: row.thread_url,
     facts: json<Fact[]>(row.facts, []), disclosure_line: row.disclosure_line, draft_text: extra.draft_text, link: extra.link ?? null, talking_points: json<string[]>(row.talking_points, []),

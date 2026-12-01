@@ -67,6 +67,7 @@ export function withCurrent(row: LedgerRow, versions: LedgerVersion[]): LedgerVe
 /** A ledger entry (V1 "Records": Ledger entry), with the venue's name and the removal and hold facts. */
 export interface LedgerEntry {
   id: string
+  opportunity?: { finding_id: string; watch_id: string } | null
   url: string | null
   network: string | null
   network_id: string | null

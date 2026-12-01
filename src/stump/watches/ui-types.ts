@@ -1,3 +1,5 @@
+import type { Opportunity } from './opportunities.ts'
+
 // The watches doors' answers, as the Listening screen reads them (src/stump/tools/watches.ts, findings.ts).
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
@@ -22,6 +24,7 @@ export interface FindingView {
   /** Short passages of its text around the terms it matched (or its opening, when only the title matched). */
   excerpts: string[]
   reason_details: Array<{ factor: string; label: string; points: number; max: number }>
+  opportunity?: Opportunity | null
   routes: Array<'publish' | 'handoff_draft' | 'handoff_brief' | 'dismiss'>; venue: { id: string; name: string } | null
   transcript_match: { terms: string[]; excerpts: string[] } | null
   backfill: boolean; mentions: Array<{ kind: 'product' | 'competitor'; product: string; matched: string }>

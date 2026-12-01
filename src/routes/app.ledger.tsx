@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import type { LedgerEntry } from '../stump/ledger/entry.ts'
@@ -9,7 +9,10 @@ import { Chip, Empty, Outcome, useLoaded, useRun, when, SelectField } from '../s
 import type { Team } from '../stump/ui/types.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 
-export const Route = createFileRoute('/app/ledger')({ component: LedgerPage })
+export const Route = createFileRoute('/app/ledger')({
+  validateSearch: (search: Record<string, unknown>): { entry?: string } => typeof search.entry === 'string' ? { entry: search.entry } : {},
+  component: LedgerPage,
+})
 
 interface Page { items: LedgerEntry[]; total: number }
 type Filters = Partial<Record<'q' | 'network' | 'route' | 'state' | 'campaign' | 'from' | 'to' | 'venue_id' | 'person_id', string>>
@@ -18,6 +21,7 @@ const key = () => crypto.randomUUID()
 const LABELS: Record<string, string> = { q: 'Text', network: 'Network', route: 'Route', state: 'State', campaign: 'Campaign', from: 'From', to: 'To', venue_id: 'Venue', person_id: 'Person' }
 
 function LedgerPage() {
+  const { entry: entryId } = Route.useSearch()
   const [filters, setFilters] = useState<Filters>({})
   const [names, setNames] = useState<Record<string, string>>({})
   const [typed, setTyped] = useState('')
@@ -27,8 +31,12 @@ function LedgerPage() {
   const { busy, message, run } = useRun()
   const context = useLoaded(async () => ({ me: await me(), team: await runAction<Team>('stump.team.manage', { action: 'list' }).catch(() => ({ items: [], total: 0 }) as Team) }))
   const query = useMemo(() => ({ action: 'search', ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), limit }), [filters, limit])
-  const { data, error, refresh } = useLoaded(() => runAction<Page>('stump.ledger.search', query))
-  useEffect(() => { void refresh() }, [query, refresh])
+  const loaded = useLoaded(async () => entryId
+    ? { entryId, items: [await runAction<LedgerEntry>('stump.ledger.search', { action: 'get', entry_id: entryId })], total: 1 }
+    : { entryId, ...await runAction<Page>('stump.ledger.search', query) })
+  const { error, refresh } = loaded
+  const data = loaded.data?.entryId === entryId ? loaded.data : null
+  useEffect(() => { void refresh() }, [entryId, query, refresh])
   useEffect(() => { const timer = setTimeout(() => { setLimit(STEP); setFilters(current => ({ ...current, q: typed.trim() || undefined })) }, 250); return () => clearTimeout(timer) }, [typed])
 
   const person = (id: string | null) => context.data?.team.items.find(item => item.id === id)?.display_name ?? null
@@ -61,14 +69,15 @@ function LedgerPage() {
     <style>{screenStyles}</style>
     <section className="st-page st-ledger-screen" aria-labelledby="ledger-title">
       <h1 id="ledger-title">Ledger</h1>
+      {entryId ? <Link className="st-back" to="/app/ledger" search={{}}>← All entries</Link> : null}
       {none ? <Empty title="Nothing on the ledger yet" actions={writer ? <a className="st-button primary" href="/app/compose">Write a post</a> : undefined}>
         Every post appears here the moment it goes out or a member posts it by hand.</Empty> : null}
-      {data && !none ? <div className="st-bar" role="search">
+      {!entryId && data && !none ? <div className="st-bar" role="search">
         <div className="st-search-field"><Icon name="search" /><input className="st-search" type="search" aria-label="Search ledger" placeholder="Search ledger…" value={typed} onChange={event => setTyped(event.target.value)} /></div>
         <button className="st-button" type="button" aria-expanded={showFilters} onClick={() => setShowFilters(shown => !shown)}>Filters{applied.filter(([field]) => field !== 'q').length ? ` (${applied.filter(([field]) => field !== 'q').length})` : ''}</button>
         <button className="st-button primary" type="button" disabled={busy || !data?.total} onClick={() => void exportCsv()}>Export CSV</button>
       </div> : null}
-      {showFilters ? <div className="st-panel">
+      {!entryId && showFilters ? <div className="st-panel">
         <div className="st-form">
           <label className="st-field">Network<input list="ledger-networks" value={filters.network ?? ''} maxLength={60} placeholder="Any" autoComplete="off" onChange={event => set('network', event.target.value.trim().toLowerCase())} />
             <datalist id="ledger-networks">{NETWORK_OPTIONS.map(item => <option key={item} value={item}>{networkName(item)}</option>)}</datalist></label>
@@ -83,7 +92,7 @@ function LedgerPage() {
           <label className="st-field">To<input type="date" value={filters.to ?? ''} onChange={event => set('to', event.target.value)} /></label>
         </div>
       </div> : null}
-      {applied.filter(([field]) => field !== 'q').length ? <div className="st-chips">
+      {!entryId && applied.filter(([field]) => field !== 'q').length ? <div className="st-chips">
         {applied.filter(([field]) => field !== 'q').map(([field, value]) => <button key={field} type="button" className="st-chip" aria-label={`Remove filter ${LABELS[field]}: ${label(field, value)}`} onClick={() => set(field, undefined)}>{LABELS[field]}: {label(field, value)} ×</button>)}
         <button type="button" className="st-chip" onClick={() => { setTyped(''); setFilters({}); setLimit(STEP) }}>Clear all</button>
       </div> : null}
@@ -94,7 +103,7 @@ function LedgerPage() {
       {data?.items.length ? <div className="st-table-panel"><table className="st-table">
         <thead><tr><th scope="col">When</th><th scope="col">Where</th><th scope="col">Who</th><th scope="col">Route</th><th scope="col">State</th><th scope="col">Link</th></tr></thead>
         <tbody>{data.items.map(entry => {
-          const open = openId === entry.id, at = entry.posted_at
+          const open = !!entryId || openId === entry.id, at = entry.posted_at
           return <Fragment key={entry.id}>
             {/* The whole row opens its entry; its links and buttons keep their own actions. */}
             <tr className={`entry${open ? ' open' : ''}`} onClick={event => { if (!(event.target as HTMLElement).closest('a, button')) setOpenId(open ? null : entry.id) }}>
@@ -115,8 +124,8 @@ function LedgerPage() {
               </td>
             </tr>
             {open ? <tr className="detail-row" id={`entry-${entry.id}`}><td colSpan={7}><Detail entry={entry} mayCorrect={mayCorrect} admin={admin} person={person} onChange={() => void refresh()}
-              onVenue={entry.venue_id && entry.venue_name && !filters.venue_id ? () => { setNames(current => ({ ...current, [entry.venue_id!]: entry.venue_name! })); set('venue_id', entry.venue_id!) } : null}
-              onPerson={entry.person_id && !filters.person_id ? () => set('person_id', entry.person_id!) : null} /></td></tr> : null}
+              mayOpenOpportunity={!!context.data && context.data.me.person.role !== 'poster'} onVenue={!entryId && entry.venue_id && entry.venue_name && !filters.venue_id ? () => { setNames(current => ({ ...current, [entry.venue_id!]: entry.venue_name! })); set('venue_id', entry.venue_id!) } : null}
+              onPerson={!entryId && entry.person_id && !filters.person_id ? () => set('person_id', entry.person_id!) : null} /></td></tr> : null}
           </Fragment>
         })}</tbody>
       </table></div> : null}
@@ -133,7 +142,7 @@ function StateChip({ state }: { state: string }) {
   return <Chip tone={tone}>{tone === 'success' ? <span className="st-dot" aria-hidden="true" /> : null}{STATE_WORDS[state] ?? state}</Chip>
 }
 
-function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson }: { entry: LedgerEntry; mayCorrect: boolean; admin: boolean; person(id: string | null): string | null; onChange(): void; onVenue: (() => void) | null; onPerson: (() => void) | null }) {
+function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson, mayOpenOpportunity }: { entry: LedgerEntry; mayCorrect: boolean; admin: boolean; mayOpenOpportunity: boolean; person(id: string | null): string | null; onChange(): void; onVenue: (() => void) | null; onPerson: (() => void) | null }) {
   const [mode, setMode] = useState<'correct' | 'remove' | 'hold' | null>(null)
   const { busy, message, run } = useRun()
   const done = (text: string) => () => { setMode(null); onChange(); return text }
@@ -148,7 +157,8 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
   }
   const removal = entry.removal as { reason: string; at: string } | null, hold = entry.legal_hold as { reason: string } | null
   return <div className="st-detail">
-    <div><h3>What went out</h3><pre>{entry.text ?? ''}</pre></div>
+    <div><h3>What went out</h3><pre>{entry.text ?? ''}</pre>
+      {mayOpenOpportunity && entry.opportunity ? <Link to="/app/listening" search={{ watch: entry.opportunity.watch_id, finding: entry.opportunity.finding_id }}>Open Listening opportunity</Link> : null}</div>
     <div className="st-meta">
       {[entry.disclosure_line ? `Disclosure: ${entry.disclosure_line}` : null, entry.campaign ? `Campaign ${entry.campaign}` : null, entry.network_id ? `${networkName(entry.network) || 'Network'} id ${entry.network_id}` : null,
         entry.confirmation === 'network' ? 'Read back from the network' : entry.confirmation === 'person' ? `Link recorded by ${person(entry.person_id) ?? 'the member'}` : null,

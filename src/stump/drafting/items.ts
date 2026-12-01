@@ -68,7 +68,7 @@ export function holdOf(check: CheckResult, ownerId: string) {
 export const heldBecause = (check: CheckResult) => check.duplicates.length ? 'near_duplicate' : check.venue_hold ? `${check.venue_hold.rule}: ${check.venue_hold.reason}` : 'held'
 
 export interface NewItem extends Draft {
-  id: string; sources?: unknown[]; ai?: unknown; recipient?: unknown; subject?: string | null; campaign?: string | null; differs_from_master?: 0 | 1
+  id: string; sources?: unknown[]; ai?: unknown; recipient?: unknown; subject?: string | null; campaign?: string | null; differs_from_master?: 0 | 1; opportunity_id?: string
 }
 
 /** Statements that insert one new item at revision 1 with its check, and the check itself. */
@@ -84,11 +84,11 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
     check, state,
     statements: [
       ctx.db.prepare(`INSERT INTO stump_items(id,format,network,account_id,venue_id,person_id,product_id,master_id,state,revision,text,parts,flags,claims_used,sources,ai,
-        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at,opportunity_id) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(item.id, item.format, item.network, item.account_id, item.venue_id, item.person_id, item.product_id, item.master_id, state, item.parts?.length ? null : item.text,
           item.parts?.length ? JSON.stringify(item.parts) : null, JSON.stringify(check.flags), JSON.stringify(check.claims_used), JSON.stringify(item.sources ?? []),
           item.ai ? JSON.stringify(item.ai) : null, holdOf(check, item.person_id), item.recipient ? JSON.stringify(item.recipient) : null, item.subject ?? null,
-          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now),
+          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now, item.opportunity_id ?? null),
       ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) VALUES(?,1,?,?,?,?,?)')
         .bind(item.id, item.parts?.length ? null : item.text, item.parts?.length ? JSON.stringify(item.parts) : null, ctx.person.id, ctx.agent?.id ?? null, now),
       ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) VALUES(?,?,NULL,?,?,?,?,?)")

@@ -35,4 +35,8 @@ Findings rank by fit to your products, each with its reasons: the terms it match
 
 ## Answering
 
-Stump has no feature that comments on or votes on Hacker News, so a Hacker News finding goes to a [hand-off](/docs/handoffs) with a brief and facts, and the named person answers in their own words. A hand-off goes to a member of a venue: record the site (for example `news.ycombinator.com`) as a venue with its members, and its findings offer **Hand off**; until then a finding offers to add the venue. People who engaged with your accounts first are answered from the [inbox](/docs/inbox).
+Open a finding and choose **Assign opportunity**. Pick an owner, a due date and a route allowed by the venue. The assignment stays on the finding. Use **Draft a reply** for an allowed connected account, or **Hand off** to open a member's brief with the venue's rules and your product's facts.
+
+Hacker News always uses the brief-only route. Record `news.ycombinator.com` as a venue and add its members to start the hand-off. The owner writes their own reply on Hacker News and records its posted link in Stump.
+
+When the reply is published or the hand-off link is confirmed, choose **Open Ledger entry** on the finding to see that outcome. The entry links back to the opportunity. People who engaged with your accounts first are answered from the [inbox](/docs/inbox).

@@ -1643,8 +1643,8 @@ Core · target · **partial** · From new · Rules D-3, D-4
 4. An X finding from an account that has not engaged becomes a hand-off for the named person to reply in the X app, and no API reply is offered.
 5. An opportunity's outcome links to its ledger entry.
 
-**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `src/stump/watches/routes.ts`; held-out acceptance A13
-**Gap.** A finding offers the reply or hand-off its venue's rules allow (points 1 to 3). X findings (point 4) and an outcome linked to its ledger entry (point 5) are not built.
+**Evidence.** `tests/stump/watches.test.mjs` "a Hacker News opportunity stays brief-only and opens its exact Ledger entry after reload"; `tests/stump/watches.test.mjs` "an assigned Bluesky reply uses the finding as its target and tracks the published Ledger outcome"; held-out acceptance A13
+**Gap.** X search findings (point 4) still require STUMP-WATCH-011. The member-draft route at a forum (point 2) has no dedicated opportunity fixture.
 
 #### STUMP-WATCH-010 — Source terms and deletions
 

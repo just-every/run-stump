@@ -22,6 +22,11 @@ after(() => app?.stop())
 const ok = async promise => { const answer = await promise; assert.equal(answer.error, null, JSON.stringify(answer.error)); return answer.result.structuredContent }
 const manage = args => ok(app.mcp(token, 'stump.watches.manage', args))
 const findings = id => ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: id }))
+const person = async (who, tool, args) => {
+  const answer = await app.action(who, tool, args)
+  assert.equal(answer.status, 200, JSON.stringify(answer.body))
+  return answer.body.result
+}
 const classesOf = answer => answer.result?._meta?.['com.runeditrun/decision']?.classes?.map(item => item.class).sort().join(',')
 
 test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute', async () => {
@@ -141,4 +146,81 @@ test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, r
   const count = (await findings(grown.id)).total
   await manage({ action: 'update', watch_id: grown.id, terms: { all: ['orbit', 'crm', 'recommendations'] } })
   assert.equal((await findings(grown.id)).total, count, 'changing a filter leaves earlier findings in place')
+})
+
+test('a Hacker News opportunity stays brief-only and opens its exact Ledger entry after reload', async () => {
+  const work = 'stump.findings.work'
+  const owner = await app.owner()
+  const memberEmail = app.email('listening')
+  const member = await person('owner', 'stump.team.manage', { action: 'invite', role: 'contributor', connection: 'employee', email: memberEmail, display_name: 'Listening member' })
+  assert.equal(await app.signIn('listening', memberEmail), 303)
+  const product = await person('owner', 'stump.brand.manage', { action: 'product_create', name: 'Opportunity fixture', tone: 'plain' })
+  const venue = await person('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Hacker News', url: 'https://news.ycombinator.com/', platform: 'hn', status: 'ready' })
+  await person('owner', 'stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: { value: 'api' }, ai_text: { value: 'allowed' } } })
+  await person('owner', 'stump.venues.members', { action: 'add', venue_id: venue.id, person_id: member.id, handle: 'listeningmember', joined_on: '2024-01-15' })
+  const watch = await manage({ action: 'create', name: 'Listening opportunity', terms: { any: ['five person team'] }, sources: [{ kind: 'hn' }], product_ids: [product.id] })
+  const finding = (await findings(watch.id)).items.find(item => item.author === 'devfounder')
+  assert.ok(finding)
+  const assignment = { action: 'assign', finding_id: finding.id, owner_id: member.id, due_at: new Date(Date.now() + 86_400_000).toISOString() }
+  for (const route of ['handoff_draft', 'publish']) {
+    const disallowed = await app.mcp(token, work, { ...assignment, owner_id: owner.id, route })
+    assert.equal(disallowed.error?.code, 'route_closed')
+  }
+  const assigned = await ok(app.mcp(token, work, { ...assignment, route: 'handoff_brief' }))
+  assert.deepEqual([assigned.id, assigned.owner_id, assigned.due_at, assigned.route, assigned.state, assigned.ledger_id],
+    [finding.id, member.id, assignment.due_at, 'handoff_brief', 'assigned', null])
+  const apiReply = await app.action('owner', 'stump.drafts.write', { action: 'create', opportunity_id: assigned.id, format: 'reply', text: 'Disallowed reply' })
+  assert.equal(apiReply.body.code, 'route_closed')
+
+  const handoffArgs = { action: 'prepare', opportunity_id: assigned.id, product_id: product.id, lapse: 'expire', generate: true }
+  assert.equal((await app.action('owner', 'stump.handoffs.prepare', { ...handoffArgs, person_id: owner.id })).body.field, 'person_id')
+  const brief = await person('owner', 'stump.handoffs.prepare', handoffArgs)
+  assert.deepEqual([brief.route, brief.person_id, brief.due_at, brief.thread_url, brief.draft_text, brief.opportunity_id, brief.state],
+    ['handoff_brief', member.id, assigned.due_at, finding.url, null, assigned.id, 'open'])
+  assert.ok(brief.talking_points.length)
+  assert.equal(brief.history[0].detail.text_not_used.field, 'generate')
+  assert.equal((await person('owner', 'stump.handoffs.prepare', handoffArgs)).id, brief.id, 'a retry opens the same hand-off')
+
+  const posted = await person('listening', 'stump.handoffs.check_link', { action: 'record', handoff_id: brief.id, url: 'https://news.ycombinator.com/item?id=9191' })
+  assert.deepEqual([posted.state, posted.confirmation], ['posted', 'network'])
+  const listeningUrl = `/app/listening?watch=${watch.id}&finding=${finding.id}`
+  for (let reload = 0; reload < 2; reload++) {
+    assert.equal((await app.request('owner', listeningUrl)).status, 200)
+    const fresh = await person('owner', work, { action: 'list', watch_id: watch.id, finding_id: assigned.id, limit: 1 })
+    const opportunity = fresh.items.find(item => item.id === assigned.id).opportunity
+    assert.deepEqual([opportunity.id, opportunity.state, opportunity.handoff_id, opportunity.ledger_id], [assigned.id, 'completed', brief.id, posted.ledger_id])
+  }
+  assert.equal((await app.request('owner', `/app/ledger?entry=${posted.ledger_id}`)).status, 200)
+  const entry = await person('owner', 'stump.ledger.search', { action: 'get', entry_id: posted.ledger_id })
+  assert.deepEqual([entry.id, entry.url, entry.opportunity], [posted.ledger_id, posted.url, { watch_id: watch.id, finding_id: assigned.id }])
+})
+
+test('an assigned Bluesky reply uses the finding as its target and tracks the published Ledger outcome', async () => {
+  const owner = await app.owner()
+  const venue = await person('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Bluesky', url: 'https://bsky.app/', platform: 'bluesky', status: 'ready' })
+  await person('owner', 'stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: { value: 'api' } } })
+  const watch = await manage({ action: 'create', name: 'Bluesky opportunity', terms: { any: ['recommendations'] }, sources: [{ kind: 'bluesky' }] })
+  const finding = (await findings(watch.id)).items.find(item => item.source === 'bluesky')
+  assert.ok(finding?.routes.includes('publish'))
+  const accountTool = 'stump.accounts.connect'
+  const connection = await person('owner', accountTool, { action: 'start', network: 'bluesky', owner: 'company', handle: fake.did })
+  const { account } = await person('owner', accountTool, { action: 'complete', connection_id: connection.connection_id, app_password: randomBytes(12).toString('hex') })
+  const opportunity = await person('owner', 'stump.findings.work', { action: 'assign', finding_id: finding.id, owner_id: owner.id,
+    due_at: new Date(Date.now() + 86_400_000).toISOString(), route: 'publish' })
+  const args = { action: 'create', format: 'reply', opportunity_id: opportunity.id, account_id: account.id,
+    text: 'Decide first which customer tasks should take fewer steps.' }
+  const wrongThread = await app.action('owner', 'stump.drafts.write', { ...args, reply_to: { url: 'https://bsky.app/profile/unrelated.example/post/123' } })
+  assert.equal(wrongThread.body.field, 'reply_to')
+  const [draft, repeated] = await Promise.all([person('owner', 'stump.drafts.write', args), person('owner', 'stump.drafts.write', args)])
+  assert.equal(draft.id, repeated.id)
+  assert.equal(draft.reply_to.url, finding.url)
+  const published = await person('owner', 'stump.items.schedule', { action: 'publish', item_id: draft.id, account_id: account.id })
+  assert.equal(published.outcome, 'posted', JSON.stringify(published.item.error))
+  assert.equal(fake.written.size, 1)
+  assert.equal(fake.written.values().next().value.value.reply.parent.uri, 'at://did:plc:aaa/app.bsky.feed.post/3kaaa')
+
+  const fresh = (await findings(watch.id)).items.find(item => item.id === finding.id).opportunity
+  assert.deepEqual([fresh.id, fresh.state, fresh.reply_item_id], [opportunity.id, 'completed', draft.id])
+  const exact = await person('owner', 'stump.ledger.search', { action: 'get', entry_id: fresh.ledger_id })
+  assert.deepEqual([exact.url, exact.opportunity], [published.item.url, { watch_id: watch.id, finding_id: opportunity.id }])
 })

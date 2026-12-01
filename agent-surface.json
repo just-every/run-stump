@@ -13,7 +13,7 @@
     {"name": "stump.drafts.preview", "scope": "stump:drafts", "readOnly": true, "classes": ["standard"], "clauses": ["STUMP-DRAFT-004"]},
     {"name": "stump.drafts.revise", "scope": "stump:drafts", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-DRAFT-003", "STUMP-TEAM-002"]},
     {"name": "stump.drafts.write", "scope": "stump:drafts", "readOnly": false, "classes": ["standard", "external"], "clauses": ["STUMP-DRAFT-010", "STUMP-DRAFT-001", "STUMP-DRAFT-002", "STUMP-DRAFT-006", "STUMP-DRAFT-011", "STUMP-DRAFT-007", "STUMP-BRAND-002"]},
-    {"name": "stump.findings.work", "scope": "stump:findings", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-WATCH-001", "STUMP-WATCH-005"]},
+    {"name": "stump.findings.work", "scope": "stump:findings", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-WATCH-001", "STUMP-WATCH-005", "STUMP-WATCH-009"]},
     {"name": "stump.handoffs.check_link", "scope": "stump:handoffs", "readOnly": false, "classes": ["standard", "external"], "clauses": ["STUMP-HANDOFF-002"]},
     {"name": "stump.handoffs.manage", "scope": "stump:handoffs", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-HANDOFF-001", "STUMP-HANDOFF-003"]},
     {"name": "stump.handoffs.prepare", "scope": "stump:handoffs", "readOnly": false, "classes": ["standard", "gated", "external"], "clauses": ["STUMP-HANDOFF-001", "STUMP-SURFACE-005"]},

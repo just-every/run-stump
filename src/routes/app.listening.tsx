@@ -1,13 +1,16 @@
-import { createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
-import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
+import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField, when } from '../stump/ui/kit.tsx'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
-import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
+import { JOB_WORDS, chipsFor, pollWords } from '../stump/watches/finding-view.ts'
+
+import type { Team } from '../stump/ui/types.ts'
+import type { Opportunity } from '../stump/watches/opportunities.ts'
 
 export const Route = createFileRoute('/app/listening')({
   // `act` opens the focal finding's job at once (Today's "Draft a reply" lands here).
@@ -45,18 +48,19 @@ function Listening() {
   const search = Route.useSearch(), navigate = useNavigate({ from: '/app/listening' })
   const watches = useLoaded(async () => {
     const who = await me()
-    const [list, products, targets] = await Promise.all([runAction<WatchList>('stump.watches.manage', { action: 'list' }),
+    const [list, products, targets, team] = await Promise.all([runAction<WatchList>('stump.watches.manage', { action: 'list' }),
       runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }).catch(() => ({ items: [] })),
-      who.actions.includes('stump.drafts.preview') ? runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }).catch(() => ({ items: [] as Account[] })) : Promise.resolve({ items: [] as Account[] })])
-    return { me: who, list, products: products.items, accounts: targets.items }
+      who.actions.includes('stump.drafts.preview') ? runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }).catch(() => ({ items: [] as Account[] })) : Promise.resolve({ items: [] as Account[] }),
+      ['owner', 'admin', 'editor'].includes(who.person.role) ? runAction<Team>('stump.team.manage', { action: 'list' }) : Promise.resolve({ items: [] })])
+    return { me: who, list, products: products.items, accounts: targets.items, people: team.items }
   })
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
   const items = watches.data?.list.items ?? []
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
-  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selected.id }) : null)
+  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selected.id, ...(search.finding ? { finding_id: search.finding } : {}) }) : null)
   const selectedId = selected?.id
   const refreshFindings = findings.refresh
-  useEffect(() => { void refreshFindings() }, [selectedId, refreshFindings])
+  useEffect(() => { void refreshFindings() }, [selectedId, search.finding, refreshFindings])
   const focused = search.finding, loaded = findings.data?.items.length ?? 0
   useEffect(() => { if (focused && loaded) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' }) }, [focused, loaded])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
@@ -98,7 +102,7 @@ function Listening() {
           {editing === 'new' ? <Editor role={role} onDone={async id => { setEditing(null); await reload(); choose(id) }} onCancel={() => setEditing(null)} /> : null}
           {editing === 'edit' && selected ? <Editor role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
           {!editing ? <Findings watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
-            context={{ me: watches.data?.me.person.id ?? '', role, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
+            context={{ me: watches.data?.me.person.id ?? '', role, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [], people: watches.data?.people ?? [] }}
             onFocus={id => void navigate({ search: { ...(selected ? { watch: selected.id } : {}), finding: id } })}
             onEdit={() => setEditing('edit')} onChange={reload} /> : null}
         </div>
@@ -109,7 +113,7 @@ function Listening() {
 
 interface Account { id: string; network: string; handle: string; display_name: string | null; state: string }
 /** What a finding's action needs: who is acting, the products and the accounts that can reply. */
-interface Context { me: string; role: string; products: Array<{ id: string; name: string }>; accounts: Account[] }
+interface Context { me: string; role: string; products: Array<{ id: string; name: string }>; accounts: Account[]; people: Team['items'] }
 
 function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdit, onChange }: { watch: WatchView | null; data: FindingList | null; error: string | null; focus?: string; act: boolean; may: boolean; context: Context; onFocus(id: string): void; onEdit(): void; onChange(): Promise<void> }) {
   const { busy, message, run } = useRun()
@@ -126,7 +130,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
   const listed = new Map<string, { finding: FindingView; more: number }>()
   for (const finding of data?.items ?? []) {
     const thread = finding.thread_url ?? finding.url, first = listed.get(thread)
-    if (first && finding.id !== focus) { first.more += 1; continue }
+    if (first && finding.id !== focus && !finding.opportunity) { first.more += 1; continue }
     const row = { finding, more: 0 }
     if (!first) listed.set(thread, row)
     threads.push(row)
@@ -167,8 +171,15 @@ const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^w
 
 function Finding({ finding, rank, more: inThread, watch, focal, act, may, context, onFocus, onChange }: { finding: FindingView; rank: number; more: number; watch: WatchView; focal: boolean; act: boolean; may: boolean; context: Context; onFocus(): void; onChange(): Promise<void> }) {
   const { run } = useRun()
-  const job = context.role === 'viewer' ? null : jobOf(finding)
-  const [working, setWorking] = useState(focal && act && !!job)
+  const opportunity = finding.opportunity
+  const [working, setWorking] = useState(focal && act)
+  const [assigning, setAssigning] = useState(focal && act && !opportunity && may)
+  const available = finding.routes.includes(opportunity?.route ?? 'dismiss')
+  const mine = opportunity?.owner_id === context.me
+  const mayReply = opportunity?.route === 'publish' && mine && may
+    && (!opportunity.reply_item_id || ['draft', 'ready', 'held', 'failed', 'paused'].includes(opportunity.state))
+  const mayHandOff = opportunity && opportunity.route !== 'publish' && !opportunity.handoff_id && finding.venue
+    && (may || (context.role === 'contributor' && mine))
   const chips = chipsFor(finding, watch, context.products)
   const title = wordClip(finding.title || finding.text)
   const source = KINDS[finding.source] ?? finding.source
@@ -186,87 +197,145 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       </ul> : null}
       {/* Opened, a finding shows what it says where it matched, so it can be judged here before leaving for the thread. */}
       {focal && finding.excerpts.length ? <div className="st-finding-quote" aria-label="Where it matched">{finding.excerpts.map((passage, index) => <p key={index}>{passage}</p>)}</div> : null}
+      {opportunity ? <p className="st-meta"><Parts parts={[opportunity.owner_name, `Due ${when(opportunity.due_at)}`,
+        ROUTE_WORDS[opportunity.handoff_route ?? opportunity.route], opportunity.state.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase())]} /></p> : null}
       {focal ? <div className="st-finding-actions">
-        {job && !working ? <button type="button" className="st-button primary" onClick={() => setWorking(true)}>{JOB_WORDS[job]} <Icon name="arrowRight" /></button> : null}
-        {/* A hand-off goes to a member of a venue: with no venue recorded for this thread's site, the way there is to add it. */}
-        {!job && context.role !== 'viewer' && !finding.venue && finding.routes.some(route => route.startsWith('handoff')) ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
+        {may && !opportunity && !assigning && finding.routes.some(route => route !== 'dismiss')
+          ? <button type="button" className="st-button primary" onClick={() => setAssigning(true)}>Assign opportunity <Icon name="arrowRight" /></button> : null}
+        {opportunity?.handoff_id ? <Link className="st-button" to="/app/handoffs/$handoffId" params={{ handoffId: opportunity.handoff_id }}>Open hand-off</Link> : null}
+        {opportunity?.ledger_id ? <Link className="st-button" to="/app/ledger" search={{ entry: opportunity.ledger_id }}>Open Ledger entry</Link> : null}
+        {!working && available && (mayReply || mayHandOff) ? <button type="button" className="st-button primary" onClick={() => setWorking(true)}>
+          {opportunity!.route === 'publish' ? opportunity!.reply_item_id ? 'Continue reply' : JOB_WORDS.reply : JOB_WORDS[opportunity!.route]} <Icon name="arrowRight" />
+        </button> : null}
+        {opportunity && !finding.venue && opportunity.route !== 'publish' && !opportunity.handoff_id && may
+          ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
         <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">Open thread ↗</a>
       </div> : null}
-      {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
-      {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
+      {focal && opportunity && !available && !opportunity.handoff_id && opportunity.state !== 'completed'
+        ? <p className="st-note">The venue’s rules now close this route.</p> : null}
+      {focal && assigning && !opportunity && may ? <AssignForm finding={finding} context={context} onClose={() => setAssigning(false)}
+        onAssigned={async () => { setAssigning(false); setWorking(false); await onChange() }} /> : null}
+      {focal && working && available && opportunity && mayReply
+        ? <ReplyForm finding={finding} opportunity={opportunity} context={context} onChange={onChange} onClose={() => setWorking(false)} /> : null}
+      {focal && working && available && opportunity && mayHandOff
+        ? <HandOffForm opportunity={opportunity} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
     </div>
     {may || !focal ? <MoreMenu items={[
       ...(focal ? [] : [{ label: 'Open thread ↗', run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
       ...(may ? [{ label: watch.muted ? 'Unmute watch' : 'Mute watch', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'mute', watch_id: watch.id, muted: !watch.muted, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && finding.author ? [{ label: 'Block author', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'block_author', watch_id: watch.id, handle: finding.author, source: finding.source, idempotency_key: key() })); await onChange() } }] : []),
-      ...(may && finding.routes.includes('dismiss') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
+      ...(may && !opportunity && finding.routes.includes('dismiss') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
     ]} /> : <span />}
   </li>
 }
 
-/** A reply from one of the company's accounts on the thread's network: drafted, checked, then posted (STUMP-DRAFT-001, the draft check, the publisher). */
-function ReplyForm({ finding, context, onClose }: { finding: FindingView; context: Context; onClose(): void }) {
-  const accounts = context.accounts.filter(account => account.network === finding.source && account.state === 'connected')
-  const [account, setAccount] = useState(accounts[0]?.id ?? '')
-  const [text, setText] = useState('')
-  const [flags, setFlags] = useState<Flag[]>([])
-  const [posted, setPosted] = useState<string | null>(null)
-  const { busy, message, run } = useRun()
-  if (!accounts.length) return <div className="st-finding-work"><p className="st-meta">Connect a {KINDS[finding.source]} account to reply from it. <a href={`/app/settings/accounts?connect=${finding.source}`}>Connect an account</a></p></div>
-  async function send(event: FormEvent) {
-    event.preventDefault()
-    const chosen = accounts.find(item => item.id === account)!
-    const draft = await run(() => runAction<{ id: string; flags: Flag[] }>('stump.drafts.write', { action: 'create', format: 'reply', person_id: context.me, account_id: chosen.id, network: chosen.network,
-      reply_to: { url: finding.url }, text: text.trim(), ...(context.products[0] ? { product_id: context.products[0].id } : {}), idempotency_key: key() }))
-    if (!draft) return
-    const holding = draft.flags.filter(flag => flag.blocking)
-    setFlags(holding)
-    if (holding.length) return
-    const out = await run(() => runAction<{ url?: string | null }>('stump.items.schedule', { action: 'publish', item_id: draft.id, account_id: chosen.id, idempotency_key: key() }), () => 'Replied. It is on the ledger.')
-    if (out) setPosted(out.url ?? finding.url)
-  }
-  if (posted) return <div className="st-finding-work"><p className="st-note" role="status">Replied. It is on the <a href="/app/ledger">ledger</a>.</p></div>
-  return <form className="st-finding-work" onSubmit={send} aria-label="Draft a reply">
-    {accounts.length > 1 ? <SelectField label="From" value={account} onChange={event => setAccount(event.target.value)}>{accounts.map(item => <option key={item.id} value={item.id}>{accountWord(item)}</option>)}</SelectField>
-      : <p className="st-meta">From {accountWord(accounts[0]!)}</p>}
-    <label className="st-field"><span className="st-sr">Your reply</span><textarea value={text} required maxLength={4000} rows={4} placeholder="Write a reply…" onChange={event => setText(event.target.value)} /></label>
-    {flags.length ? <ul className="st-finding-flags">{flags.map((flag, index) => <li key={`${flag.code}-${index}`}>{flagLine(flag)}</li>)}</ul> : null}
-    <Outcome message={message} />
-    <div className="st-actions">
-      <button className="st-button primary" type="submit" disabled={busy || !text.trim()}>Post reply</button>
-      <button className="st-button quiet" type="button" onClick={onClose}>Cancel</button>
-    </div>
-  </form>
+const ROUTE_WORDS = { publish: 'Reply from a connected account', handoff_draft: 'Hand-off with draft', handoff_brief: 'Hand-off with brief only' }
+const localDate = (days: number) => {
+  const date = new Date(Date.now() + days * 86_400_000)
+  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
-/** A hand-off to the venue's member who posts there by hand, with the thread and a due day; the brief opens next (STUMP-HANDOFF-001). */
-function HandOffForm({ finding, watch, context, onClose }: { finding: FindingView; watch: WatchView; context: Context; onClose(): void }) {
-  const venue = finding.venue!
-  const navigate = useNavigate()
-  const members = useLoaded(() => runAction<{ items: Array<{ person_id: string; display_name: string | null; eligible: boolean }> }>('stump.venues.members', { action: 'list', venue_id: venue.id }))
-  const product = context.products.find(item => watch.product_ids.includes(item.id)) ?? context.products[0] ?? null
-  const tomorrow = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+function AssignForm({ finding, context, onClose, onAssigned }: { finding: FindingView; context: Context; onClose(): void; onAssigned(): Promise<void> }) {
+  const routes = finding.routes.filter(route => route !== 'dismiss')
+  const [route, setRoute] = useState(routes[0]!)
+  const [owner, setOwner] = useState(context.me)
+  const people = context.people.filter(person => person.status === 'active' && (route === 'publish' ? ['owner', 'admin', 'editor'].includes(person.role) : person.role !== 'viewer'))
   const { busy, message, run } = useRun()
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const due = new Date(`${String(form.get('due'))}T17:00:00`)
-    const made = await run(() => runAction<{ id: string }>('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: String(form.get('person')), product_id: product!.id,
-      thread_url: finding.url, due_at: due.toISOString(), lapse: 'expire', idempotency_key: key() }))
-    if (made) await navigate({ to: '/app/handoffs/$handoffId', params: { handoffId: made.id } })
+    const assigned = await run(() => runAction<Opportunity>('stump.findings.work', { action: 'assign', finding_id: finding.id, owner_id: owner,
+      route, due_at: due.toISOString(), idempotency_key: key() }))
+    if (assigned) await onAssigned()
   }
-  if (!product) return <div className="st-finding-work"><p className="st-meta">Add your product first. <a href="/app/settings/brand">Brand</a></p></div>
-  const people = members.data?.items ?? []
-  if (members.data && !people.length) return <div className="st-finding-work"><p className="st-meta">No one on the team is a member of {venue.name} yet. <a href={`/app/venues/${venue.id}`}>Record a member</a></p></div>
-  return <form className="st-finding-work" onSubmit={submit} aria-label="Hand off">
+  return <form className="st-finding-work" onSubmit={submit} aria-label="Assign opportunity">
     <div className="st-form">
-      <SelectField label={<>Who posts in {venue.name}</>} name="person" required defaultValue={people.find(person => person.eligible)?.person_id ?? people[0]?.person_id}>
-        {people.map(person => <option key={person.person_id} value={person.person_id}>{person.display_name ?? 'Teammate'}{person.eligible ? '' : ' (not yet eligible)'}</option>)}</SelectField>
-      <label className="st-field">Due<input name="due" type="date" required defaultValue={tomorrow} min={new Date().toISOString().slice(0, 10)} /></label>
+      <SelectField label="Reply route" value={route} onChange={event => { setRoute(event.target.value as typeof route); setOwner(context.me) }}>
+        {routes.map(choice => <option key={choice} value={choice}>{ROUTE_WORDS[choice]}</option>)}
+      </SelectField>
+      <SelectField label="Owner" required value={owner} onChange={event => setOwner(event.target.value)}>
+        {people.map(person => <option key={person.id} value={person.id}>{person.display_name}</option>)}
+      </SelectField>
+      <label className="st-field">Due<input name="due" type="date" required defaultValue={localDate(1)} min={localDate(0)} /></label>
     </div>
     <Outcome message={message} />
     <div className="st-actions">
-      <button className="st-button primary" type="submit" disabled={busy || !members.data}>Hand off <Icon name="arrowRight" /></button>
+      <button className="st-button primary" type="submit" disabled={busy || !people.length}>Assign</button>
+      <button className="st-button quiet" type="button" onClick={onClose}>Cancel</button>
+    </div>
+  </form>
+}
+
+interface ReplyDraft { id: string; text: string; flags: Flag[]; revision: number; account_id: string | null }
+
+/** The ordinary draft and publisher, with the opportunity providing the reply target. */
+function ReplyForm({ finding, opportunity, context, onChange, onClose }: { finding: FindingView; opportunity: Opportunity; context: Context; onChange(): Promise<void>; onClose(): void }) {
+  const accounts = context.accounts.filter(account => account.network === finding.source && account.state === 'connected')
+  const [account, setAccount] = useState(accounts[0]?.id ?? '')
+  const [text, setText] = useState('')
+  const [flags, setFlags] = useState<Flag[]>([])
+  const existing = useLoaded(() => opportunity.reply_item_id ? runAction<ReplyDraft>('stump.drafts.revise', { action: 'get', item_id: opportunity.reply_item_id }) : Promise.resolve(null))
+  const [draft, setDraft] = useState<ReplyDraft | null>(null)
+  useEffect(() => {
+    if (!existing.data) return
+    setDraft(existing.data); setText(existing.data.text ?? '')
+    if (existing.data.account_id) setAccount(existing.data.account_id)
+    setFlags(existing.data.flags.filter(flag => flag.blocking))
+  }, [existing.data])
+  const { busy, message, run } = useRun()
+  if (!accounts.length) return <div className="st-finding-work"><p className="st-meta">Connect a {KINDS[finding.source]} account to reply from it. <a href={`/app/settings/accounts?connect=${finding.source}`}>Connect an account</a></p></div>
+  async function send(event: FormEvent) {
+    event.preventDefault()
+    const saved = await run(async () => {
+      if (!draft) return runAction<ReplyDraft>('stump.drafts.write', { action: 'create', format: 'reply', opportunity_id: opportunity.id,
+        account_id: account, text: text.trim(), ...(context.products[0] ? { product_id: context.products[0].id } : {}), idempotency_key: key() })
+      if (draft.text === text.trim()) return draft
+      return runAction<ReplyDraft>('stump.drafts.revise', { action: 'save', item_id: draft.id, text: text.trim(), expected_revision: draft.revision, idempotency_key: key() })
+    })
+    if (!saved) return
+    setDraft(saved)
+    const holding = saved.flags.filter(flag => flag.blocking)
+    setFlags(holding)
+    if (holding.length) return
+    const out = await run(() => runAction<{ outcome: string }>('stump.items.schedule', { action: 'publish', item_id: saved.id, account_id: account, idempotency_key: key() }),
+      result => result.outcome === 'posted' ? 'Replied. It is on the Ledger.' : `Reply status: ${result.outcome.replaceAll('_', ' ')}.`)
+    if (out) await onChange()
+  }
+  return <form className="st-finding-work" onSubmit={send} aria-label="Draft a reply">
+    {accounts.length > 1 || !accounts.some(item => item.id === account)
+      ? <SelectField label="From" value={account} onChange={event => setAccount(event.target.value)}>
+        {!accounts.some(item => item.id === account) ? <option value={account} disabled>Choose a connected account</option> : null}
+        {accounts.map(item => <option key={item.id} value={item.id}>{accountWord(item)}</option>)}
+      </SelectField> : <p className="st-meta">From {accountWord(accounts[0]!)}</p>}
+    <label className="st-field"><span className="st-sr">Your reply</span><textarea value={text} required maxLength={4000} rows={4} placeholder="Write a reply…" onChange={event => setText(event.target.value)} /></label>
+    {flags.length ? <ul className="st-finding-flags">{flags.map((flag, index) => <li key={`${flag.code}-${index}`}>{flagLine(flag)}</li>)}</ul> : null}
+    {existing.error ? <p className="st-error">{existing.error}</p> : null}
+    <Outcome message={message} />
+    <div className="st-actions">
+      <button className="st-button primary" type="submit" disabled={busy || !text.trim() || !accounts.some(item => item.id === account) || (!!opportunity.reply_item_id && !draft)}>Post reply</button>
+      <button className="st-button quiet" type="button" onClick={onClose}>Cancel</button>
+    </div>
+  </form>
+}
+
+function HandOffForm({ opportunity, watch, context, onClose }: { opportunity: Opportunity; watch: WatchView; context: Context; onClose(): void }) {
+  const navigate = useNavigate()
+  const product = context.products.find(item => watch.product_ids.includes(item.id)) ?? context.products[0] ?? null
+  const { busy, message, run } = useRun()
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const text = String(new FormData(event.currentTarget).get('text') ?? '').trim()
+    const made = await run(() => runAction<{ id: string }>('stump.handoffs.prepare', { action: 'prepare', opportunity_id: opportunity.id,
+      product_id: product!.id, lapse: 'expire', ...(text ? { text } : {}), idempotency_key: key() }))
+    if (made) await navigate({ to: '/app/handoffs/$handoffId', params: { handoffId: made.id } })
+  }
+  if (!product) return <div className="st-finding-work"><p className="st-meta">Add your product first. <a href="/app/settings/brand">Brand</a></p></div>
+  return <form className="st-finding-work" onSubmit={submit} aria-label="Hand off">
+    {opportunity.route === 'handoff_draft' ? <label className="st-field">Draft (optional)<textarea name="text" rows={3} maxLength={25000} /></label> : null}
+    <Outcome message={message} />
+    <div className="st-actions">
+      <button className="st-button primary" type="submit" disabled={busy}>Prepare hand-off <Icon name="arrowRight" /></button>
       <button className="st-button quiet" type="button" onClick={onClose}>Cancel</button>
     </div>
   </form>

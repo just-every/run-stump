@@ -1,3 +1,4 @@
+import { opportunityId, opportunityReply, readOpportunity } from '../watches/opportunities.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
@@ -81,13 +82,27 @@ export const draftTools: StumpTool[] = [{
   actions: {
     create: {
       // The person defaults to the one drafting (an agent's own person); a personal account's draft speaks for its owner.
-      roles: CONTRIBUTORS, properties: writeFields, required: ['format'],
-      async classify(args, ctx) { await screen(ctx, args, 'create'); return draftingClasses(ctx, args.generate === true ? 1 : 0, 1) },
+      roles: CONTRIBUTORS, properties: { ...writeFields, opportunity_id: opportunityId }, required: ['format'],
+      async classify(args, ctx) {
+        await screen(ctx, args.opportunity_id ? await opportunityReply(ctx, args) : args, 'create')
+        return draftingClasses(ctx, args.generate === true ? 1 : 0, 1)
+      },
       summary: args => ({ target: { name: `Draft a ${String(args.format)}${args.generate === true ? ' through the AI provider' : ''}` } }),
       async run(args, ctx) {
-        await screen(ctx, args, 'create')
-        const made = await createItem(ctx, args)
-        return { ...await itemView(ctx.db, made.id), check: checkView(made.check) }
+        const opportunity = args.opportunity_id as string | undefined
+        const input = opportunity ? await opportunityReply(ctx, args) : args
+        await screen(ctx, input, 'create')
+        const existing = () => opportunity ? readOpportunity(ctx.db, opportunity) : null
+        const linked = (await existing())?.reply_item_id
+        if (linked) return itemView(ctx.db, linked)
+        try {
+          const made = await createItem(ctx, input, opportunity)
+          return { ...await itemView(ctx.db, made.id), check: checkView(made.check) }
+        } catch (error) {
+          const winner = (await existing())?.reply_item_id
+          if (!winner) throw error
+          return itemView(ctx.db, winner)
+        }
       },
     },
     from_source: {

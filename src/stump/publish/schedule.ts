@@ -1,3 +1,4 @@
+import { checkOpportunityReply } from '../watches/opportunities.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
@@ -142,6 +143,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (account.state !== 'connected' && !waiting) refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   if (row.network && row.network !== account.network) refuse('network_mismatch', { item_network: row.network, account_network: account.network })
   mayPublishTo(ctx, account, row)
+  await checkOpportunityReply(ctx.db, row, account.network)
   await oneVoicePerThread(ctx, action, row, account)
   await engagedFirst(ctx, action, row, account)
   const broken = ctx.agent ? agentRuleBroken(account) : null

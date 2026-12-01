@@ -111,7 +111,7 @@ function Notice({ handoff, mine, onChanged }: { handoff: Handoff; mine: boolean;
     <Outcome message={message} />
   </div>
   if (handoff.state === 'posted') return <div className="st-ho-notice" role="note">
-    <p><a href={handoff.url!} target="_blank" rel="noreferrer noopener">{handoff.url!.replace(/^https?:\/\/(www\.)?/, '')}</a> · {handoff.confirmation === 'network' ? 'checked with the network' : `confirmed by ${mine ? 'you' : handoff.person_name}`} · on the <a href="/app/ledger">ledger</a></p>
+    <p><a href={handoff.url!} target="_blank" rel="noreferrer noopener">{handoff.url!.replace(/^https?:\/\/(www\.)?/, '')}</a> · {handoff.confirmation === 'network' ? 'checked with the network' : `confirmed by ${mine ? 'you' : handoff.person_name}`} · on the <Link to="/app/ledger" search={{ entry: handoff.ledger_id ?? undefined }}>ledger</Link></p>
   </div>
   if (handoff.state === 'skipped' || handoff.state === 'expired') {
     const last = [...handoff.history].reverse().find(entry => entry.to === handoff.state)
