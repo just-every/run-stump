@@ -1,12 +1,12 @@
 import { useState, type FormEvent } from 'react'
 import { runAction } from '../../ui/api.ts'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun, when } from '../../ui/kit.tsx'
-import { applyPlan, ImportError, planFile, undoPlan, type ImportSourceId, type Kept, type Plan } from '../../venues/ui/importer.ts'
+import { applyPlan, ImportError, planFile, undoPlan, type Kept, type Plan } from '../../venues/ui/importer.ts'
 
 // Switching from Buffer (STUMP-IMPORT-001): the file Buffer's API gives, its
 // dry run, apply and Undo through the import door, and the queued posts that
 // wait, paused, until the person confirms Buffer's queue is cleared.
-const SOURCE = 'buffer' as ImportSourceId
+const SOURCE = 'buffer'
 const NETWORKS: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn' }
 const key = () => crypto.randomUUID()
 const WORDS: Record<string, string> = {

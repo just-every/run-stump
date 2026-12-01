@@ -98,6 +98,12 @@
           "summary": "Bring channels, sent posts and schedules across, with queued posts paused until you confirm."
         },
         {
+          "slug": "switch-from-hootsuite",
+          "title": "Switch from Hootsuite",
+          "file": "switch-from-hootsuite.md",
+          "summary": "Bring published X posts and their results into the ledger."
+        },
+        {
           "slug": "import-venues",
           "title": "Import a venue list",
           "file": "import-venues.md",

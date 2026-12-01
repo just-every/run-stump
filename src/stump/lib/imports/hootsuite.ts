@@ -10,7 +10,13 @@ const METRICS = [
 
 function columns(cells: string[]) {
   const names = cells.map(cell => cell.trim().toLowerCase())
-  const find = (...options: string[]) => names.findIndex(name => options.includes(name))
+  function find(...options: string[]) {
+    for (const option of options) {
+      const index = names.indexOf(option)
+      if (index >= 0) return index
+    }
+    return -1
+  }
   return {
     id: find('post id'),
     date: find('date', 'post date', 'published date', 'published at'),

@@ -154,6 +154,12 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
         entry.confirmation === 'network' ? 'Read back from the network' : entry.confirmation === 'person' ? `Link recorded by ${person(entry.person_id) ?? 'the member'}` : null,
         entry.charge_usd ? `Charge $${Number(entry.charge_usd).toFixed(2)}` : null, entry.utm_content ? `Links tagged utm_content=${entry.utm_content}` : null].filter(Boolean).join(' · ')}
     </div>
+    {entry.results ? <div>
+      <h3>{entry.results.source === 'hootsuite' ? 'Hootsuite results' : 'Imported results'}</h3>
+      <dl>{Object.entries(entry.results.values).map(([metric, value]) => <div key={metric}>
+        <dt>{metric.replaceAll('_', ' ')}</dt><dd>{value.toLocaleString()}</dd>
+      </div>)}</dl>
+    </div> : null}
     {removal ? <p className="st-error">Removed by the venue: {removal.reason}</p> : null}
     {hold ? <p className="st-note">Legal hold: {hold.reason}</p> : null}
     <div>

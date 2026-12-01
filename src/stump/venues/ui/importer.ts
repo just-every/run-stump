@@ -1,6 +1,6 @@
 // The browser side of the import door: Base's 64 KiB chunk upload, the saved
 // dry run, the reviewed apply and Undo, at /api/operator/import/*?source=<id>.
-export type ImportSourceId = 'outreach-md' | 'venues-csv'
+export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'buffer' | 'hootsuite'
 const CHUNK = 65_536
 
 export class ImportError extends Error {
@@ -66,4 +66,4 @@ export async function applyPlan(source: ImportSourceId, plan: Plan): Promise<Job
 
 export const undoPlan = (source: ImportSourceId, planId: string) => post<{ job: Job; kept: Kept[] }>('undo', source, { planId })
 /** The source's applied import (the newest one, the head) and any reviewed plan still waiting. */
-export const importStatus = (source: ImportSourceId) => post<{ head: { planId?: string } | null; pending: { planId?: string } | null }>('status', source, {})
+export const importStatus = (source: ImportSourceId) => post<{ head: { planId?: string; job?: Job } | null; pending: { planId?: string } | null }>('status', source, {})

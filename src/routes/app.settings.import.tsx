@@ -1,5 +1,6 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { HydrationUnit } from '../base/hydration/unit'
+import { HootsuiteImport } from '../stump/data/ui/HootsuiteImport.tsx'
 import { BufferImport } from '../stump/data/ui/BufferImport.tsx'
 import { me } from '../stump/ui/api.ts'
 import { useLoaded } from '../stump/ui/kit.tsx'
@@ -14,7 +15,7 @@ function ImportPage() {
       <h1 id="import-title" className="st-sr">Import</h1>
       {error ? <p className="st-error">{error}</p> : null}
       {data === false ? <p className="st-meta">Only the owner imports.</p> : null}
-      {data ? <BufferImport /> : null}
+      {data ? <><HootsuiteImport /><BufferImport /></> : null}
     </section>
   </HydrationUnit>
 }
