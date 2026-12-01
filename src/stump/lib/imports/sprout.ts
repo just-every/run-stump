@@ -31,7 +31,7 @@ const COUNTS = new Map([
 const RATE = 'Engagement Rate (per impression)'
 const RATE_KEY = 'engagement_rate_per_impression'
 const SAVED_COLUMNS = new Set([...REQUIRED, 'Sent by', RATE, ...COUNTS.keys()].map(name => name.toLowerCase()))
-const NON_PUBLIC = /\b(?:unpublished|dark|scheduled|queued|draft|failed|deleted)\b/i
+const NON_PUBLIC = /\b(?:unpublished|dark|scheduled|queued|draft|failed|deleted|cancell?ed)\b/i
 const NOT_A_POST = /\bstory\b|\bad\b/i
 
 export interface SproutPost {
@@ -80,6 +80,8 @@ function percentage(value: string): number | null {
   return Number.isFinite(number) ? number : null
 }
 
+const missing = (value: string) => !value || /^(?:N\/A|[-–—])$/i.test(value)
+
 export function readSproutReport(text: string, maxRows: number) {
   const table = parseCsv(text, maxRows)
   // Sprout can include the report date range and active filters above the table.
@@ -89,7 +91,7 @@ export function readSproutReport(text: string, maxRows: number) {
     return REQUIRED.every(name => names.has(name.toLowerCase()))
   })
   if (headerIndex < 0) throw new Error('Choose the Post Performance CSV with Date, Post ID, Network, Profile, Link and Post columns.')
-  const filter = records.slice(0, headerIndex).find(row => row.cells[0]?.trim().toLowerCase() === 'published status')
+  const filter = records.slice(0, headerIndex).find(row => /^published status:?$/i.test(row.cells[0]?.trim() ?? ''))
   if (filter?.cells.slice(1).some(value => NON_PUBLIC.test(value))) {
     throw new Error('Export the report with Published Status set to Published. This file includes unpublished posts.')
   }
@@ -108,7 +110,7 @@ export function readSproutReport(text: string, maxRows: number) {
     const network = NETWORKS.get(get('Network').toLowerCase())
     const network_id = get('Post ID'), profile = get('Profile')
     const posted_at = publishedAt(get('Date'))
-    const link = get('Link'), url = link ? parseHttpUrl(link) : null
+    const link = get('Link'), url = missing(link) ? null : parseHttpUrl(link)
     if (cells.length !== header.length) { reject('Wrong number of CSV columns.'); continue }
     if (!network_id || !profile) { reject('Post ID and Profile are required.'); continue }
     if (!network) { reject('Unknown or unsupported Network.'); continue }
@@ -117,7 +119,7 @@ export function readSproutReport(text: string, maxRows: number) {
       reject('Only published posts can be brought into Ledger.'); continue
     }
     if (posted_at === null) { reject('Missing or invalid publication Date.'); continue }
-    if (link && (!url || url.username || url.password)) { reject('Link must be a web URL without a username or password.'); continue }
+    if (!missing(link) && (!url || url.username || url.password)) { reject('Link must be a web URL without a username or password.'); continue }
     if (NOT_A_POST.test(postType)) { reject('Stories and ad posts are outside this import.'); continue }
     const key = JSON.stringify([network, network_id])
     if (seen.has(key)) { reject('Duplicate Post ID on this network. The first valid row is used.'); continue }
@@ -125,20 +127,21 @@ export function readSproutReport(text: string, maxRows: number) {
     const invalid: string[] = []
     for (const [label, field] of metricColumns) {
       const value = get(label)
-      if (!value || /^(?:N\/A|[-–—])$/i.test(value)) continue
+      if (missing(value)) continue
       const number = count(value)
       if (number === null) invalid.push(label)
       else metrics[field] = number
     }
     if (invalid.length) { reject(`Invalid count in ${invalid.join(', ')}. Correct the row and export it again.`); continue }
     const rate = get(RATE)
-    if (rate && !/^(?:N\/A|[-–—])$/i.test(rate)) {
+    if (!missing(rate)) {
       const number = percentage(rate)
       if (number === null) { reject(`Invalid percentage in ${RATE}. Correct the row and export it again.`); continue }
       metrics[RATE_KEY] = number
     }
     seen.add(key)
-    posts.push({ network, network_id, profile, author: get('Sent by') || null, url: url?.href ?? null,
+    const author = get('Sent by')
+    posts.push({ network, network_id, profile, author: missing(author) ? null : author, url: url?.href ?? null,
       text: cells[column('Post')]!, posted_at, metrics })
   }
   // Post type and status classify rows. Other metadata and unknown columns

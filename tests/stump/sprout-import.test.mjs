@@ -150,12 +150,55 @@ test('an All Metrics CSV keeps documented metrics and explains unsaved fields an
   assert.match(exported.body.result.csv, /versions,results\n/)
   assert.match(exported.body.result.csv, /""engagement_rate_per_impression"":2\.75/)
 
+  const narrower = await plan(app, Buffer.from([
+    'Date,Post ID,Network,Profile,Link,Post,Full Video Views',
+    '11/18/2026,abc123,YouTube,Juniper Tools,—,Release video,1000',
+  ].join('\n')))
+  assert.equal(narrower.summary.updated, 1)
+  assert.deepEqual(narrower.changes[0].fields, [{
+    field: 'Metrics', before: metrics, after: { ...metrics, full_video_views: 1000 },
+  }])
+  await finish(app, 'apply', narrower, 'completed')
+  assert.deepEqual((await ledger(app))[0].results.values, { ...metrics, full_video_views: 1000 })
+  await finish(app, 'undo', narrower, 'undone')
+
   const dark = await door(app, 'plan', { uploadId: await upload(app, Buffer.from(
-    ['Published Status,Unpublished', header, published.replace(',Published,', ',,,')].join('\n'),
+    ['Published Status:,Unpublished', header, published.replace(',Published,', ',,')].join('\n'),
   )) })
   assert.equal(dark.body.error, 'source_raw_reader_failed')
   assert.match(dark.body.details.reason, /Published Status set to Published/)
   assert.equal((await ledger(app)).length, 1)
+})
+
+test('separate report date ranges add history and Undo keeps a later Ledger correction', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const header = 'Date,Post ID,Network,Profile,Link,Post,Impressions'
+  const report = (date, ids) => Buffer.from([header, ...ids.map(id =>
+    `${date},${id},X,Juniper Tools,https://x.com/juniper/status/${id},Post ${id},10`,
+  )].join('\n'))
+
+  const earlier = await plan(app, report('11/14/2026', Array.from({ length: 125 }, (_, i) => 1000 + i)))
+  assert.equal(earlier.summary.created, 125)
+  await finish(app, 'apply', earlier, 'completed')
+  const checked = await door(app, 'reconcile', { planId: earlier.planId })
+  assert.equal(checked.status, 200, JSON.stringify(checked.body))
+  assert.equal(checked.body.counts.nativeTargets, 125)
+
+  const later = await plan(app, report('11/16/2026', [2000]))
+  assert.deepEqual([later.summary.created, later.summary.gone], [1, 125])
+  await finish(app, 'apply', later, 'completed')
+  const entries = await ledger(app)
+  assert.equal(entries.length, 126)
+  const entry = entries.find(row => row.network_id === '2000')
+  assert.equal((await app.action('owner', 'stump.ledger.correct', {
+    action: 'correct', entry_id: entry.id, note: 'Kept after importing the later date range.',
+  })).status, 200)
+  const undone = await finish(app, 'undo', later, 'undone')
+  assert.deepEqual(undone.kept.map(row => row.id), [entry.id])
+  await finish(app, 'undo', earlier, 'undone')
+  assert.deepEqual((await ledger(app)).map(row => row.id), [entry.id])
 })
 
 test('Sprout upload and plan IDs and Ledger entries stay with the company installation', async t => {

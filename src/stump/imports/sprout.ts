@@ -1,4 +1,5 @@
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
+import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts'
 import { REJECTED_KIND } from '../lib/imports/index.ts'
 import { readSproutReport, type SproutPost } from '../lib/imports/sprout.ts'
@@ -43,12 +44,26 @@ export function sproutSource(db: D1Database) {
         failure = error instanceof TypeError ? 'The report must be a UTF-8 CSV.' : (error as Error).message
         throw error
       }
-      const { results } = await db.prepare('SELECT entry_id FROM stump_sprout_imports WHERE released=1').all<{ entry_id: string }>()
-      for (const row of results) released.add(row.entry_id)
+      const imported = new Map<string, SproutPost>()
+      for (const chunk of jsonChunks(report.posts.map(postId))) {
+        const { results } = await db.prepare(`SELECT entry_id,value_json,released FROM stump_sprout_imports
+          WHERE entry_id IN (SELECT value FROM json_each(?))`).bind(chunk).all<{ entry_id: string; value_json: string; released: number }>()
+        for (const row of results) {
+          if (row.released) released.add(row.entry_id)
+          else imported.set(row.entry_id, JSON.parse(row.value_json) as SproutPost)
+        }
+      }
       omittedColumns = report.omittedColumns
       rejected = report.rejected.map(row => ({ kind: REJECTED_KIND, sourceId: `line-${row.line}`, reason: row.reason }))
       return [
-        ...report.posts.map(post => ({ kind: SPROUT_KIND, sourceId: postId(post), payload: { ...post } })),
+        ...report.posts.map(post => {
+          const id = postId(post), earlier = imported.get(id)
+          // A later export can select fewer metrics. Keep the known values
+          // where the new file has no observation, including blank cells.
+          const payload = earlier ? { ...post, author: post.author ?? earlier.author, url: post.url ?? earlier.url,
+            metrics: { ...earlier.metrics, ...post.metrics } } : { ...post }
+          return { kind: SPROUT_KIND, sourceId: id, payload }
+        }),
         ...rejected.map(row => ({ kind: row.kind, sourceId: row.sourceId, payload: { reason: row.reason } })),
       ]
     },

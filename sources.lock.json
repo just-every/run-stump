@@ -538,7 +538,7 @@
       "executable": false
     },
     "docs/switch-from-sprout-social.md": {
-      "sha256": "591ee85d89222ad99c1946afbf1fddb81ff50b7a71c57827d4bfe7b0cfe47f7f",
+      "sha256": "e5f0e0ee7159866ad5748d7f76ad13a8e1e84300c86e43db3f8555c1d9527d78",
       "executable": false
     },
     "docs/team.md": {
@@ -3990,11 +3990,11 @@
       "executable": false
     },
     "src/stump/imports/sprout-targets.ts": {
-      "sha256": "c2ee93437367312ef075655189d046d6233e42efe4b87341be168b7b2b03b063",
+      "sha256": "bd536e434092efa0e7107586d96a860c7985823d2f1cc6d175f7f4aacfc7f9bc",
       "executable": false
     },
     "src/stump/imports/sprout.ts": {
-      "sha256": "b444e535b976d6b7f873a09196804597855ce7519cd70bd1b736cab21f8df70e",
+      "sha256": "20f9ccc099bb82c218ee009ffa63fdc27ff88cbac00ed86d73d105382ad44003",
       "executable": false
     },
     "src/stump/inbox/engagement.ts": {
@@ -4286,7 +4286,7 @@
       "executable": false
     },
     "src/stump/lib/imports/sprout.ts": {
-      "sha256": "ef3fb1ab2eb7ee77d582f2aec9ea82407ce9f347249e10e56f1726f86259c134",
+      "sha256": "c01775c61787c3bffe1b94fcc9dd5d51a9009d9a850d2fbc12323ff9cc304499",
       "executable": false
     },
     "src/stump/lib/imports/types.ts": {
@@ -4966,7 +4966,7 @@
       "executable": false
     },
     "tests/stump/sprout-import.test.mjs": {
-      "sha256": "5a8e16edae12cfbcd5f5ed58eac0fe37b876a330aec228291ce84ad1af8887aa",
+      "sha256": "7a29b7145e7b1c90be6c3f26615dd277b5ee4a929e1fa45d395138a0ccb13d29",
       "executable": false
     },
     "tests/stump/team.test.mjs": {

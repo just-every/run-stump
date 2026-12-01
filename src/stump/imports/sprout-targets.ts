@@ -1,4 +1,5 @@
 import type { D1Database, D1TargetAdapter, TargetRow } from '../../modules/import-kit/src/d1/index.ts'
+import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
 import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
 import type { SproutPost } from '../lib/imports/sprout.ts'
@@ -15,6 +16,7 @@ const managed = 'i.released=0'
 // A correction may add a note without changing the ledger row's timestamp.
 const marker = `n.updated_at||':'||n.state||':'||(n.legal_hold IS NOT NULL)||':'||
   EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=n.id)`
+const currentRevision = `CASE WHEN (${marker})=i.native_marker THEN i.kit_revision ELSE 'edited:'||(${marker}) END`
 const select = `SELECT i.entry_id,i.value_json,i.kit_revision,i.native_marker,${marker} AS current ${join} WHERE ${managed}`
 interface Row { entry_id: string; value_json: string; kit_revision: string; native_marker: string; current: string }
 
@@ -48,6 +50,19 @@ export const sproutTargets: D1TargetAdapter = {
     scope(destination)
     return sql(`(SELECT COUNT(*) ${join} WHERE ${managed})=?`, count)
   },
+  matchesMany(rows, destination) {
+    scope(destination)
+    const snapshots = rows.map(row => {
+      scope(row.destination, row.targetKind)
+      return [row.targetId, canonicalJson(row.value), row.revision]
+    })
+    return [
+      this.matchesCount!(rows.length, destination),
+      ...jsonChunks(snapshots).map(chunk => sql(`NOT EXISTS(SELECT 1 FROM json_each(?) r
+        WHERE NOT EXISTS(SELECT 1 ${join} WHERE ${managed} AND i.entry_id=json_extract(r.value,'$[0]')
+          AND i.value_json=json_extract(r.value,'$[1]') AND (${currentRevision})=json_extract(r.value,'$[2]')))`, chunk)),
+    ]
+  },
   write(row) {
     scope(row.destination, row.targetKind)
     const post = row.value as unknown as SproutPost
@@ -77,8 +92,9 @@ export const sproutTargets: D1TargetAdapter = {
         effectId: provenance.id, current: byId.get(expected.targetId) ?? null,
         entity: { table: 'stump_ledger', recordId: expected.targetId },
       })),
+      nativeRows: rows,
       dependencies: [],
-      guards: [this.matchesCount!(rows.length, destination), ...rows.map(row => this.matches(row, destination, row.targetKind, row.targetId))],
+      guards: [this.matchesCount!(rows.length, destination)],
     }
   },
 }
