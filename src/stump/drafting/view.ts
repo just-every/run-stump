@@ -107,6 +107,7 @@ export function flagLine(flag: Flag, span?: string | null): string {
     case 'disclosure_below_cut': return 'Move the disclosure above "see more"'
     case 'near_duplicate': return `Nearly repeats ${flag.matches?.length ?? 1} earlier ${flag.matches?.length === 1 ? 'post' : 'posts'}`
     case 'vote_request': return `${quote(String(flag.text ?? ''))} asks for votes`
+    case 'launch_link_missing': return 'Add the recorded Product Hunt launch link to this announcement'
     case 'alt_text_missing': return `${String(flag.name ?? 'An image')} needs alt text`
     case 'venue_rule': return String(flag.reason ?? `Held by the venue's ${String(flag.rule ?? '')} rule`)
     default: return flag.code.replace(/_/g, ' ')

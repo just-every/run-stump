@@ -3,7 +3,7 @@
 // it names, so a person and an agent submitting the same item get the same
 // result, and stores its outcome in the item's flags as {code, blocking, ...facts}.
 import { bannedAct, checkClaims, checkDisclosure, claimsUsed, extractMentions, screenDraftForVenue, type ClaimFinding, type MentionSet } from '../lib/claims/index.ts'
-import { countText, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
+import { countText, extractUrls, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
@@ -182,8 +182,13 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   if (held) flags.push({ code: 'venue_rule', blocking: true, venue_id: held.venue_id, rule: held.rule, reason: held.reason, source_url: held.source_url,
     ...(held.where ? { where: held.where } : {}), ...(held.thread_url ? { thread_url: held.thread_url } : {}) })
 
-  // Vote requests where the venue's platform bans them (STUMP-TRUTH-003.5).
-  for (const finding of venue?.platform ? screenDraftForVenue(text, venue.platform) : []) {
+  // The Product Hunt rules follow a launch announcement onto the company's own accounts.
+  const launchUrl = draft.options?.product_hunt_launch_url
+  const voteVenue = typeof launchUrl === 'string' ? 'producthunt' : venue?.platform
+  if (typeof launchUrl === 'string' && !extractUrls(text, { bare: false }).some(link => link.url === launchUrl)) {
+    flags.push({ code: 'launch_link_missing', blocking: true, url: launchUrl })
+  }
+  for (const finding of voteVenue ? screenDraftForVenue(text, voteVenue) : []) {
     const act = bannedAct(finding.act)
     flags.push({ code: 'vote_request', blocking: true, rule: 'D-4', act: act.id, source: act.source_url, text: finding.text, start: finding.start, end: finding.end })
   }

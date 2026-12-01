@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1733,7 +1733,7 @@ Core · target · **missing** · From new
 
 #### STUMP-LAUNCH-002 — Product Hunt launch
 
-Core · target · **missing** · From new · Rules D-1, D-4 · Register R-7
+Core · target · **partial** · From new · Rules D-1, D-4 · Register R-7
 
 **Requirement.** A Product Hunt launch is prepared in Stump: the name, tagline, description, gallery with alt text, maker comment and topics, checked against Product Hunt's launch rules as its venue records them (no direct requests for upvotes; makers are people, not company accounts). The launch itself is scheduled at Product Hunt by a maker, so Stump hands that step to the named maker, records the launch URL, and prepares the day's announcements and the replies its makers write in the comments.
 
@@ -1744,8 +1744,8 @@ Core · target · **missing** · From new · Rules D-1, D-4 · Register R-7
 4. Announcements on the company's accounts point to the launch without asking for votes.
 5. A company account cannot be named as a maker.
 
-**Evidence.** None.
-**Gap.** Not built: no Product Hunt launch.
+**Evidence.** `tests/stump/launches.test.mjs`; `src/stump/handoffs/ui/ProductHunt.tsx`
+**Gap.** Covers the six kit fields, a named maker hand-off, a launch URL confirmed by the maker and checked by host and path, and linked announcement drafts. Other fields in Product Hunt's submission form and follow-up comment replies are still prepared on Product Hunt.
 
 #### STUMP-LAUNCH-003 — Show HN
 

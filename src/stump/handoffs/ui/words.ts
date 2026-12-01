@@ -20,8 +20,9 @@ export function placeOf(handoff: Handoff): { words: string; product: boolean } {
   return handoff.product_name ? { words: `${handoff.product_name} post`, product: true } : { words: handoff.thread_url ? 'thread' : 'post', product: false }
 }
 const cap = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
-export const rowTitle = (handoff: Handoff) => `${handoff.venue.name} · ${cap(placeOf(handoff).words)}`
+export const rowTitle = (handoff: Handoff) => handoff.launch_kit ? `Product Hunt · ${handoff.launch_kit.name}` : `${handoff.venue.name} · ${cap(placeOf(handoff).words)}`
 export function briefTitle(handoff: Handoff): string {
+  if (handoff.launch_kit) return `${handoff.launch_kit.name} on Product Hunt`
   const place = placeOf(handoff)
   return place.product ? `${place.words} on ${handoff.venue.name}` : `Post in: ${handoff.venue.name} ${place.words.toLowerCase()}`
 }
@@ -88,7 +89,7 @@ export function say(error: unknown): string {
   if (!(error instanceof ActionError)) return explain(error)
   const f = error.fields as Record<string, unknown>
   const words: Record<string, string> = {
-    link_not_on_venue: `That link is not on ${String(f.venue ?? 'this venue')}.`,
+    link_not_on_venue: String(f.reason ?? `That link is not on ${String(f.venue ?? 'this venue')}.`),
     author_mismatch: `That post is by ${String(f.author ?? 'someone else')}, not ${String(f.handle ?? 'you')}.`,
     post_not_found: `${String(f.network ?? 'The network')} has no post at that link.`,
     link_check_failed: String(f.reason ?? 'The link could not be checked. Try again.'),

@@ -3,6 +3,15 @@
 // restyle of the tokens restyles them too.
 export const handoffStyles = `
 .st-handoffs .st-ho-toolbar { margin: 0 0 24px; }
+.st-handoffs .st-ho-launch-start { margin: 20px 0; }
+.st-handoffs .st-ho-launch-form { display: grid; gap: 16px; max-width: 720px; }
+.st-handoffs .st-ho-gallery { display: grid; gap: 12px; min-width: 0; padding: 12px; border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius-field); }
+.st-handoffs .st-ho-gallery-row { display: grid; gap: 8px; }
+.st-handoffs .st-ho-gallery button { justify-self: start; }
+.st-handoffs .st-ho-launch-details { display: grid; gap: 6px; }
+.st-handoffs .st-ho-launch-details dt { font-weight: 600; }
+.st-handoffs .st-ho-launch-details dd { margin: 0 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-handoffs .st-ho-launch-details ol { margin: 0; padding-left: 24px; }
 .st-handoffs .st-ho-list { list-style: none; margin: 0; padding: 0 24px; background: var(--stump-white); border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); }
 .st-handoffs .st-ho-row { border-top: 1px solid var(--stump-hairline); }
 .st-handoffs .st-ho-row:first-child { border-top: 0; }

@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
 import { me, runAction } from '../../ui/api.ts'
 import { Chip, Empty, useLoaded } from '../../ui/kit.tsx'
+import { ProductHuntStart } from './ProductHunt.tsx'
 import { handoffStyles } from './styles.ts'
 import { rowTitle, shortWhen, STATE, type Handoff } from './words.ts'
 
@@ -34,12 +35,13 @@ export function QueuePage() {
           <Link to="/app/handoffs/$handoffId" params={{ handoffId: item.id }}>
             <div className="st-ho-main">
               <div className="st-ho-name">{rowTitle(item)}</div>
-              <div className="st-ho-meta">{shortWhen(item)} · {item.person_name ?? 'Someone who left'}</div>
+            <div className="st-ho-meta">{[shortWhen(item), item.person_name ?? 'Someone who left'].filter(Boolean).join(' · ')}</div>
             </div>
             <Chip tone={STATE[item.state]!.tone} tick={STATE[item.state]!.tick}>{STATE[item.state]!.tick ? null : <span className="st-dot" aria-hidden="true" style={item.state === 'open' ? undefined : { background: 'currentColor' }} />}{STATE[item.state]!.label}</Chip>
           </Link>
         </li>)}
       </ul> : null}
+      {data ? <div className="st-ho-launch-start"><ProductHuntStart person={data.who.person} /></div> : null}
     </section>
   </HydrationUnit>
 }

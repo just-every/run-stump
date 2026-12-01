@@ -6,6 +6,7 @@ import { Chip, Disc, Outcome, pageName, proofText, useLoaded } from '../../ui/ki
 import { extractUrls } from '../../lib/text/index.ts'
 import { Icon, type IconName } from '../../ui/icons.tsx'
 import { handoffStyles } from './styles.ts'
+import { ProductHuntBrief } from './ProductHunt.tsx'
 import { briefTitle, dayOf, dueLine, LAPSE_AT, limitLine, ruleLines, say, STATE, type Handoff } from './words.ts'
 
 const key = () => crypto.randomUUID()
@@ -54,13 +55,13 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
         <header className="st-ho-head">
           <h1 id="brief-title">{briefTitle(handoff)}</h1>
           <p className="st-ho-sub">
-            <span>{handoff.state === 'posted' ? `Posted ${dayOf(handoff.posted_at)}` : dueLine(handoff.due_at)} · {handoff.person_name}</span>
+            <span>{[handoff.state === 'posted' ? `Posted ${dayOf(handoff.posted_at)}` : dueLine(handoff.due_at), handoff.person_name].filter(Boolean).join(' · ')}</span>
             {/* Posted says itself once, in the line before it: the notice under it carries the link, with no second "Posted". */}
             {handoff.state !== 'open' && handoff.state !== 'posted' ? <Chip tone={STATE[handoff.state]!.tone} tick={STATE[handoff.state]!.tick}>{STATE[handoff.state]!.label}</Chip> : null}
           </p>
         </header>
         <Notice handoff={handoff} mine={handoff.person_id === data.who.person.id} onChanged={refresh} />
-        <div className="st-ho-grid">
+        {handoff.launch_kit ? <ProductHuntBrief handoff={handoff} role={data.who.person.role} mine={handoff.person_id === data.who.person.id} onChanged={refresh} /> : <div className="st-ho-grid">
           <Work handoff={handoff} mine={handoff.person_id === data.who.person.id} viewer={data.who.person.id} editor={['owner', 'admin', 'editor'].includes(data.who.person.role)} onChanged={refresh} />
           <div className="st-ho-side">
             <Side icon="ledger" title="Rules">
@@ -80,7 +81,7 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             </Side>
             <Side icon="shield" title="Disclosure"><p>{handoff.disclosure_line}</p></Side>
           </div>
-        </div>
+        </div>}
       </> : null}
     </section>
   </HydrationUnit>

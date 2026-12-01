@@ -45,7 +45,8 @@ export function dueToday(queue: Handoff[], personId: string, day: Day) {
     return {
       id: handoff.id, title: rowTitle(handoff), mine,
       due: at(when) < day.start ? `Was due ${dayTimeOf(when)}` : `Due ${timeOf(when)}`,
-      who: handoff.state === 'join_first' ? `${name} ${mine ? 'join' : 'joins'} first, then ${mine ? 'post' : 'posts'} by hand` : `${name} ${mine ? 'post' : 'posts'} by hand`,
+      who: handoff.launch_kit ? `${name} ${mine ? 'schedule' : 'schedules'} on Product Hunt`
+        : handoff.state === 'join_first' ? `${name} ${mine ? 'join' : 'joins'} first, then ${mine ? 'post' : 'posts'} by hand` : `${name} ${mine ? 'post' : 'posts'} by hand`,
     }
   })
   const next = active.filter(handoff => at(handoff.due_at) >= day.end)

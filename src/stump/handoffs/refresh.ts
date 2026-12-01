@@ -36,12 +36,13 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
     const full = row.due_at === null ? null : await limitHold(actor.db, venue, row.due_at, row.id)
     if (full && current.rule !== 'shared_limit') return held(full)
     if (!full) {
-      const eligibility = await handoffEligibility(actor.db, venue, row.person_id, now)
-      return { statements: move(actor, row, eligibility.join_first ? 'join_first' : 'open', 'rule_cleared', { hold: null },
+      const joinFirst = !row.launch_kit && (await handoffEligibility(actor.db, venue, row.person_id, now)).join_first
+      return { statements: move(actor, row, joinFirst ? 'join_first' : 'open', 'rule_cleared', { hold: null },
         { rule: current.rule, reason: current.rule === 'shared_limit' ? `${venue.name} has room in that period now.` : `${venue.name}: the rule that held it no longer applies.` }), lapsed: false }
     }
   }
-  if (row.due_at !== null && row.due_at <= now) return { statements: await lapse(actor, row, venue, 'due'), lapsed: true }
+  // A maker can record the public launch after the scheduling reminder has passed.
+  if (!row.launch_kit && row.due_at !== null && row.due_at <= now) return { statements: await lapse(actor, row, venue, 'due'), lapsed: true }
   if (row.state === 'join_first' && !(await handoffEligibility(actor.db, venue, row.person_id, now)).join_first) {
     return { statements: move(actor, row, 'open', 'joined', { join_steps: '[]' }, { reason: 'The person is now a member of the venue.' }), lapsed: false }
   }

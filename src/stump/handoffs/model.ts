@@ -2,6 +2,7 @@
 // Hand-off), with its history. States: open join_first held posted skipped expired.
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
+import type { ProductHuntKit } from '../launches/product-hunt.ts'
 import { limitOf, rulesOf, type VenueRow } from '../venues/model.ts'
 
 export const STATES = ['open', 'join_first', 'held', 'posted', 'skipped', 'expired'] as const
@@ -28,6 +29,7 @@ export interface HandoffRow {
   own_words_required: number; attestation_required: number; join_steps: string; next_open_at: number | null; hold: string | null; thread_url: string | null
   url: string | null; ledger_id: string | null; campaign: string | null; agent: string | null; revision: number; created_by: string; created_at: number; updated_at: number
   route: 'handoff_draft' | 'handoff_brief' | null; recommends: number; confirmation: 'network' | 'person' | null; posted_at: number | null; attested_at: number | null
+  launch_kit: string | null
 }
 
 /** Whoever moves a hand-off: a person (and their agent), or the scheduled tick with neither. */
@@ -83,6 +85,7 @@ export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_
     own_words: row.own_words, own_words_required: extra.draft_text === null, attestation_required: row.attestation_required === 1, recommends: row.recommends === 1,
     join_steps: json<string[]>(row.join_steps, []), next_open_at: iso(row.next_open_at), hold: json<Hold | null>(row.hold, null), flags: extra.flags,
     url: row.url, ledger_id: row.ledger_id, confirmation: row.confirmation, posted_at: iso(row.posted_at), attested_at: iso(row.attested_at),
+    launch_kit: json<ProductHuntKit | null>(row.launch_kit, null),
     campaign: row.campaign, agent: json<{ id: string; name: string } | null>(row.agent, null), drafted: extra.drafted ?? null, revision: row.revision,
     created_at: iso(row.created_at), updated_at: iso(row.updated_at),
     history: extra.history.map(entry => ({ action: entry.action, from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id,

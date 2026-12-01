@@ -105,7 +105,7 @@ export async function release(args: Args, ctx: ActionContext) {
   if (row.state !== 'held') refuse('not_held', { handoff_id: row.id, state: row.state })
   const current = JSON.parse(row.hold!) as Hold
   if (current.kind === 'rule') refuse('rule_hold', { handoff_id: row.id, rule: current.rule, reason: current.reason, source_url: current.source_url })
-  const venue = (await readVenue(ctx.db, row.venue_id))!, joined = !(await handoffEligibility(ctx.db, venue, row.person_id, ctx.now())).join_first
+  const venue = (await readVenue(ctx.db, row.venue_id))!, joined = row.launch_kit || !(await handoffEligibility(ctx.db, venue, row.person_id, ctx.now())).join_first
   // A held hand-off holds no place in the shared limit: if its period filled meanwhile, the limit holds it with the next open date (D-3).
   const full = row.due_at === null ? null : await limitHold(ctx.db, venue, row.due_at, row.id)
   if (full) return changed(ctx, move(actorOf(ctx), row, 'held', 'released', { hold: ruleHoldJson(full, ctx.now()) }, { held_by: current.by, reason: current.reason, rule: full.rule, next_open_at: full.next_open_at }), row)
