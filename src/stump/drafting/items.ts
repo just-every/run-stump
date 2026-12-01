@@ -134,9 +134,9 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const unscheduled = state !== current && ['scheduled', 'paused'].includes(current)
   const statements = [
     ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
-      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=? WHERE id=? AND revision=?`)
+      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=? WHERE id=? AND revision=? AND state=? AND account_id IS ?`)
       .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? row.hold : holdOf(check, draft.person_id),
-        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, row.id, row.revision),
+        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, row.id, row.revision, current, row.account_id ?? null),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
     ...(state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)

@@ -1,11 +1,12 @@
 import { refuse, NO_PERSONAS } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
-import { ADMINS, CONNECTIONS, EVERYONE, ROLES, isRole, rank, type Role } from '../people/roles.ts'
+import { ADMINS, CONNECTIONS, CONTRIBUTORS, EVERYONE, OWNER, ROLES, isRole, rank, type Role } from '../people/roles.ts'
 import { listPeople, readPerson, type StumpPerson } from '../people/store.ts'
 import { answerRemovedPerson } from '../handoffs/lapse.ts'
 import { outsideVoice } from '../handoffs/brief.ts'
 import { disconnectAccount } from '../accounts/connect.ts'
 import type { AccountRow } from '../accounts/store.ts'
+import { checkedSteps, companyAccount, savePath, signoffPath, type SignoffStep } from '../signoff/store.ts'
 import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
 
 const email = { type: 'string', format: 'email', minLength: 3, maxLength: 254 }
@@ -232,3 +233,56 @@ export const teamTools: StumpTool[] = [{
 }]
 
 export type { Args }
+
+const signoffSteps = {
+  type: 'array', maxItems: 8, items: {
+    type: 'object', additionalProperties: false, required: ['mode'],
+    properties: {
+      mode: { enum: ['one', 'all'] }, role: { enum: [...CONTRIBUTORS] },
+      person_ids: { type: 'array', minItems: 1, maxItems: 12, uniqueItems: true, items: personId },
+    },
+    oneOf: [{ required: ['role'] }, { required: ['person_ids'] }],
+  },
+}
+
+teamTools.push({
+  name: 'stump.team.signoff', title: 'Configure account sign-off',
+  description: 'Read or set the ordered sign-off steps for a company account. An empty path turns off sign-off for that account.',
+  scope: 'stump:team', classes: ['access', 'standard'], clauses: ['STUMP-TEAM-002'],
+  actions: {
+    get: {
+      roles: OWNER, read: true, properties: { account_id: personId }, required: ['account_id'],
+      classify: () => [{ class: 'standard', facts: { measure: 0 } }],
+      async run(args, ctx) {
+        const { id } = await companyAccount(ctx, String(args.account_id))
+        return { account_id: id, steps: (await signoffPath(ctx.db, id))?.steps ?? [] }
+      },
+    },
+    set: {
+      roles: OWNER, properties: { account_id: personId, steps: signoffSteps }, required: ['account_id', 'steps'],
+      target: args => ({ kind: 'account', id: String(args.account_id) }),
+      async classify(args, ctx) {
+        const { id } = await companyAccount(ctx, String(args.account_id))
+        return access(await signoffPath(ctx.db, id) ? 'widens' : 'narrows')
+      },
+      async authority(args, ctx) {
+        if (!ctx.agent || !Array.isArray(args.steps) || typeof args.account_id !== 'string') return null
+        const current = await signoffPath(ctx.db, args.account_id)
+        const namesSponsor = args.steps.some(step => step?.role === ctx.person.role || (Array.isArray(step?.person_ids) && step.person_ids.includes(ctx.person.id)))
+        return { subject: ctx.person.id, widens: !!current || namesSponsor }
+      },
+      async summary(args, ctx) {
+        const account = await companyAccount(ctx, String(args.account_id))
+        return { target: { id: account.id, name: account.display_name || account.handle }, items: (args.steps as SignoffStep[]).map((_, index) => `Sign-off step ${index + 1}`) }
+      },
+      async run(args, ctx) {
+        const { id } = await companyAccount(ctx, String(args.account_id))
+        const current = await signoffPath(ctx.db, id)
+        const steps = await checkedSteps(ctx, args.steps as SignoffStep[])
+        if (ctx.agent && current) refuse('self_escalation')
+        await savePath(ctx, id, current, steps)
+        return { account_id: id, steps }
+      },
+    },
+  },
+})

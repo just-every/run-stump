@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
@@ -8,6 +8,9 @@ import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
 import type { ItemRecord } from '../stump/drafting/records.ts'
+import { ReviewControls } from '../stump/signoff/ReviewControls.tsx'
+import type { SignoffStatus } from '../stump/signoff/store.ts'
+import { CONTRIBUTORS, type Role } from '../stump/people/roles.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
 
@@ -23,13 +26,14 @@ export const Route = createFileRoute('/app/compose')({
 })
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
-async function draftAlone(itemId: string, accounts: Account[]): Promise<Variant> {
-  const [item, shown] = await Promise.all([runAction<ItemRecord>('stump.drafts.revise', { action: 'get', item_id: itemId }),
-    runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId })])
+async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { review_account_id: string | null }> {
+  const [item, shown, review] = await Promise.all([runAction<ItemRecord>('stump.drafts.revise', { action: 'get', item_id: itemId }),
+    runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
+    canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
   return { item_id: item.id, network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
-    handle: account?.handle ?? null, account_name: account?.display_name ?? null,
+    review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
 
@@ -75,7 +79,8 @@ function ComposePage() {
     const [who, targets, claims] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }),
       runAction<{ items: ClaimView[] }>('stump.brand.manage', { action: 'claim_list' })])
     const preview = masterId ? await runAction<MasterPreview>('stump.drafts.preview', { action: 'master', master_id: masterId }) : null
-    const alone = !masterId && itemId ? await draftAlone(itemId, targets.items) : null
+    const canReview = CONTRIBUTORS.includes(who.person.role as Role)
+    const alone = !masterId && itemId ? await draftAlone(itemId, targets.items, canReview) : null
     const checks = await Promise.all((preview?.items ?? (alone ? [alone] : [])).map(variant =>
       runAction<Check & { item_id: string }>('stump.drafts.check', { action: 'run', item_id: variant.item_id, idempotency_key: key() }).catch(() => null)))
     // With nothing open: the drafts waiting (an agent's among them) to open and review, and what a new post is for and where it goes.
@@ -83,7 +88,7 @@ function ComposePage() {
     const blank = !preview && !alone
     const [drafts, products, venues, ai] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
       runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null])
-    return { who, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is Check & { item_id: string } => !!check), drafts, products: products.items, venues: venues.items,
+    return { who, canReview, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is Check & { item_id: string } => !!check), drafts, products: products.items, venues: venues.items,
       noProvider: ai?.source === 'none' }
   })
   useEffect(() => { void refresh() }, [masterId, itemId, refresh])
@@ -98,7 +103,8 @@ function ComposePage() {
   const [product, setProduct] = useState('')
   const [aimed, setAimed] = useState<Record<string, string>>({})
   // A draft that names no account yet (an agent's, say) goes out from the account the person picks here.
-  const [postFrom, setPostFrom] = useState('')
+  const [postFrom, setPostFrom] = useState<string | null>(null)
+  useEffect(() => { setPostFrom(null) }, [itemId])
   // When it goes out: a wall-clock time in the zone the person schedules in (zones.ts), next hour by default.
   const [zone, setZone] = useState(deviceZone)
   const [when, setWhen] = useState(() => nextHour(deviceZone()))
@@ -114,7 +120,7 @@ function ComposePage() {
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const preview = data?.preview ?? null
   const alone = data?.alone ?? null
-  const aloneAccount = alone ? alone.account_id ?? (postFrom || null) : null
+  const aloneAccount = alone ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
   useEffect(() => { if (preview) setText(preview.master.text) }, [preview?.master.id, preview?.master.revision])
   useEffect(() => { if (preview?.master.sources[0]) setSource(preview.master.sources[0].url) }, [preview?.master.id])
 
@@ -197,8 +203,16 @@ function ComposePage() {
     setNote(null)
     try {
       const at = new Date(instantIn(when, zone)).toISOString()
-      if (action === 'schedule_master' && preview) await runAction('stump.items.schedule', { action: 'schedule_master', master_id: preview.master.id, at, idempotency_key: key() })
-      else if (action === 'schedule_master' && alone) await runAction('stump.items.schedule', { action: 'schedule', item_id: alone.item_id, account_id: aloneAccount, at, time_zone: zone, idempotency_key: key() })
+      if (action === 'schedule_master' && preview) {
+        const result = await runAction<{ scheduled: unknown[]; held: Array<{ reason: string }> }>('stump.items.schedule', { action: 'schedule_master', master_id: preview.master.id, at, idempotency_key: key() })
+        const needsSignoff = result.held.filter(item => item.reason === 'signoff_required').length
+        if (needsSignoff) {
+          const waiting = needsSignoff === 1 ? 'One variant needs sign-off.' : `${needsSignoff} variants need sign-off.`
+          setNote({ text: result.scheduled.length ? `Scheduled ${result.scheduled.length}. ${waiting}` : waiting, error: !result.scheduled.length })
+          await refresh()
+          return
+        }
+      } else if (action === 'schedule_master' && alone) await runAction('stump.items.schedule', { action: 'schedule', item_id: alone.item_id, account_id: aloneAccount, at, time_zone: zone, idempotency_key: key() })
       else await Promise.all(variants.filter(variant => !blocking(variant.flags).length).map(variant => runAction('stump.calendar.plan', { action: 'queue', item_id: variant.item_id, account_id: variant.account_id ?? aloneAccount, idempotency_key: key() })))
       setNote({ text: action === 'schedule_master' ? 'Scheduled.' : 'Added to the queue.', error: false })
     } catch (cause) {
@@ -209,18 +223,7 @@ function ComposePage() {
     await refresh()
   }
 
-  // Scheduling is editors' work; a contributor marks their variants ready for sign-off (STUMP-TEAM-001, STUMP-TEAM-002.7).
   const schedules = !!data && ['owner', 'admin', 'editor'].includes(data.who.person.role)
-  async function markReady() {
-    setNote(null)
-    try {
-      for (const variant of variants.filter(variant => variant.state === 'draft' && !blocking(variant.flags).length)) {
-        await runAction('stump.drafts.revise', { action: 'mark_ready', item_id: variant.item_id, idempotency_key: key() })
-      }
-      setNote({ text: 'Marked ready for an editor to schedule.', error: false })
-    } catch (cause) { setNote({ text: explain(cause), error: true }) }
-    await refresh()
-  }
 
   const matched = new Set(data?.checks.flatMap(check => check.claims.filter(claim => claim.status === 'matched').map(claim => claim.claim_id)) ?? [])
   const flagRows = new Map<string, { flag: Flag; item: string }>()
@@ -276,9 +279,15 @@ function ComposePage() {
     </ul>
   </section>
 
-  const variantCards = allVariants.map(variant => <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} claims={claimRanges(variant)}
-    select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
-    onSave={next => void saveVariant(variant, next)} />)
+  const variantCards = allVariants.map(variant => {
+    const accountId = variant.account_id ?? aloneAccount
+    return <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} claims={claimRanges(variant)}
+      select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
+      onSave={next => void saveVariant(variant, next)}>
+      {accountId && data?.canReview && !GONE[variant.state] ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision}
+        canMarkReady={!schedules && variant.state === 'draft' && !blocking(variant.flags).length} /> : null}
+    </VariantCard>
+  })
 
   const variantsPanel = <section className="st-card" aria-labelledby="variants-title">
     <h2 className="st-card-head" id="variants-title"><Disc icon="grid" />Variants</h2>
@@ -300,7 +309,7 @@ function ComposePage() {
         <section className="st-card" aria-labelledby="variants-title">
           <h2 className="st-card-head" id="variants-title"><Disc icon="pencil" />{alone.handle ? accountLabel({ handle: alone.handle, network: alone.network ?? '', display_name: alone.account_name }) : alone.network ? `${networkName(alone.network)} post` : 'Draft'}</h2>
           {!alone.account_id && !GONE[alone.state] ? accounts.length ? <div className="st-form st-compose-from">
-            <SelectField label="Post from" value={postFrom} onChange={event => setPostFrom(event.target.value)}>
+            <SelectField label="Post from" value={aloneAccount ?? ''} onChange={event => setPostFrom(event.target.value)}>
               <option value="">Choose an account</option>{accounts.filter(account => !alone.network || account.network === alone.network).map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
           {GONE[alone.state] ? null : aimForm([alone])}
@@ -367,13 +376,12 @@ function ComposePage() {
       {open && !(alone && !aloneAccount) && !variants.length ? <div className="st-bar st-bar-done">
         <Link className="st-quiet-link" to="/app/ledger">See the ledger</Link>
       </div> : null}
-      {open && !(alone && !aloneAccount) && variants.length ? <div className="st-bar">
+      {schedules && open && !(alone && !aloneAccount) && variants.length ? <div className="st-bar">
         {gone.length ? <span className="st-pill">{goneWords(gone)}</span> : null}
         {held.length === variants.length
           ? <span className="st-pill held st-bar-held">{variants.length === 1
             ? <><span className="st-held-long">The {networkName(held[0]!.network)} variant holds until fixed</span><span className="st-held-short" aria-hidden="true">{networkName(held[0]!.network)} held until fixed</span></>
             : <><span className="st-held-long">{variants.length === 2 ? 'Both variants hold' : `All ${variants.length} variants hold`} until fixed</span><span className="st-held-short" aria-hidden="true">{variants.length === 2 ? 'Both' : `All ${variants.length}`} held until fixed</span></>}</span>
-          : !schedules ? <button className="st-button ink" type="button" disabled={busy} onClick={() => void markReady()}>Mark ready <Icon name="arrowRight" /></button>
           : <button className="st-button ink" type="button" disabled={busy} onClick={() => void schedule('schedule_master')}>
             {alone ? 'Schedule' : held.length ? `Schedule ${variants.length - held.length} ${variants.length - held.length === 1 ? 'post' : 'posts'}` : 'Schedule all'} <Icon name="arrowRight" />
           </button>}
@@ -387,7 +395,7 @@ function ComposePage() {
   </HydrationUnit>
 }
 
-function VariantCard({ variant, claims, select, onSelected, onSave }: { variant: Variant; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void }) {
+function VariantCard({ variant, claims, select, onSelected, onSave, children }: { children?: ReactNode; variant: Variant; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void }) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
   const [open, setOpen] = useState(flags.length > 0 || !!GONE[variant.state])
@@ -424,6 +432,7 @@ function VariantCard({ variant, claims, select, onSelected, onSave }: { variant:
         <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={!!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
     </div>
+    {children}
   </article>
 }
 

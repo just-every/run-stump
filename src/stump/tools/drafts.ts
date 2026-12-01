@@ -10,6 +10,7 @@ import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
 import { sentText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
+import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
 import { routesFor } from '../venues/rules.ts'
 
 // Drafting posts, threads, replies, pitches and master posts, with revisions,
@@ -21,6 +22,10 @@ const parts = { type: 'array', minItems: 1, maxItems: 25, items: body }
 const url = { type: 'string', minLength: 1, maxLength: 2048 }
 const network = { type: 'string', minLength: 1, maxLength: 32 }
 const revisionNumber = { type: 'integer', minimum: 1 }
+const reviewTarget = { item_id: id, account_id: id }
+const reviewFields = { ...reviewTarget, revision: revisionNumber }
+const decisionFields = { ...reviewFields, review_id: id, step: revisionNumber }
+const decisionRequired = ['item_id', 'revision', 'review_id', 'step']
 const ids = (max: number) => ({ type: 'array', minItems: 1, maxItems: max, items: id })
 
 const writeFields = {
@@ -120,7 +125,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, mark an item ready, and change a master post.',
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, approve or return it, mark an item ready, and change a master post.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {
@@ -204,6 +209,23 @@ export const draftTools: StumpTool[] = [{
         const saved = await saveItem(ctx, row, { ...earlier, ...(owner ? { differs_from_master: itemText(earlier) === owner.text ? 0 as const : 1 as const } : {}) }, `restored revision ${Number(args.revision)}`)
         return { ...saved.item, restored_from: Number(args.revision), check: checkView(saved.check) }
       },
+    },
+    review: {
+      roles: CONTRIBUTORS, read: true, properties: reviewTarget, required: ['item_id'],
+      classify: () => standard(0), target: itemTarget, run: (args, ctx) => reviewStatus(ctx, args),
+    },
+    submit: {
+      roles: CONTRIBUTORS, properties: reviewFields, required: ['item_id', 'revision'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => submitReview(ctx, args),
+    },
+    sign_off: {
+      roles: CONTRIBUTORS, properties: decisionFields, required: decisionRequired,
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => decideReview(ctx, args),
+    },
+    request_changes: {
+      roles: CONTRIBUTORS, properties: { ...decisionFields, comment: { type: 'string', minLength: 1, maxLength: 2000 } },
+      required: [...decisionRequired, 'comment'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => decideReview(ctx, args),
     },
     mark_ready: {
       roles: CONTRIBUTORS, properties: { item_id: id }, required: ['item_id'],

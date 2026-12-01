@@ -8,6 +8,7 @@ import { checkDraft, loadBrand } from '../drafting/check.ts'
 import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
+import { requireSignoff, SIGNOFF_PENDING } from '../signoff/store.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
@@ -28,7 +29,7 @@ export { blockingFlags }
 export type { Flag } from './tick.ts'
 
 /** `checked` holds the draft check run again for an account other than the one the item was checked for, which commit stores. */
-export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; checked: { flags: string; claims_used: string } | null }
+export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; signoff: boolean; checked: { flags: string; claims_used: string } | null }
 
 export const mover = (ctx: ActionContext): Mover => ({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now })
 
@@ -149,6 +150,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   // Whatever the policy says, a step a provider keeps for a person stays with that person.
   const step = providerStep(row, account)
   if (step) refuse('held', { item_id: row.id, ...step })
+  const signoff = await requireSignoff(ctx.db, row, account.id)
   const checked = await checkedFor(ctx, stored, account)
   if (checked) row = { ...stored, flags: checked.flags }
   const flagged = blockingFlags(row)
@@ -169,7 +171,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   // The network's own check needs the account open; an account that waits for its owner is checked when it is scheduled again.
   const problems = waiting ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
   if (problems.length) refuse(problems.some(problem => /too_long|over/.test(problem.code)) ? 'over_limit' : 'not_publishable', { network: account.network, account_id: account.id, problems })
-  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, checked }
+  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, signoff, checked }
 }
 
 /** The charge in US dollars as the approval summary's amount, paid to X. */
@@ -215,7 +217,13 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
 export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string } = {}) {
-  const { item: row, account } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id), guard = { revision: row.revision }
+  const { item: row, account } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
+  const condition = {
+    sql: `account_id IS ? AND NOT ${SIGNOFF_PENDING('stump_items', '?')}
+      AND EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=?)=?`,
+    values: [row.account_id, account.id, account.id, Number(plan.signoff)],
+  }
+  const guard = { revision: row.revision, condition }
   const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
@@ -225,26 +233,29 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     ...(ctx.agent && !row.agent ? { agent: JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) } : {}),
   }
   const to: ItemState = pause ? 'paused' : 'scheduled'
+  const reason = `${options.reason ?? (row.state === to ? 'rescheduled' : 'scheduled')}${plan.signoff ? '' : ' (no sign-off path)'}`
   let written: D1Result[]
   if (row.state === to) {
     // Rescheduling keeps the state; the history still records the new time.
     const columns = Object.keys(set)
     written = await ctx.db.batch([
-      ctx.db.prepare(`UPDATE stump_items SET ${columns.map(column => `${column}=?`).join(',')},updated_at=? WHERE id=? AND state=? AND revision=?`).bind(...Object.values(set), now, row.id, row.state, row.revision),
+      ctx.db.prepare(`UPDATE stump_items SET ${columns.map(column => `${column}=?`).join(',')},updated_at=? WHERE id=? AND state=? AND revision=? AND ${condition.sql}`)
+        .bind(...Object.values(set), now, row.id, row.state, row.revision, ...condition.values),
       ctx.db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1')
-        .bind(crypto.randomUUID(), row.id, row.state, to, ctx.person.id, ctx.agent?.id ?? null, options.reason ?? 'rescheduled', now),
+        .bind(crypto.randomUUID(), row.id, row.state, to, ctx.person.id, ctx.agent?.id ?? null, reason, now),
     ])
   } else if (row.state === 'paused' || row.state === 'scheduled') {
-    written = await ctx.db.batch(moveItem(mover(ctx), row, to, pause ? 'publishing paused' : options.reason ?? 'scheduled', set, guard))
+    written = await ctx.db.batch(moveItem(mover(ctx), row, to, pause ? `publishing paused (${plan.signoff ? 'signed off' : 'no sign-off path'})` : reason, set, guard))
   } else {
     // It joins the schedule, and a Pause covering its account holds it at once.
     written = await ctx.db.batch([
-      ...moveItem(mover(ctx), row, 'scheduled', options.reason ?? 'scheduled', set, guard),
-      ...(pause ? moveItem(mover(ctx), { id: row.id, state: 'scheduled' }, 'paused', 'publishing paused') : []),
+      ...moveItem(mover(ctx), row, 'scheduled', reason, set, guard),
+      ...(pause ? moveItem(mover(ctx), { id: row.id, state: 'scheduled' }, 'paused', 'publishing paused', {}, { revision: row.revision, condition: { sql: 'changes()=1' } }) : []),
     ])
   }
   if (!written[0]!.meta.changes) {
     const current = await readItem(ctx.db, row.id)
+    if (current?.revision === row.revision) await requireSignoff(ctx.db, current, account.id)
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })
   }
   ctx.emit('item.scheduled', `stump://items/${row.id}`, { account_id: account.id })
@@ -256,6 +267,7 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   const row = await item(ctx, id)
   const pause = await pauseFor(ctx.db, row.account_id)
   if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
+  if (from === 'scheduled' && row.account_id) await requireSignoff(ctx.db, row, row.account_id)
   if (!await claim(ctx.db, row, from, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')) refuse('conflict', { item_id: row.id, state: (await readItem(ctx.db, row.id))?.state })
   const outcome = await deliver(ctx.env, row, mover(ctx))
   return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }

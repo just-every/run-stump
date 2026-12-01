@@ -2284,7 +2284,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.notices.route` | Choose notice channels and Slack routes | STUMP-STACK-005 | standard or live (+ security) | planned |
 | `stump.api.keys` | Issue, scope and revoke API keys, webhooks and Zapier and Make connections | STUMP-STACK-006 | access · security | planned |
 | `stump.team.manage` | Invite people, change roles and remove people | STUMP-TEAM-001 | access (reading the team: standard) | planned |
-| `stump.team.signoff` | Define, change or turn off sign-off paths | STUMP-TEAM-002 | access | planned |
+| `stump.team.signoff` | Define, change or turn off sign-off paths | STUMP-TEAM-002 | access (reading a path: standard) | planned |
 | `stump.accounts.delegate` | Grant or revoke account delegation and per-account grants | STUMP-TEAM-003 | access | planned |
 | `stump.setup.apps` | Record network apps, keys and approvals | STUMP-CONNECT-002 | security (+ gated; reading the apps: standard) | planned |
 | `stump.setup.ai` | Choose the AI provider, model and key | STUMP-DRAFT-006 | security (reading the setting: standard) | planned |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2799,7 +2799,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-STACK-006` | API, webhooks, Zapier and Make | target | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14 | API keys and scopes, item, hand-off and inbox events, and Zapier and Make (points 1 to 3, 5 and 6) are not built; signed webhooks with replay cover findings only (STUMP-WATCH-004). |
 | `STUMP-STACK-007` | HubSpot and Google Analytics for companies that keep them | target | missing | | Not built: no HubSpot or Google Analytics connection. |
 | `STUMP-TEAM-001` | Roles | target | done | `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `tests/stump/team.test.mjs` "the owner cannot be removed or demoted until ownership is transferred, and the transfer is recorded"; `tests/stump/team.test.mjs` "a contributor drafts but cannot schedule or publish, and a poster sees only their own accounts and drafts"; `tests/stump/team.test.mjs` "an agent credential acts for its person with exactly their role, follows role changes and ends when revoked"; held-out acceptance A01, A07 | |
-| `STUMP-TEAM-002` | Company-defined sign-off | target | missing | | Not built: no company sign-off paths. |
+| `STUMP-TEAM-002` | Company-defined sign-off | target | partial | `tests/stump/accounts.test.mjs` "company account sign-off follows the ordered path for the exact draft revision through the app and MCP"; `agent-surface.json` journey steps signoff-get, signoff-set | Setup and venue, campaign and role-based targeting still need implementation. Account isolation is tested on two X accounts. |
 | `STUMP-TEAM-003` | Account delegation and per-account grants | target | missing | | Not built: no account delegation or per-account grants. |
 | `STUMP-TEAM-004` | Client workspaces for agencies | target | missing | | Not built: no client workspaces. |
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
