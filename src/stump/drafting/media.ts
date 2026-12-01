@@ -1,8 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 
-export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-/** A D1 row holds about 2 MB. */
-export const IMAGE_MAX_BYTES = 1_900_000
+import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './image-limits.ts'
+
 export const imageFile = {
   type: 'object', additionalProperties: false, required: ['name', 'type', 'base64'],
   properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 2_600_000 } },

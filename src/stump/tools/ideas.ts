@@ -27,7 +27,7 @@ export const ideaTools: StumpTool[] = [{
     create: { ...write, properties: { ...fields, finding_id: id }, run: createIdea },
     get: { ...read, properties: { idea_id: id }, required: ['idea_id'], target, run: (args, ctx) => readIdea(ctx, String(args.idea_id)) },
     list: {
-      ...read, properties: { state, tag: text(60), product_id, campaign, owner_id: id,
+      ...read, properties: { state, active_only: { type: 'boolean' }, tag: text(60), product_id, campaign, owner_id: id,
         limit: { type: 'integer', minimum: 1, maximum: 100 }, offset: { type: 'integer', minimum: 0 } },
       run: listIdeas,
     },

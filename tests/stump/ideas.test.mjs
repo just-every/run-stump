@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
 import { watchEdge } from './watch-edge.mjs'
@@ -12,9 +13,27 @@ const ok = async request => {
   return body.result
 }
 
+const watches = watchEdge({})
+const syntheticAccounts = new Map()
+async function edge(request) {
+  const url = new URL(request.url)
+  if (url.origin !== 'https://api.x.com') return watches.edge(request)
+  if (url.pathname === '/2/oauth2/token') {
+    const code = new URLSearchParams(await request.text()).get('code')
+    const access = randomUUID()
+    syntheticAccounts.set(access, code)
+    return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: access, refresh_token: randomUUID(), scope: 'tweet.read tweet.write users.read offline.access media.write' })
+  }
+  if (url.pathname === '/2/users/me') {
+    const account = syntheticAccounts.get(request.headers.get('authorization')?.slice(7))
+    if (account) return Response.json({ data: { id: account, username: `synthetic_${account}`, name: `Synthetic account ${account}` } })
+  }
+  return null
+}
+
 let app, owner
 before(async () => {
-  app = await stump({ edge: watchEdge({}).edge })
+  app = await stump({ edge })
   owner = await app.owner()
 })
 after(() => app?.stop())
@@ -98,7 +117,7 @@ test('MCP and the person door share the backlog, drop reasons, and draft rights'
   const drop = await mcp('move', { idea_id: idea.id, state: 'dropped', reason: 'The event was cancelled.' })
   assert.equal(drop.drop_reason, 'The event was cancelled.')
   assert.equal((await ideas('list', { state: 'dropped', tag: 'mcp' })).items[0].id, idea.id)
-  assert.equal((await ideas('list', { state: 'new', tag: 'mcp' })).total, 0)
+  assert.equal((await ideas('list', { active_only: true, tag: 'mcp' })).total, 0)
   assert.equal((await app.action('owner', TOOL, { action: 'convert', idea_id: idea.id })).body.code, 'invalid_state')
   assert.equal((await ideas('history', { idea_id: idea.id })).items.at(-1).reason, drop.drop_reason)
 
@@ -109,4 +128,32 @@ test('MCP and the person door share the backlog, drop reasons, and draft rights'
   const viewer = await teammate('Synthetic Ideas viewer', 'viewer')
   assert.equal((await app.action(viewer.display_name, TOOL, { action: 'create', title: 'No' })).body.code, 'forbidden')
   assert.equal((await app.action('signed-out', TOOL, { action: 'list' })).status, 401)
+})
+
+test('a master and each account variant keep the idea’s notes, links and images', async () => {
+  await ok(app.action('owner', 'stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-client', client_secret: randomUUID() }))
+  const ids = []
+  for (const code of ['1500000000000000001', '1500000000000000002']) {
+    const start = await ok(app.action('owner', 'stump.accounts.connect', { action: 'start', network: 'x', owner: 'company' }))
+    const state = new URL(start.consent_url).searchParams.get('state')
+    const account = await ok(app.action('owner', 'stump.accounts.connect', { action: 'complete', state, code }))
+    ids.push(account.account.id)
+  }
+  const notes = 'A short introduction to the workshop.', link = 'https://example.test/workshop'
+  const idea = await ideas('create', { title: 'Workshop introduction', notes, links: [link], campaign: 'Workshop launch' })
+  await ideas('attach', { idea_id: idea.id, file: image })
+  const converted = await ideas('convert', { idea_id: idea.id, account_ids: ids })
+  assert.equal(converted.draft.kind, 'master')
+  assert.deepEqual((await ideas('convert', { idea_id: idea.id })).draft, converted.draft)
+  const preview = await ok(app.action('owner', 'stump.drafts.preview', { action: 'master', master_id: converted.draft.id }))
+  assert.equal(preview.master.text, notes)
+  assert.deepEqual(preview.master.sources, [{ url: link }])
+  assert.equal(preview.total, 2)
+  assert.deepEqual(preview.items.map(item => item.account_id).sort(), ids.sort())
+  for (const row of preview.items) {
+    const item = await ok(app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: row.item_id }))
+    assert.deepEqual([item.text, item.sources, item.campaign], [notes, [{ url: link }], 'Workshop launch'])
+    assert.equal(row.media[0].name, image.name)
+    assert.ok(item.flags.some(flag => flag.code === 'alt_text_missing' && flag.media_id === item.media[0].id))
+  }
 })

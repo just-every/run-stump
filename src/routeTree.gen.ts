@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as AppIndexRouteImport } from './routes/app.index'
 import { Route as AppComposeRouteImport } from './routes/app.compose'
+import { Route as AppIdeasRouteImport } from './routes/app.ideas'
 import { Route as AppInboxRouteImport } from './routes/app.inbox'
 import { Route as AppLedgerRouteImport } from './routes/app.ledger'
 import { Route as AppListeningRouteImport } from './routes/app.listening'
@@ -44,6 +45,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
 const AppComposeRoute = AppComposeRouteImport.update({
   id: '/compose',
   path: '/compose',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppIdeasRoute = AppIdeasRouteImport.update({
+  id: '/ideas',
+  path: '/ideas',
   getParentRoute: () => AppRoute,
 } as any)
 const AppInboxRoute = AppInboxRouteImport.update({
@@ -141,6 +147,7 @@ const OauthBlueskyClientMetadataDotjsonRoute =
 export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
   '/app/compose': typeof AppComposeRoute
+  '/app/ideas': typeof AppIdeasRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/ledger': typeof AppLedgerRoute
   '/app/listening': typeof AppListeningRoute
@@ -163,6 +170,7 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/app/compose': typeof AppComposeRoute
+  '/app/ideas': typeof AppIdeasRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/ledger': typeof AppLedgerRoute
   '/app/listening': typeof AppListeningRoute
@@ -187,6 +195,7 @@ export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/app': typeof AppRouteWithChildren
   '/app/compose': typeof AppComposeRoute
+  '/app/ideas': typeof AppIdeasRoute
   '/app/inbox': typeof AppInboxRoute
   '/app/ledger': typeof AppLedgerRoute
   '/app/listening': typeof AppListeningRoute
@@ -212,6 +221,7 @@ export interface FileRouteTypes {
   fullPaths:
     | '/app'
     | '/app/compose'
+    | '/app/ideas'
     | '/app/inbox'
     | '/app/ledger'
     | '/app/listening'
@@ -234,6 +244,7 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/app/compose'
+    | '/app/ideas'
     | '/app/inbox'
     | '/app/ledger'
     | '/app/listening'
@@ -257,6 +268,7 @@ export interface FileRouteTypes {
     | '__root__'
     | '/app'
     | '/app/compose'
+    | '/app/ideas'
     | '/app/inbox'
     | '/app/ledger'
     | '/app/listening'
@@ -304,6 +316,13 @@ declare module '@tanstack/react-router' {
       path: '/compose'
       fullPath: '/app/compose'
       preLoaderRoute: typeof AppComposeRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/ideas': {
+      id: '/app/ideas'
+      path: '/ideas'
+      fullPath: '/app/ideas'
+      preLoaderRoute: typeof AppIdeasRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/inbox': {
@@ -437,6 +456,7 @@ declare module '@tanstack/react-router' {
 
 interface AppRouteChildren {
   AppComposeRoute: typeof AppComposeRoute
+  AppIdeasRoute: typeof AppIdeasRoute
   AppInboxRoute: typeof AppInboxRoute
   AppLedgerRoute: typeof AppLedgerRoute
   AppListeningRoute: typeof AppListeningRoute
@@ -459,6 +479,7 @@ interface AppRouteChildren {
 
 const AppRouteChildren: AppRouteChildren = {
   AppComposeRoute: AppComposeRoute,
+  AppIdeasRoute: AppIdeasRoute,
   AppInboxRoute: AppInboxRoute,
   AppLedgerRoute: AppLedgerRoute,
   AppListeningRoute: AppListeningRoute,

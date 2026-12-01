@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1023,7 +1023,7 @@ Core · target · **partial** · From new · Cites BASE-DATA-004 · Rules D-3, D
 
 #### STUMP-DRAFT-012 — Ideas backlog
 
-Core · target · **missing** · From new
+Core · target · **partial** · From new
 
 **Requirement.** Anyone with draft rights keeps ideas: a title, notes, links, media, tags, the product, the campaign and an owner. Ideas sit on a board by state (new, shaping, ready to draft, drafted, dropped) and in a filterable list. One action turns an idea into an item, or into a master item with network variants (STUMP-DRAFT-010), carrying its notes, links and media, and the idea links to what it became. Ideas arrive from the app, the browser extension and findings.
 
@@ -1035,8 +1035,8 @@ Core · target · **missing** · From new
 5. A finding saved as an idea keeps its link to the finding.
 6. A dropped idea keeps its reason and leaves the board's active columns.
 
-**Evidence.** None.
-**Gap.** Not built: no ideas board.
+**Evidence.** `src/routes/app.ideas.tsx`, `src/routes/app.listening.tsx`, `src/stump/tools/ideas.ts`, `tests/stump/ideas.test.mjs`, `tests/stump/ideas-browser.test.mjs`
+**Gap.** Browser extension capture remains under STUMP-DRAFT-013.
 
 #### STUMP-DRAFT-013 — Browser extension
 

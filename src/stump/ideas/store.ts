@@ -43,6 +43,7 @@ export async function listIdeas(args: Args, ctx: ActionContext) {
     filters.push('EXISTS (SELECT 1 FROM json_each(i.tags) WHERE value=?)')
     values.push(args.tag)
   }
+  if (args.active_only === true) filters.push("i.state<>'dropped'")
   const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
   const [rows, total] = await ctx.db.batch([
     ctx.db.prepare(`${SELECT}${where} ORDER BY i.updated_at DESC,i.id LIMIT ? OFFSET ?`).bind(...values, args.limit ?? 30, args.offset ?? 0),
@@ -183,8 +184,8 @@ export async function convertIdea(args: Args, ctx: ActionContext) {
   if (idea.state === 'dropped') refuse('invalid_state', { idea_id: idea.id, state: idea.state, reason: 'Move the idea back to the board before drafting it.' })
 
   const { finding } = idea
-  const sources = idea.links.filter(url => url !== finding?.url).map(url => ({ url }))
-  if (finding) sources.unshift({ url: webLink(finding.url) })
+  const urls = finding ? [webLink(finding.url), ...idea.links] : idea.links
+  const sources = [...new Set(urls)].map(url => ({ url }))
   const fields = { text: idea.notes.trim() ? idea.notes : idea.title, product_id: idea.product_id ?? undefined, campaign: idea.campaign ?? undefined }
   const master = args.account_ids ? await prepareMaster(ctx, { ...fields, account_ids: args.account_ids }, sources) : null
   const items = master?.items ?? [await prepareItem(ctx, fields)]

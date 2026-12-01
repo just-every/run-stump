@@ -10,6 +10,7 @@ import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
+import type { ImageSummary } from './media.ts'
 import { itemRecord, parse, type Row } from './records.ts'
 
 export const NOT_EDITABLE: readonly ItemState[] = ['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled']
@@ -172,7 +173,7 @@ export async function itemView(db: D1Database, id: string) {
   return {
     ...itemRecord(row),
     history: (history!.results as Row[]).map(entry => ({ from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id, reason: entry.reason, at: new Date(Number(entry.at)).toISOString() })),
-    media: media!.results,
+    media: media!.results as ImageSummary[],
     revisions: (revisions!.results as Row[]).map(entry => ({ revision: Number(entry.revision), saved_by: entry.saved_by, agent_id: entry.agent_id, at: new Date(Number(entry.at)).toISOString() })),
   }
 }
