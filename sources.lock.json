@@ -3550,7 +3550,7 @@
       "executable": false
     },
     "src/routes/app.compose.tsx": {
-      "sha256": "79495b304f41a50d758b36e512f5584086df50cd8e625407db7e4f9beceb12a6",
+      "sha256": "82401dea8a125c2acc414523f88f3d3bde011881b0e0fb1293ece328a438b1d6",
       "executable": false
     },
     "src/routes/app.connected.$network.tsx": {
@@ -4910,7 +4910,7 @@
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {
-      "sha256": "d29b746fab33128f089a333eddb55d9e61ea655e6a4a8dc224d28b769ed32c6a",
+      "sha256": "0019b1bce7d4973ae02343cbeb734f253c5f49db3fef26c9d6cc75860846b0c5",
       "executable": false
     },
     "tests/stump/handoffs.test.mjs": {
@@ -4922,7 +4922,7 @@
       "executable": false
     },
     "tests/stump/instance.mjs": {
-      "sha256": "49253f1e79e7828eee3bd4a307debcd74eb472173e507bbd11012ef1011c00f0",
+      "sha256": "8cc413ab1d3068abb97fbee02c4de33e58e90c22abee3e8a36dc0e372bea7891",
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {

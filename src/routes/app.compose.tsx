@@ -416,7 +416,7 @@ function ReleaseSource({ source, changed = false }: { source: SourceRef; changed
   return <div className="st-source-chip">
     <Disc icon={changed ? 'alert' : 'pencil'} tone={changed ? 'held' : undefined} />
     <span><span className="st-meta">{changed ? 'Source changed since this draft was written' : 'From a source'}{source.version ? ` · Version ${source.version}` : ''}</span><br />
-      {/^(https?):\/\//i.test(source.url) ? <a href={source.url}>{source.title || source.url}</a> : source.url}</span>
+      {/^(https?):\/\//i.test(source.url) ? <a href={source.url} target="_blank" rel="noreferrer">{source.title || source.url}</a> : source.url}</span>
   </div>
 }
 

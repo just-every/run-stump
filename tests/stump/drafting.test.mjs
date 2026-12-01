@@ -135,7 +135,8 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
 
   rssBody = 'Booking patterns can repeat monthly.'
   feedTag = '"3"'
-  assert.equal((await repoll()).changed, 1)
+  const tick = new URLSearchParams({ cron: '* * * * *', time: Date.now() + 16 * 60_000 })
+  assert.equal((await app.request('owner', `/cdn-cgi/local/scheduled?${tick}`)).status, 200)
   assert.deepEqual((await stack('list_releases')).items.filter(release => release.url === RSS_RELEASE), [{ ...original, version: 2 }])
   const beforeStaleSave = await act('drafts.revise', { action: 'list' })
   const staleSave = await app.action('owner', 'stump.drafts.write', {
