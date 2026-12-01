@@ -119,7 +119,7 @@ export const itemTools: StumpTool[] = [{
   actions: {
     schedule: {
       roles: EDITORS,
-      properties: { item_id: id, account_id: id, at, time_zone: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['item_id', 'account_id', 'at'],
+      properties: { item_id: id, account_id: id, at, previous_at: at, time_zone: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['item_id', 'account_id', 'at'],
       async classify(args, ctx) { return scheduleClasses([await prepare(ctx, 'schedule', args)]) },
       async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post') },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,

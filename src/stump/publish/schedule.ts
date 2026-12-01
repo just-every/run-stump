@@ -8,6 +8,8 @@ import { checkDraft, loadBrand } from '../drafting/check.ts'
 import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
+import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
+import { readVenue, type VenueRow } from '../venues/model.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
@@ -28,7 +30,7 @@ export { blockingFlags }
 export type { Flag } from './tick.ts'
 
 /** `checked` holds the draft check run again for an account other than the one the item was checked for, which commit stores. */
-export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; checked: { flags: string; claims_used: string } | null }
+export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; checked: { flags: string; claims_used: string } | null; venue: VenueRow | null }
 
 export const mover = (ctx: ActionContext): Mover => ({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now })
 
@@ -123,10 +125,20 @@ async function checkedFor(ctx: ActionContext, row: FullItemRow, account: Account
   return { flags: JSON.stringify(check.flags), claims_used: JSON.stringify(check.claims_used) }
 }
 
+async function availableVenue(ctx: ActionContext, row: FullItemRow, at: number) {
+  const venue = await readVenue(ctx.db, row.venue_id)
+  const hold = venue && await sharedLimitHold(ctx.db, venue, at, row.id)
+  if (hold) refuse('shared_limit', hold)
+  return venue
+}
+
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
-export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean } = {}): Promise<Plan> {
+export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean } = {}): Promise<Plan> {
   const stored = await item(ctx, input.item_id)
   let row = stored
+  if (typeof input.previous_at === 'string' && (row.state !== 'scheduled' || row.account_id !== input.account_id
+    || row.scheduled_at === null || row.scheduled_at !== parseAt(input.previous_at, 'UTC')))
+    refuse('conflict', { item_id: row.id, reason: 'This item’s schedule changed. Reload the calendar and try again.' })
   if (!SCHEDULABLE.includes(row.state)) refuse('not_schedulable', { item_id: row.id, state: row.state })
   // An imported post goes on the schedule only when the person releases it, confirming the tool it came from no longer queues it.
   if (heldForImport(row) && action !== 'release_import') {
@@ -165,11 +177,12 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const at = options.now ? ctx.now() : typeof input.at === 'string' ? parseAt(input.at, zone) : null
   if (at === null) refuse('invalid_arguments', { field: 'at' })
   if (at < ctx.now() - 60_000) refuse('in_the_past', { at: new Date(at).toISOString() })
+  const venue = await availableVenue(ctx, row, at)
   const env = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
   // The network's own check needs the account open; an account that waits for its owner is checked when it is scheduled again.
   const problems = waiting ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
   if (problems.length) refuse(problems.some(problem => /too_long|over/.test(problem.code)) ? 'over_limit' : 'not_publishable', { network: account.network, account_id: account.id, problems })
-  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, checked }
+  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, checked, venue }
 }
 
 /** The charge in US dollars as the approval summary's amount, paid to X. */
@@ -215,7 +228,13 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
 export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string } = {}) {
-  const { item: row, account } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id), guard = { revision: row.revision }
+  const { item: row, account, venue } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
+  const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
+  const where = {
+    sql: `scheduled_at IS ? AND account_id IS ?${capacity ? ` AND ${capacity.sql}` : ''}`,
+    values: [row.scheduled_at, row.account_id, ...capacity?.values ?? []],
+  }
+  const guard = { revision: row.revision, where }
   const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
@@ -229,10 +248,13 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
   if (row.state === to) {
     // Rescheduling keeps the state; the history still records the new time.
     const columns = Object.keys(set)
+    const reason = options.reason ?? (row.scheduled_at !== null && row.scheduled_at !== plan.at
+      ? `rescheduled from ${new Date(row.scheduled_at).toISOString()} to ${new Date(plan.at).toISOString()}` : 'rescheduled')
     written = await ctx.db.batch([
-      ctx.db.prepare(`UPDATE stump_items SET ${columns.map(column => `${column}=?`).join(',')},updated_at=? WHERE id=? AND state=? AND revision=?`).bind(...Object.values(set), now, row.id, row.state, row.revision),
+      ctx.db.prepare(`UPDATE stump_items SET ${columns.map(column => `${column}=?`).join(',')},updated_at=? WHERE id=? AND state=? AND revision=? AND ${where.sql}`)
+        .bind(...Object.values(set), now, row.id, row.state, row.revision, ...where.values),
       ctx.db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1')
-        .bind(crypto.randomUUID(), row.id, row.state, to, ctx.person.id, ctx.agent?.id ?? null, options.reason ?? 'rescheduled', now),
+        .bind(crypto.randomUUID(), row.id, row.state, to, ctx.person.id, ctx.agent?.id ?? null, reason, now),
     ])
   } else if (row.state === 'paused' || row.state === 'scheduled') {
     written = await ctx.db.batch(moveItem(mover(ctx), row, to, pause ? 'publishing paused' : options.reason ?? 'scheduled', set, guard))
@@ -240,10 +262,11 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     // It joins the schedule, and a Pause covering its account holds it at once.
     written = await ctx.db.batch([
       ...moveItem(mover(ctx), row, 'scheduled', options.reason ?? 'scheduled', set, guard),
-      ...(pause ? moveItem(mover(ctx), { id: row.id, state: 'scheduled' }, 'paused', 'publishing paused') : []),
+      ...(pause ? moveItem(mover(ctx), { id: row.id, state: 'scheduled' }, 'paused', 'publishing paused', {}, { where: { sql: 'changes()=1', values: [] } }) : []),
     ])
   }
   if (!written[0]!.meta.changes) {
+    if (venue) await availableVenue(ctx, row, plan.at)
     const current = await readItem(ctx.db, row.id)
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })
   }

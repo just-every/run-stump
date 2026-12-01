@@ -48,12 +48,12 @@ export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow)
 
 /**
  * Claims one item for sending: only while it is still in the state and at the
- * exact revision that was read, and while no Pause covers it. Two workers
+ * exact revision, time and account that were read, and while no Pause covers it. Two workers
  * firing for the same item make one post (STUMP-PUBLISH-006.2).
  */
 export async function claim(db: D1Database, row: ItemRow, from: 'scheduled' | 'partly_posted', now: number, reason: string): Promise<boolean> {
-  const claimed = await db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE id=? AND state=? AND revision=? AND ${NOT_PAUSED('stump_items')} RETURNING id`)
-    .bind(now, row.id, from, row.revision).first()
+  const claimed = await db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE id=? AND state=? AND revision=? AND scheduled_at IS ? AND account_id IS ? AND ${NOT_PAUSED('stump_items')} RETURNING id`)
+    .bind(now, row.id, from, row.revision, row.scheduled_at, row.account_id).first()
   if (!claimed) return false
   await db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(), row.id, from, 'posting', reason, now).run()
   return true

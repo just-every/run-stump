@@ -3,37 +3,43 @@
 // live from what is scheduled, handed off and on the ledger, so cancelling an
 // item frees its place at once.
 import { moveItem, type ItemState, type Mover } from '../items/state.ts'
-import { limitOf, type Period, type SharedLimit, type VenueRow } from './model.ts'
+import { limitOf, type SharedLimit, type VenueRow } from './model.ts'
+import { periodOf } from './period.ts'
 
 const DAY = 86_400_000
-
-/** The calendar period holding `at`, in UTC: weeks start on Monday. */
-export function periodOf(at: number, per: Period): { start: number; end: number } {
-  const date = new Date(at), y = date.getUTCFullYear(), m = date.getUTCMonth()
-  const day = Date.UTC(y, m, date.getUTCDate())
-  switch (per) {
-    case 'day': return { start: day, end: day + DAY }
-    case 'week': { const start = day - ((date.getUTCDay() + 6) % 7) * DAY; return { start, end: start + 7 * DAY } }
-    case 'month': return { start: Date.UTC(y, m, 1), end: Date.UTC(y, m + 1, 1) }
-    case 'quarter': { const q = m - (m % 3); return { start: Date.UTC(y, q, 1), end: Date.UTC(y, q + 3, 1) } }
-    case 'year': return { start: Date.UTC(y, 0, 1), end: Date.UTC(y + 1, 0, 1) }
-  }
-}
 
 // Scheduled and going-out items hold a place; posted ones count through their ledger entry.
 const PLACED: readonly ItemState[] = ['scheduled', 'posting', 'paused', 'uncertain']
 
 export interface Counted { kind: 'item' | 'handoff' | 'ledger'; id: string; at: string }
 
+const PLACEMENTS = `WITH placement(venue,start_at,end_at,except_id,states) AS (VALUES (?,?,?,?,?)),
+  counted AS (
+    SELECT 'item' AS kind,id,scheduled_at AS at FROM stump_items,placement
+      WHERE venue_id=venue AND state IN (SELECT value FROM json_each(states)) AND scheduled_at>=start_at AND scheduled_at<end_at AND id IS NOT except_id
+    UNION ALL SELECT 'handoff',id,due_at FROM stump_handoffs,placement
+      WHERE venue_id=venue AND state IN ('open','join_first') AND due_at>=start_at AND due_at<end_at
+    UNION ALL SELECT 'ledger',id,posted_at FROM stump_ledger,placement
+      WHERE venue_id=venue AND state='posted' AND route IN ('published','handed_off') AND posted_at>=start_at AND posted_at<end_at
+        AND (item_id IS NULL OR item_id IS NOT except_id)
+  )`
+const placementArgs = (venueId: string, window: { start: number; end: number }, except: string | null) =>
+  [venueId, window.start, window.end, except, JSON.stringify(PLACED)]
+
 /** What counts against the limit in one period, apart from `except` (an item being placed). */
 export async function counted(db: D1Database, venueId: string, window: { start: number; end: number }, except: string | null = null): Promise<Counted[]> {
-  const rows = (await db.prepare(`
-    SELECT 'item' AS kind,id,scheduled_at AS at FROM stump_items WHERE venue_id=?1 AND state IN (SELECT value FROM json_each(?2)) AND scheduled_at>=?3 AND scheduled_at<?4 AND id IS NOT ?5
-    UNION ALL SELECT 'handoff',id,due_at FROM stump_handoffs WHERE venue_id=?1 AND state IN ('open','join_first') AND due_at>=?3 AND due_at<?4
-    UNION ALL SELECT 'ledger',id,posted_at FROM stump_ledger WHERE venue_id=?1 AND state='posted' AND route IN ('published','handed_off') AND posted_at>=?3 AND posted_at<?4
-      AND (item_id IS NULL OR item_id IS NOT ?5)
-    ORDER BY at,id`).bind(venueId, JSON.stringify(PLACED), window.start, window.end, except).all<{ kind: Counted['kind']; id: string; at: number }>()).results
+  const rows = (await db.prepare(`${PLACEMENTS} SELECT * FROM counted ORDER BY at,id`)
+    .bind(...placementArgs(venueId, window, except)).all<{ kind: Counted['kind']; id: string; at: number }>()).results
   return rows.map(row => ({ kind: row.kind, id: row.id, at: new Date(row.at).toISOString() }))
+}
+
+/** Check capacity in the same write that takes a place, including a concurrent change to the limit. */
+export function sharedLimitGuard(venue: Pick<VenueRow, 'id' | 'shared_limit'>, at: number, itemId: string) {
+  const limit = limitOf(venue)
+  return {
+    sql: `EXISTS (SELECT 1 FROM stump_venues WHERE id=? AND shared_limit IS ?)${limit ? ` AND (${PLACEMENTS} SELECT COUNT(*) FROM counted)<?` : ''}`,
+    values: [venue.id, venue.shared_limit, ...(limit ? [...placementArgs(venue.id, periodOf(at, limit.per), itemId), limit.posts] : [])],
+  }
 }
 
 export interface Usage { limit: SharedLimit | null; window: { start: string; end: string } | null; used: number; counted: Counted[]; open: boolean; next_open_at: string | null }
@@ -46,6 +52,7 @@ export async function usage(db: D1Database, venue: Pick<VenueRow, 'id' | 'shared
   const first = await counted(db, venue.id, window, except)
   const result = { limit, window: { start: new Date(window.start).toISOString(), end: new Date(window.end).toISOString() }, used: first.length, counted: first }
   if (first.length < limit.posts) return { ...result, open: true, next_open_at: new Date(Math.max(at, window.start)).toISOString() }
+  if (limit.posts <= 0) return { ...result, open: false, next_open_at: null }
   // The first later period with room, looking a year ahead.
   for (let step = 0; step < 400; step++) {
     window = periodOf(window.end, limit.per)
