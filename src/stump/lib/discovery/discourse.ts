@@ -8,6 +8,7 @@ import { isRedditUrl, parseHttpUrl } from './url.ts'
 
 const DAY_MS = 86_400_000
 const LATEST_TOPIC_LIMIT = 5
+const RECENT_POST_LIMIT = 20
 
 interface DiscourseOptions extends CommonOptions {
   url: string
@@ -53,6 +54,8 @@ export function discourseUrl(input: string): string {
   if (!url || url.username || url.password || url.search || url.hash || isRedditUrl(url.href)) {
     throw new SourceError('invalid_request', 'discourse', 'Enter the public Discourse forum’s base URL without credentials, query parameters or a fragment.')
   }
+  url.search = ''
+  url.hash = ''
   return url.href.replace(/\/+$/, '')
 }
 
@@ -60,9 +63,9 @@ function signInRequired(message: string, status?: number): SourceError {
   return new SourceError('auth_required', 'discourse', message, { status })
 }
 
-async function forumJson<T>(options: DiscourseOptions, path: string, params?: Record<string, string>): Promise<T> {
+async function forumJson<T>(options: DiscourseOptions, path: string, params?: URLSearchParams): Promise<T> {
   const endpoint = new URL(`${options.url}${path}`)
-  if (params) endpoint.search = new URLSearchParams(params).toString()
+  if (params) endpoint.search = params.toString()
   const url = endpoint.href
   const response = await send('discourse', options, url, {
     headers: { accept: 'application/json' },
@@ -113,7 +116,7 @@ function toFinding(options: DiscourseOptions, post: Post, topic: Topic, category
 }
 
 export async function pollDiscourse(options: DiscourseOptions): Promise<Results> {
-  const listing = await forumJson<{ category_list?: { categories: Category[] } }>(options, '/categories.json', { include_subcategories: 'true' })
+  const listing = await forumJson<{ category_list?: { categories: Category[] } }>(options, '/categories.json', new URLSearchParams({ include_subcategories: 'true' }))
   if (!Array.isArray(listing.category_list?.categories)) {
     throw new SourceError('bad_response', 'discourse', 'The Discourse forum did not return a category list')
   }
@@ -142,7 +145,7 @@ export async function pollDiscourse(options: DiscourseOptions): Promise<Results>
     const after = new Date(options.since - DAY_MS).toISOString().slice(0, 10)
     for (const query of queries) {
       const q = [query, category && `category:${category.id}`, options.tag && `tags:${options.tag}`, `after:${after}`, 'order:latest'].filter(Boolean).join(' ')
-      const result = await forumJson<{ posts?: Post[]; topics?: Topic[]; grouped_search_result?: { more_posts?: boolean } }>(options, '/search.json', { q })
+      const result = await forumJson<{ posts?: Post[]; topics?: Topic[]; grouped_search_result?: { more_posts?: boolean } }>(options, '/search.json', new URLSearchParams({ q }))
       if (!Array.isArray(result.posts) || !Array.isArray(result.topics)) {
         throw new SourceError('bad_response', 'discourse', 'Discourse search did not return posts and topics')
       }
@@ -156,14 +159,27 @@ export async function pollDiscourse(options: DiscourseOptions): Promise<Results>
   } else {
     const path = category ? `/c/${encodeURIComponent(category.slug)}/${category.id}/l/latest.json`
       : options.tag ? `/tag/${encodeURIComponent(options.tag)}/l/latest.json` : '/latest.json'
-    const latest = await forumJson<{ topic_list?: { topics: Topic[]; more_topics_url?: string } }>(options, path, options.tag && category ? { tags: options.tag } : undefined)
+    const latest = await forumJson<{ topic_list?: { topics: Topic[]; more_topics_url?: string } }>(options, path, options.tag && category ? new URLSearchParams({ tags: options.tag }) : undefined)
     if (!Array.isArray(latest.topic_list?.topics)) throw new SourceError('bad_response', 'discourse', 'Discourse did not return a latest topics list')
     const topics = latest.topic_list.topics.filter(topic => byId.has(topic.category_id) && matchesTopic(topic, category, options.tag))
     for (const topic of topics.slice(0, LATEST_TOPIC_LIMIT)) {
       const detail = await forumJson<Topic & { post_stream?: { posts: Post[]; stream?: number[] } }>(options, `/t/${topic.id}.json`)
       if (!Array.isArray(detail.post_stream?.posts)) throw new SourceError('bad_response', 'discourse', 'Discourse did not return this topic’s posts')
-      for (const post of detail.post_stream.posts) add(post, detail)
-      truncated ||= (detail.post_stream.stream?.length ?? 0) > detail.post_stream.posts.length
+      const current = { ...topic, ...detail }
+      if (current.id !== topic.id || !byId.has(current.category_id) || !matchesTopic(current, category, options.tag)) continue
+      const firstBatch = detail.post_stream.posts
+      for (const post of firstBatch) add(post, current)
+      const loaded = new Set(firstBatch.map(post => post.id))
+      const stream = detail.post_stream.stream ?? []
+      const recent = stream.slice(-RECENT_POST_LIMIT).filter(id => Number.isSafeInteger(id) && !loaded.has(id))
+      if (recent.length) {
+        const params = new URLSearchParams(recent.map(id => ['post_ids[]', String(id)]))
+        const result = await forumJson<{ post_stream?: { posts: Post[] } }>(options, `/t/${topic.id}/posts.json`, params)
+        if (!Array.isArray(result.post_stream?.posts)) throw new SourceError('bad_response', 'discourse', 'Discourse did not return recent posts for this topic')
+        const requested = new Set(recent)
+        for (const post of result.post_stream.posts) if (requested.has(post.id)) add(post, current)
+      }
+      truncated ||= stream.length > loaded.size + recent.length
     }
     truncated ||= topics.length > LATEST_TOPIC_LIMIT || !!latest.topic_list.more_topics_url
   }

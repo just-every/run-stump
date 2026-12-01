@@ -2650,7 +2650,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | 3 | Post to X, Bluesky, Mastodon, LinkedIn and Threads from one calendar. | STUMP-PUBLISH-002, STUMP-PUBLISH-003, STUMP-PUBLISH-004, STUMP-PUBLISH-005, STUMP-PUBLISH-007, STUMP-PLAN-001 |
 | 4 | Where a community wants a real member, the post goes to the person who belongs there. | STUMP-HANDOFF-001, STUMP-HANDOFF-002 |
 | 5 | Every post, reply and pitch is on the record, with its link and who wrote it. | STUMP-LEDGER-001, STUMP-LEDGER-002 |
-| 6 | Find the threads worth answering on Hacker News, Bluesky, Mastodon and the feeds you follow. | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-005 |
+| 6 | Find the threads worth answering on Hacker News, Bluesky, Mastodon, public Discourse forums and the feeds you follow. | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-005, STUMP-WATCH-017 |
 | 7 | See which posts brought signups. | STUMP-LINK-001, STUMP-LINK-003, STUMP-STACK-007, STUMP-LOOP-003 |
 | 8 | Real people only, and every post says who is speaking. | STUMP-TRUTH-001, STUMP-TRUTH-002 |
 | 9 | Launch on Product Hunt and Show HN the way they ask. | STUMP-LAUNCH-002, STUMP-LAUNCH-003 |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2766,7 +2766,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-007` | Reddit through a licensed supplier | target | missing | | Not built: no licensed Reddit supplier; Reddit feeds are refused. |
 | `STUMP-WATCH-015` | YouTube videos and comments | target | missing | | Not built: no YouTube watch. |
 | `STUMP-WATCH-016` | Stack Overflow and Stack Exchange | target | missing | | Not built: no Stack Overflow watch. |
-| `STUMP-WATCH-017` | Public Discourse forums | target | missing | | Not built: no Discourse watch. |
+| `STUMP-WATCH-017` | Public Discourse forums | target | partial | `tests/stump/watches.test.mjs` "public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required" | The fixture journey covers all five points. Exact-candidate Verify and mutation judgement remain pending. |
 | `STUMP-WATCH-018` | Web and news search | target | missing | | Not built: no web or news search. |
 | `STUMP-WATCH-008` | Mentions and share of voice | target | missing | | Not built: no mention counts, share of voice or sentiment. |
 | `STUMP-WATCH-009` | From a thread to an opportunity | target | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `src/stump/watches/routes.ts`; held-out acceptance A13 | A finding offers the reply or hand-off its venue's rules allow (points 1 to 3). X findings (point 4) and an outcome linked to its ledger entry (point 5) are not built. |
