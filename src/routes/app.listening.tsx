@@ -8,12 +8,14 @@ import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
+import { schemas } from '../stump/watches/model.ts'
 import { MentionTrends, SOURCE_NAMES } from '../stump/watches/MentionTrends.tsx'
 
 export const Route = createFileRoute('/app/listening')({
   // `act` opens the focal finding's job at once (Today's "Draft a reply" lands here).
   validateSearch: (search: Record<string, unknown>): { watch?: string; finding?: string; act?: true } => ({
-    ...(typeof search.watch === 'string' ? { watch: search.watch } : {}), ...(typeof search.finding === 'string' ? { finding: search.finding } : {}),
+    ...(typeof search.watch === 'string' ? { watch: search.watch } : {}),
+    ...(typeof search.finding === 'string' && search.finding.length >= schemas.finding_id.minLength && search.finding.length <= schemas.finding_id.maxLength ? { finding: search.finding } : {}),
     ...(search.act === true || search.act === 'true' ? { act: true as const } : {}),
   }),
   component: Listening,
@@ -59,7 +61,7 @@ function Listening() {
   const selectedId = selected?.id
   const findings = useLoaded(async () => selectedId ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selectedId, finding_id: focused }) : null, JSON.stringify([selectedId, focused]))
   const focusedFinding = findings.data?.watch.id === selectedId ? findings.data?.items.find(item => item.id === focused) : undefined
-  useEffect(() => { if (focusedFinding) document.getElementById(`finding-${focusedFinding.id}`)?.scrollIntoView({ block: 'center' }) }, [focusedFinding])
+  useEffect(() => { if (focusedFinding && !editing) document.getElementById(`finding-${focusedFinding.id}`)?.scrollIntoView({ block: 'center' }) }, [editing, focusedFinding])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
   const reload = async () => { await watches.refresh(); await findings.refresh(); setMentionsRevision(value => value + 1) }
   const role = watches.data?.me.person.role ?? 'viewer'
@@ -72,7 +74,7 @@ function Listening() {
     <section className="st-page st-listen" aria-labelledby="listening-title">
       <h1 id="listening-title">Listening</h1>
       <p className="st-lead">Watches and findings</p>
-      {watches.data?.me.actions.includes('stump.mentions.report') ? <MentionTrends revision={mentionsRevision} /> : null}
+      {watches.data?.me.actions.includes('stump.mentions.report') ? <MentionTrends revision={mentionsRevision} onOpenFinding={() => setEditing(null)} /> : null}
       {watches.error ? <p className="st-error">{watches.error}</p> : null}
       {none ? mayEdit && !setAside
         ? <div className="st-card st-listen-first"><Editor role={role} onDone={async id => { await reload(); choose(id) }} onCancel={() => setSetAside(true)} /></div>

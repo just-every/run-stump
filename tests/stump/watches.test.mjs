@@ -162,7 +162,7 @@ test('weekly mention trends count each finding once per name, break down share o
   assert.equal((await report()).peak_week, null)
   assert.equal((await report()).configured, false)
   await person('stump.brand.manage', { action: 'company_update', company_names: ['Boreal Labs', 'Boreal'] })
-  const pine = await person('stump.brand.manage', { action: 'product_create', name: 'Pine Scheduler', other_names: ['PineDesk'], competitors: ['Apex Desk', 'Cedar Suite'], match_case: true })
+  const pine = await person('stump.brand.manage', { action: 'product_create', name: 'Pine Scheduler', other_names: ['PineDesk'], competitors: ['Apex Desk', 'Cedar Suite', ' "APEX   DESK" ', '  Boreal Labs  '], match_case: true })
   const birch = await person('stump.brand.manage', { action: 'product_create', name: 'Birch Calendar', competitors: ['cedar suite'] })
   const venue = await person('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Hacker News', url: 'https://news.ycombinator.com/', status: 'ready' })
   const feedVenue = await person('stump.venues.manage', { action: 'create', kind: 'newsletter', name: 'Synthetic Review', url: 'https://synthetic-review.example/', status: 'ready' })
@@ -174,9 +174,10 @@ test('weekly mention trends count each finding once per name, break down share o
   const hn = n => `https://news.ycombinator.com/item?id=${n}`
   const rss = n => `https://synthetic-review.example/${n}`
   await app.db.batch([
-    insert.bind('trend-one', watch.id, 'hn', hn(111), hn(111), 'Boreal Labs, Apex Desk, and Cedar Suite', 'Boreal and Apex Desk again.', 'reviewer', peakAt, 1, peakAt),
+    insert.bind('trend-one', watch.id, 'hn', hn(111), hn(111), 'Boreal Labs and Apex Desk', 'Boreal and Apex Desk again.', 'reviewer', peakAt, 1, peakAt),
     insert.bind('trend-overlap', overlap.id, 'hn', hn(111) + '&utm_source=mirror', hn(111), 'Boreal Labs, Apex Desk, and Cedar Suite', '', 'reviewer', peakAt, 1, peakAt),
     insert.bind('trend-two', watch.id, 'hn', hn(112), hn(112), 'A look at PineDesk', '', 'reviewer', peakAt + day, 99, peakAt + day),
+    insert.bind('trend-later-copy', overlap.id, 'hn', hn(112), hn(112), 'Another look at PineDesk', '', 'reviewer', null, 1, monday),
     insert.bind('trend-three', watch.id, 'rss', rss(1), rss(1), 'Apex Desk', '', 'another', peakAt + day, 10, peakAt + day),
     insert.bind('trend-earlier', overlap.id, 'rss', rss(2), rss(2), 'Boreal and Birch Calendar vs Apex Desk and Cedar Suite', '', 'another', null, 10, earlierAt + day),
     insert.bind('trend-no-match', watch.id, 'hn', hn(115), hn(115), 'Borealis and pinedesk', '', 'reviewer', peakAt + day, 10, peakAt + day),
@@ -213,8 +214,8 @@ test('weekly mention trends count each finding once per name, break down share o
 
   const args = { action: 'findings', week_start: all.peak_week }
   const behind = await person(tool, args)
-  assert.equal(behind.total, 3)
-  assert.deepEqual(behind.items.map(item => item.title).sort(), ['A look at PineDesk', 'Apex Desk', 'Boreal Labs, Apex Desk, and Cedar Suite'])
+  assert.equal(behind.total, 4, 'both copies are linked when they supply different name matches')
+  assert.deepEqual(behind.items.map(item => item.title).sort(), ['A look at PineDesk', 'Apex Desk', 'Boreal Labs and Apex Desk', 'Boreal Labs, Apex Desk, and Cedar Suite'])
   assert.deepEqual(await ok(app.mcp(token, tool, args)), behind)
   const link = behind.items.find(item => item.title.includes('Cedar Suite'))
   assert.equal((await app.request('owner', `/app/listening?watch=${link.watch_id}&finding=${link.id}`)).status, 200)
@@ -222,4 +223,6 @@ test('weekly mention trends count each finding once per name, break down share o
   assert.equal((await person('stump.findings.work', list)).items[0].id, 'trend-two')
   assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-one' })).items[0].id, 'trend-one')
   assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-overlap' })).items[0].id, 'trend-two', 'a deep link cannot fetch a finding from the wrong watch')
+  const blocked = await person('stump.findings.work', { action: 'list', watch_id: overlap.id, finding_id: 'trend-block' })
+  assert.equal(blocked.items.some(item => item.id === 'trend-block'), false, 'a deep link honors blocks on findings without a raw payload')
 })

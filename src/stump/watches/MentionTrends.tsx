@@ -10,15 +10,17 @@ const labelDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric'
 const labelWeek = (week: string) => labelDate.format(new Date(week))
 const countMentions = (count: number) => `${count} ${count === 1 ? 'mention' : 'mentions'}`
 
-export function MentionTrends({ revision }: { revision: number }) {
+interface TrendsProps { revision: number; onOpenFinding: () => void }
+
+export function MentionTrends({ revision, onOpenFinding }: TrendsProps) {
   const [opened, setOpened] = useState(false)
   return <details className="st-card st-mention-trends" onToggle={event => { if (event.currentTarget.open) setOpened(true) }}>
     <summary><h2>Mention trends</h2></summary>
-    {opened ? <WeeklyMentions revision={revision} /> : null}
+    {opened ? <WeeklyMentions revision={revision} onOpenFinding={onOpenFinding} /> : null}
   </details>
 }
 
-function WeeklyMentions({ revision }: { revision: number }) {
+function WeeklyMentions({ revision, onOpenFinding }: TrendsProps) {
   const [filters, setFilters] = useState<MentionFilters>({})
   const [week, setWeek] = useState<string | null>(null)
   const report = useLoaded(async () => ({ filters, result: await runAction<MentionReport>(TOOL, { action: 'report', ...filters }) }), JSON.stringify([filters, revision]))
@@ -61,14 +63,14 @@ function WeeklyMentions({ revision }: { revision: number }) {
           {row.total ? <dl className="st-mention-names">
             {row.names.map(name => <div key={name.name}><dt>{name.name}</dt><dd>{countMentions(name.count)} · {name.share}%</dd></div>)}
           </dl> : null}
-          {expanded ? <WeekFindings week={row.week_start} filters={filters} revision={revision} /> : null}
+          {expanded ? <WeekFindings week={row.week_start} filters={filters} revision={revision} onOpenFinding={onOpenFinding} /> : null}
         </li>
       })}
     </ol> : null}
   </>
 }
 
-function WeekFindings({ week, filters, revision }: { week: string; filters: MentionFilters; revision: number }) {
+function WeekFindings({ week, filters, revision, onOpenFinding }: TrendsProps & { week: string; filters: MentionFilters }) {
   const [offset, setOffset] = useState(0)
   const findings = useLoaded(() => runAction<MentionFindingPage>(TOOL, { action: 'findings', ...filters, week_start: week, offset }), `${offset}:${revision}`)
   const data = findings.data?.offset === offset ? findings.data : null
@@ -78,7 +80,7 @@ function WeekFindings({ week, filters, revision }: { week: string; filters: Ment
     {!data && !findings.error ? <p className="st-note" role="status">Loading findings.</p> : null}
     {data ? <>
       {data.items.length ? <ul>{data.items.map(item => <li key={item.id}>
-        <Link className="st-open-link" to="/app/listening" search={{ watch: item.watch_id, finding: item.id }}>{item.title}</Link>
+        <Link className="st-open-link" to="/app/listening" search={{ watch: item.watch_id, finding: item.id }} onClick={onOpenFinding}>{item.title}</Link>
         {' '}<span className="st-note">· {SOURCE_NAMES[item.source]}</span>
       </li>)}</ul> : <p className="st-note">No findings on this page.</p>}
       {offset || data.total > data.limit ? <div className="st-actions">

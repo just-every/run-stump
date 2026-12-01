@@ -71,6 +71,12 @@ for (const demo of [true, false]) {
       const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
       assert.deepEqual(brand.body.result.items, [])
       assert.deepEqual(brand.body.result.company_names, [])
+      const mentions = await app.action('owner', 'stump.mentions.report', { action: 'report' })
+      assert.equal(mentions.status, 200)
+      assert.equal(mentions.body.result.configured, false)
+      assert.equal(mentions.body.result.peak_week, null)
+      assert.deepEqual(mentions.body.result.options, { products: [], venues: [] })
+      assert.equal((await app.action('owner', 'stump.mentions.report', { action: 'report', product_id: 'demo-juniper-calendar' })).status, 404)
     }
   } finally {
     await app.stop()
@@ -97,10 +103,14 @@ async function checkListening(origin, cookies) {
         await page.getByLabel('Source', { exact: true }).selectOption('rss')
         await page.getByLabel('Venue', { exact: true }).selectOption('demo-field-notes')
         await page.getByLabel('Product', { exact: true }).selectOption('demo-juniper-calendar')
+        await page.getByRole('button', { name: 'More actions' }).first().click()
+        await page.getByRole('menuitem', { name: 'Edit watch' }).click()
+        await expect(page.getByRole('form', { name: 'Edit watch' })).toBeVisible()
         await page.getByRole('button', { name: 'Peak · 5 mentions' }).click()
         const finding = 'demo-finding-compare-crew-calendars'
         await page.getByRole('link', { name: 'Comparing crew calendars for a Friday handover', exact: true }).click()
         await expect(page).toHaveURL(new RegExp('finding=' + finding))
+        await expect(page.getByRole('form', { name: 'Edit watch' })).toBeHidden()
         await expect(page.locator('#finding-' + finding)).toBeInViewport()
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
         console.log(`Listening shows shares, filters and links to the peak finding at ${width}px.`)
