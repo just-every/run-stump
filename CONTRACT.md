@@ -2236,7 +2236,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.handoffs.prepare` | Prepare a hand-off for a named member | STUMP-HANDOFF-001 | standard · gated (+ external) | planned |
 | `stump.handoffs.check_link` | Record and check a posted link | STUMP-HANDOFF-002 | standard (+ external) | planned |
 | `stump.handoffs.manage` | Read the hand-off queue; hold, reassign, skip or expire hand-offs | STUMP-HANDOFF-001, STUMP-HANDOFF-003 | standard | planned |
-| `stump.ledger.search` | Search the ledger and venue and person histories | STUMP-LEDGER-001, STUMP-LEDGER-002 | standard | planned |
+| `stump.ledger.search` | Search the ledger and venue and person histories, and read a post's first-week public performance | STUMP-LEDGER-001, STUMP-LEDGER-002, STUMP-LEDGER-003 | standard | planned |
 | `stump.ledger.correct` | Add a corrected version or mark a removal (the company's own post is deleted at its network, unless the entry is under legal hold) | STUMP-LEDGER-001 | standard (+ destructive · external) | planned |
 | `stump.watches.manage` | Keep watches, terms, sources, filters, alert inputs and alerts | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-004, STUMP-WATCH-013, STUMP-WATCH-011, STUMP-WATCH-014, STUMP-WATCH-006, STUMP-WATCH-015, STUMP-WATCH-016, STUMP-WATCH-017, STUMP-WATCH-018, STUMP-WATCH-012 | standard (+ money · external · security) | planned |
 | `stump.findings.work` | List, rank, mark and dismiss findings, and open opportunities | STUMP-WATCH-001, STUMP-WATCH-005, STUMP-WATCH-009 | standard | planned |
@@ -2666,9 +2666,9 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 13 | 30 | 7 | 50 |
+| Published | 13 | 31 | 6 | 50 |
 | Target and push further | 12 | 43 | 75 | 130 |
-| All | 25 | 73 | 82 | 180 |
+| All | 25 | 74 | 81 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2682,7 +2682,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-HANDOFF-003` | Held, skipped and expired hand-offs | published | partial | `tests/stump/handoffs.test.mjs` "a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on"; held-out acceptance A08 | A reassigned hand-off keeps its history, but no notice reaches the new member (point 2). |
 | `STUMP-LEDGER-001` | Every post and reply on the record | published | partial | `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `tests/stump/accounts.test.mjs` "removing a post the company's account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold"; held-out acceptance A09, A15 | Point 1 is proven for an X post and a Reddit hand-off, not yet for a published Bluesky post. |
 | `STUMP-LEDGER-002` | Ledger search and history | published | partial | `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; held-out acceptance A15 | The 50,000-entry search time (point 1) is not measured. |
-| `STUMP-LEDGER-003` | Post results from each network | published | missing | | Not built: Stump does not read likes, reposts or follower counts back from the networks. |
+| `STUMP-LEDGER-003` | Post results from each network | published | partial | `tests/stump/ledger-performance.test.mjs`, `src/routes/app.ledger.tsx` | The ledger and MCP show first-week public likes, reposts and replies for Bluesky and Mastodon, with temporary read failures retried in the same 24-hour window (points 1, 2 and 7 in part). X, Threads and LinkedIn results (points 3–6), manual results, additional metrics and daily follower history (point 8) remain open. |
 | `STUMP-WATCH-001` | Hacker News search | published | done | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | |
 | `STUMP-WATCH-002` | RSS and Atom feeds | published | done | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | |
 | `STUMP-WATCH-003` | Bluesky and Mastodon search | published | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | Mastodon is read through hashtag timelines only, and a watch does not say so (point 3). |

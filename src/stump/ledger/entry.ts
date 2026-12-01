@@ -101,6 +101,19 @@ export interface LedgerEntry {
   versions: LedgerVersion[]
 }
 
+export interface PerformanceSnapshot {
+  day: number
+  read_at: string
+  likes: number | null
+  reposts: number | null
+  replies: number | null
+}
+
+export function hasPublicPerformance(entry: LedgerEntry): entry is LedgerEntry & { network_id: string; posted_at: string } {
+  return entry.route === 'published' && entry.confirmation === 'network' && !!entry.network_id && !!entry.posted_at
+    && (entry.network === 'bluesky' || entry.network === 'mastodon')
+}
+
 function importedResults(value: unknown): LedgerEntry['results'] {
   const results = json(value) as { source: string; values: Record<string, number>; read_at: number | null } | null
   return results ? { source: results.source, values: results.values, read_at: iso(results.read_at) } : null

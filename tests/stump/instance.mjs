@@ -40,7 +40,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
   const worker = new Miniflare(convertV4MiniflareOptions({
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
     modules: [{ type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
-    modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` }, unsafeTriggerHandlers: true,
+    modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
     assets: { directory: join(root, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
     bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
     log: new Log(LogLevel.ERROR),
@@ -105,7 +105,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
     })()
     return ownerReady.then(async () => (await json('owner', '/app/api/me')).body.person)
   }
-  const scheduled = time => request('cron', `/cdn-cgi/local/scheduled?${new URLSearchParams({ time, cron: '* * * * *' })}`)
-  return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, scheduled, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
+  return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
+    async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
     async stop() { await dispatcher.close(); await worker.dispose(); await rm(directory, { recursive: true, force: true }) } }
 }

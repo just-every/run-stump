@@ -19,6 +19,7 @@ import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueRulePages } from './stump/venues/review.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
+import { snapshotDuePosts } from './stump/ledger/performance.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -54,7 +55,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
       try { await tickHandoffs(runtimeBindings(env), controller.scheduledTime) }
       finally {
         try { await pollDueWatches(runtimeBindings(env), controller.scheduledTime) }
-        finally { await pollDueRulePages(runtimeBindings(env), controller.scheduledTime) }
+        finally {
+          try { await pollDueRulePages(runtimeBindings(env), controller.scheduledTime) }
+          finally { await snapshotDuePosts(runtimeBindings(env), controller.scheduledTime) }
+        }
       }
     }
   },

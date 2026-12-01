@@ -2,7 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { downloadCsv } from '../stump/ledger/download.ts'
-import type { LedgerEntry } from '../stump/ledger/entry.ts'
+import { hasPublicPerformance, type LedgerEntry, type PerformanceSnapshot } from '../stump/ledger/entry.ts'
 import { Reports } from '../stump/ledger/Reports.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
 import { NETWORK_OPTIONS, ROUTE_WORDS, STATE_WORDS, networkName } from '../stump/ledger/words.ts'
@@ -177,6 +177,7 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
     </div> : null}
     {removal ? <p className="st-error">Removed by the venue: {removal.reason}</p> : null}
     {hold ? <p className="st-note">Legal hold: {hold.reason}</p> : null}
+    {hasPublicPerformance(entry) ? <PostPerformance entry={entry} /> : null}
     <div>
       <h3>Versions</h3>
       <ul className="st-versions">{[...entry.versions].reverse().map((version, index) => <li key={version.version}>
@@ -207,4 +208,22 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
     </form> : null}
     <Outcome message={message} />
   </div>
+}
+
+function PostPerformance({ entry }: { entry: LedgerEntry }) {
+  const { data, error } = useLoaded(() => runAction<{ performance: PerformanceSnapshot[] | null }>('stump.ledger.search', { action: 'get', entry_id: entry.id }))
+  const snapshots = data?.performance ?? []
+  const mastodon = entry.network === 'mastodon'
+  return <section aria-label="First-week performance">
+    <h3>First-week performance</h3>
+    {error ? <p className="st-error">{error}</p> : data ? !snapshots.length && <p className="st-meta">No snapshots recorded.</p> : <p className="st-meta" role="status">Loading snapshots…</p>}
+    {snapshots.length ? <ul className="st-snapshots" role="list">{snapshots.map(snapshot => <li key={snapshot.day}>
+      <div className="st-name">Day {snapshot.day} <span className="st-meta">· <time dateTime={snapshot.read_at}>{when(snapshot.read_at)}</time></span></div>
+      <div className="st-performance-counts">
+        <span>{mastodon ? 'Favourites' : 'Likes'}: {snapshot.likes ?? 'Unavailable'}</span>
+        <span>{mastodon ? 'Boosts' : 'Reposts'}: {snapshot.reposts ?? 'Unavailable'}</span>
+        <span>Replies: {snapshot.replies ?? 'Unavailable'}</span>
+      </div>
+    </li>)}</ul> : null}
+  </section>
 }

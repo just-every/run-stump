@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 20 | 54 | 70 | 144 |
+| Core | 20 | 55 | 69 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 25 | 73 | 82 | 180 |
+| Full target | 25 | 74 | 81 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -197,7 +197,7 @@ Core · published · **partial** · From new
 
 #### STUMP-LEDGER-003 — Post results from each network
 
-Core · published · **missing** · From new · Register R-1, R-3, R-4
+Core · published · **partial** · From new · Register R-1, R-3, R-4
 
 **Requirement.** Stump reads each published post's results from its network on a schedule (likes, reposts, replies, quotes, saves, link clicks, and impressions where the network gives them) and keeps them over time on the ledger entry. It reads each connected account's follower count daily and shows its growth. X results are owned reads at X's metered price from the price table, recorded on the entry. LinkedIn member-post results come from LinkedIn's member post analytics once the company's app holds Community Management API access with that permission. Until then, and on any network that gives no results to outside apps, a person records them, and they read as entered by that person.
 
@@ -211,8 +211,8 @@ Core · published · **missing** · From new · Register R-1, R-3, R-4
 7. Results over time show for a post's first week.
 8. Each account's follower count shows daily over a fixture month.
 
-**Evidence.** None.
-**Gap.** Not built: Stump does not read likes, reposts or follower counts back from the networks.
+**Evidence.** `tests/stump/ledger-performance.test.mjs`, `src/routes/app.ledger.tsx`
+**Gap.** The ledger and MCP show first-week public likes, reposts and replies for Bluesky and Mastodon, with temporary read failures retried in the same 24-hour window (points 1, 2 and 7 in part). X, Threads and LinkedIn results (points 3–6), manual results, additional metrics and daily follower history (point 8) remain open.
 
 ### Discovery on open sources
 

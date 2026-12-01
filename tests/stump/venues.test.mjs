@@ -289,8 +289,7 @@ test('rule pages follow the company schedule and each observed change opens one 
 
   const hour = 60 * 60 * 1000, start = Date.now() - 12 * hour
   const poll = async time => {
-    const response = await site.scheduled(time)
-    assert.equal(response.status, 200, await response.text())
+    assert.equal((await site.scheduled(time)).outcome, 'ok')
   }
   await poll(start)
   assert.equal(reads, 1, 'two rules citing one page make one request')

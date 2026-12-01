@@ -2,6 +2,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/types.ts'
 import { correct, corrections, legalHold, markRemoved, removalClasses } from '../ledger/correct.ts'
 import { toCsv } from '../ledger/csv.ts'
+import { readPerformance } from '../ledger/performance.ts'
 import { count, everything, one, page } from '../ledger/query.ts'
 import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
 
@@ -38,8 +39,8 @@ async function history(args: Args, ctx: ActionContext) {
 
 export const ledgerTools: StumpTool[] = [{
   name: 'stump.ledger.search', title: 'Search the ledger',
-  description: 'Search every published and handed-off post on the ledger by text and filters, read one entry with its versions, read a venue\'s or a person\'s history, and export a filtered view as CSV.',
-  scope: 'stump:ledger', classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002'],
+  description: 'Search published and handed-off posts, read an entry with its versions and first-week Bluesky or Mastodon performance, read venue or person history, and export a filtered view as CSV.',
+  scope: 'stump:ledger', classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002', 'STUMP-LEDGER-003'],
   actions: {
     search: searchAction,
     get: {
@@ -47,8 +48,10 @@ export const ledgerTools: StumpTool[] = [{
       properties: { entry_id: id }, required: ['entry_id'],
       classify: () => standard(),
       target: args => ({ kind: 'ledger', id: String(args.entry_id) }),
-      // The entry record itself, with its versions, as every get answers its record.
-      async run(args, ctx) { return (await one(ctx, String(args.entry_id))).entry },
+      async run(args, ctx) {
+        const { entry } = await one(ctx, String(args.entry_id))
+        return { ...entry, performance: await readPerformance(ctx.db, entry) }
+      },
     },
     history: {
       roles: EVERYONE, read: true,
