@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2756,7 +2756,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-PUBLISH-019` | Pinterest Pins | target | missing | | Not built: no Pinterest connection. |
 | `STUMP-PUBLISH-020` | Google Business Profile posts and updates | target | missing | | Not built: no Google Business Profile connection. |
 | `STUMP-PUBLISH-017` | A Reddit company app account | target | missing | | Not built: no Reddit app account. |
-| `STUMP-INBOX-003` | Assignment, states and hiding | target | missing | | Not built: no assignment, snooze or hiding. |
+| `STUMP-INBOX-003` | Assignment, states and hiding | target | partial | `tests/stump/inbox.test.mjs`; `agent-surface.json` journey steps inbox-assign and inbox-mine; `src/routes/app.inbox.tsx` | Network hiding and muting, X hide read-back (point 3), and HappyToHelp routing (point 4) remain outstanding. |
 | `STUMP-INBOX-004` | Saved replies, collisions and response times | target | missing | | Not built: no saved replies, presence or response times. |
 | `STUMP-INBOX-005` | Likes, reposts and quotes by a person | target | partial | `src/stump/actions/refusals.ts`; held-out acceptance A18 | Agents' likes and reposts are refused (point 4) and LinkedIn has none (point 5). A person's likes, reposts and quotes from the inbox (points 1 to 3 and 6) are not built. |
 | `STUMP-REVIEW-001` | Review monitoring and replies as the company | target | missing | | Not built: no review monitoring. |

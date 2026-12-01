@@ -55,9 +55,9 @@ async function edge(request) {
   return Response.json({ title: 'Not Found Error', status: 404, detail: `Could not find ${url.pathname}` }, { status: 404 })
 }
 
-let app, account, agent
+let app, account, agent, clock
 before(async () => {
-  app = await stump({ edge })
+  app = await stump({ edge, clock: () => clock })
   await app.owner()
   await app.action('owner', 'stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-stump-client', client_secret: randomBytes(20).toString('hex') })
   const started = await app.action('owner', 'stump.accounts.connect', { action: 'start', network: 'x', owner: 'company' })
@@ -170,4 +170,79 @@ test('people who engaged first with substance become offers to Orbit, signed, wi
   // Someone who shows an email on their profile reaches Orbit with it, so Orbit can judge contactability from what they made public.
   ok(await inbox('stump.stack.send', { action: 'send', offer_id: offers.items.find(offer => offer.handle === PEOPLE.bo.username).id }))
   assert.deepEqual([signals[2].email, signals[2].identityBasis], ['bo@synthetic-clinic.test', `stump:engager:x:id:${PEOPLE.bo.id}`])
+})
+
+test('an assignment reaches its teammate, labels persist, and snooze and Done control the active queue', async t => {
+  const tool = 'stump.inbox.triage'
+  const triage = (who, args) => app.action(who, tool, args)
+  const queue = async (who, view = 'active', account_id) => ok(await triage(who, { action: 'list', view, account_id }))
+  const has = (result, item) => result.items.some(row => row.id === item.id)
+  const teammate = async (label, role) => {
+    const email = app.email(label)
+    const person = ok(await inbox('stump.team.manage', { action: 'invite', email, display_name: `Synthetic ${label}`, role, connection: 'employee' }))
+    assert.equal(await app.signIn(label, email), 303)
+    return person
+  }
+  const editor = await teammate('editor', 'editor'), viewer = await teammate('viewer', 'viewer')
+  assert.equal((await app.request('editor', '/app/inbox?view=mine')).status, 200)
+  assert.equal((await triage('stranger', { action: 'list' })).status, 401)
+  const roster = ok(await triage('owner', { action: 'teammates' })).items
+  assert.ok(roster.some(person => person.id === editor.id))
+  assert.ok(!roster.some(person => person.id === viewer.id))
+
+  const mention = post(PEOPLE.kit, `@${COMPANY.username} Please help me move my recurring booking.`)
+  x.mentions.push(mention)
+  assert.equal(ok(await inbox('stump.inbox.read', { action: 'poll', account_id: account.id })).added, 1)
+  const item = (await queue('owner', 'active', account.id)).items.find(row => row.network_id === mention.id)
+  assert.ok(item)
+  assert.equal(item.assignee_id, null)
+  const itemArgs = { inbox_item_id: item.id }
+  assert.equal((await triage('viewer', { action: 'done', ...itemArgs })).status, 403)
+  assert.equal((await triage('owner', { action: 'assign', ...itemArgs, assignee_id: viewer.id })).status, 400)
+  assert.equal((await triage('owner', { action: 'assign', ...itemArgs, assignee_id: 'a-person-outside-this-installation' })).status, 400)
+  assert.equal((await triage('owner', { action: 'done', inbox_item_id: 'an-item-outside-this-installation' })).status, 404)
+
+  clock = Date.now()
+  t.after(() => { clock = undefined })
+  const assign = { action: 'assign', ...itemArgs, assignee_id: editor.id }
+  const assigned = await app.mcp(agent.token, tool, assign)
+  assert.equal(assigned.error, null)
+  assert.equal(assigned.result.structuredContent.assignee_id, editor.id)
+  const mine = await queue('editor', 'mine')
+  assert.ok(has(mine, item))
+  assert.deepEqual(mine.notifications.map(note => [note.inbox_item_id, note.account_id, note.assigned_at]), [[item.id, account.id, new Date(clock).toISOString()]])
+  const owners = await queue('owner', 'mine')
+  assert.equal(has(owners, item), false)
+  assert.deepEqual(owners.notifications, [])
+  assert.equal((await triage('owner', { action: 'acknowledge_assignment', ...itemArgs })).status, 404)
+  ok(await triage('editor', { action: 'acknowledge_assignment', ...itemArgs }))
+  ok(await triage('owner', assign))
+  assert.deepEqual((await queue('editor', 'mine')).notifications, [])
+
+  ok(await triage('editor', { action: 'label', ...itemArgs, labels: [' Support ', 'support', 'Booking'] }))
+  const until = clock + 30 * 60_000
+  const wakeAt = new Date(until).toISOString()
+  assert.equal(ok(await triage('editor', { action: 'snooze', ...itemArgs, until: wakeAt })).snoozed_until, wakeAt)
+  const waiting = await queue('editor', 'mine')
+  assert.equal(has(waiting, item), false)
+  assert.equal(waiting.next_wake_at, wakeAt)
+  assert.equal(has(await queue('owner'), item), false)
+  assert.ok(has(await queue('editor', 'snoozed'), item))
+
+  clock = until - 1
+  assert.equal(has(await queue('editor', 'mine'), item), false)
+  clock = until
+  assert.equal(has(await queue('editor', 'snoozed'), item), false)
+  const returned = (await queue('editor', 'mine')).items.filter(row => row.id === item.id)
+  assert.deepEqual(returned.map(row => [row.state, row.labels]), [['active', ['Support', 'Booking']]])
+  assert.equal((await triage('editor', { action: 'snooze', ...itemArgs, until: wakeAt })).status, 400)
+
+  assert.equal(ok(await triage('editor', { action: 'done', ...itemArgs })).state, 'done')
+  assert.equal(has(await queue('editor', 'mine'), item), false)
+  assert.equal(has(await queue('owner'), item), false)
+  assert.ok(has(await queue('owner', 'done'), item))
+  ok(await triage('editor', { action: 'reopen', ...itemArgs }))
+  assert.ok(has(await queue('editor', 'mine'), item))
+  ok(await inbox('stump.team.manage', { action: 'remove', person_id: editor.id }))
+  assert.equal((await queue('owner')).items.find(row => row.id === item.id).assignee_id, null)
 })

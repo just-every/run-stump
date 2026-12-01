@@ -4,6 +4,12 @@ The inbox holds the replies to and mentions of your connected X accounts, the co
 
 Replies, mentions and quotes, each with its thread, author and link, rendered as text. On X, mentions are read at X's metered price from your [price table](/docs/networks).
 
+## Working the inbox as a team
+
+Open an item to assign it to an editor, admin or owner who has joined the team. The teammate sees an assignment notice in Inbox and finds active items assigned to them under **My Inbox** across their accounts. Opening an assignment notice clears it.
+
+Use labels to track topics. **Snooze** moves an item to **Snoozed** until its return time. **Mark done** moves it to **Done**, where you can reopen it.
+
 ## Answering
 
 Reply in public to someone who engaged with your account first. On X, Stump allows one reply per interaction, as X's developer guidelines ask, and an AI-drafted reply on X waits for X's prior approval, so on X write the reply yourself.

@@ -19,8 +19,8 @@ const { Agent } = require('undici')
 const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
 
-/** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write. */
-export async function stump({ bindings = {}, edge = null, signedOwner = false } = {}) {
+/** `bindings` adds Worker bindings; `edge(request)` is the network edge; `clock()` optionally supplies a test time for sequential requests. */
+export async function stump({ bindings = {}, edge = null, signedOwner = false, clock = null } = {}) {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
   const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
@@ -36,10 +36,26 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
     RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
     RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
   })
+  // Wrap the built Worker only in this fixture, keeping the test clock out of the application.
+  const clockModule = { type: 'ESModule', path: join(server, 'test-clock.js'), contents: `
+    import worker from './index.js'
+    export default { async fetch(request, env, context) {
+      const time = request.headers.get('stump-test-time')
+      if (time === null) return worker.fetch(request, env, context)
+      const realNow = Date.now
+      Date.now = () => Number(time)
+      try { return await worker.fetch(request, env, context) }
+      finally { Date.now = realNow }
+    } }
+  ` }
+  const clockHeader = () => {
+    const time = clock?.()
+    return time === undefined ? {} : { 'stump-test-time': String(time) }
+  }
   let db
   const worker = new Miniflare(convertV4MiniflareOptions({
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
-    modules: [{ type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
+    modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
     modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
     assets: { directory: join(root, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
     bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
@@ -64,7 +80,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
   async function request(who, path, init = {}) {
     const jar = sessions.get(who) ?? new Map()
     const response = await fetch(origin + path, { dispatcher, redirect: 'manual', ...init, headers: { origin, cookie: [...jar].map(([name, value]) => `${name}=${value}`).join('; '),
-      ...(typeof init.body === 'string' ? { 'content-type': init.type ?? 'application/json' } : {}), ...init.headers } })
+      ...(typeof init.body === 'string' ? { 'content-type': init.type ?? 'application/json' } : {}), ...clockHeader(), ...init.headers } })
     for (const cookie of response.headers.getSetCookie()) { const [pair] = cookie.split(';'); const at = pair.indexOf('='); jar.set(pair.slice(0, at), pair.slice(at + 1)) }
     sessions.set(who, jar)
     return response
@@ -84,7 +100,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
   const action = (who, tool, args) => json(who, `/app/api/actions/${tool}`, args)
   async function mcp(token, name, args) {
     const response = await fetch(origin + '/mcp', { dispatcher, method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
-      'mcp-protocol-version': '2026-07-28', 'mcp-method': name ? 'tools/call' : 'tools/list', ...(name ? { 'mcp-name': name } : {}) },
+      'mcp-protocol-version': '2026-07-28', 'mcp-method': name ? 'tools/call' : 'tools/list', ...(name ? { 'mcp-name': name } : {}), ...clockHeader() },
       body: JSON.stringify({ jsonrpc: '2.0', id: randomUUID(), method: name ? 'tools/call' : 'tools/list', params: { ...(name ? { name, arguments: { idempotency_key: randomUUID(), ...args } } : {}), _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }) })
     const body = await response.json().catch(() => null)
     return { status: response.status, result: body?.result, error: body?.result?._meta?.['com.runeditrun/error'] ?? null }

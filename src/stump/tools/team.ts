@@ -207,6 +207,7 @@ export const teamTools: StumpTool[] = [{
         // Nothing posts as someone who left: their items return to draft, their agents and sign-in sessions end.
         await ctx.db.batch([
           ctx.db.prepare("UPDATE stump_people SET status='removed',removed_at=?,revision=revision+1 WHERE id=? AND status=? AND role<>'owner'").bind(now, target.id, target.status),
+          ctx.db.prepare('UPDATE stump_inbox_items SET assignee_id=NULL,assignment_unread_at=NULL WHERE assignee_id=? AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status=\'removed\')').bind(target.id, target.id),
           ctx.db.prepare('UPDATE stump_agent_credentials SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL').bind(now, target.id),
           ctx.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL').bind(now, target.id),
           ...scheduled.flatMap(item => moveItem(mover, item, 'draft', 'person removed', { scheduled_at: null, queued: 0, hold: null })),
