@@ -2662,7 +2662,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 ## Status
 
-Judged from the code and tests at commit `4b37105bcd289e78bf9c0517394ebaa81fbd817e` (1 December 2026).
+Judged from the code and tests at commit `0b4068129abd6794cd1332c4303bc14335e7bd9c` (1 December 2026).
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
@@ -2732,7 +2732,7 @@ Judged from the code and tests at commit `4b37105bcd289e78bf9c0517394ebaa81fbd81
 | `STUMP-DRAFT-011` | AI editing and drafts from an idea | target | partial | `src/stump/drafting/write.ts`; held-out acceptance A06 | Drafting from a prompt (point 4) is built and not proven. Rewriting a selection, tone, hooks, turning a post into a thread and undo (points 1 to 3) are not built. |
 | `STUMP-DRAFT-012` | Ideas backlog | target | missing | | Not built: no ideas board. |
 | `STUMP-DRAFT-013` | Browser extension | target | missing | | Not built: no browser extension. |
-| `STUMP-DRAFT-014` | Preview links for reviewers without a seat | target | done | `tests/stump/review-links.test.mjs` proves isolated network previews (1), expiry and revocation (2), named outside comments (3), view-only enforcement (4), revision pinning (5), timed history (6), and signature refusal (7). Chromium exercised sharing in Compose and submitting the anonymous form. Mutation checks caught unrelated draft exposure, missing network labels, latest-revision exposure, ignored expiry, revocation and signatures, comments on view-only links, missing reviewer names and attribution, and missing opens, comments and timestamps. | |
+| `STUMP-DRAFT-014` | Preview links for reviewers without a seat | target | done | `tests/stump/review-links.test.mjs` proves isolated network previews (1), expiry and revocation (2), named outside comments (3), view-only enforcement (4), revision pinning (5), timed history (6), and signature refusal (7). Chromium exercised sharing in Compose, submitting the anonymous form, reading review history and revoking access. `tests/stump/data.test.mjs` proves journalist erasure revokes the affected links and keeps review history. Mutation checks caught unrelated draft exposure, missing network labels, latest-revision exposure, ignored expiry, revocation and signatures, comments on view-only links, missing reviewer names and attribution, and missing opens, comments and timestamps. | |
 | `STUMP-DRAFT-005` | Venue-fit check before ready | target | partial | `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready"; `src/stump/venues/rules.ts` | A link where the venue bans links is held, naming the rule (point 2), built and not proven. Flair, the thread's day and recording a pass (points 1, 3 and 4) are not built. |
 | `STUMP-DRAFT-007` | Alternates and talking points | target | partial | `src/stump/venues/import/source.ts`; `src/stump/drafting/records.ts` | Imported entries keep their alternates on the item (part of point 1), built and not proven; talking points beside the draft, choosing an alternate and recording which went out (points 1 to 3) are not built. |
 | `STUMP-DRAFT-008` | Articles with canonical links | target | missing | | Not built: no articles. |
@@ -2810,7 +2810,7 @@ Judged from the code and tests at commit `4b37105bcd289e78bf9c0517394ebaa81fbd81
 | `STUMP-IMPORT-009` | Blotato | target | missing | | Not built: no Blotato import. |
 | `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
 | `STUMP-IMPORT-007` | Your own post history | target | missing | | Not built: no import of a person's own post archives. |
-| `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19 | |
+| `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls. | |
 | `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
 | `STUMP-MOBILE-001` | Native iOS and Android apps | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-MOBILE-002` | Compose, schedule and sign off on the phone | target | missing | | Not built: no native iOS or Android app. |

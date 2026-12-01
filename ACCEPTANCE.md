@@ -13,7 +13,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 | Later | 0 | 0 | 8 | 8 |
 | Full target | 24 | 67 | 89 | 180 |
 
-Judged from the code and tests at commit `4b37105bcd289e78bf9c0517394ebaa81fbd817e` (1 December 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
+Judged from the code and tests at commit `0b4068129abd6794cd1332c4303bc14335e7bd9c` (1 December 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
 ## Core
 
@@ -1070,7 +1070,7 @@ Core · target · **done** · From new · Cites BASE-ACCESS-003
 6. Each opening and comment appears in the item's history with its time.
 7. A link with a tampered signature is refused.
 
-**Evidence.** `tests/stump/review-links.test.mjs` proves isolated network previews (1), expiry and revocation (2), named outside comments (3), view-only enforcement (4), revision pinning (5), timed history (6), and signature refusal (7). Chromium exercised sharing in Compose and submitting the anonymous form. Mutation checks caught unrelated draft exposure, missing network labels, latest-revision exposure, ignored expiry, revocation and signatures, comments on view-only links, missing reviewer names and attribution, and missing opens, comments and timestamps.
+**Evidence.** `tests/stump/review-links.test.mjs` proves isolated network previews (1), expiry and revocation (2), named outside comments (3), view-only enforcement (4), revision pinning (5), timed history (6), and signature refusal (7). Chromium exercised sharing in Compose, submitting the anonymous form, reading review history and revoking access. `tests/stump/data.test.mjs` proves journalist erasure revokes the affected links and keeps review history. Mutation checks caught unrelated draft exposure, missing network labels, latest-revision exposure, ignored expiry, revocation and signatures, comments on view-only links, missing reviewer names and attribution, and missing opens, comments and timestamps.
 **Gap.** None.
 
 #### STUMP-DRAFT-005 — Venue-fit check before ready
@@ -2243,7 +2243,7 @@ Core · target · **done** · From new · Cites BASE-DATA-001, BASE-BACKUP-001
 3. Restored accounts read as waiting for their owners to reconnect.
 4. Scheduled items restore paused.
 
-**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19
+**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.
 **Gap.** None.
 
 #### STUMP-DATA-002 — Erasure of a person
