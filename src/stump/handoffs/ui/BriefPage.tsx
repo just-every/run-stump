@@ -90,7 +90,7 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
 
 function ShowHnComments({ handoffId }: { handoffId: string }) {
   const { data, error, refresh } = useLoaded(() => runAction<{ items: FindingView[] }>('stump.launches.kit', { action: 'comments', handoff_id: handoffId }))
-  return <section className="st-ho-card" aria-labelledby="show-hn-comments">
+  return <section className="st-ho-card st-ho-comments" aria-labelledby="show-hn-comments">
     <div className="st-card-head">
       <h2 id="show-hn-comments" className="st-panel-title"><Disc icon="ledger" />Show HN comments</h2>
       <button className="st-button" type="button" onClick={() => void refresh()}>Refresh list</button>
@@ -209,7 +209,7 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
     </> : <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />{handoff.show_hn ? 'Launch brief' : 'Talking points'}</h2>
       {handoff.show_hn ? <>
-        <p><a href={handoff.show_hn.demo_url} target="_blank" rel="noreferrer noopener">Open demo ↗</a> · <a href="https://news.ycombinator.com/showhn.html" target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p>
+        <p><a href={handoff.show_hn.demo_url} target="_blank" rel="noreferrer noopener">{handoff.show_hn.destination === 'try' ? 'Open demo ↗' : 'Open destination ↗'}</a> · <a href="https://news.ycombinator.com/showhn.html" target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p>
         {working ? <p className="st-ho-voice">Write the post in your own words, say how you’re connected, and submit it from your Hacker News account.</p> : null}
       </> : <>
         <p className="st-ho-voice">{handoff.attestation_required ? 'Say it in your own words; Stump writes no text for you here.' : `${handoff.venue.name} takes no AI-written text.`}</p>
@@ -228,7 +228,8 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
     {working ? <>
       <div className="st-ho-buttons">
         {!handoff.show_hn ? <button className="st-button primary st-ho-copy" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button> : null}
-        {thread ? <a className="st-button outline" href={thread} target="_blank" rel="noreferrer noopener">{handoff.show_hn ? "Open Hacker News ↗" : "Open thread ↗"}</a> : null}
+        {handoff.show_hn ? open && mine ? <a className="st-button outline" href="https://news.ycombinator.com/submit" target="_blank" rel="noreferrer noopener">Submit on Hacker News ↗</a> : null
+          : thread ? <a className="st-button outline" href={thread} target="_blank" rel="noreferrer noopener">Open thread ↗</a> : null}
       </div>
       {open && mine ? <form className="st-ho-link" onSubmit={recordLink}>
         <input type="url" inputMode="url" aria-label="Paste the link" placeholder="Paste the link" value={url} onChange={event => setUrl(event.target.value)} />

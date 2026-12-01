@@ -60,6 +60,10 @@ for (const demo of [true, false]) {
       assert.equal(landing.status, 200)
       const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
       const handoffs = await app.action('owner', 'stump.handoffs.manage', { action: 'queue' })
+      const venues = await app.action('owner', 'stump.venues.manage', { action: 'list' })
+      const hn = venues.body.result.items.find(venue => venue.name === 'Hacker News')
+      assert.ok(hn.routes.includes('handoff_brief'))
+      assert.equal(hn.rules.posting.source_url, 'https://news.ycombinator.com/showhn.html')
       assert.ok(brand.body.result.items.length > 0)
       assert.ok(handoffs.body.result.items.some(handoff => handoff.state === 'open' && brand.body.result.items.some(product => product.id === handoff.product_id)))
     } else {

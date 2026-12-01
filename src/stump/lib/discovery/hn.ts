@@ -205,8 +205,7 @@ export async function searchHackerNews(options: HnSearchOptions): Promise<HnResu
         fresh += 1
         result.candidates += 1
         result.newest_created_at_i = Math.max(result.newest_created_at_i ?? 0, created)
-        const m = matchTerms(terms, { title: finding.title, text: finding.text, links: finding.links.join('\n') })
-        if (!options.story_id && !m.matches) {
+        if (!options.story_id && !matchTerms(terms, { title: finding.title, text: finding.text, links: finding.links.join('\n') }).matches) {
           result.rejected_by_terms += 1
           continue
         }

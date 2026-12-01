@@ -56,6 +56,7 @@ export function pollWords(result: PollView, watch: Pick<WatchView, 'sources'>): 
   if (unmatched) parts.push(`${unmatched} found by the source ${unmatched === 1 ? 'was' : 'were'} set aside: the terms did not match ${unmatched === 1 ? 'its' : 'their'} text.`)
   if (ours) parts.push(`${ours} came from your team, a blocked author or a filtered source.`)
   const read = result.sources.some(source => source.status === 'ok' || source.status === 'unchanged')
-  if (read && !listed && !ours) parts.push('No thread matched these terms. Each phrase is matched as written, so fewer or shorter terms find more.')
+  if (read && !listed && !ours) parts.push(watch.sources.some(source => source.hn_story_id)
+    ? 'No comments on this story yet.' : 'No thread matched these terms. Each phrase is matched as written, so fewer or shorter terms find more.')
   return ['Nothing new.', ...parts].join(' ')
 }

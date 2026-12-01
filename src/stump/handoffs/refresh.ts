@@ -30,7 +30,8 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
   const held = (hold: NonNullable<ReturnType<typeof ruleHold>>) => ({ statements: move(actor, row, 'held', 'rule_hold', { hold: ruleHoldJson(hold, now) },
     { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) }), lapsed: false })
   // A venue rule that forbids it, else a draft that nearly repeats a queued or posted one until it is rewritten.
-  const venueHold = showHnHold(showHnOf(row)) ?? ruleHold(venue, row) ?? await draftDuplicateHold(actor.db, row.item_id)
+  const showHn = showHnOf(row)
+  const venueHold = showHnHold(showHn) ?? ruleHold(venue, row, showHn?.demo_url) ?? await draftDuplicateHold(actor.db, row.item_id)
   if (venueHold && (row.state !== 'held' || current?.rule !== venueHold.rule)) return held(venueHold)
   if (!venueHold && row.state === 'held' && current?.kind === 'rule') {
     // A venue rule or full shared limit no longer holds it: back in the queue, unless its period is (still) full.

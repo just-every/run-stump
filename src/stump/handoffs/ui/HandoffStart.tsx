@@ -67,7 +67,7 @@ function HandoffForm({ venue, routes, members, team, me, showHn, onClose }: { ve
         </SelectField>
       </> : <>
         <SelectField label="If it is not posted by then" name="lapse" defaultValue="expire">{Object.entries(LAPSE_WORDS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</SelectField>
-      <label className="st-field">Thread (optional)<input name="thread" type="url" maxLength={2048} placeholder="https://" autoComplete="off" /></label>
+        <label className="st-field">Thread (optional)<input name="thread" type="url" maxLength={2048} placeholder="https://" autoComplete="off" /></label>
       </>}
     </div>
     {draftable ? <>

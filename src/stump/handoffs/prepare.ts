@@ -128,7 +128,7 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
   const facts = factsFor(brand, product.id, ctx.now(), used)
   const id = crypto.randomUUID(), now = ctx.now()
   // A venue rule holds it first; then a draft that nearly repeats a queued or posted one (STUMP-TRUTH-004), with its matches; then a full shared limit.
-  const hold: RuleHold | null = showHnHold(showHn) ?? ruleHold(venue, { draft_text: draft, thread_url: (args.thread_url as string | undefined) ?? null }) ?? duplicateHold(flags) ?? full
+  const hold: RuleHold | null = showHnHold(showHn) ?? ruleHold(venue, { draft_text: draft, thread_url: (args.thread_url as string | undefined) ?? null }, showHn?.demo_url) ?? duplicateHold(flags) ?? full
   const state = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'
   const opening = hold?.rule === 'shared_limit' ? Date.parse(hold.next_open_at ?? '') || null : await nextOpening(ctx.db, venue, now)
   const actor = { db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now }

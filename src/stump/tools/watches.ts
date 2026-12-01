@@ -69,7 +69,8 @@ function mayAlert(ctx: ActionContext, args: Args) {
 function onlySource(args: Args, watch: WatchRow): string | undefined {
   let key = args.source_key as string | undefined
   if (args.source !== undefined) {
-    const named = normaliseSource(args.source, watch.terms, -1).key
+    const showHn = sourceObject(args.source).kind === 'hn' && watch.sources.find(source => source.hn_story_id)
+    const named = showHn ? showHn.key : normaliseSource(args.source, watch.terms, -1).key
     if (key !== undefined && key !== named) refuse('invalid_arguments', { field: 'source', reason: 'Name the source once, by source or by source_key.' })
     key = named
   }

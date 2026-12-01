@@ -1,21 +1,27 @@
+import { SHOW_HN_RULES } from '../handoffs/show-hn.ts'
 import { placeKey, priorityRank } from '../venues/model.ts'
 import { RELEASE_POST } from './publishing.ts'
 import { CAMPAIGN, CLAIM, CLAIM_TEXT, DAY, DISCLOSURE, FORUM, FORUM_URL, HOUR, PRODUCT, PROOF, TEAMMATE, X_ACCOUNT, type Sample } from './types.ts'
 
 export function seedCommunity({ add, owner, now, stamp }: Sample) {
-  const sourced = (value: string) => ({ value, source_url: FORUM_URL + '/guidelines', read_at: new Date(now - 2 * DAY).toISOString().slice(0, 10), sourced: true })
+  const sourced = (value: string, source_url = FORUM_URL + '/guidelines') => ({ value, source_url, read_at: new Date(now - 2 * DAY).toISOString().slice(0, 10), sourced: true })
   const rules = JSON.stringify({ posting: sourced('members_only'), ai_text: sourced('banned'), self_promotion: sourced('allowed'), links: sourced('allowed') })
+  const hn = 'https://news.ycombinator.com'
+  const hnRules = JSON.stringify({ posting: sourced('members_only', SHOW_HN_RULES), ai_text: sourced('banned', `${hn}/newsguidelines.html`), links: sourced('allowed', SHOW_HN_RULES) })
   const venues = [
     { id: FORUM, name: 'Field Notes Forum', url: FORUM_URL, kind: 'forum', status: 'ready', priority: 'top', fit: 94,
       audience: 'Independent dispatchers and field-service operations leads', why: 'Members share checklists and route-planning practices.' },
+    { id: 'demo-hacker-news', name: 'Hacker News', url: hn, kind: 'forum', platform: 'hn', status: 'ready', priority: 'high', fit: 78,
+      audience: 'People who build and try new software', why: 'The maker can share a working demo in Show HN.', rules: hnRules },
     { id: 'demo-dispatch-roundup', name: 'The Dispatch Roundup', url: 'https://dispatch-roundup.example', kind: 'newsletter', status: 'editorial', priority: 'high', fit: 82,
       audience: 'Owners of small installation and repair firms', why: 'A monthly column on planning the working week.' },
     { id: 'demo-workshop-radio', name: 'Workshop Radio', url: 'https://workshop-radio.example', kind: 'podcast', status: 'candidate', priority: 'medium', fit: 67,
       audience: 'Crew leads and independent tradespeople', why: 'Interviews about keeping a small crew organised.' },
   ]
   for (const { fit, ...venue } of venues) {
+    const { platform, rules: venueRules, ...record } = venue
     add('stump_venues', {
-      ...venue, url_key: placeKey(venue.url, venue.name), priority: priorityRank(venue.priority), ...stamp,
+      ...record, ...(platform ? { platform } : {}), ...(venueRules ? { rules: venueRules } : {}), url_key: placeKey(venue.url, venue.name), priority: priorityRank(venue.priority), ...stamp,
       ...(venue.id === FORUM ? { rules, how_to_post: JSON.stringify({ thread: 'Dispatch Q&A' }),
         reader_value: 'A quick way to hand next week’s route and bookings to a cover dispatcher.' } : {}),
     })

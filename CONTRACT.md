@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 39 | 81 | 130 |
-| All | 23 | 68 | 89 | 180 |
+| Target and push further | 11 | 38 | 81 | 130 |
+| All | 24 | 67 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2777,7 +2777,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-021` | Competitor account benchmarks | target | missing | | Not built: no competitor account benchmarks. |
 | `STUMP-LAUNCH-001` | Launch plans with Cradle | target | missing | | Not built: no launch plans. |
 | `STUMP-LAUNCH-002` | Product Hunt launch | target | missing | | Not built: no Product Hunt launch. |
-| `STUMP-LAUNCH-003` | Show HN | target | partial | `tests/stump/show-hn.test.mjs`; `src/stump/handoffs/show-hn.ts`; `src/stump/watches/show-hn.ts` | The brief, link verification and comment findings have public-door fixture coverage. Exact-candidate Verify and mutation evidence await contract judgment. |
+| `STUMP-LAUNCH-003` | Show HN | target | done | `tests/stump/show-hn.test.mjs` (points 1–5; disabling the signup, author, or story check fails the test); `agent-surface.json` (Show HN journey) | |
 | `STUMP-LAUNCH-004` | Directory submissions | target | missing | | Not built: no directory submissions. |
 | `STUMP-PITCH-001` | Journalists, publications and podcasts | target | partial | `agent-surface.json` journey steps publication, journalist; held-out acceptance A06 | A publication listing its journalists and past coverage (point 4) is not built. |
 | `STUMP-PITCH-002` | Pitches sent through Orbit | target | missing | | Not built: pitches do not go through Orbit. |

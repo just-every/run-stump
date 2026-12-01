@@ -118,7 +118,8 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.ok(ok(await record(brief.id, `${itemUrl(50001)}#discussion`)).repeated)
   const [watch] = ok(await action(watches, { action: 'list' })).items
   assert.equal(watch.sources[0].hn_story_id, '50001')
-  assert.equal(ok(await action(watches, { action: 'poll', watch_id: watch.id })).added, 0)
+  assert.ok(Date.parse(watch.next_poll_at) <= Date.now())
+  assert.equal(ok(await action(watches, { action: 'poll', watch_id: watch.id, source: 'hn' })).added, 0)
 
   const first = hit(50011, 'Can I import an existing spreadsheet?')
   hits = [first, first, hit(50012, 'I also have a question.', 50001, 50011), hit(50013, 'On a different launch.', 49999)]

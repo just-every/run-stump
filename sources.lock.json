@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "986fc2dad1b833c60c8549caa6f6b54bf17c30f4a825c5a2b6fe879ef12c35b8",
+      "sha256": "ba741e9365b794a494ddf5b97627a057eb8c2125b98a0e4562b6729c9151a814",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "b7e1a160b6e5bab996e11048f6212fda3bdac0ea2189c6adda099706365da7f9",
+      "sha256": "475491b42ac738d3828b458912d5bd015961be9f3bb15cc37bcb1c7a3be43f0b",
       "executable": false
     },
     "deploy-demo.json": {
@@ -454,7 +454,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "ed9b1fd9e830a0e12ba3d4be1b3cda33fa78bf33ea9ccf554f5600afbeaf2c8b",
+      "sha256": "b3a2d4b7c65e1f06efd8153366062db5562b84f87170261c7bd2b24fb4688106",
       "executable": false
     },
     "docs/compose.md": {
@@ -3798,7 +3798,7 @@
       "executable": false
     },
     "src/stump/demo/community.ts": {
-      "sha256": "b9a152064d9a4d175b6bead7c1f0a1d6cd1dea348690f17a2679b00ff5a60f2f",
+      "sha256": "aa650bab9e81843b740b4fde4afd76143860bdd3104dd5d6be9d855f899f8579",
       "executable": false
     },
     "src/stump/demo/company.ts": {
@@ -3882,7 +3882,7 @@
       "executable": false
     },
     "src/stump/handoffs/holds.ts": {
-      "sha256": "13e3ae304237c415366c52b5c5532398bdc71174d503109edfc74c0fa60cb1fa",
+      "sha256": "4813282d98cff483e4d9b3834f496e66a7a91668176480759316925bfad55ea6",
       "executable": false
     },
     "src/stump/handoffs/lapse.ts": {
@@ -3914,23 +3914,23 @@
       "executable": false
     },
     "src/stump/handoffs/prepare.ts": {
-      "sha256": "33f8e5ea8312d2074e4068485c6c3ba057e3e0a1c2f6c388ff1e56107fef9126",
+      "sha256": "fe62ebf632e2e8a907613fef916fdf72cafb3770b97fff631968a88d738ee5d8",
       "executable": false
     },
     "src/stump/handoffs/refresh.ts": {
-      "sha256": "ffa7ada7fafadf3dc8194b97ec45be1442366e9edafdc0f1af356e539054b8fd",
+      "sha256": "e9a8fdd84db3585cb25472b29455ac27795b803180ec6087ecf43014b3952fe0",
       "executable": false
     },
     "src/stump/handoffs/show-hn.ts": {
-      "sha256": "7e0cb96178a0d9b830c6bf7f0d9cc3bb5184277553d11e446c9027556cd4a8f3",
+      "sha256": "45aa9f66e8da416c3048eeb1ddeaf39d5accfadc9c97f4fb58ab7398de395611",
       "executable": false
     },
     "src/stump/handoffs/ui/BriefPage.tsx": {
-      "sha256": "41a2a9f55c20537f8a27130e6fa525414fd164b3f9dd708be60431acd733b52f",
+      "sha256": "4a8fcfc97a9515e7eb795b4031e4438336473d215a91a59f019811ccf105f705",
       "executable": false
     },
     "src/stump/handoffs/ui/HandoffStart.tsx": {
-      "sha256": "b0c934b7dbf28f4e2a0f77b75d314ba02c2e161b1c5fd1e1d24013bb67125eb9",
+      "sha256": "0fa22b450615de0f51f6709ef42d23a8ab8b8f99271665552ee7b22258988da5",
       "executable": false
     },
     "src/stump/handoffs/ui/QueuePage.tsx": {
@@ -3938,7 +3938,7 @@
       "executable": false
     },
     "src/stump/handoffs/ui/styles.ts": {
-      "sha256": "9e357e38f3ead4b639ac12daebb1c09fde40b5e534a9d0c6af1c253b74af2a35",
+      "sha256": "c4b8720006d5d1db61716a5fdf41249586f657cca17b51e50ecb687b8a333749",
       "executable": false
     },
     "src/stump/handoffs/ui/words.ts": {
@@ -4170,7 +4170,7 @@
       "executable": false
     },
     "src/stump/lib/discovery/hn.ts": {
-      "sha256": "45122795e633a2b40b68c7ab41386b86fd2ff6f48280d7d238f3fc9d6c8fd4bf",
+      "sha256": "04d731d72e39fcbb2362f0730a1e486ee6098d0e0baa9887a108f837880de91b",
       "executable": false
     },
     "src/stump/lib/discovery/http.ts": {
@@ -4702,7 +4702,7 @@
       "executable": false
     },
     "src/stump/tools/watches.ts": {
-      "sha256": "b55627052abb2549da5b0a9123cc2fcd56b18b34fb740e9c11ccc426f924da0b",
+      "sha256": "94c1f2ba6bca986bd95360431065dae67090174176e22dce401c2b6fab2dfdf0",
       "executable": false
     },
     "src/stump/ui/api.ts": {
@@ -4826,7 +4826,7 @@
       "executable": false
     },
     "src/stump/watches/finding-view.ts": {
-      "sha256": "0bec13aa8e0930717cfd576121e4f1006f9e9da986ef8c2cdbaded20060ee65b",
+      "sha256": "15050471aac03d096a25aa4dc6b831d8e504e33cd97d4d578a9085ee74e630bd",
       "executable": false
     },
     "src/stump/watches/findings.ts": {
@@ -4906,7 +4906,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "d2677486fe4ffd928fae4322bb1e4687b8765904314ac089a6b0149e9499bca8",
+      "sha256": "6b5804cf26cd003da4f4e50b78907252d83e38491e5f1268dce9dbf53c1e07a2",
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
@@ -4950,7 +4950,7 @@
       "executable": false
     },
     "tests/stump/show-hn.test.mjs": {
-      "sha256": "ecb3ac8a540f21321834651451874928f2374b1495225bc0ff2624d01d234048",
+      "sha256": "618045dde3993fa48c1074dc4248d90189e1cae94e6980982ae1b41e0b9c0a56",
       "executable": false
     },
     "tests/stump/team.test.mjs": {

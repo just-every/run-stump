@@ -5,7 +5,7 @@ import { publicByName } from '../net/address.ts'
 import type { VenueRow } from '../venues/model.ts'
 import type { RuleHold } from './holds.ts'
 
-const SOURCE = 'https://news.ycombinator.com/showhn.html'
+export const SHOW_HN_RULES = 'https://news.ycombinator.com/showhn.html'
 
 export interface ShowHn {
   title: string
@@ -22,7 +22,7 @@ export const isShowHnTitle = (title: string) => /^Show HN: \S/i.test(title)
 export async function showHnBrief(ctx: ActionContext, args: Args, venue: VenueRow): Promise<ShowHn> {
   if (!isHackerNews(venue.url)) refuse('invalid_arguments', { field: 'venue_id', reason: 'Choose a Hacker News venue.' })
   const title = String(args.title).trim()
-  if (findVoteRequests(title).length) await refuseAct(ctx, 'stump.launches.kit', 'show_hn', { rule: 'D-4', source: SOURCE }, { field: 'title', reason: 'Show HN does not allow asking for votes.' })
+  if (findVoteRequests(title).length) await refuseAct(ctx, 'stump.launches.kit', 'show_hn', { rule: 'D-4', source: SHOW_HN_RULES }, { field: 'title', reason: 'Show HN does not allow asking for votes.' })
   if (!isShowHnTitle(title) || /[\r\n]/.test(title)) refuse('invalid_arguments', { field: 'title', reason: 'Use a single title starting with “Show HN: ”.' })
   let demo: URL
   try { demo = new URL(String(args.demo_url).trim()) } catch { return refuse('invalid_arguments', { field: 'demo_url', reason: 'Enter the full address of the demo.' }) }
@@ -30,14 +30,14 @@ export async function showHnBrief(ctx: ActionContext, args: Args, venue: VenueRo
 
   // The maker checks what visitors can actually do. A conventional signup URL is also flagged.
   const signup = /^(?:sign[-_]?up|register|wait[-_]?list|log[-_]?in|sign[-_]?in|coming[-_]?soon)(?:\.html?)?$/i
-  const lastSegment = demo.pathname.split('/').filter(Boolean).at(-1) ?? ''
-  return { title, demo_url: demo.href, destination: args.destination === 'signup_only' || signup.test(lastSegment) ? 'signup_only' : 'try' }
+  const path = demo.pathname.split('/')
+  return { title, demo_url: demo.href, destination: args.destination === 'signup_only' || path.some(segment => signup.test(segment)) ? 'signup_only' : 'try' }
 }
 
 export function showHnHold(brief: ShowHn | null): RuleHold | null {
   return brief?.destination === 'signup_only' ? {
     rule: 'show_hn_try_it',
     reason: 'Show HN asks for something people can try. A landing page, signup or waitlist alone does not qualify. Prepare a hand-off with a link to the working demo.',
-    source_url: SOURCE,
+    source_url: SHOW_HN_RULES,
   } : null
 }
