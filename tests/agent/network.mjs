@@ -37,12 +37,17 @@ async function x(request, url) {
   if (url.pathname === '/2/oauth2/token' && request.method === 'POST') {
     const form = new URLSearchParams(await request.text())
     if (!request.headers.get('authorization')?.startsWith('Basic ') || !form.get('code')) return json({ error: 'invalid_request' }, 400)
-    return json({ token_type: 'bearer', expires_in: 7200, access_token: `conformance-${crypto.randomUUID()}`, refresh_token: crypto.randomUUID(), scope: 'tweet.read tweet.write users.read offline.access media.write' })
+    // Each phase configures a fresh account for sign-off, independent of the account used by publishing tests.
+    const prefix = form.get('code') === 'synthetic-signoff-consent-code' ? `conformance-signoff-${nextId()}` : 'conformance'
+    return json({ token_type: 'bearer', expires_in: 7200, access_token: `${prefix}-${crypto.randomUUID()}`, refresh_token: crypto.randomUUID(), scope: 'tweet.read tweet.write users.read offline.access media.write' })
   }
   if (url.pathname === '/2/oauth2/revoke' && request.method === 'POST') return json({ revoked: true })
   const token = request.headers.get('authorization')?.slice('Bearer '.length) ?? ''
   if (!token.startsWith('conformance-')) return json({ title: 'Unauthorized', status: 401 }, 401)
-  if (url.pathname === '/2/users/me') return json({ data: COMPANY })
+  if (url.pathname === '/2/users/me') {
+    const signoffId = /^conformance-signoff-(\d+)-/.exec(token)?.[1]
+    return json({ data: signoffId ? { ...COMPANY, id: signoffId, username: `signoff_${signoffId.slice(-7)}`, name: 'Synthetic Sign-off Account' } : COMPANY })
+  }
   if (url.pathname === `/2/users/${COMPANY.id}/mentions`) {
     const data = ['Does the weekly pattern skip holidays?', 'Can a booking repeat every other week?'].map(text => ({ id: nextId(), text: `@${COMPANY.username} ${text}`, author_id: MEMBER.id, created_at: new Date().toISOString() })).reverse()
     for (const item of data) item.conversation_id = item.id

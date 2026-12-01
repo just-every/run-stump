@@ -11,6 +11,7 @@ import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
 import { sentText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
+import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
 import { routesFor } from '../venues/rules.ts'
 import { isRuleWarning } from '../venues/review-warnings.ts'
 
@@ -23,6 +24,10 @@ const parts = { type: 'array', minItems: 1, maxItems: 25, items: body }
 const url = { type: 'string', minLength: 1, maxLength: 2048 }
 const network = { type: 'string', minLength: 1, maxLength: 32 }
 const revisionNumber = { type: 'integer', minimum: 1 }
+const reviewTarget = { item_id: id, account_id: id }
+const reviewFields = { ...reviewTarget, revision: revisionNumber }
+const decisionFields = { ...reviewFields, review_id: id, step: revisionNumber }
+const decisionRequired = ['item_id', 'revision', 'review_id', 'step']
 const ids = (max: number) => ({ type: 'array', minItems: 1, maxItems: max, items: id })
 
 const writeFields = {
@@ -122,7 +127,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, mark an item ready, and change a master post.',
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, approve or return it, mark an item ready, and change a master post.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {
@@ -141,7 +146,12 @@ export const draftTools: StumpTool[] = [{
         if (typeof args.q === 'string') { const has = (column: string) => `instr(lower(COALESCE(${column},'')),lower(?))>0`; filters.push(`(${has('text')} OR ${has('parts')} OR ${has('subject')})`); values.push(args.q, args.q, args.q) }
         if (ctx.person.role === 'poster') { filters.push('person_id=?'); values.push(ctx.person.id) }
         const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
-        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT * FROM stump_items${where} ORDER BY updated_at DESC,id LIMIT 200`).bind(...values), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
+        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*, (SELECT CASE
+          WHEN review.comment IS NOT NULL THEN 'returned'
+          WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
+          FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
+          WHERE review.item_id=i.id AND review.revision=i.revision) AS signoff_state
+          FROM stump_items i${where} ORDER BY updated_at DESC,id LIMIT 200`).bind(...values), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
         return { items: (rows!.results as Row[]).map(itemRecord), total: Number((total!.results as Row[])[0]?.n ?? 0) }
       },
     },
@@ -206,6 +216,23 @@ export const draftTools: StumpTool[] = [{
         const saved = await saveItem(ctx, row, { ...earlier, ...(owner ? { differs_from_master: itemText(earlier) === owner.text ? 0 as const : 1 as const } : {}) }, `restored revision ${Number(args.revision)}`)
         return { ...saved.item, restored_from: Number(args.revision), check: checkView(saved.check) }
       },
+    },
+    review: {
+      roles: CONTRIBUTORS, read: true, properties: reviewTarget, required: ['item_id'],
+      classify: () => standard(0), target: itemTarget, run: (args, ctx) => reviewStatus(ctx, args),
+    },
+    submit: {
+      roles: CONTRIBUTORS, properties: reviewFields, required: ['item_id', 'revision'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => submitReview(ctx, args),
+    },
+    sign_off: {
+      roles: CONTRIBUTORS, properties: decisionFields, required: decisionRequired,
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => decideReview(ctx, args),
+    },
+    request_changes: {
+      roles: CONTRIBUTORS, properties: { ...decisionFields, comment: { type: 'string', minLength: 1, maxLength: 2000 } },
+      required: [...decisionRequired, 'comment'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => decideReview(ctx, args),
     },
     mark_ready: {
       roles: CONTRIBUTORS, properties: { item_id: id, acknowledge_rule_warnings: { type: 'boolean' } }, required: ['item_id'],

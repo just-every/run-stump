@@ -4,7 +4,8 @@ import { HydrationUnit } from '../base/hydration/unit'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Outcome, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { shownHandle } from '../stump/accounts/handle.ts'
-import type { Team } from '../stump/ui/types.ts'
+import { SignoffPathForm } from '../stump/signoff/PathForm.tsx'
+import type { Team, TeamPerson } from '../stump/ui/types.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 
 export const Route = createFileRoute('/app/settings/accounts')({ component: AccountsPage })
@@ -58,7 +59,7 @@ function AccountsPage() {
       {note ? <p className="st-note" role="status">{note}</p> : null}
       {accounts.length ? <ul className="st-list st-box">
         {accounts.map(account => <AccountRow key={account.id} account={account} owner={account.owner.kind === 'company' ? 'Company' : name(account.owner.person_id)}
-          connectedBy={name(account.connected_by)} open={open === account.id} onToggle={() => setOpen(open === account.id ? null : account.id)}
+          connectedBy={name(account.connected_by)} reviewers={account.owner.kind === 'company' && data?.me.person.role === 'owner' ? data.team.items : null} open={open === account.id} onToggle={() => setOpen(open === account.id ? null : account.id)}
           mine={account.owner.kind === 'company' ? admin : account.owner.person_id === data?.me.person.id}
           onChange={text => { setNote(text); void refresh() }} />)}
       </ul> : null}
@@ -74,7 +75,7 @@ function status(account: Account, connectedBy: string) {
   return { dot: 'st-dot paused', text: 'expired · reconnect' }
 }
 
-function AccountRow({ account, owner, connectedBy, open, mine, onToggle, onChange }: { account: Account; owner: string; connectedBy: string; open: boolean; mine: boolean; onToggle(): void; onChange(text: string): void }) {
+function AccountRow({ account, owner, connectedBy, reviewers, open, mine, onToggle, onChange }: { account: Account; owner: string; connectedBy: string; reviewers: TeamPerson[] | null; open: boolean; mine: boolean; onToggle(): void; onChange(text: string): void }) {
   const { busy, message, run } = useRun()
   const [confirming, setConfirming] = useState(false)
   const state = status(account, connectedBy)
@@ -121,6 +122,7 @@ function AccountRow({ account, owner, connectedBy, open, mine, onToggle, onChang
         </div>
         <div className="st-actions st-spaced"><button className="st-button" type="submit" disabled={busy}>Record</button></div>
       </form> : null}
+      {reviewers ? <SignoffPathForm accountId={account.id} people={reviewers} /> : null}
       <Outcome message={message} />
     </div> : null}
   </li>

@@ -2284,7 +2284,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.notices.route` | Choose notice channels and Slack routes | STUMP-STACK-005 | standard or live (+ security) | planned |
 | `stump.api.keys` | Issue, scope and revoke API keys, webhooks and Zapier and Make connections | STUMP-STACK-006 | access · security | planned |
 | `stump.team.manage` | Invite people, change roles and remove people | STUMP-TEAM-001 | access (reading the team: standard) | planned |
-| `stump.team.signoff` | Define, change or turn off sign-off paths | STUMP-TEAM-002 | access | planned |
+| `stump.team.signoff` | Define, change or turn off sign-off paths | STUMP-TEAM-002 | access (reading a path: standard) | planned |
 | `stump.accounts.delegate` | Grant or revoke account delegation and per-account grants | STUMP-TEAM-003 | access | planned |
 | `stump.setup.apps` | Record network apps, keys and approvals | STUMP-CONNECT-002 | security (+ gated; reading the apps: standard) | planned |
 | `stump.setup.ai` | Choose the AI provider, model and key | STUMP-DRAFT-006 | security (reading the setting: standard) | planned |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 30 | 7 | 50 |
-| Target and push further | 12 | 42 | 76 | 130 |
-| All | 25 | 72 | 83 | 180 |
+| Target and push further | 12 | 43 | 75 | 130 |
+| All | 25 | 73 | 82 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2799,7 +2799,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-STACK-006` | API, webhooks, Zapier and Make | target | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14 | API keys and scopes, item, hand-off and inbox events, and Zapier and Make (points 1 to 3, 5 and 6) are not built; signed webhooks with replay cover findings only (STUMP-WATCH-004). |
 | `STUMP-STACK-007` | HubSpot and Google Analytics for companies that keep them | target | missing | | Not built: no HubSpot or Google Analytics connection. |
 | `STUMP-TEAM-001` | Roles | target | done | `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `tests/stump/team.test.mjs` "the owner cannot be removed or demoted until ownership is transferred, and the transfer is recorded"; `tests/stump/team.test.mjs` "a contributor drafts but cannot schedule or publish, and a poster sees only their own accounts and drafts"; `tests/stump/team.test.mjs` "an agent credential acts for its person with exactly their role, follows role changes and ends when revoked"; held-out acceptance A01, A07 | |
-| `STUMP-TEAM-002` | Company-defined sign-off | target | missing | | Not built: no company sign-off paths. |
+| `STUMP-TEAM-002` | Company-defined sign-off | target | partial | `tests/stump/accounts.test.mjs` "company account sign-off follows the ordered path for the exact draft revision through the app and MCP"; `tests/stump/signoff.browser.mjs` owner settings and Compose; `agent-surface.json` journey steps signoff-get, signoff-set | Setup and venue, campaign and role-based targeting still need implementation. Account isolation is tested on two X accounts. |
 | `STUMP-TEAM-003` | Account delegation and per-account grants | target | missing | | Not built: no account delegation or per-account grants. |
 | `STUMP-TEAM-004` | Client workspaces for agencies | target | missing | | Not built: no client workspaces. |
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
@@ -2822,7 +2822,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-SURFACE-004` | Network spend and paid listings compute money | target | partial | `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `agent-surface.json` journey steps inbox-poll; held-out acceptance A11 | X watch polls, supplier and AI-assistant queries (point 2) and paid listings (point 3) are not built. A company spend cap (point 5) is not proven. |
 | `STUMP-SURFACE-005` | Steps venues and providers keep for a person compute gated | target | partial | `agent-surface.json` journey steps handoff, inbox-ai-reply; `src/stump/tools/accounts.ts`; held-out acceptance A07, A16 | Launches (point 3), the person's steps in point 6 and app reviews (point 7) are not built. The consent step on connecting (point 2) and a network newly asking for a person (point 5) are built and not proven. |
 | `STUMP-SURFACE-006` | Commitments and outside accounts | target | partial | `src/stump/tools/accounts.ts` | Embargoes and paid listings (points 1 and 2) are not built. Connecting computes accounts for every network, not only a new Mastodon instance (point 3). |
-| `STUMP-SURFACE-007` | Access and security | target | partial | `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set; held-out acceptance A22 | Delegation, per-account grants and sign-off (parts of points 1 and 3) are not built. |
+| `STUMP-SURFACE-007` | Access and security | target | partial | `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set, signoff-set and refusal self-signoff; held-out acceptance A22 | Delegation and per-account grants (parts of points 1 and 3) are not built. |
 | `STUMP-SURFACE-008` | Destructive and live | target | partial | `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save; held-out acceptance A20 | Pacing and short links (part of point 3) are not built. |
 | `STUMP-SURFACE-015` | Personal data computes sensitive | target | partial | `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager; held-out acceptance A16, A20 | Sending to HubSpot, Attio, Pipedrive or webhooks (part of point 1), reading a member's profile (part of point 2) and the full export as an agent call (part of point 4) are not built. |
 | `STUMP-SURFACE-009` | Saved items under company policy | target | done | `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; held-out acceptance A06 | |

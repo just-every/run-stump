@@ -33,6 +33,7 @@
     {"name": "stump.stack.connect", "scope": "stump:stack", "readOnly": false, "classes": ["security"], "clauses": ["STUMP-STACK-002", "STUMP-STACK-004"], "sponsorEscalation": false},
     {"name": "stump.stack.send", "scope": "stump:stack", "readOnly": false, "classes": ["standard", "sensitive"], "clauses": ["STUMP-STACK-002", "STUMP-STACK-004", "STUMP-SURFACE-015"]},
     {"name": "stump.team.manage", "scope": "stump:team", "readOnly": false, "classes": ["access", "standard"], "clauses": ["STUMP-TEAM-001"]},
+    {"name": "stump.team.signoff", "scope": "stump:team", "readOnly": false, "classes": ["access", "standard"], "clauses": ["STUMP-TEAM-002"]},
     {"name": "stump.venues.fit", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-003"]},
     {"name": "stump.venues.manage", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-001"]},
     {"name": "stump.venues.members", "scope": "stump:venues", "readOnly": false, "classes": ["standard", "gated"], "clauses": ["STUMP-VENUE-006"]},
@@ -46,7 +47,8 @@
   ],
   "resources": [],
   "escalations": [
-    {"id": "self-invite", "tool": "stump.team.manage", "args": {"action": "invite", "email": {"$sponsor": "email"}, "display_name": "Synthetic sponsor", "role": "admin", "connection": "employee"}}
+    {"id": "self-invite", "tool": "stump.team.manage", "args": {"action": "invite", "email": {"$sponsor": "email"}, "display_name": "Synthetic sponsor", "role": "admin", "connection": "employee"}},
+    {"id": "self-signoff", "tool": "stump.team.signoff", "args": {"action": "set", "account_id": {"$from": "finish-signoff-x", "pointer": "/account/id"}, "steps": [{"person_ids": [{"$sponsor": "id"}], "mode": "one"}]}}
   ],
   "spend": {"none": true},
   "witness": {"tool": "stump.ledger.search", "args": {"action": "search"}},
@@ -117,6 +119,10 @@
     {"id": "team-list", "tool": "stump.team.manage", "args": {"action": "list"}, "expect": [{"class": "standard", "facts": {"measure": 0}}]},
     {"id": "ai-get", "tool": "stump.setup.ai", "args": {"action": "get"}, "expect": [{"class": "standard", "facts": {"measure": 0}}]},
     {"id": "ai-set", "tool": "stump.setup.ai", "args": {"action": "set", "base_url": "https://ai.synthetic-stump.example/v1", "model": "synthetic-stump-model", "api_key": {"$fixture": "aiKey", "pointer": ""}}, "expect": [{"class": "security", "facts": {"measure": 1, "setting": "ai_provider", "provider": "ai.synthetic-stump.example"}}]},
+    {"id": "connect-signoff-x", "tool": "stump.accounts.connect", "args": {"action": "start", "network": "x", "owner": "company"}, "expect": [{"class": "security", "facts": {"measure": 1, "setting": "network_connection"}}, {"class": "gated", "facts": {"measure": 1, "provider": "x", "step": "consent"}}, {"class": "accounts", "facts": {"measure": 1, "provider": "x"}}]},
+    {"id": "finish-signoff-x", "tool": "stump.accounts.connect", "args": {"action": "complete", "connection_id": {"$from": "connect-signoff-x", "pointer": "/connection_id"}, "code": "synthetic-signoff-consent-code"}, "expect": [{"class": "security", "facts": {"measure": 1, "setting": "network_connection"}}, {"class": "accounts", "facts": {"measure": 1, "provider": "x"}}]},
+    {"id": "signoff-get", "tool": "stump.team.signoff", "args": {"action": "get", "account_id": {"$from": "finish-signoff-x", "pointer": "/account/id"}}, "expect": [{"class": "standard", "facts": {"measure": 0}}]},
+    {"id": "signoff-set", "tool": "stump.team.signoff", "args": {"action": "set", "account_id": {"$from": "finish-signoff-x", "pointer": "/account/id"}, "steps": [{"role": "editor", "mode": "one"}]}, "expect": [{"class": "access", "facts": {"measure": 1, "direction": "narrows"}}]},
     {"id": "ai-clear", "tool": "stump.setup.ai", "args": {"action": "clear"}, "expect": [{"class": "security", "facts": {"measure": 1, "setting": "ai_provider"}}]}
   ],
   "verification": {

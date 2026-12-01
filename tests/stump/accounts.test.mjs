@@ -263,3 +263,91 @@ test('removing a person disconnects their own X account at X and returns their p
   assert.equal((await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: item.id, account_id: account.id })).status >= 400, true)
   assert.equal(x.posts.size, posts)
 })
+
+test('company account sign-off follows the ordered path for the exact draft revision through the app and MCP', async () => {
+  const ok = result => { assert.equal(result.status, 200, result.body?.code); return result.body.result }
+  await app.owner()
+  ok(await app.action('owner', 'stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-client-id', client_secret: randomBytes(20).toString('hex') }))
+  const account = await connectX()
+  ok(await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id: account.id, automated_label: true, operator_bio: true }))
+  let other
+  x.user = { ...USER, id: '1500000000000000003', username: 'synthetic_other', name: 'Synthetic Other' }
+  try { other = await connectX() } finally { x.user = USER }
+  ok(await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id: other.id, automated_label: true, operator_bio: true }))
+  const people = {}
+  for (const [label, role] of [['writer', 'contributor'], ['reviewer', 'editor'], ['second-reviewer', 'editor']]) {
+    const email = app.email(label)
+    people[label] = ok(await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: label, role, connection: 'employee' }))
+    assert.equal(await app.signIn(label, email), 303)
+  }
+  const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const agent = async who => {
+    const issued = await app.json(who, '/app/api/agent-credentials', { name: 'Sign-off test agent' })
+    assert.equal(issued.status, 201)
+    return issued.body
+  }
+  const editorAgent = await agent('reviewer'), ownerAgent = await agent('owner'), writerAgent = await agent('writer')
+  const revise = (who, args) => app.action(who, 'stump.drafts.revise', args)
+  const reviseAgent = (client, args) => app.mcp(client.token, 'stump.drafts.revise', args)
+  const schedule = (who, args) => app.action(who, 'stump.items.schedule', args)
+  const scheduleAgent = args => app.mcp(editorAgent.token, 'stump.items.schedule', args)
+  const configure = (who, steps) => app.action(who, 'stump.team.signoff', { action: 'set', account_id: account.id, steps })
+  const steps = [{ person_ids: [people.reviewer.id, people['second-reviewer'].id], mode: 'all' }, { role: 'owner', mode: 'one' }]
+  assert.equal((await configure('reviewer', steps)).body.code, 'forbidden')
+  assert.equal((await app.mcp(ownerAgent.token, 'stump.team.signoff', { action: 'set', account_id: account.id, steps })).error.code, 'self_escalation')
+  ok(await configure('owner', steps))
+
+  const make = async (who, account_id, text) => ok(await app.action(who, 'stump.drafts.write', { action: 'create', format: 'post', account_id, text }))
+  const draft = await make('writer', account.id, 'The new reading room opens on Saturday.')
+  const item_id = draft.id
+  const when = new Date(Date.now() + 86_400_000).toISOString(), timing = { action: 'schedule', item_id, account_id: account.id, at: when }
+  const updated = ok(await revise('writer', { action: 'save', item_id, expected_revision: 1, text: 'The new reading room opens on Sunday.' }))
+  assert.equal(updated.revision, 2)
+  const submission = { action: 'submit', item_id, revision: 2 }
+  const submitted = ok(await revise('writer', submission))
+  assert.equal(submitted.state, 'pending')
+  assert.equal((await reviseAgent(writerAgent, submission)).result.structuredContent.review_id, submitted.review_id)
+  const decision = { action: 'sign_off', item_id, revision: 2, review_id: submitted.review_id, step: 1 }
+  assert.equal((await revise('owner', decision)).body.code, 'signoff_out_of_order')
+  assert.equal((await reviseAgent(ownerAgent, { ...decision, step: 2 })).error.code, 'signoff_out_of_order')
+  assert.equal((await schedule('writer', timing)).body.code, 'forbidden')
+  assert.equal((await app.mcp(writerAgent.token, 'stump.items.schedule', timing)).error.code, 'forbidden')
+  assert.equal((await schedule('reviewer', timing)).body.code, 'signoff_required')
+  assert.equal((await scheduleAgent(timing)).error.code, 'signoff_required')
+
+  const first = (await reviseAgent(editorAgent, decision)).result.structuredContent
+  assert.equal(first.next_step, 1)
+  assert.deepEqual(first.remaining, ['second-reviewer'])
+  assert.equal((await scheduleAgent(timing)).error.code, 'signoff_required')
+  assert.equal(ok(await revise('second-reviewer', decision)).next_step, 2)
+  assert.equal(ok(await revise('owner', { ...decision, step: 2 })).state, 'approved')
+  const scheduled = (await scheduleAgent(timing)).result.structuredContent.item
+  assert.equal(scheduled.state, 'scheduled')
+  assert.ok(scheduled.history.some(entry => entry.reason === 'signed off revision 2, step 1' && entry.agent_id === editorAgent.client_id))
+
+  const newer = ok(await revise('writer', { action: 'save', item_id, expected_revision: 2, text: 'Please enter the reading room through the courtyard on Sunday.' }))
+  assert.equal(newer.revision, 3)
+  assert.equal(newer.state, 'draft')
+  assert.equal(newer.scheduled_at, null)
+  assert.equal(ok(await revise('writer', { action: 'review', item_id })).state, 'unsubmitted')
+  assert.equal((await reviseAgent(ownerAgent, { ...decision, step: 2 })).error.code, 'revision_conflict')
+  assert.equal((await schedule('reviewer', timing)).body.code, 'signoff_required')
+  const posts = x.posts.size
+  assert.equal((await scheduleAgent({ action: 'publish', item_id })).error.code, 'signoff_required')
+  assert.equal(x.posts.size, posts)
+
+  const uncovered = await make('reviewer', other.id, 'The garden gate closes at dusk.')
+  const free = ok(await schedule('reviewer', { ...timing, item_id: uncovered.id, account_id: other.id })).item
+  assert.equal(free.state, 'scheduled')
+  assert.ok(free.history.some(entry => /no sign-off path/.test(entry.reason)))
+  assert.equal((await scheduleAgent({ ...timing, item_id: uncovered.id, account_id: other.id })).result.structuredContent.item.state, 'scheduled')
+
+  const round = ok(await revise('writer', { ...submission, revision: 3 }))
+  const returned = ok(await revise('reviewer', { ...decision, action: 'request_changes', revision: 3, review_id: round.review_id, comment: 'Name the accessible entrance.' }))
+  assert.equal(returned.state, 'returned')
+  assert.equal(ok(await revise('writer', { action: 'review', item_id })).comment, 'Name the accessible entrance.')
+  assert.equal((await scheduleAgent(timing)).error.code, 'signoff_required')
+  ok(await configure('owner', []))
+  assert.equal(ok(await schedule('reviewer', timing)).item.state, 'scheduled')
+})

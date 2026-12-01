@@ -3,6 +3,7 @@ import { readAccount, saveFollowers, type AccountRow } from '../accounts/store.t
 import type { StumpEnv } from '../env.ts'
 import { moveItem, NOT_PAUSED, type ItemState, type Mover } from '../items/state.ts'
 import { annotatePosted, recordOutcome, type LedgerItem } from '../ledger/record.ts'
+import { SIGNOFF_PENDING } from '../signoff/store.ts'
 import { outgoing } from './outgoing.ts'
 import { publishers as registered } from './publishers.ts'
 import { agentRuleBroken } from './rules.ts'
@@ -52,8 +53,9 @@ export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow)
  * firing for the same item make one post (STUMP-PUBLISH-006.2).
  */
 export async function claim(db: D1Database, row: ItemRow, from: 'scheduled' | 'partly_posted', now: number, reason: string): Promise<boolean> {
-  const claimed = await db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE id=? AND state=? AND revision=? AND ${NOT_PAUSED('stump_items')} RETURNING id`)
-    .bind(now, row.id, from, row.revision).first()
+  const claimed = await db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE id=? AND state=? AND revision=? AND account_id IS ? AND ${NOT_PAUSED('stump_items')}
+    ${from === 'scheduled' ? `AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}` : ''} RETURNING id`)
+    .bind(now, row.id, from, row.revision, row.account_id).first()
   if (!claimed) return false
   await db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(), row.id, from, 'posting', reason, now).run()
   return true
@@ -134,8 +136,17 @@ export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Re
     AND json_extract(hold,'$.next_attempt_at') IS NOT NULL AND json_extract(hold,'$.next_attempt_at')<=? AND ${NOT_PAUSED('i')} LIMIT 25`).bind(new Date(now).toISOString()).all<ItemRow>()).results
   for (const item of waiting) await db.batch(moveItem(mover, item, 'scheduled', 'next attempt time', { scheduled_at: now, hold: null }))
   const agentHold = await agentsPaused(db)
-  const due = (await db.prepare(`SELECT * FROM stump_items i WHERE state='scheduled' AND scheduled_at<=? AND ${NOT_PAUSED('i')} ORDER BY scheduled_at,id LIMIT 25`).bind(now).all<ItemRow>()).results
+  const due = (await db.prepare(`SELECT i.*,${SIGNOFF_PENDING('i', 'i.account_id')} AS signoff_pending
+    FROM stump_items i WHERE state='scheduled' AND scheduled_at<=? AND ${NOT_PAUSED('i')} ORDER BY scheduled_at,id LIMIT 25`)
+    .bind(now).all<ItemRow & { signoff_pending: number }>()).results
   for (const item of due) {
+    if (item.signoff_pending) {
+      const [changed] = await db.batch(moveItem(mover, item, 'held', 'sign-off required', {
+        hold: hold(holdOwner(item), 'Complete sign-off on this revision, then schedule it again.', { kind: 'signoff', code: 'signoff_required' }),
+      }, { revision: item.revision, condition: { sql: `account_id IS ? AND ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}`, values: [item.account_id] } }))
+      if (changed!.meta.changes) held.push(item.id)
+      continue
+    }
     // A blocking check never posts, whichever door put the item on the schedule.
     const flagged = blockingFlags(item)[0]
     if (flagged) {

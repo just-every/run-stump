@@ -95,11 +95,11 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
  * for again. The item's stored check then reads the media as it is now
  * (STUMP-PUBLISH-002.5). Answers the item as saved.
  */
-async function mediaEdit(ctx: ActionContext, itemId: string, change: (revision: number) => D1PreparedStatement, reason: string): Promise<FullItemRow> {
+async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unknown[]) => D1PreparedStatement, reason: string): Promise<FullItemRow> {
   const row = await readDraft(ctx, itemId)
   if (row.person_id !== ctx.person.id && !EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: itemId })
   const saved = await prepareSave(ctx, await loadBrand(ctx.db), row, { text: (row.text as string | null) ?? null, parts: parse<string[] | null>(row.parts, null) }, reason)
-  const [written, update] = await ctx.db.batch([change(Number(row.revision)), ...saved.statements])
+  const [written, update] = await ctx.db.batch([change([row.id, row.revision, row.state, row.account_id ?? null]), ...saved.statements])
   if (!written!.meta.changes || !update!.meta.changes) {
     const current = await readItem(ctx.db, itemId)
     refuse('revision_conflict', { item_id: itemId, current_revision: current?.revision ?? null })
@@ -201,6 +201,7 @@ export const itemTools: StumpTool[] = [{
       async run(args, ctx) {
         const plan = await masterPlan(ctx, args), now = ctx.now()
         for (const hold of plan.held) {
+          if (hold.reason === 'signoff_required') continue
           const row = (await readItem(ctx.db, hold.item_id))!
           const value = JSON.stringify({ owner_id: ctx.person.id, reason: hold.reason, next_attempt_at: null, kind: 'check', ...(hold.flag ? { flag: hold.flag } : {}), ...(hold.fields ? { fields: hold.fields } : {}) })
           if (row.state === 'held') await ctx.db.prepare('UPDATE stump_items SET hold=?,updated_at=? WHERE id=?').bind(value, now, row.id).run()
@@ -226,9 +227,9 @@ export const itemTools: StumpTool[] = [{
       async run(args, ctx) {
         const { name, type, size, bytes, sha256, alt } = await readImage(args.file, args.alt)
         const mediaId = crypto.randomUUID()
-        const row = await mediaEdit(ctx, String(args.item_id), revision => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
-          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=?)`)
-          .bind(mediaId, String(args.item_id), name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), String(args.item_id), revision), 'image attached')
+        const row = await mediaEdit(ctx, String(args.item_id), guard => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
+          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)`)
+          .bind(mediaId, String(args.item_id), name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), ...guard), 'image attached')
         return { media: { id: mediaId, item_id: row.id, name, type, size, sha256, alt }, item: await itemView(ctx.db, row) }
       },
     },
@@ -247,8 +248,8 @@ export const itemTools: StumpTool[] = [{
           await ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=?').bind(alt, media.id).run()
           return { media: { id: media.id, item_id: null, name: media.name, type: media.type, size: media.size, alt } }
         }
-        const row = await mediaEdit(ctx, media.item_id, revision => ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=?)')
-          .bind(alt, media.id, media.item_id, revision), 'alt text changed')
+        const row = await mediaEdit(ctx, media.item_id, guard => ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)')
+          .bind(alt, media.id, ...guard), 'alt text changed')
         return { media: { id: media.id, item_id: media.item_id, name: media.name, type: media.type, size: media.size, alt }, item: await itemView(ctx.db, row) }
       },
     },

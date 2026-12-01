@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 20 | 53 | 71 | 144 |
+| Core | 20 | 54 | 70 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 25 | 72 | 83 | 180 |
+| Full target | 25 | 73 | 82 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -2090,7 +2090,7 @@ Core · target · **done** · From new · Cites BASE-ROLE-001, BASE-ACCESS-004
 
 #### STUMP-TEAM-002 — Company-defined sign-off
 
-Core · target · **missing** · From new · Cites BASE-ROLE-001
+Core · target · **partial** · From new · Cites BASE-ROLE-001
 
 **Requirement.** The company defines its own sign-off paths: which accounts, venues, campaigns or roles a path covers, its steps in order, who signs off at each step (named people or a role), and whether a step needs one of its people or all of them. It can turn sign-off off entirely or for some accounts; setup asks for these choices with nothing preselected. Each sign-off binds to the exact revision, and an edit after sign-off starts the path again. A path applies to an item whoever drafted it, a person or an agent acting for one.
 
@@ -2103,8 +2103,8 @@ Core · target · **missing** · From new · Cites BASE-ROLE-001
 6. Sending back with comments returns the item to its author.
 7. A contributor's submission enters the path that covers its account, and a contributor cannot schedule or publish.
 
-**Evidence.** None.
-**Gap.** Not built: no company sign-off paths.
+**Evidence.** `tests/stump/accounts.test.mjs` "company account sign-off follows the ordered path for the exact draft revision through the app and MCP"; `tests/stump/signoff.browser.mjs` owner settings and Compose; `agent-surface.json` journey steps signoff-get, signoff-set
+**Gap.** Setup and venue, campaign and role-based targeting still need implementation. Account isolation is tested on two X accounts.
 
 #### STUMP-TEAM-003 — Account delegation and per-account grants
 
@@ -2757,8 +2757,8 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-005, BASE
 3. Narrowing a person's grants to one company account computes access that narrows, and turning sign-off off for an account computes access that widens.
 4. A call that would widen the calling agent's own grant, its sponsor's role or its sponsor's delegation returns `self_escalation` and changes nothing, under every company policy.
 
-**Evidence.** `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set; held-out acceptance A22
-**Gap.** Delegation, per-account grants and sign-off (parts of points 1 and 3) are not built.
+**Evidence.** `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set, signoff-set and refusal self-signoff; held-out acceptance A22
+**Gap.** Delegation and per-account grants (parts of points 1 and 3) are not built.
 
 #### STUMP-SURFACE-008 — Destructive and live
 
