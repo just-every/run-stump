@@ -502,7 +502,8 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-variant-review summary { cursor: pointer; width: fit-content; }
 .st-drafting .st-variant-review .st-form, .st-drafting .st-variant-review .st-actions { margin-top: calc(var(--stump-space) * 2); }
 .st-drafting .st-variant-review .st-actions .st-field { flex: 1 1 250px; min-width: 0; }
-.st-drafting .st-review-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-drafting .st-review-comment { overflow-wrap: anywhere; }
+.st-drafting .st-review-comment p { white-space: pre-wrap; }
 .st-drafting .st-flag-list { list-style: none; margin: var(--stump-space) 0 0; padding: 0; color: var(--stump-danger); font-size: var(--stump-size-small); }
 .st-drafting .st-pill { display: inline-flex; align-items: center; font-size: var(--stump-size-small); border-radius: var(--stump-pill); padding: 3px 10px; margin: 0 8px 0 0; background: var(--stump-emerald-tint); color: var(--stump-emerald-text); text-decoration: none; white-space: nowrap; }
 .st-drafting .st-pill.danger { background: var(--stump-danger-tint); color: var(--stump-danger); }

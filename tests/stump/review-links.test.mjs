@@ -80,6 +80,11 @@ test('an outside reviewer sees one saved revision and sends named comments only 
   assert.deepEqual(onItem.filter(event => event.reason === 'outside_comment').map(event => [
     event.link_id, event.revision, event.outside, event.reviewer_name, event.comment,
   ]), [[discussion.id, 1, true, 'Riley & Co.', 'Please keep the <draft> private.']])
+
+  const custom = await link(await draft({ network: '__proto__', text: 'A draft for a custom network.' }))
+  const customPreview = await open(pathOf(custom))
+  assert.equal(customPreview.status, 200)
+  assert.match(await customPreview.text(), /<h2>__proto__<\/h2>/)
 })
 
 test('expired, revoked and tampered review links reveal nothing and record no failed opens or comments', async () => {

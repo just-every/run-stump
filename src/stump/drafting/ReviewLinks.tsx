@@ -80,7 +80,7 @@ function ReviewPanel({ itemId, revision }: { itemId: string; revision: number })
     <Outcome message={message} />
     {data ? <>
       <ul className="st-list">{data.links.map(link => <li className="st-row" key={link.id}>
-        <div><strong>Revision {link.revision}</strong><br /><span className="st-meta">
+        <div className="st-row-main"><strong>Revision {link.revision}</strong><br /><span className="st-meta">
           {link.allow_comments ? 'Comments allowed' : 'View only'} · {link.status === 'active' ? `Expires ${when(link.expires_at)}` : link.status === 'revoked' ? 'Revoked' : 'Expired'}
         </span></div>
         {data.can_manage && link.status === 'active' ? <button className="st-button outline" type="button" disabled={busy} onClick={() => void revoke(link)}>Revoke link</button> : null}
@@ -92,10 +92,10 @@ function ReviewPanel({ itemId, revision }: { itemId: string; revision: number })
         </div>
         {!data.history.length ? <p className="st-meta">No reviewer activity yet.</p> : null}
         <ul className="st-list">{[...data.history].reverse().map(event => <li className="st-row" key={event.id}>
-          <div>
+          <div className="st-row-main st-review-comment">
             <strong>{event.reason === 'preview_opened' ? 'Preview opened' : `${event.reviewer_name} · Outside reviewer`}</strong>
             <div className="st-meta">Revision {event.revision} · <time dateTime={event.at}>{when(event.at)}</time></div>
-            {event.comment ? <p className="st-review-comment">{event.comment}</p> : null}
+            {event.comment ? <p>{event.comment}</p> : null}
           </div>
         </li>)}</ul>
       </> : null}

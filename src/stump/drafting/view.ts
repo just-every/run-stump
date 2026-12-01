@@ -23,7 +23,10 @@ export function proofLabel(proof: unknown): string {
 
 /** Network names are text, written the way each network writes its own. */
 export const NETWORK_NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', threads: 'Threads' }
-export const networkName = (network: string | null | undefined) => network ? NETWORK_NAMES[network] ?? network : 'No network'
+export function networkName(network: string | null | undefined) {
+  if (!network) return 'No network'
+  return Object.hasOwn(NETWORK_NAMES, network) ? NETWORK_NAMES[network]! : network
+}
 export const accountLabel = (account: Pick<Account, 'network' | 'handle' | 'display_name'>) =>
   `${account.network === 'linkedin' ? account.display_name ?? account.handle : account.handle.startsWith('@') ? account.handle : `@${account.handle}`} · ${networkName(account.network)}`
 
