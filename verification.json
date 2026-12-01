@@ -31,14 +31,7 @@
       "hosted": false,
       "commands": [
         "pnpm run build",
-        "node --test tests/stump/team.test.mjs tests/stump/mail-off.test.mjs",
-        "node --test tests/stump/venues.test.mjs tests/stump/handoffs.test.mjs",
-        "node --test tests/stump/watches.test.mjs",
-        "node --test tests/stump/ledger-stack.test.mjs",
-        "node --test tests/stump/inbox.test.mjs",
-        "node --test tests/stump/accounts.test.mjs tests/stump/drafting.test.mjs",
-        "node --test tests/stump/data.test.mjs",
-        "node node_modules/@runeditrun/rer/cli/agent-door.mjs ."
+        "node --test --test-concurrency=2 --test-reporter=spec --test-reporter=./scripts/test-budget-reporter.mjs --test-reporter-destination=stdout --test-reporter-destination=stderr 'tests/**/*.test.mjs'"
       ]
     }
   ],

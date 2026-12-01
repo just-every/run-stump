@@ -1109,6 +1109,10 @@
       "sha256": "29dd5cb6fdbc4735f63f93666e19a08ce4c1ad5f48f37e029bed22ce7dfdd427",
       "executable": false
     },
+    "scripts/test-budget-reporter.mjs": {
+      "sha256": "3b9e4687f8c400613f1882f1c0296e6f343e280096c5a1fc4382c05c5bf307b3",
+      "executable": false
+    },
     "scripts/verify-app.mjs": {
       "sha256": "4c3a87c809e2b671a555dc36171b60675f87be96362de7d2269d9f5e1c3100b6",
       "executable": false
@@ -4861,6 +4865,10 @@
       "sha256": "578291644fa20025092881b0460070cae575302f6a2173badbebd0a954d83dde",
       "executable": false
     },
+    "test-budget.json": {
+      "sha256": "6f584353f71d04e584a489817bfe20381e40a9ecf8b568c0475dc77c24de329d",
+      "executable": false
+    },
     "tests/agent/ai-base-url.mjs": {
       "sha256": "55e2f034649fb4432adb1853b14071a00760ddae31f333499fd0c97ef50cc878",
       "executable": false
@@ -4954,11 +4962,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "ccf6c46f11f2f779b719e1da534acf17fae6cf4a023f5cf094f2fdb5ef9f88b7",
+      "sha256": "36c0e641e67150cf582fd1f57ddb7ff43617b2614afe25529edf1d3d277b61c6",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "70ec4f881b8a688d6151351cb6ad80beda484f1607d5c1e22367ec6939c54177",
+      "sha256": "f43f26b256c52198d75990cf9c9fbdd8fbe9cc40e187258c92bb851e41ff2ab2",
       "executable": false
     },
     "vite.config.ts": {
