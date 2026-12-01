@@ -36,6 +36,13 @@ export function venueRoutes(rulesJson: string): Route[] {
   ]
 }
 
+/** Prefer the configured feed's exact venue, then the source's home. */
+export function venueFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): VenueRow | undefined {
+  const place = homes(finding)
+  return venues.find(row => place.exact.includes(canonicalUrl(row.url ?? '')) || (row.url_key !== null && place.exact.includes(row.url_key)))
+    ?? venues.find(row => { const host = hostOf(row.url); return host !== null && place.hosts.includes(host) })
+}
+
 /**
  * The routes a finding may take, computed from the rules of the venue it lives in (D-3, STUMP-VENUE-002.6)
  * and from nothing the finding says (D-7). A finding in no recorded venue gets a hand-off with a brief.
@@ -43,12 +50,6 @@ export function venueRoutes(rulesJson: string): Route[] {
  * only the hand-off with a brief, whatever its venue records (STUMP-WATCH-001.3).
  * Every finding can also be dismissed.
  */
-export function venueFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): VenueRow | undefined {
-  const place = homes(finding)
-  return venues.find(row => place.exact.includes(canonicalUrl(row.url ?? '')) || (row.url_key !== null && place.exact.includes(row.url_key)))
-    ?? venues.find(row => { const host = hostOf(row.url); return host !== null && place.hosts.includes(host) })
-}
-
 export function routesFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): FindingRoutes {
   const venue = venueFor(venues, finding)
   const open: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']

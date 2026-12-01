@@ -12,3 +12,13 @@ Each statistical check in `CONTRACT.md` has a labelled fixture with a pass/fail 
 | Sentiment | STUMP-WATCH-008 | Labelled sentiment fixture | At least 85% correct, at most 3% opposite | not run | |
 | Substantive engagement | STUMP-STACK-002 | Labelled engager fixture | At least 90% of substantive offered, at most 10% of passing reactions | not run | |
 | Voice reading | STUMP-LOOP-007 | Labelled voice fixture | Own held-out posts at least 20 points above other writers on average | not run | |
+
+## Listening ranking checks
+
+The checks ran through the person and MCP doors and in Chromium against the built Worker. In separate local builds on 2026-12-01, each temporary change failed its corresponding check.
+
+- Removing question points displaced the open question from first place and reduced the first day's useful share to 4 of 10.
+- Ignoring recorded venue fit removed the expected 12 points and the 80-of-100 reason.
+- Omitting the feedback adjustment left all six negatively marked kinds in the second week's top ten.
+- Letting instructions count as body text gave the directed finding three more points than its control.
+- Acknowledging a mark without saving it left the Not useful button unpressed in Chromium.

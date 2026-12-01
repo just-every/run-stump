@@ -2666,9 +2666,9 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 13 | 29 | 8 | 50 |
+| Published | 14 | 28 | 8 | 50 |
 | Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| All | 24 | 66 | 90 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2688,7 +2688,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-003` | Bluesky and Mastodon search | published | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | Mastodon is read through hashtag timelines only, and a watch does not say so (point 3). |
 | `STUMP-WATCH-004` | Watches and alerts | published | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14 | Email alerts (part of point 2) and the daily or weekly digest (point 3) are not built. |
 | `STUMP-WATCH-013` | Watch filters, exclusions and backfill | published | done | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14 | |
-| `STUMP-WATCH-005` | Relevance ranking with reasons | published | partial | `tests/stump/watches.test.mjs` covers ranking reasons, recorded product fit, ignored ranking instructions, the three daily useful shares and the two-week drop after team marks; `tests/runtime.mjs` covers marks and reasons in Listening after reload; `docs/measures.md` records both measurements; held-out acceptance A14 | The status judgement still needs recorded failing mutations for the clause. |
+| `STUMP-WATCH-005` | Relevance ranking with reasons | published | done | `tests/stump/watches.test.mjs` covers question priority, ranking reasons, recorded product fit, ignored ranking instructions, daily useful shares and learning from team marks; `tests/runtime.mjs` covers marks and reasons in Listening after reload; `docs/measures.md` records both measurements and the failing mutations. | |
 | `STUMP-WATCH-011` | X search, metered | published | missing | | Not built: no X search watch. |
 | `STUMP-PUBLISH-001` | Accounts bound to a person or the company | published | done | `tests/stump/accounts.test.mjs` "the company connects its X account through its own app, owned by the company, with no secret ever answered back"; held-out acceptance A09, A10, A19 | |
 | `STUMP-CONNECT-001` | Connection ownership and disconnect | published | partial | `tests/stump/accounts.test.mjs` "X refusing the account's token marks it expired, holds its posts with the reconnect step, and only its owner's reconnect brings it back"; `tests/stump/accounts.test.mjs` "removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft"; held-out acceptance A09, A10 | A company account outliving the admin who connected it (point 2) is built and not proven. |
