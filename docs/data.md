@@ -1,24 +1,74 @@
-Take everything with you any time, and erase a person when they ask.
+Keep a copy of the records your company keeps in Stump, and erase a person when they ask.
 
-## Export
+## Back up the installation
 
-One archive holds everything the company keeps in Stump: venues and rules, people, voice guides, products and claims, every post with every revision, the ledger, findings and settings.
-
-```sh
-rer export --output exports/stump.rer
-```
-
-Run it while the app is stopped.
-
-Network tokens, app keys and the secrets for Orbit, Vane and alert webhooks never leave the installation.
-
-## Restore
-
-Restoring an archive into an empty installation gives the same records. Connected accounts wait for their owners to reconnect them, scheduled posts arrive paused, and agent credentials arrive revoked, so people issue new ones.
+Stop the app and any preview before exporting. From the adapted checkout, use
+a new file for each backup.
 
 ```sh
-rer import --input exports/stump.rer --yes
+git rev-parse HEAD
+rer export --output /absolute/path/to/stump-before-upgrade.rer
+node scripts/stump/archive-inspect.mjs /absolute/path/to/stump-before-upgrade.rer
 ```
+
+Keep the source commit with the archive. Store the archive privately because
+it contains company and personal data. The inspect command reads and verifies
+the entire archive and prints table counts, the content fingerprint, exclusions
+and migration names. Treat the underlying archive as private even if no network
+credentials are present.
+
+The archive includes venues and rules, people and roles, products and claims,
+drafts and revisions, hand-offs, ledger records, findings and settings. It also
+includes data in supported tables and columns added by your adaptation. Session
+credentials, active email sign-in links, provider app secrets, the AI key,
+and alert destinations do not travel. The archive normalizes scheduled posts to
+paused, connected accounts to waiting for reconnect, and agent credentials to
+revoked. People, their roles and historical references retain their original IDs.
+
+## Restore into a fresh checkout
+
+Keep the source installation intact. Start with an empty checkout of the exact
+adapted commit that wrote the archive, or a newer commit with confirmed compatible
+migrations. From your source checkout, make a clean destination:
+
+```sh
+git worktree add --detach ../stump-restore <adapted-commit>
+cd ../stump-restore
+```
+
+Use an absolute archive path outside the destination checkout, or place an
+archive copy in its `exports/` directory. Run these commands in the destination,
+with the archived owner's email and a free port:
+
+```sh
+rer install
+rer import --input /absolute/path/to/stump-before-upgrade.rer --yes
+rer export --output /absolute/path/to/stump-restored.rer
+node scripts/stump/archive-inspect.mjs /absolute/path/to/stump-before-upgrade.rer /absolute/path/to/stump-restored.rer
+rer setup --owner-email owner@example.com --port 8790
+rer dev
+```
+
+Import applies the destination's declared migrations and refuses an occupied
+installation. Run it before `rer setup` or `rer dev`, which would create an
+owner. Compare archives before signing in or changing records; the comparison
+checks record contents, objects and schema while allowing a new export timestamp.
+Exports made before provider-generation normalization may differ on the first
+round trip. The current policy keeps that installation-local counter stable in
+archives and revokes old login links on import. A schema-changing upgrade can
+also add fields and change the fingerprint. Inspect the inventories
+and check representative records in the app in those cases.
+
+Open the destination's private sign-in link as the archived owner. Check the
+team, draft history and any custom fields. Active teammates sign in again with
+their existing roles. In **Settings › Team**, use **Renew invitation** for
+anyone still waiting to sign in. Reconnect accounts and integrations, re-enter
+private settings, issue fresh agent credentials and review paused posts before
+rescheduling them. [Team sign-in and role checks](/docs/team)
+
+Use the app's **Settings › Import** for reviewed record imports, such as venue
+lists and Buffer history. The `.rer` archive restores an installation through
+the CLI. The commands above use local storage. [Upgrade and rollback](/docs/upgrade)
 
 ## Erase a person
 

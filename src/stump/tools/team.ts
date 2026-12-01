@@ -90,7 +90,8 @@ export const teamTools: StumpTool[] = [{
         if (member) refuse('already_member', { person_id: member.id })
         // The person is Base's operator for this email, invited and holding nothing until they sign in (D-1).
         // Inviting someone already invited replaces the invitation, so the newest role and connection apply.
-        const id = await ctx.admin.invite({ email: address, displayName: String(args.display_name) }), now = ctx.now()
+        const now = ctx.now()
+        const id = await ctx.admin.invite({ email: address, displayName: String(args.display_name) })
         const invited = await ctx.db.prepare(`INSERT INTO stump_people(id,email,display_name,role,connection,disclosure_lines,status,invited_at,invited_by,invited_by_agent)
           VALUES(?,?,?,?,?,?,'invited',?,?,?)
           ON CONFLICT(id) DO UPDATE SET email=excluded.email,display_name=excluded.display_name,role=excluded.role,connection=excluded.connection,

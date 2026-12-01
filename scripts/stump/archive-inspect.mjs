@@ -1,5 +1,5 @@
-// Read the entire archive through the same authenticated-format reader as
-// restore. Keep the inventory and the record-content fingerprint off the row data.
+// Read the entire archive through the same integrity verifier as
+// restore. Report only the inventory and the record-content fingerprint.
 import { fileRecords } from '@runeditrun/rer/modules/portability/files'
 
 export async function inspectArchive(path) {
@@ -9,7 +9,8 @@ export async function inspectArchive(path) {
     if (record.kind === 'closing') closing = record
   }
   return {
-    format: manifest.version,
+    format: manifest.format,
+    version: manifest.version,
     exportedAt: manifest.exportedAt,
     contentHash: closing.contentHash,
     tables: Object.fromEntries(manifest.tables.map(({ name, count }) => [name, count])),

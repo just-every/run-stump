@@ -18,6 +18,15 @@ When adding data move-in, mount the shared door and build `/app/import` before
 publishing that workflow; do not add a separate importer. Follow Base's
 [door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
+## Maintain an adapted Stump
+
+Keep the upstream tag and your adapted commit with the archive. Follow
+[Upgrade an adapted Stump](docs/upgrade.md) and the
+[backup and restore drill](docs/data.md) before changing the data in place.
+Use [Team and roles](docs/team.md) to verify a narrower persona through Stump's
+normal sign-in and actions. The [Atlas Robotics example](examples/atlas-robotics/README.md)
+shows the source, migration and role changes together.
+
 ## Stump's source
 
 Stump's own code is under `src/stump/`. Read [src/stump/README.md](src/stump/README.md) before adding a tool, an action, a screen, a nav entry, a migration or an agent-surface entry: every action is declared once and runs through the person door (`/app/api/actions/<tool>`) and the MCP door (`/mcp`) alike.
@@ -92,7 +101,7 @@ owner and origin preserves the existing owner, data and exact private settings.
 Conflicting saved identity or origin reports an actionable recovery path.
 Review reset's exact removal inventory before confirmation. If data must be
 kept, back up this installation first; restore that archive
-only into an empty destination.
+only into an empty destination. Use the [Stump recovery drill](docs/data.md).
 
 Queue waits report their reason and live position while the command waits. Package mode has no queue status command.
 

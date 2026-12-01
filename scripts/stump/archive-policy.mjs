@@ -17,6 +17,12 @@ const reconnectPath = id => `/app/settings/accounts?reconnect=${encodeURICompone
 const RESTORED = 'Restored from an archive. Reconnect its account, then schedule it again.'
 
 const rows = {
+  oa_auth_settings(row) {
+    // Portability disables provider sign-in and drops its sessions and
+    // transactions. Its surviving generation is local bookkeeping. Use the
+    // same value on every export so restored record contents compare equal.
+    return { ...row, generation: 0 }
+  },
   oa_tokens(row) {
     // Keep admission history while making its sign-in and invitation links
     // unusable. Match the import fence, including imports of older archives.

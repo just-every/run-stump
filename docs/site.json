@@ -155,6 +155,12 @@
           "summary": "Take everything with you, restore it, and erase a person when they ask."
         },
         {
+          "slug": "upgrade",
+          "title": "Upgrade an adapted Stump",
+          "file": "upgrade.md",
+          "summary": "Rehearse a Stump release merge, restore the adapted data and verify the team's access."
+        },
+        {
           "slug": "pause",
           "title": "Pause",
           "file": "pause.md",

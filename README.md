@@ -18,6 +18,13 @@ What works today:
 
 [CONTRACT.md](CONTRACT.md) is the target contract, with each clause's status; [docs/](docs/) is the guide a person reads.
 
+## Adapt and maintain a copy
+
+See [Atlas Robotics](examples/atlas-robotics/README.md) for a runnable business
+adaptation. Use the [upgrade guide](docs/upgrade.md), the
+[backup and restore drill](docs/data.md), and the [team guide](docs/team.md)
+to test the copy as both the owner and a teammate.
+
 ## Run locally
 
 ```sh

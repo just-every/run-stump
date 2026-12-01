@@ -1,0 +1,326 @@
+diff --git a/migrations/core/0738_atlas_product_model_code.sql b/migrations/core/0738_atlas_product_model_code.sql
+new file mode 100644
+index 0000000..4f4b482
+--- /dev/null
++++ b/migrations/core/0738_atlas_product_model_code.sql
+@@ -0,0 +1 @@
++ALTER TABLE stump_products ADD COLUMN model_code TEXT;
+diff --git a/src/branding.json b/src/branding.json
+index 7bf083b..37518c9 100644
+--- a/src/branding.json
++++ b/src/branding.json
+@@ -1,4 +1,4 @@
+ {
+-  "name": "Stump",
+-  "primaryColor": "#0B8A60"
++  "name": "Atlas Robotics",
++  "primaryColor": "#2356AF"
+ }
+diff --git a/src/identity.ts b/src/identity.ts
+index 46bdfee..a58a5af 100644
+--- a/src/identity.ts
++++ b/src/identity.ts
+@@ -7,8 +7,8 @@ import site from '../deploy-site.json'
+ export const identity: EditionIdentity = {
+   product: branding.name,
+   deployment: branding.name,
+-  purpose: '{deployment} finds where your customers gather, shows up in your own voice and records what it brings in.',
+-  tagline: 'Find where your customers gather, show up in your own voice, and see what it brings in.',
++  purpose: '{deployment} coordinates warehouse robotics announcements, trade press outreach and field-team hand-offs.',
++  tagline: 'A communications desk for warehouse robotics releases, field notes and trade press.',
+   signInPath: '/signin',
+   // The run site `rer deploy --site` publishes (deploy-site.json).
+   runSite: `https://${site.domain}`,
+diff --git a/src/routes/app.compose.tsx b/src/routes/app.compose.tsx
+index 32fd6ed..a726edb 100644
+--- a/src/routes/app.compose.tsx
++++ b/src/routes/app.compose.tsx
+@@ -39,6 +39,7 @@ const blocking = (flags: Flag[]) => flags.filter(flag => flag.blocking)
+ const graphemes = (value: string) => [...new Intl.Segmenter().segment(value)].length
+
+ /** States in which a variant has left Compose, in the words its card shows. */
++const DEFAULT_SCHEDULE_ZONE = 'Europe/Berlin'
+ const GONE: Record<string, string> = { scheduled: 'Scheduled', posting: 'Posting', posted: 'Posted', partly_posted: 'Partly posted', uncertain: 'Sent, not confirmed', cancelled: 'Cancelled' }
+ /** What already went out, for the bar: "Already posted", or "2 already scheduled or posted". */
+ function goneWords(gone: Variant[]): string {
+@@ -100,8 +101,8 @@ function ComposePage() {
+   // A draft that names no account yet (an agent's, say) goes out from the account the person picks here.
+   const [postFrom, setPostFrom] = useState('')
+   // When it goes out: a wall-clock time in the zone the person schedules in (zones.ts), next hour by default.
+-  const [zone, setZone] = useState(deviceZone)
+-  const [when, setWhen] = useState(() => nextHour(deviceZone()))
++  const [zone, setZone] = useState(DEFAULT_SCHEDULE_ZONE)
++  const [when, setWhen] = useState(() => nextHour(DEFAULT_SCHEDULE_ZONE))
+   const [queueZones, setQueueZones] = useState<string[]>([])
+   const zoneSet = useRef(false)
+   function pickZone(next: string, remember = true) {
+@@ -377,7 +378,7 @@ function ComposePage() {
+           : <button className="st-button ink" type="button" disabled={busy} onClick={() => void schedule('schedule_master')}>
+             {alone ? 'Schedule' : held.length ? `Schedule ${variants.length - held.length} ${variants.length - held.length === 1 ? 'post' : 'posts'}` : 'Schedule all'} <Icon name="arrowRight" />
+           </button>}
+-        {schedules ? <WhenPicker value={when} zone={zone} zones={[...new Set([...queueZones, deviceZone(), ...US_ZONES.map(([id]) => id)])]} onChange={setWhen} onZone={pickZone} /> : null}
++        {schedules ? <WhenPicker value={when} zone={zone} zones={[...new Set([...queueZones, DEFAULT_SCHEDULE_ZONE, deviceZone(), ...US_ZONES.map(([id]) => id)])]} onChange={setWhen} onZone={pickZone} /> : null}
+         {held.length === variants.length || !schedules ? null : held.length
+           ? <span className="st-pill held">{held.length === 1 ? `${networkName(held[0]!.network)} variant holds alone` : `${held.length} variants hold`}</span>
+           : <button className="st-button quiet" type="button" disabled={busy} onClick={() => void schedule('queue')}>Add to queue</button>}
+diff --git a/src/routes/app.settings.brand.tsx b/src/routes/app.settings.brand.tsx
+index a67a6f4..f291bf2 100644
+--- a/src/routes/app.settings.brand.tsx
++++ b/src/routes/app.settings.brand.tsx
+@@ -44,6 +44,7 @@ function Proof({ proof }: { proof: unknown }) {
+ function BrandPage() {
+   const { item, master, claim: sentence } = Route.useSearch()
+   const navigate = useNavigate()
++  const [productSearch, setProductSearch] = useState('')
+   const { data, error, refresh } = useLoaded(async () => {
+     const [who, products, claims, voices, team, draft] = await Promise.all([
+       me(), runAction<{ items: Product[] }>('stump.brand.manage', { action: 'product_list' }), runAction<{ items: ClaimView[] }>('stump.brand.manage', { action: 'claim_list' }),
+@@ -74,6 +75,10 @@ function BrandPage() {
+     return result
+   }
+
++  const query = productSearch.trim().toLowerCase()
++  const matchingProducts = data?.products.filter(product =>
++    product.name.toLowerCase().includes(query) || product.model_code?.toLowerCase().includes(query))
++
+   return <HydrationUnit>
+     <section className="st-page st-drafting" aria-labelledby="brand-title">
+       <h1 id="brand-title" className="st-sr">Brand</h1>
+@@ -81,8 +86,12 @@ function BrandPage() {
+
+       <section className="st-card st-brand-products" aria-labelledby="products-title">
+         <h2 className="st-card-head" id="products-title"><Disc icon="box" />Products</h2>
+-        <ul className="st-list">{data?.products.map(product => <li className="st-kv" key={product.id}>
+-          <div className="st-name">{product.name}{product.other_names.length ? <div className="st-meta">also {product.other_names.join(', ')}</div> : null}</div>
++        <label className="st-field">Search products
++          <input type="search" value={productSearch} onChange={event => setProductSearch(event.target.value)} />
++        </label>
++        {query && matchingProducts?.length === 0 ? <p className="st-meta">No matching products.</p> : null}
++        <ul className="st-list">{matchingProducts?.map(product => <li className="st-kv" key={product.id}>
++          <div className="st-name">{product.name}{product.model_code ? <div className="st-meta">{product.model_code}</div> : null}{product.other_names.length ? <div className="st-meta">also {product.other_names.join(', ')}</div> : null}</div>
+           {editor ? <ProductProfile product={product} save={args => act({ action: 'product_update', product_id: product.id, ...args })} /> : <span className="st-meta">tone: {product.tone || 'not set'}{product.words_use.length ? ` · use: ${product.words_use.join(', ')}` : ''}{product.words_avoid.length ? ` · avoid: ${product.words_avoid.join(', ')}` : ''}</span>}
+         </li>)}</ul>
+         {editor ? <ProductForm open={data !== null && !data.products.length} busy={busy} onAdd={args => act({ action: 'product_create', ...args }, 'Product added')} /> : null}
+@@ -138,6 +147,7 @@ function ProductProfile({ product, save }: { product: Product; save: (args: Reco
+   const missing = details.filter(field => !shown.includes(field))
+   const described = details.some(field => field.value)
+   return <div className="st-profile">
++    <ProfileField label="Model code" product={product.name} value={product.model_code ?? ''} hint="e.g. AR-T400" maxLength={40} allowEmpty onSave={model_code => save({ model_code })} />
+     <div className="st-profile-tone">
+       <ProfileField label="tone" product={product.name} value={product.tone} hint="How it sounds" onSave={tone => save({ tone })} />
+       {words ? null : <button className="st-add-words st-add-words-inline" type="button" onClick={() => setOpen(true)}>Add words</button>}
+@@ -163,9 +173,9 @@ const joined = (items: string[]) => items.length > 1 ? `${items.slice(0, -1).joi
+  * reads as text and wraps onto as many lines as it needs at any width; an empty one is drawn as a field (SPEC 3.4) with a hint, so it
+  * reads as a place to type, never as a value. Each value is one line of text, so a line break typed or pasted becomes a space.
+  */
+-function ProfileField({ label, product, value, hint, focus = false, allowEmpty = false, onSave }: { label: string; product: string; value: string; hint: string; focus?: boolean; allowEmpty?: boolean; onSave: (value: string) => unknown }) {
++function ProfileField({ label, product, value, hint, focus = false, allowEmpty = false, maxLength, onSave }: { label: string; product: string; value: string; hint: string; focus?: boolean; allowEmpty?: boolean; maxLength?: number; onSave: (value: string) => unknown }) {
+   return <label className="st-inline">{label}:
+-    <textarea className={value ? undefined : 'st-profile-empty'} rows={1} defaultValue={value} placeholder={hint} aria-label={`${product} ${label}`} autoFocus={focus}
++    <textarea className={value ? undefined : 'st-profile-empty'} rows={1} maxLength={maxLength} defaultValue={value} placeholder={hint} aria-label={`${product} ${label}`} autoFocus={focus}
+       onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur() } }}
+       onBlur={event => { const next = event.target.value.replace(/\s*\n\s*/g, ' ').trim(); if (next !== value && (next || allowEmpty)) void onSave(next) }} />
+   </label>
+@@ -178,18 +188,18 @@ function Adder({ open, label, children }: { open: boolean; label: string; childr
+ }
+
+ function ProductForm({ open, busy, onAdd }: { open: boolean; busy: boolean; onAdd: (args: Record<string, unknown>) => Promise<unknown> }) {
+-  const empty = { name: '', description: '', audience: '', urls: '', other_names: '', tone: '', competitors: '', words_use: '', words_avoid: '' }
++  const empty = { name: '', model_code: '', description: '', audience: '', urls: '', other_names: '', tone: '', competitors: '', words_use: '', words_avoid: '' }
+   const [form, setForm] = useState(empty)
+-  const field = (name: keyof typeof form, label: string, placeholder = '') => <label className="st-field">{label}
+-    <input value={form[name]} placeholder={placeholder} onChange={event => setForm({ ...form, [name]: event.target.value })} /></label>
++  const field = (name: keyof typeof form, label: string, placeholder = '', maxLength?: number) => <label className="st-field">{label}
++    <input value={form[name]} placeholder={placeholder} maxLength={maxLength} onChange={event => setForm({ ...form, [name]: event.target.value })} /></label>
+   return <Adder open={open} label="Add product">{close => <form className="st-form" onSubmit={async event => {
+     event.preventDefault()
+-    const done = await onAdd({ name: form.name.trim(), ...(form.tone.trim() ? { tone: form.tone.trim() } : {}), ...(form.description.trim() ? { description: form.description.trim() } : {}),
++    const done = await onAdd({ name: form.name.trim(), model_code: form.model_code.trim() || null, ...(form.tone.trim() ? { tone: form.tone.trim() } : {}), ...(form.description.trim() ? { description: form.description.trim() } : {}),
+       ...(form.audience.trim() ? { audience: form.audience.trim() } : {}), urls: list(form.urls), other_names: list(form.other_names), competitors: list(form.competitors),
+       words_use: list(form.words_use), words_avoid: list(form.words_avoid) })
+     if (done) { setForm(empty); close() }
+   }}>
+-    {field('name', 'Name')}{field('description', 'What it is', 'Invoicing for freelancers')}{field('audience', 'Who it is for', 'US freelancers and small studios')}
++    {field('name', 'Name')}{field('model_code', 'Model code', 'AR-T400', 40)}{field('description', 'What it is', 'Invoicing for freelancers')}{field('audience', 'Who it is for', 'US freelancers and small studios')}
+     {field('urls', 'Links', 'https://example.com, comma separated')}{field('tone', 'Tone', 'plain, warm, exact')}{field('other_names', 'Other names', 'comma separated')}
+     {field('competitors', 'Compared with', 'comma separated')}{field('words_use', 'Words to use', 'comma separated')}{field('words_avoid', 'Words to avoid', 'comma separated')}
+     <button className="st-button primary" type="submit" disabled={busy || !form.name.trim()}>Add product</button>
+diff --git a/src/routes/app.setup.tsx b/src/routes/app.setup.tsx
+index c2e660f..2f1a2f2 100644
+--- a/src/routes/app.setup.tsx
++++ b/src/routes/app.setup.tsx
+@@ -1,3 +1,4 @@
++import branding from '../branding.json'
+ import { createFileRoute } from '@tanstack/react-router'
+ import { useState, type ReactNode } from 'react'
+ import { HydrationUnit } from '../base/hydration/unit'
+@@ -82,9 +83,9 @@ function SetupPage() {
+
+   return <HydrationUnit>
+     <div className="st-setup">
+-      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />Stump</a>
++      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
+       <img className="st-setup-plate" src="/art/stump-small.webp" alt="" width="180" height="116" />
+-      <h1>Set up Stump</h1>
++      <h1>Set up {branding.name}</h1>
+       <section className="st-setup-card" aria-label="Setup steps">
+         <ol className="st-setup-steps">
+           <li>
+@@ -93,7 +94,7 @@ function SetupPage() {
+               <h2>Company</h2>
+               {/* URL first (L5): the site fills the names below, which stay editable. */}
+               <label className="st-field">Company site
+-                <input value={site} placeholder="yourcompany.com" inputMode="url" autoComplete="url" maxLength={2048}
++                <input value={site} placeholder="atlas-robotics.example" inputMode="url" autoComplete="url" maxLength={2048}
+                   onChange={event => setSite(event.target.value)} onBlur={() => void readSite()} onKeyDown={event => { if (event.key === 'Enter') void readSite() }} />
+               </label>
+               {siteNote ? <p className="st-setup-note">{siteNote}</p> : null}
+diff --git a/src/stump/drafting/records.ts b/src/stump/drafting/records.ts
+index ec17f60..5eb960c 100644
+--- a/src/stump/drafting/records.ts
++++ b/src/stump/drafting/records.ts
+@@ -12,13 +12,13 @@ export const today = (now: number) => new Date(now).toISOString().slice(0, 10)
+ const text = (value: unknown) => typeof value === 'string' ? value : null
+
+ export interface ProductRecord {
+-  id: string; name: string; other_names: string[]; description: string | null; audience: string | null
++  id: string; name: string; other_names: string[]; description: string | null; audience: string | null; model_code: string | null
+   urls: string[]; competitors: string[]; words_use: string[]; words_avoid: string[]; tone: string
+   /** Its names count only written as recorded ("Rota", not "rota"). */
+   match_case: boolean; revision: number; updated_at: string | null
+ }
+ export const productRecord = (row: Row): ProductRecord => ({
+-  id: String(row.id), name: String(row.name), other_names: parse(row.names, []), description: text(row.description), audience: text(row.audience),
++  id: String(row.id), name: String(row.name), other_names: parse(row.names, []), description: text(row.description), audience: text(row.audience), model_code: text(row.model_code),
+   urls: parse(row.urls, []), competitors: parse(row.competitors, []), words_use: parse(row.use_words, []),
+   words_avoid: parse(row.avoid_words, []), tone: (() => { const tone = parse<unknown>(row.tone, ''); return typeof tone === 'string' ? tone : '' })(),
+   match_case: Number(row.match_case ?? 0) === 1, revision: Number(row.revision), updated_at: iso(row.updated_at),
+diff --git a/src/stump/drafting/view.ts b/src/stump/drafting/view.ts
+index 972f976..417e88d 100644
+--- a/src/stump/drafting/view.ts
++++ b/src/stump/drafting/view.ts
+@@ -8,7 +8,7 @@ export interface Variant { item_id: string; network: string | null; account_id:
+ export interface MasterPreview { master: Master; items: Variant[]; total: number }
+ export interface ClaimFinding { status: 'matched' | 'unmatched' | 'banned' | 'stale' | 'number_mismatch'; claim_id?: string; text: string; expected?: string[]; found?: string[]; reason?: string; review_on?: string }
+ export interface Check { passed: boolean; claims: ClaimFinding[]; flags: Flag[]; disclosure: { required: boolean; status: string }; duplicates: Array<{ id: string; kind: string }> }
+-export interface Product { id: string; name: string; other_names: string[]; description: string | null; audience: string | null; urls: string[]; tone: string; competitors: string[]; words_avoid: string[]; words_use: string[]; match_case: boolean }
++export interface Product { id: string; name: string; other_names: string[]; description: string | null; audience: string | null; model_code: string | null; urls: string[]; tone: string; competitors: string[]; words_avoid: string[]; words_use: string[]; match_case: boolean }
+ export interface ClaimView { id: string; product_id: string | null; kind: 'allowed' | 'banned' | 'comparative'; text: string; proof: unknown; owner_id: string; review_on: string | null; reason: string | null; competitor: string | null; source_url: string | null; source_date: string | null; stale: boolean }
+ export interface VoiceView { id: string; person_id: string; name: string; do: string[]; dont: string[]; state: string; sample_count: number }
+
+diff --git a/src/stump/tools/brand.ts b/src/stump/tools/brand.ts
+index 74c84de..05a36db 100644
+--- a/src/stump/tools/brand.ts
++++ b/src/stump/tools/brand.ts
+@@ -21,9 +21,9 @@ const proof = { anyOf: [{ type: 'string', minLength: 1, maxLength: 2048 }, { typ
+ // A description or audience can be cleared with null.
+ const clearable = { type: ['string', 'null'], minLength: 1, maxLength: 1000 }
+ // match_case: the product's names count only written as recorded ("Rota", never "a month rota"), for a name that is also an everyday word.
+-const productFields = { name: short, other_names: words(20, 120), description: clearable, audience: clearable, urls: words(10, 2048), competitors: words(20, 120),
++const productFields = { name: short, model_code: { type: ['string', 'null'], maxLength: 40 }, other_names: words(20, 120), description: clearable, audience: clearable, urls: words(10, 2048), competitors: words(20, 120),
+   words_use: words(50, 60), words_avoid: words(50, 60), tone: { type: 'string', minLength: 1, maxLength: 280 }, match_case: { type: 'boolean' } }
+-const PROFILE_KEYS = ['name', 'other_names', 'description', 'audience', 'urls', 'competitors', 'words_use', 'words_avoid', 'tone', 'match_case'] as const
++const PROFILE_KEYS = ['name', 'model_code', 'other_names', 'description', 'audience', 'urls', 'competitors', 'words_use', 'words_avoid', 'tone', 'match_case'] as const
+ /** A word list as stored: trimmed, without blanks or repeats. */
+ const wordList = (value: unknown) => [...new Set(((value as string[] | undefined) ?? []).map(word => word.trim()).filter(Boolean))]
+
+@@ -98,10 +98,10 @@ export const brandTools: StumpTool[] = [{
+       summary: args => ({ target: { name: `Add product ${String(args.name)}` } }),
+       async run(args, ctx) {
+         const productId = crypto.randomUUID(), now = ctx.now()
+-        await ctx.db.prepare(`INSERT INTO stump_products(id,name,names,description,audience,urls,competitors,use_words,avoid_words,tone,match_case,created_by,created_at,updated_at)
+-          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(productId, String(args.name).trim(), JSON.stringify(args.other_names ?? []), args.description ?? null, args.audience ?? null,
++        await ctx.db.prepare(`INSERT INTO stump_products(id,name,names,description,audience,urls,competitors,use_words,avoid_words,tone,match_case,created_by,created_at,updated_at,model_code)
++          VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(productId, String(args.name).trim(), JSON.stringify(args.other_names ?? []), args.description ?? null, args.audience ?? null,
+             JSON.stringify(args.urls ?? []), JSON.stringify(args.competitors ?? []), JSON.stringify(wordList(args.words_use)), JSON.stringify(wordList(args.words_avoid)),
+-            JSON.stringify(args.tone ?? ''), args.match_case === true ? 1 : 0, ctx.person.id, now, now).run()
++            JSON.stringify(args.tone ?? ''), args.match_case === true ? 1 : 0, ctx.person.id, now, now, typeof args.model_code === 'string' ? args.model_code.trim() || null : null).run()
+         ctx.emit('product.created', `stump://products/${productId}`)
+         return product(ctx, productId)
+       },
+@@ -116,17 +116,21 @@ export const brandTools: StumpTool[] = [{
+         // A changed profile changes the next draft; drafts already written keep their text (STUMP-BRAND-001.4).
+         const given = Object.fromEntries(PROFILE_KEYS.filter(key => args[key] !== undefined).map(key => [key, key.startsWith('words_') ? wordList(args[key]) : args[key]]))
+         const next = { ...current, ...given } as typeof current
+-        await ctx.db.prepare(`UPDATE stump_products SET name=?,names=?,description=?,audience=?,urls=?,competitors=?,use_words=?,avoid_words=?,tone=?,match_case=?,revision=revision+1,updated_at=? WHERE id=?`)
++        await ctx.db.prepare(`UPDATE stump_products SET name=?,names=?,description=?,audience=?,urls=?,competitors=?,use_words=?,avoid_words=?,tone=?,match_case=?,model_code=?,revision=revision+1,updated_at=? WHERE id=?`)
+           .bind(String(next.name).trim(), JSON.stringify(next.other_names), next.description, next.audience, JSON.stringify(next.urls), JSON.stringify(next.competitors),
+-            JSON.stringify(next.words_use), JSON.stringify(next.words_avoid), JSON.stringify(next.tone), next.match_case ? 1 : 0, ctx.now(), current.id).run()
++            JSON.stringify(next.words_use), JSON.stringify(next.words_avoid), JSON.stringify(next.tone), next.match_case ? 1 : 0, next.model_code?.trim() || null, ctx.now(), current.id).run()
+         return product(ctx, current.id)
+       },
+     },
+     product_list: {
+-      roles: EVERYONE, read: true,
++      roles: EVERYONE, read: true, properties: { product_query: short },
+       classify: () => standard(0),
+-      async run(_args, ctx) {
+-        const [products, settings] = await ctx.db.batch([ctx.db.prepare('SELECT * FROM stump_products ORDER BY name,id'), ctx.db.prepare('SELECT company_names FROM stump_drafting_settings WHERE id=1')])
++      async run(args, ctx) {
++        const query = typeof args.product_query === 'string' ? args.product_query.trim().toLowerCase() : ''
++        const list = query
++          ? ctx.db.prepare("SELECT * FROM stump_products WHERE instr(lower(name), ?) OR instr(lower(coalesce(model_code, '')), ?) ORDER BY name,id").bind(query, query)
++          : ctx.db.prepare('SELECT * FROM stump_products ORDER BY name,id')
++        const [products, settings] = await ctx.db.batch([list, ctx.db.prepare('SELECT company_names FROM stump_drafting_settings WHERE id=1')])
+         const items = (products!.results as Row[]).map(productRecord)
+         return { items, total: items.length, company_names: parse<string[]>((settings!.results as Row[])[0]?.company_names, []) }
+       },
+diff --git a/src/stump/ui/styles.ts b/src/stump/ui/styles.ts
+index 6835e22..2069a65 100644
+--- a/src/stump/ui/styles.ts
++++ b/src/stump/ui/styles.ts
+@@ -1,3 +1,4 @@
++import branding from '../../branding.json'
+ // The signed-in app's look, all in tokens (final design SPEC §3). Screens use
+ // these st-* classes and --stump-* tokens and never their own colours. Every
+ // class and token name here is a public contract other screens build on:
+@@ -13,7 +14,7 @@ export const appStyles = `
+   --stump-body: #3B3933;
+   --stump-hairline: #E6EAEE;
+   --stump-paper-line: #E8E3D6;
+-  --stump-emerald: #0B8A60;
++  --stump-emerald: ${branding.primaryColor};
+   --stump-emerald-text: #08724F;
+   --stump-emerald-tint: #E7F0E8;
+   --stump-focus-tint: #F1F7F3;
+diff --git a/tests/stump/atlas.test.mjs b/tests/stump/atlas.test.mjs
+new file mode 100644
+index 0000000..6aedaca
+--- /dev/null
++++ b/tests/stump/atlas.test.mjs
+@@ -0,0 +1,22 @@
++import assert from 'node:assert/strict'
++import { after, before, test } from 'node:test'
++import { stump } from './instance.mjs'
++
++let app
++before(async () => { app = await stump(); await app.owner() })
++after(() => app?.stop())
++
++test('Atlas model codes are optional, editable and searchable through the person door', async () => {
++  const product = args => app.action('owner', 'stump.brand.manage', args)
++  const legacy = await product({ action: 'product_create', name: 'Fleet Console' })
++  assert.equal(legacy.body.result.model_code, null)
++  const created = await product({ action: 'product_create', name: 'Tug 400', model_code: ' AR-T400 ' })
++  assert.equal(created.status, 200)
++  const { id } = created.body.result
++  assert.equal(created.body.result.model_code, 'AR-T400')
++  assert.deepEqual((await product({ action: 'product_list', product_query: 't400' })).body.result.items.map(item => item.id), [id])
++  assert.deepEqual((await product({ action: 'product_list', product_query: '%' })).body.result.items, [])
++  assert.equal((await product({ action: 'product_update', product_id: id, model_code: null })).body.result.model_code, null)
++  assert.deepEqual((await product({ action: 'product_list', product_query: 't400' })).body.result.items, [])
++  assert.equal((await product({ action: 'product_list', product_query: 'tug' })).body.result.items[0].id, id)
++})
+diff --git a/tests/stump/setup.test.mjs b/tests/stump/setup.test.mjs
+index 8af651b..daa64a0 100644
+--- a/tests/stump/setup.test.mjs
++++ b/tests/stump/setup.test.mjs
+@@ -25,7 +25,7 @@ test('first-run setup goes on to Stump\'s steps, and the company site names the
+   assert.equal(confirmed.headers.get('location'), '/app/setup')
+   const page = await app.request('owner', '/app/setup')
+   assert.equal(page.status, 200)
+-  assert.match(await page.text(), /Set up Stump/)
++  assert.match(await page.text(), /Set up Atlas Robotics/)
+
+   // URL first: the site's own name prefills the company and the product; the owner saves them as they stand.
+   const read = await app.action('owner', 'stump.brand.manage', { action: 'site_read', url: 'synthetic-stump-1.example' })
