@@ -72,7 +72,8 @@ export async function calendarRange(args: Args, ctx: ActionContext): Promise<Cal
   // The installation has one company's D1. Posters get only their own entries
   // and cannot learn the handle or ID of an account they don't own (STUMP-TEAM-001).
   const { results } = await ctx.db.prepare(`WITH entries AS (${ENTRIES}), visible AS (
-    SELECT e.id,e.source,e.state,e.at,substr(e.text,1,280) AS text,a.id AS account_id,a.handle AS account_handle,
+    SELECT e.id,e.source,e.state,e.at,substr(e.text,1,280) AS text,
+      CASE WHEN ?3 IS NULL THEN e.account_id ELSE a.id END AS account_id,a.handle AS account_handle,
       e.network,e.person_id,p.display_name AS person_name,e.venue_id,v.name AS venue_name,
       e.product_id,b.name AS product_name,e.campaign,e.revision,a.owner_kind,a.owner_person_id,a.state AS account_state
     FROM entries e

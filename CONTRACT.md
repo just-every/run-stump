@@ -2666,9 +2666,9 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 13 | 29 | 8 | 50 |
+| Published | 13 | 30 | 7 | 50 |
 | Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2711,7 +2711,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-DRAFT-003` | Revisions and comments | published | partial | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A06 | Comments and mentions on revisions (point 2) are not built. |
 | `STUMP-DRAFT-004` | Network previews | published | partial | `agent-surface.json` journey steps preview; held-out acceptance A12 | Link cards and the LinkedIn "see more" mark in previews (points 1 and 2) are not built. Thread parts in the preview (point 3) are built and not proven. |
 | `STUMP-DRAFT-006` | AI provider, cost and failure | published | partial | `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; held-out acceptance A05, A06 | AI cost by person, product and month (point 4) is not shown. |
-| `STUMP-PLAN-001` | Content calendar | published | missing | | Not built: no month, week or list calendar. |
+| `STUMP-PLAN-001` | Content calendar | published | partial | `tests/stump/calendar.test.mjs` covers view agreement, all five filters, shared-limit refusal, persistent rescheduling and schedule history at 1440 and 390. | Exact-candidate Verify judgement with failing-mutation evidence is pending. |
 | `STUMP-PLAN-002` | Posting slots and good times | published | partial | `agent-surface.json` journey steps slots-x, x-queue; `src/stump/publish/slots.ts`; held-out acceptance A11 | Slots across a daylight-saving change (point 2) are not proven, and suggested slots (point 3) are not built. |
 | `STUMP-INBOX-001` | Replies and mentions on own accounts | published | partial | `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; held-out acceptance A16 | Bluesky, Mastodon and LinkedIn page items (point 1) and direct messages (point 2) are not built. Markup shown as text (point 5) is not proven. |
 | `STUMP-INBOX-002` | Answering people who engaged first | published | partial | `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; `agent-surface.json` journey steps inbox-reply, inbox-ai-reply; held-out acceptance A16 | Replies on Bluesky (point 1) and direct messages (point 6) are not built. |

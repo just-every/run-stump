@@ -75,11 +75,11 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
   }
   const sentTo = email => mail.filter(message => message.personalizations?.some(item => item.to?.some(to => to.email === email)))
   /** Signs in through the newest sign-in or invitation link mailed to this address; 303 means signed in. */
-  async function signIn(who, email) {
+  async function signIn(who, email, confirm = async body => (await request(who, '/auth/confirm', { method: 'POST', body: JSON.stringify(body) })).status) {
     const text = sentTo(email).at(-1)?.content?.map(part => part.value).join('\n') ?? ''
     const token = text.match(/\/auth\/confirm\?token=([A-Za-z0-9_-]+)/)?.[1]
     if (!token) return 0
-    return (await request(who, '/auth/confirm', { method: 'POST', body: JSON.stringify({ token }) })).status
+    return confirm({ token })
   }
   const action = (who, tool, args) => json(who, `/app/api/actions/${tool}`, args)
   async function mcp(token, name, args) {

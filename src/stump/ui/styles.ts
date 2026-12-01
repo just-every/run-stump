@@ -870,16 +870,6 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 }
 
 /* Content calendar */
-.st-calendar {
-  --stump-calendar-green: #087955;
-  --stump-calendar-blue: #3565A2;
-  --stump-calendar-plum: #854C94;
-  --stump-calendar-gold: #8E650E;
-  --stump-calendar-rust: #AE4E25;
-  --stump-calendar-indigo: #5E50A2;
-  --stump-calendar-teal: #247880;
-  --stump-calendar-rose: #A04462;
-}
 .st-calendar-controls, .st-calendar-header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: end; gap: 12px; margin-bottom: 20px; }
 .st-calendar-controls [aria-pressed="true"] { background: var(--stump-emerald-tint); border-color: var(--stump-emerald-tint); }
 .st-calendar-filters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
@@ -896,16 +886,10 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-calendar-day > h3 { margin: 0 0 6px; font-size: var(--stump-size-small); font-weight: 600; }
 .st-calendar-days.week .st-calendar-day { min-height: 180px; }
 .st-calendar-days.list .st-calendar-day { padding: 12px; }
-.st-calendar-card { border: 1px solid var(--stump-line); border-inline-start: 3px solid var(--st-calendar-product, var(--stump-outline)); border-radius: 8px; padding: 6px; overflow-wrap: anywhere; }
+.st-calendar-card { border: 1px solid var(--stump-line); border-inline-start: 3px solid var(--stump-outline); border-radius: 8px; padding: 6px; overflow-wrap: anywhere; }
+.st-calendar-card[style] { border-inline-start-color: hsl(var(--st-calendar-product-hue, 0) var(--stump-calendar-saturation) var(--stump-calendar-lightness)); }
+.st-calendar { --stump-calendar-saturation: 52%; --stump-calendar-lightness: 39%; }
 .st-calendar-card + .st-calendar-card { margin-top: 6px; }
-.st-calendar-card[data-product-color="0"] { --st-calendar-product: var(--stump-calendar-green); }
-.st-calendar-card[data-product-color="1"] { --st-calendar-product: var(--stump-calendar-blue); }
-.st-calendar-card[data-product-color="2"] { --st-calendar-product: var(--stump-calendar-plum); }
-.st-calendar-card[data-product-color="3"] { --st-calendar-product: var(--stump-calendar-gold); }
-.st-calendar-card[data-product-color="4"] { --st-calendar-product: var(--stump-calendar-rust); }
-.st-calendar-card[data-product-color="5"] { --st-calendar-product: var(--stump-calendar-indigo); }
-.st-calendar-card[data-product-color="6"] { --st-calendar-product: var(--stump-calendar-teal); }
-.st-calendar-card[data-product-color="7"] { --st-calendar-product: var(--stump-calendar-rose); }
 .st-calendar-card:has(button:hover) { background: var(--stump-focus-tint); }
 .st-calendar-card-button { display: block; min-height: 44px; width: 100%; padding: 0; border: 0; text-align: start; font: inherit; color: inherit; background: none; cursor: pointer; }
 .st-calendar-card-button:focus-visible { outline: 2px solid var(--stump-focus); outline-offset: 3px; }

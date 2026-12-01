@@ -50,11 +50,11 @@ function options(field: Filter, items: CalendarEntry[]) {
 }
 
 // Keep the product's accent stable across date ranges, filters and views.
-function productColor(id: string | null) {
+function productHue(id: string | null) {
   if (!id) return undefined
-  let hash = 0
-  for (const char of id) hash = (Math.imul(31, hash) + char.codePointAt(0)!) >>> 0
-  return hash % 8
+  let hash = 2166136261
+  for (const char of id) hash = Math.imul(hash ^ char.codePointAt(0)!, 16777619)
+  return (hash >>> 0) * 360 / 2 ** 32
 }
 
 function CalendarCard({ entry, busy, onEdit }: { entry: CalendarEntry; busy: boolean; onEdit(entry: CalendarEntry): void }) {
@@ -63,7 +63,8 @@ function CalendarCard({ entry, busy, onEdit }: { entry: CalendarEntry; busy: boo
     <span className="st-calendar-card-text">{entry.text?.trim() || STATES[entry.state]}</span>
     <Parts className="st-calendar-card-meta" parts={[entry.product_name, entry.account_handle, entry.person_name, entry.venue_name, entry.campaign]} />
   </>
-  return <div className="st-calendar-card" data-calendar-entry={entryKey(entry)} data-product-color={productColor(entry.product_id)}>
+  return <div className="st-calendar-card" data-calendar-entry={entryKey(entry)}
+    style={{ '--st-calendar-product-hue': productHue(entry.product_id) } as CSSProperties}>
     {entry.can_reschedule ? <button type="button" className="st-calendar-card-button" disabled={busy} draggable={!busy}
       onDragStart={event => { event.dataTransfer.setData(DRAG_TYPE, entryKey(entry)); event.dataTransfer.effectAllowed = 'move' }}
       onClick={() => onEdit(entry)} aria-label={`Reschedule ${entry.text?.trim() || 'scheduled item'}`}>{content}</button> : content}
@@ -113,7 +114,8 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
   for (const entry of shown) byDay.get(entry.at.slice(0, 10))?.push(entry)
 
   async function move(entry: CalendarEntry, at: string) {
-    if (!entry.can_reschedule || busy || Date.parse(at) === Date.parse(entry.at)) return
+    if (!entry.can_reschedule || busy) return
+    if (Date.parse(at) === Date.parse(entry.at)) { setEditing(null); return }
     await run(async () => {
       const { item } = await runAction<{ item: { state: string } }>('stump.items.schedule', {
         action: 'schedule', item_id: entry.id, account_id: entry.account_id, at,
@@ -159,7 +161,7 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
     {error ? <p className="st-error" role="alert">{error} <button type="button" className="st-button small" onClick={() => void refresh()}>Retry</button></p> : null}
     {!data && !error ? <p className="st-meta" role="status">Loading calendar…</p> : null}
     {data && !shown.length ? <p className="st-meta" role="status">No items match this period and filters.</p> : null}
-    {data ? <div className={`st-calendar-days ${view}`} aria-label={`${VIEWS[view]} calendar`}>
+    {data ? <div className={`st-calendar-days ${view}`} role="group" aria-label={`${VIEWS[view]} calendar`}>
       {view === 'month' ? days.slice(0, 7).map((_, index) =>
         <span key={index} className="st-calendar-weekday" aria-hidden="true">{weekday.format(Date.UTC(2024, 0, 1 + index))}</span>) : null}
       {days.map((day, index) => {
