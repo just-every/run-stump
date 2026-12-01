@@ -2666,9 +2666,9 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Published | 13 | 29 | 8 | 50 |
+| Published | 13 | 30 | 7 | 50 |
 | Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2717,7 +2717,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-INBOX-002` | Answering people who engaged first | published | partial | `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; `agent-surface.json` journey steps inbox-reply, inbox-ai-reply; held-out acceptance A16 | Replies on Bluesky (point 1) and direct messages (point 6) are not built. |
 | `STUMP-IMPORT-001` | Buffer | published | done | `tests/stump/data.test.mjs` "switching from Buffer: a dry run, sent posts to the ledger, schedules to slots, queued posts paused until released, a rerun that changes nothing, and an Undo that keeps only edits"; held-out acceptance A04 | |
 | `STUMP-IMPORT-002` | Typefully | published | missing | | Not built: no Typefully import. |
-| `STUMP-IMPORT-006` | Listening tools | published | missing | | Not built: no Brand24, Syften, Octolens or F5Bot import. |
+| `STUMP-IMPORT-006` | Listening tools | published | partial | `tests/stump/brand24.test.mjs` “Brand24 Excel mentions arrive in Listening after review, stay in their installation, and can be undone” | Brand24 Excel mention history ships. Keyword setup and the Syften, Octolens and F5Bot importers remain open. |
 | `STUMP-TRUTH-001` | No personas | published | partial | `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `tests/stump/team.test.mjs` "an agent credential acts for its person with exactly their role, follows role changes and ends when revoked"; held-out acceptance A01, A17 | Imported persona rows and pending invitations (point 2) are not built. The refusals are listed in /docs/refusals, not /docs/agents (point 6). |
 | `STUMP-TRUTH-002` | Disclosure enforced | published | done | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A17 | |
 | `STUMP-TRUTH-003` | No features for platform-banned acts | published | partial | `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `agent-surface.json`; held-out acceptance A18 | Launch plans (point 3) are not built, and the docs give each refusal's source without its read date (point 6). |

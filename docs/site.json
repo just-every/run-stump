@@ -92,6 +92,12 @@
           "summary": "Invite people with a role and their connection to the company."
         },
         {
+          "slug": "switch-from-brand24",
+          "title": "Switch from Brand24",
+          "file": "switch-from-brand24.md",
+          "summary": "Bring a Brand24 Mentions Excel report into Listening."
+        },
+        {
           "slug": "switch-from-buffer",
           "title": "Switch from Buffer",
           "file": "switch-from-buffer.md",

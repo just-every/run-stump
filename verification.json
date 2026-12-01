@@ -33,7 +33,7 @@
         "pnpm run build",
         "node --test tests/stump/team.test.mjs tests/stump/mail-off.test.mjs",
         "node --test tests/stump/venues.test.mjs tests/stump/handoffs.test.mjs",
-        "node --test tests/stump/watches.test.mjs",
+        "node --test tests/stump/watches.test.mjs tests/stump/brand24.test.mjs",
         "node --test tests/stump/ledger-stack.test.mjs",
         "node --test tests/stump/inbox.test.mjs",
         "node --test tests/stump/accounts.test.mjs tests/stump/drafting.test.mjs",

@@ -1,0 +1,90 @@
+import { useState, type FormEvent } from 'react'
+import { FilePick, PanelTitle, useLoaded } from '../../ui/kit.tsx'
+import { applyPlan, importStatus, ImportError, planFile, undoPlan, type ImportSourceId, type Plan } from '../../venues/ui/importer.ts'
+
+const SOURCE = 'brand24' as ImportSourceId
+const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+
+function explain(error: unknown): string {
+  if (error instanceof ImportError) {
+    if (typeof error.details.reason === 'string') return error.details.reason
+    return `The import could not finish (${error.code.replaceAll('_', ' ')}).`
+  }
+  return error instanceof Error ? error.message : 'The import could not finish. Try again.'
+}
+
+export function Brand24Import() {
+  const { data, refresh } = useLoaded(() => importStatus(SOURCE))
+  const [file, setFile] = useState<string | null>(null)
+  const [plan, setPlan] = useState<Plan | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [message, setMessage] = useState<string | null>(null)
+  const lastImport = data?.head?.planId
+  const changes = plan?.differences ?? { additions: [], replacements: [] }
+  const adding = changes.additions.filter(key => JSON.parse(key)[0] === 'finding').length
+  const updating = changes.replacements.filter(key => JSON.parse(key)[0] === 'finding').length
+  const canApply = plan && !plan.applied && (adding > 0 || updating > 0)
+
+  async function run(work: () => Promise<void>) {
+    setBusy(true)
+    setError(null)
+    setMessage(null)
+    try { await work() } catch (cause) { setError(explain(cause)) } finally { setBusy(false) }
+  }
+
+  async function review(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const chosen = new FormData(event.currentTarget).get('file')
+    if (chosen instanceof File && chosen.size) await run(async () => {
+      setPlan(await planFile(SOURCE, chosen))
+      setFile(null)
+    })
+  }
+
+  async function reverse(planId: string) {
+    for (let round = 0; round < 200; round++) {
+      const answer = await undoPlan(SOURCE, planId)
+      if (!answer.job || answer.job.state === 'undone' || answer.job.state === 'rolled_back') return answer.kept ?? []
+    }
+    throw new ImportError('undo_incomplete')
+  }
+
+  return <section className="st-card st-buffer" aria-labelledby="brand24-import-title">
+    <PanelTitle icon="arrows" id="brand24-import-title">Switch from Brand24</PanelTitle>
+    <p className="st-meta">Bring a Brand24 Mentions Excel report into Listening.</p>
+    {!plan ? <form onSubmit={review} className="st-spaced">
+      <div className="st-actions st-buffer-pick">
+        <FilePick name="file" label="Choose the Brand24 Excel report" accept=".xlsx" named onChosen={setFile} />
+        <button className="st-button primary" type="submit" disabled={busy || !file}>{busy ? 'Reading…' : 'Review import'}</button>
+      </div>
+      {lastImport ? <div className="st-actions st-spaced">
+        <button className="st-button" type="button" disabled={busy} onClick={() => void run(async () => {
+          const kept = await reverse(lastImport)
+          setMessage(kept.length ? `Import undone. Kept ${count(kept.length, 'record')} edited or used since.` : 'Import undone.')
+          await refresh()
+        })}>Undo last import</button>
+      </div> : null}
+    </form> : <div className="st-spaced">
+      <p className="st-name">{canApply ? `${count(adding, 'new mention')} and ${count(updating, 'updated mention')}` : 'No mentions to add or update.'}</p>
+      {plan.changes.some(change => change.conflict) ? <p className="st-meta">Mentions changed in Stump keep their current values.</p> : null}
+      {plan.rejected.length ? <><h3>Skipped rows</h3><ul className="st-list">
+        {plan.rejected.map(row => <li className="st-row" key={row.sourceId}>{row.reason}</li>)}
+      </ul></> : null}
+      <div className="st-actions st-spaced">
+        {canApply ? <button className="st-button primary" type="button" disabled={busy} onClick={() => void run(async () => {
+          await applyPlan(SOURCE, plan)
+          setPlan(null)
+          setMessage('Import complete. Open Listening to see your Brand24 history.')
+          await refresh()
+        })}>{busy ? 'Applying…' : 'Apply import'}</button> : null}
+        <button className="st-button" type="button" disabled={busy} onClick={() => void run(async () => {
+          if (!plan.applied) await reverse(plan.planId)
+          setPlan(null)
+        })}>{canApply ? 'Cancel' : 'Close'}</button>
+      </div>
+    </div>}
+    {message ? <p className="st-note" role="status">{message}</p> : null}
+    {error ? <p className="st-error" role="alert">{error}</p> : null}
+  </section>
+}

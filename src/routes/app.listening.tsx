@@ -19,7 +19,7 @@ export const Route = createFileRoute('/app/listening')({
 })
 
 const key = () => crypto.randomUUID()
-const KINDS: Record<string, string> = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon' }
+const KINDS: Record<string, string> = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon', brand24: 'Brand24' }
 const NEW_WATCH = '+new'
 const kindsOf = (watch: WatchView) => [...new Set(watch.sources.map(source => KINDS[source.kind]))].join(', ') || 'No sources yet'
 
@@ -198,7 +198,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
     {may || !focal ? <MoreMenu items={[
       ...(focal ? [] : [{ label: 'Open thread ↗', run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
       ...(may ? [{ label: watch.muted ? 'Unmute watch' : 'Mute watch', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'mute', watch_id: watch.id, muted: !watch.muted, idempotency_key: key() })); await onChange() } }] : []),
-      ...(may && finding.author ? [{ label: 'Block author', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'block_author', watch_id: watch.id, handle: finding.author, source: finding.source, idempotency_key: key() })); await onChange() } }] : []),
+      ...(may && finding.author && finding.source !== 'brand24' ? [{ label: 'Block author', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'block_author', watch_id: watch.id, handle: finding.author, source: finding.source, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && finding.routes.includes('dismiss') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
     ]} /> : <span />}
   </li>

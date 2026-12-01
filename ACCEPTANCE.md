@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -794,7 +794,7 @@ Core · published · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-
 
 #### STUMP-IMPORT-006 — Listening tools
 
-Core · published · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
+Core · published · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
 **Requirement.** Stump imports keyword setups and mention history from Brand24, Syften, Octolens and F5Bot exports: watches with their terms, and mentions as findings with their links and dates. Mentions from Reddit keep only their links unless a licensed supplier covers them.
 
@@ -804,8 +804,8 @@ Core · published · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-
 3. Reddit mentions without a supplier keep only their links.
 4. Running the import again changes nothing.
 
-**Evidence.** None.
-**Gap.** Not built: no Brand24, Syften, Octolens or F5Bot import.
+**Evidence.** `tests/stump/brand24.test.mjs` “Brand24 Excel mentions arrive in Listening after review, stay in their installation, and can be undone”
+**Gap.** Brand24 Excel mention history ships. Keyword setup and the Syften, Octolens and F5Bot importers remain open.
 
 ### Refusals by design
 

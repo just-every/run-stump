@@ -14,7 +14,7 @@ import { canonicalUrl, type Finding } from '../lib/discovery/index.ts'
 /** The sources findings come from, each a key an engager's handle is named by. */
 export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon'] as const
 /** Where an erased author is kept out: the finding sources, and X, whose inbox reads a thread's earlier posts. */
-export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x'] as const
+export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x', 'brand24'] as const
 const CHUNK = 80
 const PREFIX = 'stump-erasure\u0000'
 
@@ -83,7 +83,7 @@ export async function erasedAuthors(db: D1Database, source: string, authors: Arr
 }
 
 /** The findings of a run that belong to an erased post or an erased author on their source. */
-export async function erasedAmong(db: D1Database, findings: Finding[]): Promise<Set<Finding>> {
+export async function erasedAmong<T extends Pick<Finding, 'url' | 'author' | 'author_id'> & { source: string }>(db: D1Database, findings: T[]): Promise<Set<T>> {
   if (!findings.length) return new Set()
   const key = await erasureKey(db, false)
   const marks = await Promise.all(findings.map(async finding => ({ finding, keys: await forms(key, canonicalUrl(finding.url)) })))

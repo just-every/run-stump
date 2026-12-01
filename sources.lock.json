@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2147b3c9f2aed8e206a9ecfffb470a3fb5236944e314170edd0ab1d7f7d4e352",
+      "sha256": "0a97ae7d263a040c77fc1771fcedd058d2b65d1544143be4cf1449084ba237cd",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "122441ac8a98c8d714cc76bab79f2f27814eed7a501ad74f791233b0fbb21f71",
+      "sha256": "30131f1e5ebaec8fd91f4a294149a2d967133b80914ba4a5dee64b22bea1e269",
       "executable": false
     },
     "deploy-demo.json": {
@@ -526,11 +526,15 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "d337b52ac12ffb21164f9a8ce76576427e3de81aa1c0654cd33bde67e21c7707",
+      "sha256": "7ac336413e522bbb4ce418040f91fcc628af32da7ed91a2cd5cd80b2109ce3e6",
       "executable": false
     },
     "docs/stack.md": {
       "sha256": "140ca5eacecf27f13d493be60daa84bd6401e0bba4c41a5ed8b3b939a7c2de0d",
+      "executable": false
+    },
+    "docs/switch-from-brand24.md": {
+      "sha256": "691887b103c5ff70173df075636c27424f47cfcd6abf7857f192d88c76efda21",
       "executable": false
     },
     "docs/switch-from-buffer.md": {
@@ -789,6 +793,10 @@
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
       "executable": false
     },
+    "migrations/core/0739_stump_brand24_import.sql": {
+      "sha256": "477181dfef2a48dc2a3d6214ee37d16174d113ca531b217f1e899e228384bfa9",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "50fec796269349e4ddc68851495e7a991b0ccd42bfccd015c7318a6df6ffeb60",
       "executable": false
@@ -802,7 +810,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "12d6bbbf984c8400a266874c8a6e206bd235016935f2333ecf4c90ee1948d364",
+      "sha256": "f54cee74fa0e352a111160bc636fc09b5f558cb4c2bca07869bbb5c8f1ba33a8",
       "executable": false
     },
     "packaging.json": {
@@ -810,7 +818,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "426b429a3527c4af88f37bb6f87e61bb251424dd1b35943515e9559b01669e3e",
+      "sha256": "3607bf3a6b4f0f89487ca439cff91d797d9c69652e85ac29ebea4cc870a18664",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -3561,6 +3569,10 @@
       "sha256": "05057cec2b9bf70625df06d236277f9129732e6ea46fd431fc527204b9e2947f",
       "executable": false
     },
+    "src/routes/app.import.tsx": {
+      "sha256": "0b2e962689c955757d692cfefab896151fb7fc3333da5ae0579a6ae23dce5c45",
+      "executable": false
+    },
     "src/routes/app.inbox.tsx": {
       "sha256": "bbbf9d04391e38f915baed747e139e34a15fa6a10aea1f0bf96f7f9bc511ac92",
       "executable": false
@@ -3574,7 +3586,7 @@
       "executable": false
     },
     "src/routes/app.listening.tsx": {
-      "sha256": "8cd82627af6c7f569e4475af09283c4380c986b31bd30cc7aadea4e4633926ce",
+      "sha256": "497418b04d6c87da3c8db51b7094768a437d7948b34a5c758e639da3d72300f7",
       "executable": false
     },
     "src/routes/app.pause.tsx": {
@@ -3598,7 +3610,7 @@
       "executable": false
     },
     "src/routes/app.settings.import.tsx": {
-      "sha256": "c970b7d3cc79b9a877b830e0d06ba5b9e719a760266a710a5d28e2ed95508f46",
+      "sha256": "f8fca53d26d00a82d672dc0fdac034327d57001002592af50e601d95548e478f",
       "executable": false
     },
     "src/routes/app.settings.publishing.tsx": {
@@ -3630,7 +3642,7 @@
       "executable": false
     },
     "src/routeTree.gen.ts": {
-      "sha256": "9f1666c19ffe5ce8c1f71c9691b0c5c894c4f97b1a5ee34891b1313d1a5f0f32",
+      "sha256": "3690df998690207a1418ae760190b4536e50aa58cc32b3097834bf9f1257ba43",
       "executable": false
     },
     "src/server.dev.ts": {
@@ -3758,7 +3770,7 @@
       "executable": false
     },
     "src/stump/data/erase.ts": {
-      "sha256": "7e6a17d023d016578ba01268060de46ff4025f39fd0761db3be6418279eb6b4d",
+      "sha256": "c95661eab26543abfe7c471827fe9b8ae80bb03aa443043565b839a38940005b",
       "executable": false
     },
     "src/stump/data/erased-uploads.ts": {
@@ -3786,7 +3798,11 @@
       "executable": false
     },
     "src/stump/data/tombstones.ts": {
-      "sha256": "63b3db3ded4487e37754a18378b34566c97ed061d94c1fe9acf9783298cb7440",
+      "sha256": "9d820cb0d7bdaca9835da35101bd6bf7a0ddf9cd949e7cc5f42a2353e46ef88e",
+      "executable": false
+    },
+    "src/stump/data/ui/Brand24Import.tsx": {
+      "sha256": "3b3d7baf40f838efece89e77af8b5d91104f04507f4ab387819a19146bc4fefc",
       "executable": false
     },
     "src/stump/data/ui/BufferImport.tsx": {
@@ -3957,6 +3973,26 @@
       "sha256": "4b3e6742fdf6dc1bc73dda693a0f42a88acefeb33a028530199b47181607c37a",
       "executable": false
     },
+    "src/stump/imports/brand24-custody.ts": {
+      "sha256": "50342cadba0e57e072556d77a06c18ce018a84ce94f5328d24c5e63b0f032dc1",
+      "executable": false
+    },
+    "src/stump/imports/brand24-reader.ts": {
+      "sha256": "257a34217b97bed6329271f53862bc83a2b2efaaf740351bf1c15aed84cc141c",
+      "executable": false
+    },
+    "src/stump/imports/brand24-targets.ts": {
+      "sha256": "6f190fbf0718ec9e2d045e9399c3c5ce5e29b29edfcbc6746a3d341dca56c911",
+      "executable": false
+    },
+    "src/stump/imports/brand24-workbook.ts": {
+      "sha256": "e344346872fb77c55d224c6c84360aae65c46754c530af8853188f6e5a1c0683",
+      "executable": false
+    },
+    "src/stump/imports/brand24.ts": {
+      "sha256": "7a12fd961a0abfc6d0a9e94a63d1342dc8c44e87dd0f8060a37ca0c958045002",
+      "executable": false
+    },
     "src/stump/imports/buffer-ledger.ts": {
       "sha256": "5aa56bb8fe38c9fa41d9f0a9bc6a88eff988ba48b440c69a50106726e332d260",
       "executable": false
@@ -3970,7 +4006,7 @@
       "executable": false
     },
     "src/stump/imports/door.ts": {
-      "sha256": "c2aff250605af0986c93c2090c654af7cc8f1e7e3b8b039f93b2e94ce3934254",
+      "sha256": "290ad9e27225c2400067ee8a4cd591650dfdc54b848244f08eb94c2c051de831",
       "executable": false
     },
     "src/stump/inbox/engagement.ts": {
@@ -4897,12 +4933,20 @@
       "sha256": "29eb204a4ff1631492e825e7c2f921a2e639a59cb420efa64d2b77c9a5ec576d",
       "executable": false
     },
+    "tests/stump/brand24.test.mjs": {
+      "sha256": "3af5218effb54624927fd675a83ae1c2dc034d3ff9b03de4b4b413e6579382aa",
+      "executable": false
+    },
     "tests/stump/data.test.mjs": {
       "sha256": "3ea8848c2e27a02fd9d88c1c46cb6cf1eeec1260b2087c62d497cd7848283e59",
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {
       "sha256": "17f22dbd885f30924ceb1a7662bb2c097be5401a4a00af20e254fd674f8403c8",
+      "executable": false
+    },
+    "tests/stump/fixtures/brand24-mentions.xlsx": {
+      "sha256": "c6c4af77cdccce6b4d8788ec5f007494021feaac5876a16a0213dc1365acbaaf",
       "executable": false
     },
     "tests/stump/handoffs.test.mjs": {
@@ -4954,7 +4998,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "ccf6c46f11f2f779b719e1da534acf17fae6cf4a023f5cf094f2fdb5ef9f88b7",
+      "sha256": "28c1aa6f69c903c2d220be8c7b0b94e1b8253771146ca5c6200ded071e59d7d3",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
