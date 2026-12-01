@@ -7,15 +7,15 @@ preserving product checks, package pins and the stable `verify` aggregate.
 
 | Entry | Coverage |
 | --- | --- |
-| Branch push, pull request, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
+| Branch push, Verify dispatch | Push shards, unless qualified reuse or light coverage applies |
 | Monday and Thursday schedule | Nightly shards only |
-| Release tag beginning with `v` | Every push and nightly shard, always |
 | Nightly journeys dispatch | Every push and nightly shard |
 
-Verify retains unrestricted branch pushes and pull requests. Main's concurrency
-key contains its run ID, so main runs cannot replace one another. Other refs
-cancel superseded runs. Event names separate PR planning from its branch push
-producer and separate scheduled and manual runs.
+Stump uses branch pushes as its sole automatic verification trigger for commit
+events. Nightly journeys can still be dispatched for release verification.
+Main's concurrency key contains its run ID, so main runs cannot replace one
+another. Other refs cancel superseded runs. Event names keep scheduled and
+manual runs independent of branch pushes.
 
 The workflows use Ubuntu 24.04. Keep that image and the edition's exact Node,
 pnpm and frozen lockfile pins. The final aggregate requires successful planning
@@ -43,28 +43,19 @@ retains both arrays. Moving whole slow installer and README journey files to
 nightly changes scheduling, not local or release coverage. Empty nightly arrays
 produce an empty selection and skip matrix expansion safely.
 
-## Push evidence and integration trees
+## Push evidence
 
 The planner uses the current numeric workflow ID, workflow name, repository ID,
 repository name and exact commit SHA. Only another eligible push of that SHA
 can supply evidence. It selects the newest eligible push before inspecting its
 latest attempt and jobs. A newer failed, cancelled or incomplete push defeats
-an older green one. PRs, schedules and subset dispatches never supply push
-proof, even when their aggregates are green.
+an older green one. Only branch pushes can supply proof.
 
 A branch push produces `full-push-proof` only after full push coverage succeeds.
 Light and reused runs do not produce it. Tags cannot produce it. Reuse requires
 that proof, successful planning, every required push shard and the successful
 aggregate from the latest attempt. A green aggregate with skipped tests alone
 proves nothing. Skipped optional jobs are permitted; required jobs must succeed.
-
-A same-repository PR waits for its head branch's producer for a bounded period
-within the existing planning deadline. Missing or inaccessible evidence, lookup
-errors, a failed or cancelled producer, or an expired wait selects full coverage.
-Fork PRs run fully. The API run identity, PR head SHA and runner's tested merge
-SHA are handled separately. Both commits must be identifiable and have equal
-Git trees before head-push evidence can replace integration testing. A different
-or ambiguous merge tree runs fully.
 
 A child with one direct parent can reuse that parent's newest full push proof
 only when their Git trees match. The planner never searches earlier ancestors.
@@ -146,8 +137,7 @@ not a claim that the original nightly bytes were copied unchanged.
 
 The cache restore action uses lookup-only mode for `nightly-green-<full-sha>`;
 it does not download a marker. Only main's scheduled or manual complete nightly
-coverage can save it, after every selected shard succeeds. Branches and PRs
-cannot produce trusted markers. Tags always run all coverage and bypass lookup.
+coverage can save it, after every selected shard succeeds.
 
 An immutable marker is only a hint. Before skipping nightly work, the planner
 requires the newest same-workflow scheduled or manual main run at that SHA to
