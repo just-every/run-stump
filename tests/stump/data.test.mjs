@@ -71,8 +71,15 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   assert.equal(entries.length, 2)
   const thanked = entries.find(entry => entry.network_id === '185000000000001')
   assert.deepEqual([thanked.route, thanked.state, thanked.confirmation, thanked.results.values.favorites], ['published', 'posted', 'network', 12])
+  async function calendarAround(at) {
+    const day = date => new Date(date).toISOString().slice(0, 10)
+    const result = await act('stump.calendar.plan', { action: 'range', from: day(at), to: day(at + 86_400_000), account_id: account.id })
+    return result.items.map(item => [item.id, item.state, item.at, item.text, item.can_reschedule])
+  }
+  assert.deepEqual(await calendarAround(Date.parse(thanked.posted_at)), [[thanked.id, 'posted', thanked.posted_at, thanked.text, false]])
   const [queued] = (await act('stump.drafts.revise', { action: 'list', q: 'Waitlists' })).items
   assert.deepEqual([queued.state, queued.account_id, Date.parse(queued.scheduled_at)], ['paused', account.id, next * 1000])
+  assert.deepEqual(await calendarAround(next * 1000), [])
 
   const unconfirmed = await app.action('owner', 'stump.calendar.plan', { action: 'release_import', item_ids: [queued.id], confirm_source_cleared: false })
   assert.ok(unconfirmed.status >= 400)
@@ -89,6 +96,7 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   assert.equal((await act('stump.drafts.revise', { action: 'get', item_id: queued.id })).state, 'paused')
   assert.deepEqual((await act('stump.calendar.plan', { action: 'release_import', item_ids: [queued.id], confirm_source_cleared: true })).released, [queued.id])
   assert.equal((await act('stump.drafts.revise', { action: 'get', item_id: queued.id })).state, 'scheduled')
+  assert.deepEqual(await calendarAround(next * 1000), [[queued.id, 'scheduled', queued.scheduled_at, queued.text, false]])
 
   // The import's own release is not an edit: a rerun of the same file still changes nothing.
   const again = await plan(JSON.stringify(bundle))

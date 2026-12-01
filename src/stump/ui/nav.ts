@@ -8,6 +8,7 @@ export const navigation: readonly NavEntry[] = [
   { group: 'work', to: '/app', label: 'Today' },
   { group: 'work', to: '/app/compose', label: 'Compose' },
   { group: 'work', to: '/app/ideas', label: 'Ideas' },
+  { group: 'work', to: '/app/calendar', label: 'Calendar' },
   { group: 'work', to: '/app/handoffs', label: 'Hand-offs' },
   { group: 'work', to: '/app/venues', label: 'Venues' },
   { group: 'work', to: '/app/listening', label: 'Listening' },

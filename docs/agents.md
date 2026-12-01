@@ -73,7 +73,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.accounts.connect` | `start` (network, owner), `complete`, `list`, `disconnect` (account_id), `reconnect` (account_id), `record_label` (account_id, automated_label) |
 | `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
 | `stump.calendar.pause` | `pause`, `resume`, `state` |
-| `stump.calendar.plan` | `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared) |
+| `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared) |
 | `stump.data.erase` | `erase` (subject) |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
 | `stump.drafts.revise` | `get` (item_id), `list`, `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `save_master` (master_id, text) |
@@ -85,7 +85,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
 | `stump.inbox.read` | `poll` (account_id), `list` (account_id), `check` (inbox_item_id, account_id, text) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
-| `stump.items.schedule` | `schedule` (item_id, account_id, at), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
+| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
 | `stump.ledger.search` | `search`, `get` (entry_id), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV) |

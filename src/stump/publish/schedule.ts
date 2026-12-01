@@ -9,6 +9,8 @@ import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
 import { requireSignoff, SIGNOFF_PENDING } from '../signoff/store.ts'
+import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
+import { readVenue, type VenueRow } from '../venues/model.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
@@ -29,7 +31,7 @@ export { blockingFlags }
 export type { Flag } from './tick.ts'
 
 /** `checked` holds the draft check run again for an account other than the one the item was checked for, which commit stores. */
-export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; signoff: boolean; checked: { flags: string; claims_used: string } | null }
+export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; signoff: boolean; checked: { flags: string; claims_used: string } | null; venue: VenueRow | null }
 
 export const mover = (ctx: ActionContext): Mover => ({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now })
 
@@ -124,10 +126,20 @@ async function checkedFor(ctx: ActionContext, row: FullItemRow, account: Account
   return { flags: JSON.stringify(check.flags), claims_used: JSON.stringify(check.claims_used) }
 }
 
+async function availableVenue(ctx: ActionContext, row: FullItemRow, at: number) {
+  const venue = await readVenue(ctx.db, row.venue_id)
+  const hold = venue && await sharedLimitHold(ctx.db, venue, at, row.id)
+  if (hold) refuse('shared_limit', hold)
+  return venue
+}
+
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
-export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean } = {}): Promise<Plan> {
+export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean } = {}): Promise<Plan> {
   const stored = await item(ctx, input.item_id)
   let row = stored
+  if (typeof input.previous_at === 'string' && (row.state !== 'scheduled' || row.account_id !== input.account_id
+    || row.scheduled_at === null || row.scheduled_at !== parseAt(input.previous_at, 'UTC')))
+    refuse('conflict', { item_id: row.id, reason: 'This item’s schedule changed. Reload the calendar and try again.' })
   if (!SCHEDULABLE.includes(row.state)) refuse('not_schedulable', { item_id: row.id, state: row.state })
   // An imported post goes on the schedule only when the person releases it, confirming the tool it came from no longer queues it.
   if (heldForImport(row) && action !== 'release_import') {
@@ -167,11 +179,12 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const at = options.now ? ctx.now() : typeof input.at === 'string' ? parseAt(input.at, zone) : null
   if (at === null) refuse('invalid_arguments', { field: 'at' })
   if (at < ctx.now() - 60_000) refuse('in_the_past', { at: new Date(at).toISOString() })
+  const venue = await availableVenue(ctx, row, at)
   const env = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
   // The network's own check needs the account open; an account that waits for its owner is checked when it is scheduled again.
   const problems = waiting ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
   if (problems.length) refuse(problems.some(problem => /too_long|over/.test(problem.code)) ? 'over_limit' : 'not_publishable', { network: account.network, account_id: account.id, problems })
-  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, signoff, checked }
+  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, signoff, checked, venue }
 }
 
 /** The charge in US dollars as the approval summary's amount, paid to X. */
@@ -217,11 +230,12 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
 export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string } = {}) {
-  const { item: row, account } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
+  const { item: row, account, venue } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
+  const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
-    sql: `account_id IS ? AND NOT ${SIGNOFF_PENDING('stump_items', '?')}
-      AND EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=?)=?`,
-    values: [row.account_id, account.id, account.id, Number(plan.signoff)],
+    sql: `scheduled_at IS ? AND account_id IS ? AND NOT ${SIGNOFF_PENDING('stump_items', '?')}
+      AND EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=?)=?${capacity ? ` AND (${capacity.sql})` : ''}`,
+    values: [row.scheduled_at, row.account_id, account.id, account.id, Number(plan.signoff), ...(capacity?.values ?? [])],
   }
   const guard = { revision: row.revision, condition }
   const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, approved_by: ctx.approvers, at: new Date(now).toISOString() })
@@ -233,7 +247,9 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     ...(ctx.agent && !row.agent ? { agent: JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) } : {}),
   }
   const to: ItemState = pause ? 'paused' : 'scheduled'
-  const reason = `${options.reason ?? (row.state === to ? 'rescheduled' : 'scheduled')}${plan.signoff ? '' : ' (no sign-off path)'}`
+  const activity = row.state !== to ? 'scheduled' : row.scheduled_at !== null && row.scheduled_at !== plan.at
+    ? `rescheduled from ${new Date(row.scheduled_at).toISOString()} to ${new Date(plan.at).toISOString()}` : 'rescheduled'
+  const reason = `${options.reason ?? activity}${plan.signoff ? '' : ' (no sign-off path)'}`
   let written: D1Result[]
   if (row.state === to) {
     // Rescheduling keeps the state; the history still records the new time.
@@ -254,6 +270,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     ])
   }
   if (!written[0]!.meta.changes) {
+    if (venue) await availableVenue(ctx, row, plan.at)
     const current = await readItem(ctx.db, row.id)
     if (current?.revision === row.revision) await requireSignoff(ctx.db, current, account.id)
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })

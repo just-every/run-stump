@@ -1,0 +1,237 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { chromium, expect } from '@playwright/test'
+import { stump } from './instance.mjs'
+
+const DAY = 86_400_000
+const day = at => new Date(at).toISOString().slice(0, 10)
+const iso = at => new Date(at).toISOString()
+const plan = 'stump.calendar.plan', scheduler = 'stump.items.schedule'
+const ok = answer => { assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
+
+async function seed(app) {
+  const owner = await app.owner()
+  const act = async (tool, args) => ok(await app.action('owner', tool, args))
+  const editorEmail = app.email('editor'), posterEmail = app.email('poster')
+  const editor = await act('stump.team.manage', { action: 'invite', email: editorEmail, display_name: 'Calendar editor', role: 'editor', connection: 'employee' })
+  const poster = await act('stump.team.manage', { action: 'invite', email: posterEmail, display_name: 'Field reporter', role: 'poster', connection: 'contractor' })
+  const product = await act('stump.brand.manage', { action: 'product_create', name: 'Field Journal' })
+  const otherProduct = await act('stump.brand.manage', { action: 'product_create', name: 'Weather Desk' })
+  const venue = await act('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Weekly forum', status: 'ready', url: 'https://weekly.stump.example/' })
+  const otherVenue = await act('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Field forum', status: 'ready', url: 'https://field.stump.example/' })
+  await act('stump.venues.fit', { action: 'set_limit', venue_id: venue.id, limit: { posts: 1, per: 'week' } })
+
+  const now = new Date(), start = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, 1)
+  const end = Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 2, 1)
+  const firstMonday = start + (8 - new Date(start).getUTCDay()) % 7 * DAY
+  const stamp = Date.now(), original = firstMonday + DAY + 9 * 3_600_000
+  const allowed = original + DAY, blocked = original + 7 * DAY, edited = allowed + DAY + 2 * 3_600_000
+  const moved = 'field-note', reserved = 'weather-roundup', handed = 'assigned-brief', posted = 'published-note'
+
+  // Other lanes' records are fixtures. Both scheduled items start through the
+  // public scheduler, and the browser and person door read all three sources.
+  const accounts = app.db.prepare("INSERT INTO stump_accounts(id,network,handle,owner_kind,state,created_at,updated_at) VALUES(?,'x',?,'company','connected',?,?)")
+  const draft = app.db.prepare("INSERT INTO stump_items(id,format,network,account_id,venue_id,person_id,product_id,state,text,campaign,created_by,created_at,updated_at) VALUES(?,'post','x',?,?,?,?,'draft',?,?,?,?,?)")
+  await app.db.batch([
+    accounts.bind('field-account', 'field_notes', stamp, stamp),
+    accounts.bind('weather-account', 'weather_notes', stamp, stamp),
+    draft.bind(moved, 'field-account', venue.id, owner.id, product.id, 'A field note for Tuesday', 'Launch notes', owner.id, stamp, stamp),
+    draft.bind(reserved, 'weather-account', venue.id, editor.id, otherProduct.id, 'A weather roundup for next week', 'Weather notes', owner.id, stamp, stamp),
+    app.db.prepare("INSERT INTO stump_handoffs(id,venue_id,person_id,product_id,state,due_at,draft_text,campaign,created_by,created_at,updated_at) VALUES(?,?,?,?,'open',?,?,?,?,?,?)")
+      .bind(handed, otherVenue.id, poster.id, otherProduct.id, firstMonday + 4 * DAY, 'Field reporter brief', 'Weather notes', owner.id, stamp, stamp),
+    app.db.prepare("INSERT INTO stump_items(id,format,state,person_id,posted_at,created_by,created_at,updated_at) VALUES(?,'post','posted',?,?,?,?,?)")
+      .bind('published-item', owner.id, start, owner.id, stamp, stamp),
+    app.db.prepare("INSERT INTO stump_ledger(id,item_id,account_id,network,venue_id,person_id,product_id,by_label,text,campaign,route,state,posted_at,created_at,updated_at) VALUES(?,?,?,'x',?,?,?,?,?,?,'published','posted',?,?,?)")
+      .bind(posted, 'published-item', 'field-account', otherVenue.id, owner.id, product.id, owner.display_name, 'Published field notes', 'Launch notes', start, stamp, stamp),
+    // A record exactly at the exclusive end belongs to the following month.
+    app.db.prepare("INSERT INTO stump_ledger(id,by_label,text,route,state,posted_at,created_at,updated_at) VALUES('next-month','Calendar owner','Next month','published','posted',?,?,?)")
+      .bind(end, stamp, stamp),
+  ])
+  for (const [item_id, account_id, at] of [[moved, 'field-account', original], [reserved, 'weather-account', blocked]]) {
+    const { item } = await act(scheduler, { action: 'schedule', item_id, account_id, at: iso(at) })
+    assert.equal(item.state, 'scheduled')
+  }
+  return { act, owner, editor, poster, editorEmail, posterEmail, venue, otherVenue, start, end, original, allowed, blocked, edited, moved, reserved, handed, posted }
+}
+
+test('the calendar action applies date bounds and combined filters inside the signed-in person’s scope', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  const f = await seed(app)
+  const args = { action: 'range', from: day(f.start), to: day(f.end) }
+  const read = async (who, filters = {}) => ok(await app.action(who, plan, { ...args, ...filters })).items
+  assert.equal((await app.action('signed-out', plan, args)).status, 401)
+  assert.equal((await app.request('signed-out', '/app/calendar')).status, 303)
+  assert.equal((await app.action('owner', plan, { ...args, from: '2026-02-30' })).body.code, 'invalid_arguments')
+  assert.deepEqual((await read('owner')).map(item => item.id).sort(), [f.handed, f.moved, f.posted, f.reserved].sort())
+  assert.deepEqual((await read('owner', { account_id: 'field-account', person_id: f.owner.id, venue_id: f.venue.id, campaign: 'Launch notes', state: 'scheduled' }))
+    .map(item => item.id), [f.moved])
+  assert.deepEqual(await read('owner', { account_id: 'weather-account', state: 'posted' }), [])
+  assert.equal(await app.signIn('poster', f.posterEmail), 303)
+  assert.deepEqual((await read('poster')).map(item => [item.id, item.account_id, item.can_reschedule]), [[f.handed, null, false]])
+  assert.deepEqual(await read('poster', { person_id: f.owner.id }), [])
+  assert.equal((await app.action('poster', scheduler, { action: 'schedule', item_id: f.moved, account_id: 'field-account', at: iso(f.allowed) })).status, 403)
+
+  const openWeek = f.blocked + 7 * DAY
+  const moves = await Promise.all([[f.moved, 'field-account', f.original], [f.reserved, 'weather-account', f.blocked]].map(([item_id, account_id, previous]) =>
+    app.action('owner', scheduler, { action: 'schedule', item_id, account_id, at: iso(openWeek), previous_at: iso(previous) })))
+  assert.deepEqual(moves.map(answer => answer.status).sort(), [200, 400])
+  assert.equal(moves.find(answer => answer.status === 400).body.rule, 'shared_limit')
+  const placed = await read('owner', { venue_id: f.venue.id })
+  assert.equal(placed.filter(item => item.at === iso(openWeek)).length, 1)
+  assert.equal(placed.find(item => item.at !== iso(openWeek)).at, iso(moves[0].status === 200 ? f.blocked : f.original))
+  const winner = moves[0].status === 200 ? [f.moved, 'field-account', f.original] : [f.reserved, 'weather-account', f.blocked]
+  const stale = await app.action('owner', scheduler, {
+    action: 'schedule', item_id: winner[0], account_id: winner[1], at: iso(openWeek + DAY), previous_at: iso(winner[2]),
+  })
+  assert.equal(stale.body.code, 'conflict')
+  assert.deepEqual(await read('owner', { venue_id: f.venue.id }), placed)
+})
+
+test('a master schedules the variant with a venue place and reports the variant it holds', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  const f = await seed(app)
+  await f.act('stump.venues.rules', { action: 'set', venue_id: f.venue.id, rules: { posting: { value: 'api' } } })
+  const account_ids = ['field-account', 'weather-account']
+  const { master, variants } = await f.act('stump.drafts.write', {
+    action: 'master', text: 'A new collection opens today.', account_ids,
+    venues: account_ids.map(account_id => ({ account_id, venue_id: f.venue.id })),
+  })
+  const at = iso(f.blocked + 7 * DAY)
+  const result = await f.act(scheduler, { action: 'schedule_master', master_id: master.id, at })
+  assert.equal(result.scheduled.length, 1)
+  assert.equal(result.scheduled[0].scheduled_at, at)
+  assert.equal(result.held.length, 1)
+  assert.equal(result.held[0].reason, 'shared_limit')
+  assert.deepEqual([result.scheduled[0].id, result.held[0].item_id].sort(), variants.map(item => item.id).sort())
+  const held = await f.act('stump.drafts.revise', { action: 'get', item_id: result.held[0].item_id })
+  assert.equal(held.state, 'held')
+  assert.equal(held.hold.fields.rule, 'shared_limit')
+  assert.equal(held.hold.next_attempt_at, day(f.blocked + 13 * DAY) + 'T00:00:00.000Z')
+})
+
+for (const width of [1440, 390]) {
+  test(`calendar views, filters and rescheduling agree at ${width}px`, async t => {
+    const app = await stump()
+    t.after(() => app.stop())
+    const f = await seed(app)
+    const browser = await chromium.launch({ executablePath: process.env.STUMP_CHROMIUM_PATH || undefined })
+    t.after(() => browser.close())
+    const context = await browser.newContext({ baseURL: app.origin, ignoreHTTPSErrors: true, viewport: { width, height: 900 } })
+    assert.equal(await app.signIn('calendar-browser', f.editorEmail, async data =>
+      (await context.request.post('/auth/confirm', { data, headers: { origin: app.origin }, maxRedirects: 0 })).status()), 303)
+    const page = await context.newPage()
+    await page.goto('/app')
+    if (width === 390) await page.getByRole('button', { name: 'Menu', exact: true }).click()
+    await page.getByRole('link', { name: 'Calendar', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Content calendar' })).toBeVisible()
+    await page.getByLabel('Go to date').fill(day(f.start))
+
+    const keys = { moved: `item:${f.moved}`, reserved: `item:${f.reserved}`, handed: `handoff:${f.handed}`, posted: `ledger:${f.posted}` }
+    const board = name => page.getByRole('group', { name: `${name} calendar`, exact: true })
+    const entries = name => board(name).locator('[data-calendar-entry]')
+    const visibleKeys = (name, bounds = null) => entries(name).evaluateAll((nodes, dates) => nodes.filter(node => {
+      const date = node.closest('[data-day]').dataset.day
+      return !dates || date >= dates[0] && date < dates[1]
+    }).map(node => node.dataset.calendarEntry).sort(), bounds)
+    const shows = async (name, ids) => expect.poll(() => visibleKeys(name)).toEqual([...ids].sort())
+    const all = Object.values(keys)
+    await shows('Month', all)
+    const accent = (name, id) => board(name).locator(`[data-calendar-entry="${id}"]`).evaluate(node => node.style.getPropertyValue('--st-calendar-product-hue'))
+    const fieldColor = await accent('Month', keys.moved)
+    assert.ok(fieldColor)
+    assert.equal(await accent('Month', keys.posted), fieldColor)
+    assert.notEqual(await accent('Month', keys.handed), fieldColor)
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width)
+    const monthTitle = await page.getByRole('heading', { level: 2 }).textContent()
+    await page.getByRole('button', { name: 'List', exact: true }).click()
+    await shows('List', all)
+    assert.equal(await accent('List', keys.moved), fieldColor)
+    await page.getByRole('button', { name: 'Week', exact: true }).click()
+    await expect(board('Week')).toBeVisible()
+    const inWeeks = new Set()
+    const weekCount = Math.ceil(((f.end - f.start) / DAY + (new Date(f.start).getUTCDay() + 6) % 7) / 7)
+    for (let week = 0; week < weekCount; week++) {
+      await expect(board('Week').locator('[data-day]')).toHaveCount(7)
+      for (const id of await visibleKeys('Week', [day(f.start), day(f.end)])) inWeeks.add(id)
+      if (week + 1 < weekCount) {
+        const firstDay = await board('Week').locator('[data-day]').first().getAttribute('data-day')
+        await page.getByRole('button', { name: 'Next week', exact: true }).click()
+        await expect(board('Week').locator('[data-day]').first()).not.toHaveAttribute('data-day', firstDay)
+      }
+    }
+    assert.deepEqual([...inWeeks].sort(), all.sort())
+    await page.getByRole('button', { name: 'Month', exact: true }).click()
+    await page.getByLabel('Go to date').fill(day(f.original))
+    await expect(page.getByRole('heading', { name: monthTitle, exact: true })).toBeVisible()
+    await shows('Month', all)
+
+    for (const [label, value, ids] of [
+      ['Account', 'weather-account', [keys.reserved]], ['Person', f.poster.id, [keys.handed]],
+      ['Venue', f.otherVenue.id, [keys.handed, keys.posted]], ['Campaign', 'Launch notes', [keys.moved, keys.posted]],
+      ['State', 'handed_off', [keys.handed]],
+    ]) {
+      const filter = page.getByLabel(label, { exact: true })
+      await filter.selectOption(value)
+      await shows('Month', ids)
+      await filter.selectOption('')
+    }
+    const target = at => board('Month').locator(`[data-day="${day(at)}"]`)
+    const card = page.getByRole('button', { name: 'Reschedule A field note for Tuesday', exact: true })
+    const get = () => f.act('stump.drafts.revise', { action: 'get', item_id: f.moved })
+    const state = async () => {
+      const item = await get()
+      return { at: item.scheduled_at, history: item.history }
+    }
+    async function move(at) {
+      await card.scrollIntoViewIfNeeded()
+      await target(at).scrollIntoViewIfNeeded()
+      const source = await card.boundingBox(), destination = await target(at).boundingBox()
+      assert.ok(source && destination)
+      const x = source.x + source.width / 2, y = source.y + source.height / 2
+      await page.mouse.move(x, y)
+      await page.mouse.down()
+      await page.mouse.move(x + 10, y)
+      await page.mouse.move(destination.x + 10, destination.y + 10, { steps: 8 })
+      await page.mouse.move(destination.x + 12, destination.y + 10)
+      await page.mouse.up()
+    }
+    const before = await state()
+    await move(f.blocked)
+    const nextOpening = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(f.blocked + 6 * DAY)
+    const limitMessage = `Weekly forum takes 1 post a week from the whole company, and this week is full. Next opening is ${nextOpening} at 12:00 AM UTC.`
+    await expect(page.getByText(limitMessage, { exact: true })).toBeVisible()
+    assert.deepEqual(await state(), before)
+    await expect(target(f.original).locator(`[data-calendar-entry="${keys.moved}"]`)).toBeVisible()
+
+    await move(f.allowed)
+    await expect(page.getByText('Schedule updated.', { exact: true })).toBeVisible()
+    await expect(target(f.allowed).locator(`[data-calendar-entry="${keys.moved}"] time`)).toHaveAttribute('datetime', iso(f.allowed))
+    const afterDrag = await state()
+    assert.equal(afterDrag.at, iso(f.allowed))
+    assert.ok(afterDrag.history.some(entry => entry.person_id === f.editor.id && entry.reason === `rescheduled from ${iso(f.original)} to ${iso(f.allowed)} (no sign-off path)`))
+
+    await page.reload()
+    await expect(target(f.allowed).locator(`[data-calendar-entry="${keys.moved}"] time`)).toHaveAttribute('datetime', iso(f.allowed))
+    await card.focus()
+    await card.press('Enter')
+    const form = page.getByRole('form', { name: 'Reschedule item' })
+    const date = form.getByLabel('New date (UTC)'), time = form.getByLabel('New time (UTC)')
+    await expect(date).toBeFocused()
+    await date.fill(day(f.blocked))
+    await time.fill('10:30:00')
+    await form.getByRole('button', { name: 'Save schedule' }).click()
+    await expect(page.getByText(limitMessage, { exact: true })).toBeVisible()
+    assert.deepEqual(await state(), afterDrag)
+
+    await date.fill(day(f.edited))
+    await time.fill(iso(f.edited).slice(11, 19))
+    await form.getByRole('button', { name: 'Save schedule' }).click()
+    await expect(page.getByText('Schedule updated.', { exact: true })).toBeVisible()
+    await expect(target(f.edited).locator(`[data-calendar-entry="${keys.moved}"] time`)).toHaveAttribute('datetime', iso(f.edited))
+    const afterEdit = await state()
+    assert.equal(afterEdit.at, iso(f.edited))
+    assert.ok(afterEdit.history.some(entry => entry.person_id === f.editor.id && entry.reason === `rescheduled from ${iso(f.allowed)} to ${iso(f.edited)} (no sign-off path)`))
+  })
+}

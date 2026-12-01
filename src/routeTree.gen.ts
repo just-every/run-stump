@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as AppRouteImport } from './routes/app'
 import { Route as AppIndexRouteImport } from './routes/app.index'
+import { Route as AppCalendarRouteImport } from './routes/app.calendar'
 import { Route as AppComposeRouteImport } from './routes/app.compose'
 import { Route as AppIdeasRouteImport } from './routes/app.ideas'
 import { Route as AppImportRouteImport } from './routes/app.import'
@@ -41,6 +42,11 @@ const AppRoute = AppRouteImport.update({
 const AppIndexRoute = AppIndexRouteImport.update({
   id: '/',
   path: '/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppCalendarRoute = AppCalendarRouteImport.update({
+  id: '/calendar',
+  path: '/calendar',
   getParentRoute: () => AppRoute,
 } as any)
 const AppComposeRoute = AppComposeRouteImport.update({
@@ -152,6 +158,7 @@ const OauthBlueskyClientMetadataDotjsonRoute =
 
 export interface FileRoutesByFullPath {
   '/app': typeof AppRouteWithChildren
+  '/app/calendar': typeof AppCalendarRoute
   '/app/compose': typeof AppComposeRoute
   '/app/ideas': typeof AppIdeasRoute
   '/app/import': typeof AppImportRoute
@@ -176,6 +183,7 @@ export interface FileRoutesByFullPath {
   '/app/venues/': typeof AppVenuesIndexRoute
 }
 export interface FileRoutesByTo {
+  '/app/calendar': typeof AppCalendarRoute
   '/app/compose': typeof AppComposeRoute
   '/app/ideas': typeof AppIdeasRoute
   '/app/import': typeof AppImportRoute
@@ -202,6 +210,7 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/app': typeof AppRouteWithChildren
+  '/app/calendar': typeof AppCalendarRoute
   '/app/compose': typeof AppComposeRoute
   '/app/ideas': typeof AppIdeasRoute
   '/app/import': typeof AppImportRoute
@@ -229,6 +238,7 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/app'
+    | '/app/calendar'
     | '/app/compose'
     | '/app/ideas'
     | '/app/import'
@@ -253,6 +263,7 @@ export interface FileRouteTypes {
     | '/app/venues/'
   fileRoutesByTo: FileRoutesByTo
   to:
+    | '/app/calendar'
     | '/app/compose'
     | '/app/ideas'
     | '/app/import'
@@ -278,6 +289,7 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/app'
+    | '/app/calendar'
     | '/app/compose'
     | '/app/ideas'
     | '/app/import'
@@ -321,6 +333,13 @@ declare module '@tanstack/react-router' {
       path: '/'
       fullPath: '/app/'
       preLoaderRoute: typeof AppIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/calendar': {
+      id: '/app/calendar'
+      path: '/calendar'
+      fullPath: '/app/calendar'
+      preLoaderRoute: typeof AppCalendarRouteImport
       parentRoute: typeof AppRoute
     }
     '/app/compose': {
@@ -474,6 +493,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppRouteChildren {
+  AppCalendarRoute: typeof AppCalendarRoute
   AppComposeRoute: typeof AppComposeRoute
   AppIdeasRoute: typeof AppIdeasRoute
   AppImportRoute: typeof AppImportRoute
@@ -498,6 +518,7 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppCalendarRoute: AppCalendarRoute,
   AppComposeRoute: AppComposeRoute,
   AppIdeasRoute: AppIdeasRoute,
   AppImportRoute: AppImportRoute,

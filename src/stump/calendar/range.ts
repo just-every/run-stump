@@ -1,0 +1,97 @@
+import { shownHandle } from '../accounts/handle.ts'
+import { refuse } from '../actions/refusals.ts'
+import type { ActionContext, Args } from '../actions/types.ts'
+import { EDITORS } from '../people/roles.ts'
+
+export const CALENDAR_STATES = ['scheduled', 'handed_off', 'posted'] as const
+export const CALENDAR_FILTERS = ['account_id', 'person_id', 'venue_id', 'campaign', 'state'] as const
+export type CalendarState = typeof CALENDAR_STATES[number]
+
+export interface CalendarEntry {
+  id: string
+  source: 'item' | 'handoff' | 'ledger'
+  state: CalendarState
+  at: string
+  text: string | null
+  account_id: string | null
+  account_handle: string | null
+  network: string | null
+  person_id: string | null
+  person_name: string | null
+  venue_id: string | null
+  venue_name: string | null
+  product_id: string | null
+  product_name: string | null
+  campaign: string | null
+  revision: number | null
+  can_reschedule: boolean
+}
+
+export interface CalendarRange { items: CalendarEntry[]; next_offset: number | null }
+
+function day(value: unknown, field: string) {
+  const ms = Date.parse(`${String(value)}T00:00:00.000Z`)
+  if (!Number.isFinite(ms) || new Date(ms).toISOString().slice(0, 10) !== value)
+    refuse('invalid_arguments', { field, reason: 'Use a real calendar date in YYYY-MM-DD format.' })
+  return ms
+}
+
+// Completed hand-offs and native publications are represented by their ledger
+// entries. Imports can also have ledger entries without a corresponding item.
+const ENTRIES = `
+  SELECT 'item' AS source, id, 'scheduled' AS state, scheduled_at AS at,
+    COALESCE(text,json_extract(parts,'$[0]')) AS text, account_id, network, person_id, venue_id, product_id, campaign, revision
+    FROM stump_items WHERE state='scheduled' AND scheduled_at>=?1 AND scheduled_at<?2
+  UNION ALL
+  SELECT 'handoff', h.id, 'handed_off', COALESCE(h.due_at,h.created_at),
+    COALESCE(h.draft_text,json_extract(h.talking_points,'$[0]')), i.account_id, i.network, h.person_id,
+    h.venue_id, h.product_id, COALESCE(h.campaign,i.campaign), NULL
+    FROM stump_handoffs h LEFT JOIN stump_items i ON i.id=h.item_id
+    WHERE h.state IN ('open','join_first','held') AND COALESCE(h.due_at,h.created_at)>=?1 AND COALESCE(h.due_at,h.created_at)<?2
+  UNION ALL
+  SELECT 'ledger', id, 'posted', COALESCE(posted_at,created_at), text, account_id, network, person_id,
+    venue_id, product_id, campaign, NULL
+    FROM stump_ledger WHERE state='posted' AND COALESCE(posted_at,created_at)>=?1 AND COALESCE(posted_at,created_at)<?2
+  UNION ALL
+  SELECT 'item', i.id, 'posted', i.posted_at, COALESCE(i.text,json_extract(i.parts,'$[0]')), i.account_id,
+    i.network, i.person_id, i.venue_id, i.product_id, i.campaign, NULL
+    FROM stump_items i WHERE i.state='posted' AND i.posted_at>=?1 AND i.posted_at<?2
+      AND NOT EXISTS(SELECT 1 FROM stump_ledger l WHERE l.item_id=i.id)`
+
+/** One page of a UTC date range, with an inclusive start and exclusive end. */
+export async function calendarRange(args: Args, ctx: ActionContext): Promise<CalendarRange> {
+  const from = day(args.from, 'from'), to = day(args.to, 'to')
+  if (to <= from || to - from > 93 * 86_400_000)
+    refuse('invalid_arguments', { field: 'to', reason: 'Choose an end date after the start, within 93 days.' })
+  const poster = ctx.person.role === 'poster' ? ctx.person.id : null
+  const filters = CALENDAR_FILTERS.filter(field => typeof args[field] === 'string')
+  const offset = Number(args.offset ?? 0), limit = 200
+  type Row = Omit<CalendarEntry, 'at' | 'can_reschedule' | 'account_handle'> & {
+    at: number; account_handle: string | null; owner_kind: string | null; owner_person_id: string | null; account_state: string | null
+  }
+  // The installation has one company's D1. Posters get only their own entries
+  // and cannot learn the handle or ID of an account they don't own (STUMP-TEAM-001).
+  const { results } = await ctx.db.prepare(`WITH entries AS (${ENTRIES}), visible AS (
+    SELECT e.id,e.source,e.state,e.at,substr(e.text,1,280) AS text,
+      CASE WHEN ?3 IS NULL THEN e.account_id ELSE a.id END AS account_id,a.handle AS account_handle,
+      e.network,e.person_id,p.display_name AS person_name,e.venue_id,v.name AS venue_name,
+      e.product_id,b.name AS product_name,e.campaign,e.revision,a.owner_kind,a.owner_person_id,a.state AS account_state
+    FROM entries e
+    LEFT JOIN stump_accounts a ON a.id=e.account_id AND (?3 IS NULL OR a.owner_person_id=?3)
+    LEFT JOIN stump_people p ON p.id=e.person_id LEFT JOIN stump_venues v ON v.id=e.venue_id
+    LEFT JOIN stump_products b ON b.id=e.product_id
+    WHERE (?3 IS NULL OR e.person_id=?3)
+  )
+  SELECT * FROM visible ${filters.length ? `WHERE ${filters.map(field => `${field}=?`).join(' AND ')}` : ''}
+  ORDER BY at,source,id LIMIT ? OFFSET ?`)
+    .bind(from, to, poster, ...filters.map(field => args[field]), limit + 1, offset).all<Row>()
+  return {
+    items: results.slice(0, limit).map(({ at, owner_kind, owner_person_id, account_state, ...row }) => ({
+      ...row, at: new Date(at).toISOString(),
+      account_handle: row.account_handle && row.network ? shownHandle({ network: row.network, handle: row.account_handle }) : row.account_handle,
+      can_reschedule: row.state === 'scheduled' && account_state === 'connected' && EDITORS.includes(ctx.person.role)
+        && (owner_kind === 'company' || owner_person_id === ctx.person.id),
+    })),
+    next_offset: results.length > limit ? offset + limit : null,
+  }
+}

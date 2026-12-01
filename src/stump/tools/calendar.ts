@@ -9,6 +9,7 @@ import { approvalLine } from '../publish/evidence.ts'
 import { readItem } from '../publish/items.ts'
 import { commit, item as readSchedulable, money, mover, prepare, publishClasses, remaining, scheduleClasses } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
+import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
 const scope = { enum: ['all', 'account'] }
 
@@ -41,6 +42,7 @@ async function releasable(ctx: ActionContext, args: Args) {
   return { posts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
+const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 
 interface Scope { scope: 'all' | 'account'; account_id: string | null }
@@ -131,10 +133,21 @@ export const calendarTools: StumpTool[] = [{
     },
   },
 }, {
-  name: 'stump.calendar.plan', title: 'Plan the queue',
-  description: 'Keep each account\'s queue slots in its own time zone, add an item to the account\'s next open slot, and release imported posts once their old tool\'s queue is cleared.',
-  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-002', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
+  name: 'stump.calendar.plan', title: 'Plan the calendar and queue',
+  description: 'Read scheduled, handed-off and posted items for a date range, keep each account\'s queue slots, queue an item, or release imported posts.',
+  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   actions: {
+    range: {
+      roles: EVERYONE, read: true,
+      properties: {
+        from: calendarDate, to: calendarDate, account_id: accountId, person_id: accountId, venue_id: accountId,
+        campaign: { type: 'string', minLength: 1, maxLength: 120 }, state: { enum: [...CALENDAR_STATES] },
+        offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+      },
+      required: ['from', 'to'],
+      classify: () => [{ class: 'standard', facts: { measure: 0 } }],
+      run: calendarRange,
+    },
     set_slots: {
       roles: EDITORS,
       properties: { account_id: accountId, time_zone: { type: 'string', minLength: 1, maxLength: 64 },

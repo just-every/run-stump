@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 57 | 65 | 144 |
+| Core | 22 | 58 | 64 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 27 | 76 | 77 | 180 |
+| Full target | 27 | 77 | 76 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -611,7 +611,7 @@ Core · published · **done** · From new · Rules D-3
 6. A variant that fails a check holds with its flag, and the other variants are scheduled.
 7. Each variant reads back from its network with the text its preview showed.
 
-**Evidence.** `agent-surface.json` journey steps x-master, x-master-schedule; held-out acceptance A12
+**Evidence.** `agent-surface.json` journey steps x-master, x-master-schedule; `tests/stump/calendar.test.mjs` proves a variant that loses the last venue place holds while another schedules; held-out acceptance A12
 **Gap.** None.
 
 #### STUMP-DRAFT-001 — Formats and network limits
@@ -695,7 +695,7 @@ Core · published · **partial** · From new · Cites BASE-DATA-004
 
 #### STUMP-PLAN-001 — Content calendar
 
-Core · published · **missing** · From new · Register R-11, R-12
+Core · published · **partial** · From new · Register R-11, R-12
 
 **Requirement.** One calendar shows every scheduled, handed-off and posted item across accounts, people, venues and products, by month, week or list. Items are coloured by product and filtered by account, person, venue, campaign and state. Dragging a scheduled item to a new time reschedules it after the same checks as scheduling.
 
@@ -706,8 +706,8 @@ Core · published · **missing** · From new · Register R-11, R-12
 4. Dragging an item to an allowed time reschedules it and records the change.
 5. Rescheduling from an item's date and time fields, without dragging, runs the same checks and gives the same result as a drag.
 
-**Evidence.** None.
-**Gap.** Not built: no month, week or list calendar.
+**Evidence.** `tests/stump/calendar.test.mjs` covers view agreement, all five filters, shared-limit refusal with the next open time, persistent rescheduling and schedule history at 1440 and 390, plus stale and competing moves through the person door.
+**Gap.** Exact-candidate Fleet Verify judgement is pending.
 
 #### STUMP-PLAN-002 — Posting slots and good times
 
