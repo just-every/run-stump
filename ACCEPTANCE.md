@@ -1579,7 +1579,7 @@ Core · target · **partial** · From new · Rules D-3, D-7
 5. A Stack Overflow finding routes by its venue's rules, and a site that bans AI-written answers gets a hand-off with a brief and no generated text.
 
 **Evidence.** `src/stump/lib/discovery/stackexchange.ts`, `src/routes/app.listening.tsx`, `tests/stump/watches.test.mjs`
-**Gap.** Public watches use the anonymous API. Company keys and the higher quota are still open.
+**Gap.** Public watches support anonymous reads and an optional company key. Search and recent-activity reads are bounded, so a busy site can have matches beyond the pages read.
 
 #### STUMP-WATCH-017 — Public Discourse forums
 

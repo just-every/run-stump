@@ -12,7 +12,7 @@ import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 import { canonicalUrl, type Finding } from '../lib/discovery/index.ts'
 
 /** The sources findings come from, each a key an engager's handle is named by. */
-export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon'] as const
+export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon', 'stackexchange'] as const
 /** Where an erased author is kept out: the finding sources, and X, whose inbox reads a thread's earlier posts. */
 export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x'] as const
 const CHUNK = 80

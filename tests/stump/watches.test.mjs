@@ -160,12 +160,13 @@ test('public Stack Exchange watches match site, tag and terms, honour API backof
   const sources = ['stackoverflow', 'superuser'].map(site => ({ kind: 'stackexchange', site, tags: ['crm'] }))
   const watch = await person('stump.watches.manage', { action: 'create', name: 'Orbit in public Q&A', terms: { all: ['orbit'] },
     sources, product_ids: [product.id], interval_minutes: 5 })
+  assert.ok(watch.poll.sources.every(source => source.status === 'ok'), JSON.stringify(watch.poll.sources))
   assert.deepEqual(watch.sources.map(({ site, tags }) => ({ site, tags })), sources.map(({ site, tags }) => ({ site, tags })))
   const listed = (await findings(watch.id)).items
   assert.deepEqual(listed.map(item => item.url).sort(), ['https://stackoverflow.com/a/21', 'https://stackoverflow.com/a/22', 'https://stackoverflow.com/q/10', 'https://superuser.com/q/10'])
   assert.deepEqual(new Set(fake.state.stackExchange.map(request => request.site)), new Set(['stackoverflow', 'superuser']))
   assert.ok(fake.state.stackExchange.every(request => !request.key && !request.authorized))
-  assert.ok(fake.state.stackExchange.filter(request => !request.path.endsWith('/answers')).every(request => request.tags === 'crm'))
+  assert.ok(fake.state.stackExchange.filter(request => ['/2.3/questions', '/2.3/search/excerpts'].includes(request.path)).every(request => request.tags === 'crm'))
   const question = listed.find(item => item.url === 'https://stackoverflow.com/q/10')
   assert.deepEqual([question.kind, question.author, question.points, question.tags], ['question', 'Ada & Co', 7, ['crm', 'csv']])
   const answer = listed.find(item => item.url === 'https://stackoverflow.com/a/22')
@@ -200,8 +201,89 @@ test('public Stack Exchange watches match site, tag and terms, honour API backof
   const waiting = await manage({ action: 'poll', watch_id: watch.id })
   assert.ok(waiting.sources.every(source => source.status === 'waiting'))
   assert.equal(Date.parse(waiting.next_poll_at), next)
+  await manage({ action: 'update', watch_id: watch.id, sources: [] })
   const another = await manage({ action: 'create', name: 'Another watch', terms: { any: ['orbit'] }, sources: [sources[0]] })
-  assert.equal(another.poll.sources[0].status, 'waiting', 'a second watch shares the installation backoff')
+  assert.equal(another.poll.sources[0].status, 'waiting', 'a second watch still shares the backoff after the original sources are removed')
   assert.equal(fake.state.stackExchange.length, afterBackoff, 'manual check and new watch backfill make no requests during backoff')
   assert.equal((await findings(watch.id)).total, listed.length + 1)
+})
+
+test('Stack Exchange polls serialize per installation, retry interrupted history and use its optional API key safely', async t => {
+  const fixture = watchEdge({})
+  const applicationKey = randomBytes(18).toString('base64url')
+  fixture.addOlderStackAnswer(11, 25, 'Orbit previously exported these contacts.')
+  fixture.state.fail.stackexchange_backoff = 1
+  let started, resume
+  const requestStarted = new Promise(resolve => { started = resolve })
+  const release = new Promise(resolve => { resume = resolve })
+  let held = false, redirect = false, otherRequests = 0
+  const keyed = await stump({ bindings: { STUMP_STACK_EXCHANGE_KEY: applicationKey }, edge: async request => {
+    const url = new URL(request.url)
+    if (url.origin !== 'https://api.stackexchange.com') { otherRequests++; return null }
+    assert.ok(url.searchParams.get('key') === applicationKey, 'only the installation’s fixture credential is sent')
+    if (redirect) return Response.redirect('https://redirect.example.test/')
+    if (!held) { held = true; started(); await release }
+    return fixture.edge(request)
+  } })
+  t.after(() => { resume(); return keyed.stop() })
+  await keyed.owner()
+  const person = async (tool, args) => {
+    const answer = await keyed.action('owner', tool, args)
+    assert.ok(!JSON.stringify(answer).includes(applicationKey), 'the credential is absent from action responses')
+    assert.equal(answer.status, 200, JSON.stringify(answer.body))
+    return answer.body.result
+  }
+  const create = name => person('stump.watches.manage', { action: 'create', name, terms: { all: ['orbit'] },
+    sources: [{ kind: 'stackexchange', site: 'stackoverflow', tags: ['crm'] }, { kind: 'stackexchange', site: 'superuser', tags: ['crm'] }] })
+  const creating = create('Keyed watch')
+  await Promise.race([requestStarted, creating.then(watch => assert.fail(`Expected a Stack Exchange request. Poll statuses: ${watch.poll.sources.map(source => source.status).join(', ')}`))])
+  let competing
+  try { competing = await create('Concurrent watch') } finally { resume() }
+  assert.ok(competing.poll.sources.every(source => source.status === 'waiting'), 'a second watch cannot poll the provider while a request is in flight')
+  const watch = await creating
+  assert.deepEqual(watch.poll.sources.map(source => source.status), ['ok', 'waiting'])
+  assert.equal(watch.sources[0].backfilled_at, null, 'a backoff between pages leaves the backfill pending')
+  assert.ok(fixture.state.stackExchange.every(request => request.key && !request.authorized))
+
+  const wait = Math.max(0, Date.parse(watch.poll.sources[1].next_poll_at) - Date.now())
+  // The successful source still has a regular interval. A manual check only waits for provider backoff.
+  await new Promise(resolve => setTimeout(resolve, Math.min(wait + 50, 1_100)))
+  fixture.state.fail.stackexchange_backoff = 0
+  const check = () => person('stump.watches.manage', { action: 'poll', watch_id: watch.id })
+  const read = () => person('stump.findings.work', { action: 'list', watch_id: watch.id })
+  await check()
+  const items = (await read()).items
+  const recovered = items.find(item => item.url === 'https://stackoverflow.com/a/25')
+  assert.ok(recovered?.backfill, 'the older answer missed during backoff is collected as history')
+  assert.equal((await check()).added, 0)
+
+  fixture.addIndexedStackAnswer(13, 26, 'Orbit can index PDF attachments.')
+  const manyTerms = await person('stump.watches.manage', { action: 'create', name: 'Many terms', terms: { any: ['absent', 'unknown', 'orbit'] },
+    sources: [{ kind: 'stackexchange', site: 'stackoverflow', tags: ['crm'] }] })
+  const readMany = () => person('stump.findings.work', { action: 'list', watch_id: manyTerms.id })
+  assert.ok(!(await readMany()).items.some(item => item.url === 'https://stackoverflow.com/a/26'))
+  await person('stump.watches.manage', { action: 'poll', watch_id: manyTerms.id })
+  const matched = (await readMany()).items
+  assert.ok(matched.some(item => item.url === 'https://stackoverflow.com/a/26'), 'later terms reach indexed answers outside the recent questions page')
+
+  const erased = await person('stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { stackexchange: 'stackoverflow.com:12' } } })
+  assert.equal(erased.removed.findings, 2)
+  await person('stump.watches.manage', { action: 'backfill', watch_id: watch.id })
+  const remaining = (await read()).items.map(item => item.url)
+  assert.ok(!remaining.includes('https://stackoverflow.com/q/10') && remaining.includes('https://superuser.com/q/10'))
+
+  redirect = true
+  const othersBefore = otherRequests
+  const redirected = await check()
+  assert.ok(redirected.sources.every(source => source.error?.status === 302))
+  assert.equal(otherRequests, othersBefore, 'a response redirect cannot send a keyed request to another host')
+
+  redirect = false
+  fixture.state.fail.stackexchange_quota = true
+  const beforeQuota = fixture.state.stackExchange.length, quotaStart = Date.now()
+  const exhausted = await check()
+  assert.deepEqual(exhausted.sources.map(source => source.status), ['ok', 'waiting'])
+  assert.ok(Date.parse(exhausted.next_poll_at) >= quotaStart + 86_400_000)
+  assert.ok((await check()).sources.every(source => source.status === 'waiting'))
+  assert.equal(fixture.state.stackExchange.length, beforeQuota + 1, 'the quota applies to subsequent requests on both sites')
 })

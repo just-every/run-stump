@@ -5,7 +5,7 @@ A watch finds the threads worth answering on open sources, ranks them, and says 
 - **Hacker News**, through its public search: stories and comments, with points, author and time.
 - **RSS and Atom feeds**: blogs, newsletters, podcasts and release feeds. Podcast transcripts linked from a feed are matched too.
 - **Bluesky** search, and **Mastodon** hashtags on the instances you choose.
-- **Stack Exchange** public questions and answers. Add one source per API site name, such as `stackoverflow` or `superuser`. You can require tags such as `crm` and use the watch's terms to narrow matches. Each check searches questions and scans recent activity for matching answers. The anonymous API can delay checks when it asks Stump to wait or runs out of quota.
+- **Stack Exchange** public questions and answers. Add one source per API site name, such as `stackoverflow` or `superuser`. You can require tags such as `crm` and use the watch's terms to narrow matches. Each check searches questions and answers and scans recent activity. A watch with more than two alternative terms searches them over successive checks. Busy sites can have more matches than one check reads. Checks wait when the API requests backoff or runs out of quota.
 
 Reddit feeds are not a source. Feeds, transcripts and instances are read from public web addresses only.
 
@@ -38,4 +38,6 @@ Findings rank by fit to your products, each with its reasons: the terms it match
 
 Stump has no feature that comments on or votes on Hacker News, so a Hacker News finding goes to a [hand-off](/docs/handoffs) with a brief and facts, and the named person answers in their own words. A hand-off goes to a member of a venue: record the site (for example `news.ycombinator.com`) as a venue with its members, and its findings offer **Hand off**; until then a finding offers to add the venue. People who engaged with your accounts first are answered from the [inbox](/docs/inbox).
 
-Stack Exchange findings follow the rules recorded for their site. Set **AI text** to **Banned** on a venue such as Stack Overflow to offer its members a brief with facts and talking points for an answer in their own words.
+Stack Exchange findings follow the rules recorded for their site. Set **Posting** to **Members only** and **AI text** to **Banned** on a venue such as Stack Overflow to offer its members a brief with facts and talking points for an answer in their own words.
+
+Public watches work anonymously. To use the company's registered API quota, configure the optional Worker secret `STUMP_STACK_EXCHANGE_KEY` for its installation. A local checkout can read it from its private `.dev.vars` file. Stump sends the key only to the Stack Exchange API. The installation archive leaves the key in its original installation.

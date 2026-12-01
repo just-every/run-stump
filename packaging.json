@@ -54,7 +54,8 @@
         "AI_ENABLED",
         "AI_BASE_URL",
         "AI_MODEL",
-        "AI_API_KEY"
+        "AI_API_KEY",
+        "STUMP_STACK_EXCHANGE_KEY"
       ],
       "healthPath": "/health",
       "recovery": "Follow OPERATIONS.md. Retain the exact source revision and a private Stump export. Restore into an empty installation at that revision and verify the restored records. Reconnect provider accounts, re-enter credentials and review paused scheduled items before scheduling them again. Preserve applied migration names and bytes.",

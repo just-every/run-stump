@@ -14,6 +14,7 @@ export interface SourceRun {
   next_poll_at?: number
   /** A provider backoff that applies to manual polls too. */
   blocked_until?: number
+  interrupted?: boolean
   warnings: SourceWarning[]
   /** The source cut its history short (more matches than one run reads). */
   truncated: boolean
@@ -26,6 +27,8 @@ export interface SourceInput {
   now: () => number
   terms: TermLogic
   interval_ms: number
+  restartBackfill?: boolean
+  stackExchangeKey?: string
   /** Canonical URLs already stored for this source (feed transcripts are not fetched twice). */
   known: ReadonlySet<string>
 }
@@ -66,11 +69,18 @@ export async function runSource(source: WatchSource, previous: SourceState, back
   }
   if (source.kind === 'stackexchange') {
     const started = nowSeconds(now)
-    const since = typeof state.since === 'number' ? state.since : started - BACKFILL_DAYS * 86_400
-    const result = await pollStackExchange({ fetch, now, terms, site: source.site!, tags: source.tags ?? [], since })
+    const saved = input.restartBackfill ? {} : previous.state
+    const since = typeof saved.since === 'number' ? saved.since : started - BACKFILL_DAYS * 86_400
+    const cycleStarted = typeof saved.cycle_started === 'number' ? saved.cycle_started : started
+    const queryOffset = typeof saved.query_offset === 'number' && Number.isSafeInteger(saved.query_offset) && saved.query_offset >= 0 ? saved.query_offset : 0
+    const result = await pollStackExchange({ fetch, now, terms, site: source.site!, tags: source.tags ?? [], since, key: input.stackExchangeKey?.trim(), queryOffset })
+    const continuing = result.interrupted || result.next_query_offset > 0
     return {
-      findings: result.findings, state: result.quota_exhausted ? { since } : { since: started - OVERLAP_SECONDS },
-      blocked_until: result.blocked_until, truncated: result.truncated, unchanged: false, warnings: [],
+      findings: result.findings,
+      state: continuing ? { since, cycle_started: cycleStarted, query_offset: result.next_query_offset } : { since: cycleStarted - OVERLAP_SECONDS },
+      blocked_until: result.blocked_until, interrupted: continuing, truncated: result.truncated, unchanged: false,
+      warnings: result.interrupted ? [{ code: 'backoff', message: 'Stack Exchange paused this check. The next check will retry the same time range.' }]
+        : continuing ? [{ code: 'search_pending', message: 'Stack Exchange will check the remaining terms on the next poll.' }] : [],
     }
   }
   const poll = await pollFeed({

@@ -91,3 +91,11 @@ export function writeSourceState(db: D1Database, state: SourceState): D1Prepared
 /** The next time any source of this watch is due: its own cadence, or the time its source asked it to wait for. */
 export const dueAt = (state: Pick<SourceState, 'next_poll_at' | 'blocked_until'>): number | null =>
   state.next_poll_at === null && state.blocked_until === null ? null : Math.max(state.next_poll_at ?? 0, state.blocked_until ?? 0)
+
+export async function stackExchangeBackoff(db: D1Database): Promise<number | null> {
+  return (await db.prepare('SELECT blocked_until FROM stump_stackexchange_limits WHERE id=1').first<{ blocked_until: number | null }>())?.blocked_until ?? null
+}
+
+export function stackExchangeDue(next: number | null, backoff: number | null, now: number): number | null {
+  return backoff !== null && backoff > now ? Math.max(next ?? 0, backoff) : next
+}

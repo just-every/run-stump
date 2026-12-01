@@ -1,7 +1,7 @@
-// Stack Exchange API v2.3. The API searches questions only, so the watch also
-// reads recent activity and looks for term matches in the answers themselves.
+// Stack Exchange API v2.3. Search excerpts locate matching posts, while recent
+// activity also covers tag-only watches and answers the search index missed.
 import { SourceError } from './errors.ts'
-import { assertOk, readJson, send } from './http.ts'
+import { assertOk, rateLimitRetryAt, readJson, send } from './http.ts'
 import { compileTerms, remoteQueries, type TermLogic } from './terms.ts'
 import { htmlToText } from './text.ts'
 import type { CommonOptions, Finding } from './types.ts'
@@ -17,6 +17,8 @@ interface Options extends CommonOptions {
   tags: string[]
   terms: TermLogic
   since: number
+  key?: string
+  queryOffset: number
 }
 interface Question { id: number; origin: string; title: string; tags: string[]; hasAnswers: boolean }
 type RecordValue = Record<string, unknown>
@@ -25,17 +27,18 @@ const record = (value: unknown): RecordValue => value !== null && typeof value =
 const idOf = (value: unknown) => typeof value === 'number' && Number.isSafeInteger(value) && value > 0 ? value : null
 const plain = (value: unknown) => typeof value === 'string' ? htmlToText(value) : ''
 
-function finding(post: RecordValue, id: number, question: Question, site: string, kind: 'question' | 'answer'): Finding | null {
+function finding(post: RecordValue, id: number, question: Question, kind: 'question' | 'answer'): Finding | null {
   const date = idOf(post.creation_date)
   if (!date || date > 8_640_000_000_000) return null
   const owner = record(post.owner)
   const authorId = idOf(owner.user_id)
+  const host = new URL(question.origin).hostname
   const questionUrl = `${question.origin}/q/${question.id}`
   return {
-    source, source_id: `${source}:${site}:${id}`, source_ref: question.origin, kind,
+    source, source_id: `${source}:${host}:${id}`, source_ref: question.origin, kind,
     url: kind === 'question' ? questionUrl : `${question.origin}/a/${id}`,
     title: question.title, text: plain(post.body), author: plain(owner.display_name),
-    ...(authorId ? { author_id: `${site}:${authorId}` } : {}),
+    ...(authorId ? { author_id: `${host}:${authorId}` } : {}),
     points: typeof post.score === 'number' && Number.isFinite(post.score) ? post.score : null,
     published_at: new Date(date * 1000).toISOString(),
     links: [], counts: {}, tags: question.tags,
@@ -51,13 +54,28 @@ export async function pollStackExchange(options: Options) {
   let blockedUntil: number | undefined
   let quotaExhausted = false
   let truncated = false
+  let interrupted = false
 
   async function page(path: string, params: Record<string, string>) {
     const url = new URL(`https://api.stackexchange.com/2.3/${path}`)
     url.search = new URLSearchParams({
       site, order: 'desc', sort: 'activity', min: String(since), filter: 'withbody', pagesize: String(PAGE_SIZE), ...params,
     }).toString()
-    const response = await send(source, options, url.href)
+    if (options.key) url.searchParams.set('key', options.key)
+    const response = await send(source, options, url.href, { redirect: 'manual' }).catch((error: unknown) => {
+      if (options.key && error instanceof SourceError && error.kind === 'network') {
+        throw new SourceError('network', source, 'The Stack Exchange API connection failed.')
+      }
+      throw error
+    })
+    if (!response.ok) {
+      const failure = record(await readJson(source, response, url.href).catch(() => null))
+      if (failure.error_id === 502 || failure.error_name === 'throttle_violation') {
+        throw new SourceError('rate_limited', source, 'Stack Exchange rate limited the watch.', {
+          status: response.status, retry_at: rateLimitRetryAt(response.headers, now()) ?? now() + 60_000,
+        })
+      }
+    }
     assertOk(source, response, url.href, now())
     const body = record(await readJson(source, response, url.href))
     if (!Array.isArray(body.items)) throw new SourceError('bad_response', source, 'Stack Exchange answered without a list of posts.')
@@ -80,7 +98,7 @@ export async function pollStackExchange(options: Options) {
       const postTags = Array.isArray(post.tags) ? post.tags.filter((tag): tag is string => typeof tag === 'string') : []
       if (!id || questions.has(id) || !link || link.protocol !== 'https:' || !tags.every(tag => postTags.includes(tag))) continue
       const question = { id, origin: link.origin, title: plain(post.title), tags: postTags, hasAnswers: post.answer_count !== 0 }
-      const entry = finding(post, id, question, site, 'question')
+      const entry = finding(post, id, question, 'question')
       if (entry) findings.push(entry)
       questions.set(id, question)
     }
@@ -88,11 +106,32 @@ export async function pollStackExchange(options: Options) {
 
   const tagged: Record<string, string> = tags.length ? { tagged: tags.join(';') } : {}
   const queries = remoteQueries(compileTerms(terms))
+  const offset = options.queryOffset < queries.length ? options.queryOffset : 0
+  const batch = queries.slice(offset, offset + QUERY_LIMIT)
+  const questionIds = new Set<number>(), answerIds = new Set<number>()
+  let searched = 0
+
+  function collectAnswers(items: unknown[]) {
+    for (const item of items) {
+      const post = record(item)
+      const questionId = idOf(post.question_id), id = idOf(post.answer_id)
+      const question = questionId ? questions.get(questionId) : undefined
+      const entry = id && question ? finding(post, id, question, 'answer') : null
+      if (entry) findings.push(entry)
+    }
+  }
+
   try {
-    // Search brings relevant questions into the poll even on a high-traffic site.
-    for (const q of queries.slice(0, QUERY_LIMIT)) {
-      const result = await page('search/advanced', { ...tagged, q })
-      collect(result.items)
+    for (const q of batch) {
+      // Search returns question and answer IDs. Hydrate both for their attribution and links.
+      const result = await page('search/excerpts', { ...tagged, q, filter: 'default' })
+      for (const item of result.items) {
+        const post = record(item)
+        const question = idOf(post.question_id), answer = idOf(post.answer_id)
+        if (question) questionIds.add(question)
+        if (question && post.item_type === 'answer' && answer) answerIds.add(answer)
+      }
+      searched++
       truncated ||= result.more
       if (result.backoff || quotaExhausted) break
     }
@@ -102,27 +141,34 @@ export async function pollStackExchange(options: Options) {
       collect(result.items)
       truncated ||= result.more
     }
+    if (!quotaExhausted && questionIds.size) {
+      const result = await page(`questions/${[...questionIds].join(';')}`, { pagesize: String(questionIds.size) })
+      collect(result.items)
+    }
+    if (!quotaExhausted && answerIds.size) {
+      const result = await page(`answers/${[...answerIds].join(';')}`, { pagesize: String(answerIds.size) })
+      collectAnswers(result.items)
+    }
     const answered = [...questions.values()].filter(question => question.hasAnswers)
     if (answered.length && !quotaExhausted) {
-      // Each question page holds at most 25 IDs, so the union fits the API's 100-ID limit.
+      // Search and recent activity together supply up to 75 IDs, below the API's 100-ID limit.
       const path = `questions/${answered.map(question => question.id).join(';')}/answers`
       const first = await page(path, {})
       const second = first.more && !first.backoff && !quotaExhausted ? await page(path, { page: '2' }) : null
-      for (const item of [...first.items, ...(second?.items ?? [])]) {
-        const post = record(item)
-        const questionId = idOf(post.question_id), id = idOf(post.answer_id)
-        const question = questionId ? questions.get(questionId) : undefined
-        const entry = id && question ? finding(post, id, question, site, 'answer') : null
-        if (entry) findings.push(entry)
-      }
+      collectAnswers(first.items)
+      if (second) collectAnswers(second.items)
       truncated ||= second?.more ?? first.more
+      interrupted ||= first.more && !second
     }
   } catch (error) {
     // A later endpoint can fail after an earlier one already asked us to wait.
-    if (!blockedUntil || !(error instanceof SourceError)) throw error
+    if (!blockedUntil) throw error
+    if (!(error instanceof SourceError)) throw new SourceError('bad_response', source, 'The Stack Exchange API response could not be read.', { retry_at: blockedUntil })
     throw new SourceError(error.kind, source, error.message, {
       status: error.status, code: error.code, retry_at: Math.max(blockedUntil, error.retry_at ?? 0),
     })
   }
-  return { findings, blocked_until: blockedUntil, truncated, quota_exhausted: quotaExhausted }
+  interrupted ||= quotaExhausted
+  const nextOffset = interrupted ? offset : offset + searched
+  return { findings, blocked_until: blockedUntil, truncated, interrupted, next_query_offset: nextOffset < queries.length ? nextOffset : 0 }
 }

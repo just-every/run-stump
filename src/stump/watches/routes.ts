@@ -48,7 +48,8 @@ export function routesFor(venues: readonly VenueRow[], finding: Pick<Finding, 's
   const venue = venues.find(row => place.exact.includes(canonicalUrl(row.url ?? '')) || (row.url_key !== null && place.exact.includes(row.url_key)))
     ?? venues.find(row => { const host = hostOf(row.url); return host !== null && place.hosts.includes(host) })
   const open: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
-  const routes: Route[] = [...open, 'dismiss']
+  // Stack Exchange has a public read adapter and no account that can publish a reply.
+  const routes: Route[] = finding.source === 'stackexchange' && open.includes('publish') ? ['dismiss'] : [...open, 'dismiss']
   return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }
 }
 

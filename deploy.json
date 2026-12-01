@@ -85,6 +85,11 @@
       "binding": "AI_API_KEY",
       "environment": "AI_API_KEY",
       "optional": true
+    },
+    {
+      "binding": "STUMP_STACK_EXCHANGE_KEY",
+      "environment": "STUMP_STACK_EXCHANGE_KEY",
+      "optional": true
     }
   ]
 }

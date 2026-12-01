@@ -1,4 +1,4 @@
-import { isMuted, readSourceStates, dueAt, type RecordedError, type WatchRow } from './store.ts'
+import { isMuted, readSourceStates, dueAt, stackExchangeBackoff, stackExchangeDue, type RecordedError, type WatchRow } from './store.ts'
 import type { Channel } from './alerts.ts'
 
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
@@ -15,12 +15,20 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number)
       last_attempt_at: iso(row.last_attempt_at), delivered_at: iso(row.delivered_at), created_at: iso(row.created_at) }))
   const latest = (channel: Channel) => deliveries.find(row => row.channel === channel)?.last_error ?? null
   const alerts = watch.alerts
+  const backoff = watch.sources.some(source => source.kind === 'stackexchange') ? await stackExchangeBackoff(db) : null
+  const sources = watch.sources.map(source => {
+    const state = states.get(source.key)
+    const due = state ? dueAt(state) : null
+    return {
+      ...source, backfilled_at: iso(state?.backfilled_at ?? null), last_polled_at: iso(state?.last_polled_at ?? null),
+      next_poll_at: source.kind === 'stackexchange' ? stackExchangeDue(due, backoff, now) : due,
+      last_error: shownError(state?.last_error ?? null),
+    }
+  })
+  const due = sources.flatMap(source => source.next_poll_at === null ? [] : [source.next_poll_at])
   return {
     id: watch.id, name: watch.name, product_ids: watch.product_ids, terms: watch.terms,
-    sources: watch.sources.map(source => {
-      const state = states.get(source.key)
-      return { ...source, backfilled_at: iso(state?.backfilled_at ?? null), last_polled_at: iso(state?.last_polled_at ?? null), next_poll_at: iso(state ? dueAt(state) : null), last_error: shownError(state?.last_error ?? null) }
-    }),
+    sources: sources.map(source => ({ ...source, next_poll_at: iso(source.next_poll_at) })),
     alerts: alerts ? {
       immediate_min_relevance: alerts.immediate_min_relevance,
       slack: alerts.slack ? { configured: true, host: alerts.slack.host, last_error: latest('slack') } : null,
@@ -28,7 +36,7 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number)
     } : null,
     interval_minutes: watch.interval_minutes,
     muted: isMuted(watch, now), muted_until: iso(watch.muted_until),
-    last_error: shownError(watch.last_error), next_poll_at: iso(watch.next_poll_at),
+    last_error: shownError(watch.last_error), next_poll_at: iso(due.length ? Math.min(...due) : watch.next_poll_at),
     findings: { total: counts?.total ?? 0, backfill: counts?.backfill ?? 0 },
     deliveries,
     revision: watch.revision, created_at: iso(watch.created_at), updated_at: iso(watch.updated_at),

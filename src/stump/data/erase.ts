@@ -29,7 +29,7 @@ const sql = (text: string, ...params: unknown[]): D1Sql => ({ sql: text, params 
 
 export type SubjectKind = 'journalist' | 'engager'
 /** Where a handle names a person: the networks Stump publishes to and the sources findings come from. */
-export const HANDLE_KEYS = ['x', 'bluesky', 'mastodon', 'linkedin', 'hn', 'rss'] as const
+export const HANDLE_KEYS = ['x', 'bluesky', 'mastodon', 'linkedin', 'hn', 'rss', 'stackexchange'] as const
 export type HandleKey = typeof HANDLE_KEYS[number]
 /** An engager's handles, each on its own network or source: erasing X's @alice never touches a different HN alice. */
 export type Handles = Partial<Record<HandleKey, string[]>>
@@ -58,7 +58,7 @@ export interface EngagerData {
 
 /** The inbox rows an engager wrote, each matched on its own network by the author's handle without '@' or case. */
 const inboxMatch = (handles: Handles) => {
-  const pairs = Object.entries(handles).filter(([network]) => network !== 'hn' && network !== 'rss').flatMap(([network, list]) => (list ?? []).map(handle => [network, handle] as const))
+  const pairs = Object.entries(handles).filter(([network]) => !findingOnly(network)).flatMap(([network, list]) => (list ?? []).map(handle => [network, handle] as const))
   return { where: pairs.length ? pairs.map(() => "(network=? AND lower(ltrim(trim(author_handle),'@'))=?)").join(' OR ') : '0', binds: pairs.flat() }
 }
 const ENGAGER_DATA: readonly EngagerData[] = [{
@@ -82,6 +82,7 @@ const ENGAGER_DATA: readonly EngagerData[] = [{
 const folded = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 const isKey = (key: string): key is HandleKey => (HANDLE_KEYS as readonly string[]).includes(key)
+const findingOnly = (network: string) => network === 'hn' || network === 'rss' || network === 'stackexchange'
 
 export function subjectOf(args: Args): Subject {
   const subject = args.subject as { kind?: unknown; contact_id?: unknown; handles?: unknown }
@@ -97,6 +98,9 @@ export function subjectOf(args: Args): Subject {
   for (const [key, value] of Object.entries(given as Record<string, unknown>)) {
     if (!isKey(key)) refuse('invalid_arguments', { field: `subject.handles.${key}`, reason: `Handles are named by network or source: ${HANDLE_KEYS.join(', ')}.` })
     const list = [...new Set((Array.isArray(value) ? value : [value]).map(handle => folded(String(handle))).filter(Boolean))]
+    if (key === 'stackexchange' && list.some(id => !/^[a-z0-9]+(?:[.-][a-z0-9]+)*:[1-9][0-9]*$/.test(id))) {
+      refuse('invalid_arguments', { field: 'subject.handles.stackexchange', reason: 'Use the Stack Exchange site hostname and public user ID, such as stackoverflow.com:123.' })
+    }
     if (list.length) handles[key] = list
   }
   if (!Object.keys(handles).length) refuse('invalid_arguments', { field: 'subject.handles', reason: 'Name at least one of the engager\'s handles.' })
@@ -188,14 +192,19 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
     for (const [source, list] of Object.entries(handles)) {
       if (source === 'x' || source === 'linkedin') continue
       const marks = list.map(() => '?').join(',')
-      scope.findings.push(...(await db.prepare(`SELECT id FROM stump_findings WHERE source=? AND lower(ltrim(trim(author),'@')) IN (${marks}) ORDER BY id`).bind(source, ...list).all<{ id: string }>()).results.map(row => row.id))
+      // Early Stack Exchange findings stored the configured site alias before the user ID.
+      const rawAuthor = "json_extract(raw,'$.author_id')"
+      const author = source === 'stackexchange'
+        ? `substr(json_extract(raw,'$.source_ref'),9) || ':' || substr(${rawAuthor},instr(${rawAuthor},':')+1)`
+        : "lower(ltrim(trim(author),'@'))"
+      scope.findings.push(...(await db.prepare(`SELECT id FROM stump_findings WHERE source=? AND ${author} IN (${marks}) ORDER BY id`).bind(source, ...list).all<{ id: string }>()).results.map(row => row.id))
     }
     if (scope.findings.length) {
       const ids = scope.findings.map(() => '?').join(',')
       scope.deliveries = (await db.prepare(`SELECT COUNT(*) AS n FROM stump_watch_deliveries WHERE finding_id IN (${ids})`).bind(...scope.findings).first<{ n: number }>())?.n ?? 0
     }
     for (const [network, list] of Object.entries(handles)) {
-      if (network === 'hn' || network === 'rss') continue
+      if (findingOnly(network)) continue
       const marks = list.map(() => '?').join(',')
       scope.offers.push(...(await db.prepare(`SELECT id FROM stump_stack_offers WHERE kind='engager' AND network=? AND lower(ltrim(trim(handle),'@')) IN (${marks}) ORDER BY id`).bind(network, ...list).all<{ id: string }>()).results.map(row => row.id))
     }

@@ -102,9 +102,9 @@ export function watchEdge({ webhookSecret }) {
     creation_date: Math.floor(minutes(12) / 1000), last_activity_date: Math.floor(minutes(2) / 1000),
     owner: { user_id: 12, display_name: 'Ada &amp; Co' },
   })
-  const answer = (question_id, answer_id, text) => ({
+  const answer = (question_id, answer_id, text, at = minutes(2)) => ({
     question_id, answer_id, score: 4, body: `<p>${text}</p><script>injected()</script>`,
-    creation_date: Math.floor(minutes(2) / 1000), last_activity_date: Math.floor(minutes(2) / 1000),
+    creation_date: Math.floor(at / 1000), last_activity_date: Math.floor(at / 1000),
     owner: { user_id: 37, display_name: 'Lin' },
   })
   const stackSites = new Map([
@@ -118,24 +118,43 @@ export function watchEdge({ webhookSecret }) {
     ['serverfault', [question('serverfault.com', 10, 'Where are Orbit backups?', ['crm'])]],
   ])
   const answers = [answer(10, 21, 'Orbit can import a CSV.'), answer(11, 22, 'We export Orbit data as CSV.'), answer(10, 24, 'I save a backup first.')]
+  const olderAnswers = []
+  const indexedOnly = new Set()
   function stackExchange(request, url) {
     const params = url.searchParams
     const site = params.get('site'), q = params.get('q')?.toLowerCase()
-    state.stackExchange.push({ site, path: url.pathname, tags: params.get('tagged'), key: params.has('key'), authorized: request.headers.has('authorization') || params.has('access_token') })
+    const page = Number(params.get('page') ?? 1), min = Number(params.get('min'))
+    state.stackExchange.push({ site, path: url.pathname, page, min, tags: params.get('tagged'), key: params.has('key'), authorized: request.headers.has('authorization') || params.has('access_token') })
     const questions = stackSites.get(site)
-    if (!questions || params.get('filter') !== 'withbody') return reply(400, '{}', 'application/json')
+    const search = url.pathname === '/2.3/search/excerpts'
+    if (!questions || params.get('filter') !== (search ? 'default' : 'withbody')) return reply(400, '{}', 'application/json')
     const tags = params.get('tagged')?.split(';') ?? []
     const answerIds = /^\/2\.3\/questions\/([0-9;]+)\/answers$/.exec(url.pathname)?.[1]
+    const questionLookup = /^\/2\.3\/questions\/([0-9;]+)$/.exec(url.pathname)?.[1]
+    const answerLookup = /^\/2\.3\/answers\/([0-9;]+)$/.exec(url.pathname)?.[1]
     let items
     if (answerIds) {
       const ids = answerIds.split(';').map(Number)
-      items = site === 'stackoverflow' ? answers.filter(post => ids.includes(post.question_id)) : []
-    } else if (['/2.3/questions', '/2.3/search/advanced'].includes(url.pathname)) {
-      items = questions.filter(post => tags.every(tag => post.tags.includes(tag)) && (!q || post.title.toLowerCase().includes(q)))
+      items = site === 'stackoverflow' ? (page === 1 ? answers : olderAnswers).filter(post => ids.includes(post.question_id)) : []
+    } else if (questionLookup) {
+      const ids = questionLookup.split(';').map(Number)
+      items = questions.filter(post => ids.includes(post.question_id))
+    } else if (answerLookup) {
+      const ids = answerLookup.split(';').map(Number)
+      items = site === 'stackoverflow' ? answers.filter(post => ids.includes(post.answer_id)) : []
+    } else if (search) {
+      const tagged = questions.filter(post => !tags.length || tags.some(tag => post.tags.includes(tag)))
+      items = tagged.filter(post => `${post.title} ${post.body}`.toLowerCase().includes(q)).map(post => ({ ...post, item_type: 'question' }))
+      if (site === 'stackoverflow') items.push(...answers.filter(post => post.body.toLowerCase().includes(q) && tagged.some(question => question.question_id === post.question_id))
+        .map(post => ({ ...post, item_type: 'answer' })))
+    } else if (url.pathname === '/2.3/questions') {
+      items = questions.filter(post => tags.every(tag => post.tags.includes(tag)) && (site !== 'stackoverflow' || !indexedOnly.has(post.question_id)))
     } else return reply(404, '{}', 'application/json')
-    items = items.filter(post => post.last_activity_date >= Number(params.get('min')))
-    const backoff = answerIds && state.fail.stackexchange_backoff
-    return reply(200, JSON.stringify({ items, has_more: Boolean(backoff), quota_max: 300, quota_remaining: 275, ...(backoff ? { backoff } : {}) }), 'application/json')
+    items = items.filter(post => post.last_activity_date >= min)
+    const backoff = answerIds && page === 1 && state.fail.stackexchange_backoff
+    const more = answerIds && page === 1 && (backoff || olderAnswers.length)
+    const quotaMax = params.has('key') ? 10_000 : 300
+    return reply(200, JSON.stringify({ items, has_more: Boolean(more), quota_max: quotaMax, quota_remaining: state.fail.stackexchange_quota ? 0 : quotaMax - 25, ...(backoff ? { backoff } : {}) }), 'application/json')
   }
 
   async function edge(request) {
@@ -159,5 +178,7 @@ export function watchEdge({ webhookSecret }) {
   }
   const addHn = o => hn.push(hit(o.id, { at: Date.now(), tags: ['story', 'ask_hn'], ...o }))
   const addStackAnswer = (questionId, id, text) => answers.push(answer(questionId, id, text))
-  return { edge, state, addHn, addStackAnswer, minutes }
+  const addOlderStackAnswer = (questionId, id, text) => olderAnswers.push(answer(questionId, id, text, days(2)))
+  const addIndexedStackAnswer = (questionId, id, text) => { indexedOnly.add(questionId); addStackAnswer(questionId, id, text) }
+  return { edge, state, addHn, addStackAnswer, addOlderStackAnswer, addIndexedStackAnswer, minutes }
 }

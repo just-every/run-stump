@@ -25,6 +25,13 @@
         "HTTP requests"
       ],
       "adapters": []
+    },
+    {
+      "id": "api.stackexchange.com",
+      "required": false,
+      "why": "Read public questions and answers from the Stack Exchange API when a watch selects a site",
+      "data": ["Watch sites, tags and search terms", "Public Stack Exchange question IDs", "Optional Stack Exchange API key"],
+      "adapters": ["src/stump/lib/discovery/stackexchange.ts"]
     }
   ],
   "env": [],
