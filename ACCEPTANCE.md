@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 20 | 56 | 68 | 144 |
+| Core | 21 | 56 | 67 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 25 | 75 | 80 | 180 |
+| Full target | 26 | 75 | 79 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1057,7 +1057,7 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-002 · Rules D-7 
 
 #### STUMP-DRAFT-014 — Preview links for reviewers without a seat
 
-Core · target · **missing** · From new · Cites BASE-ACCESS-003
+Core · target · **done** · From new · Cites BASE-ACCESS-003
 
 **Requirement.** A person shares one revision of an item with someone outside the team through a signed preview link. It shows only that revision with its network previews, expires at the time they set, and can be revoked. They choose whether the reviewer may comment; comments arrive on the item marked as from an outside reviewer, with the name the reviewer gives. Every opening and comment is logged. A later revision is not shown until a new link is shared.
 
@@ -1070,8 +1070,8 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-003
 6. Each opening and comment appears in the item's history with its time.
 7. A link with a tampered signature is refused.
 
-**Evidence.** None.
-**Gap.** Not built: no preview links.
+**Evidence.** `tests/stump/review-links.test.mjs` proves isolated network previews (1), expiry and revocation (2), named outside comments (3), view-only enforcement (4), revision pinning (5), timed history (6), and signature refusal (7). Chromium exercised sharing in Compose, submitting the anonymous form, reading review history and revoking access. `tests/stump/data.test.mjs` proves journalist erasure revokes the affected links and keeps review history. Mutation checks caught unrelated draft exposure, missing network labels, latest-revision exposure, ignored expiry, revocation and signatures, comments on view-only links, missing reviewer names and attribution, and missing opens, comments and timestamps.
+**Gap.** None.
 
 #### STUMP-DRAFT-005 — Venue-fit check before ready
 
@@ -2243,7 +2243,7 @@ Core · target · **done** · From new · Cites BASE-DATA-001, BASE-BACKUP-001
 3. Restored accounts read as waiting for their owners to reconnect.
 4. Scheduled items restore paused.
 
-**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19
+**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.
 **Gap.** None.
 
 #### STUMP-DATA-002 — Erasure of a person

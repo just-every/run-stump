@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
+import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
@@ -472,6 +473,9 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
       {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
     </div>
     {children?.({ open, onOpen: () => setOpen(true), dirty: text !== (variant.sent_text ?? variant.text) })}
+    <div className="st-variant-review">
+      <HydrationUnit><ReviewLinks itemId={variant.item_id} revision={variant.revision} /></HydrationUnit>
+    </div>
   </article>
 }
 

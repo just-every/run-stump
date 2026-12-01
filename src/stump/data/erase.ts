@@ -290,7 +290,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
     const reference = { contact_id: null, name: null, route: null, erased: `erasure:${id}` }
     imported = await importedVenues(db, scope.venues)
     // Pitches keep their text with every form of the journalist's name taken out, and an anonymised reference in place of the contact.
-    statements.push(sql('DELETE FROM stump_press_contacts WHERE id=?', scope.contact.id), ...await pitchStatements(db, scope.pitches, nameMatcher(scope.contact.name), reference))
+    statements.push(sql('DELETE FROM stump_press_contacts WHERE id=?', scope.contact.id), ...await pitchStatements(db, scope.pitches, nameMatcher(scope.contact.name), reference, now))
     for (const venue of scope.venues) {
       statements.push(sql(`UPDATE stump_venues SET name=?,url=NULL,url_key=NULL,platform=NULL,details='{}',audience=NULL,why=NULL,reader_value=NULL,notes=NULL,rules='{}',shared_limit=NULL,
         excluded=NULL,how_to_post='{}',requirements='{}',reception=NULL,archived=1,archived_at=?,archived_by=?,revision=revision+1,updated_at=? WHERE id=?`, `Erased journalist ${venue.slice(0, 8)}`, now, ctx.person.id, now, venue),

@@ -5,9 +5,11 @@ import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import { wordDiff } from '../drafting/diff.ts'
-import { checkRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, storeCheck } from '../drafting/items.ts'
+import { canWriteItem, checkRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, storeCheck } from '../drafting/items.ts'
+import { previewParts } from '../drafting/preview-parts.ts'
 import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
+import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting/review-links.ts'
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
 import { sentText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
@@ -396,8 +398,7 @@ export const draftTools: StumpTool[] = [{
       target: itemTarget,
       async run(args, ctx) {
         const item = itemRecord(await readItem(ctx, args.item_id))
-        const stored = item.parts as unknown, texts = Array.isArray(stored) && stored.length ? stored as string[] : [String(item.text ?? '')]
-        const items = texts.map((text, index) => ({ network: item.network, part: texts.length > 1 ? index + 1 : null, text, count: counted(item.network) ? countText({ network: item.network }, text) : null }))
+        const items = previewParts(item.network, item.text, item.parts)
         const sent_text = await sentText(ctx.db, { id: item.id, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text: itemText(item) })
         return plain({ item_id: item.id, items, total: items.length, sent_text })
       },
@@ -411,6 +412,44 @@ export const draftTools: StumpTool[] = [{
         const rows = await ctx.db.prepare(`SELECT id,network,handle,display_name,owner_kind,owner_person_id,state FROM stump_accounts${own} ORDER BY owner_kind='person',network,handle`)
           .bind(...(own ? [ctx.person.id] : [])).all<Row>()
         return { items: rows.results, total: rows.results.length }
+      },
+    },
+  },
+}, {
+  name: 'stump.drafts.share', title: 'Share draft previews',
+  description: 'Create or revoke a link to one saved item revision for outside review, or read its links and review history.',
+  scope: 'stump:drafts', classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-014'],
+  actions: {
+    create: {
+      roles: CONTRIBUTORS, properties: { item_id: id, revision: revisionNumber, expires_at: { type: 'string', maxLength: 40 }, allow_comments: { type: 'boolean' } },
+      required: ['item_id', 'revision', 'expires_at'],
+      target: itemTarget,
+      async classify(args, ctx) {
+        mayWrite(ctx, (await readItem(ctx, args.item_id)).person_id)
+        return [{ class: 'external', facts: { measure: 1, counterparty: 'public' } }]
+      },
+      summary: args => ({ target: { id: String(args.item_id), name: `Share revision ${args.revision} with anyone who has the link` } }),
+      async run(args, ctx) {
+        mayWrite(ctx, (await readItem(ctx, args.item_id)).person_id)
+        return createReviewLink(ctx, String(args.item_id), Number(args.revision), String(args.expires_at), args.allow_comments === true)
+      },
+    },
+    list: {
+      roles: EVERYONE, read: true, properties: { item_id: id }, required: ['item_id'],
+      classify: () => standard(0),
+      target: itemTarget,
+      async run(args, ctx) {
+        const item = await readItem(ctx, args.item_id)
+        return { ...await listReviewLinks(ctx, String(item.id)), can_manage: canWriteItem(ctx, item.person_id) }
+      },
+    },
+    revoke: {
+      roles: CONTRIBUTORS, properties: { item_id: id, link_id: id }, required: ['item_id', 'link_id'],
+      target: itemTarget,
+      classify: () => standard(),
+      async run(args, ctx) {
+        mayWrite(ctx, (await readItem(ctx, args.item_id)).person_id)
+        return revokeReviewLink(ctx, String(args.item_id), String(args.link_id))
       },
     },
   },
