@@ -4,6 +4,10 @@ Everything Stump adds to the Base foundation lives here. `CONTRACT.md` is the
 target; `src/modules/` and `src/base/` are recorded Base copies (`base-copies.json`)
 and are never edited in place.
 
+For a business adaptation, start with [the adaptation guide](../../docs/adapt-stump.md).
+`profile.json` supplies the venue copy, optional venue category and hand-off
+default. `profile.ts` reads this configuration in the Worker and the app.
+
 | Folder | Holds |
 | --- | --- |
 | `actions/` | The one action runner both doors use (`runner.ts`), the tool and context types (`types.ts`), and the refusal hook (`refusals.ts`). |
@@ -38,7 +42,7 @@ Every action is declared once, in a `StumpTool`, and runs through one path:
 
 ## Adding to Stump
 
-- **A tool.** Create or extend `tools/<area>.ts` exporting `<area>Tools: StumpTool[]`, add one line to `tools/index.ts`, and one entry to `agent-surface.json` (`tools`, plus a `journey` step expecting each class the tool declares). Name it exactly as the contract's Agent surface table and `V1-INTERFACE` do; scope `stump:<area>`; classes from the table.
+- **A tool.** Create or extend `tools/<area>.ts` exporting `<area>Tools: StumpTool[]`, add one line to `tools/index.ts`, and one entry to `agent-surface.json` (`tools`, plus a `journey` step expecting each class the tool declares). Use the name and classes from the Agent surface table in `CONTRACT.md` and the scope `stump:<area>`.
 - **An action.** Add it to the tool's `actions`: `roles` (from `people/roles.ts`), `properties` and `required` (an argument shared by two actions must be declared identically, or the Worker refuses to start), `read: true` when it changes nothing, `classify` computed from records and never from argument text (D-7), `summary` for approvers, `authority` for access and security actions, `revision` when it takes `expected_revision`, and `run`.
 - **A product refusal.** Call `refuseAct(ctx, tool, action, {rule, source})` from `classify`, so it happens before any policy decision and is recorded in `stump_refusals`. Use `refuse(code, fields)` for every other refusal; never invent a code the contract or Base already names.
 - **A screen.** Add `src/routes/app.<area>.tsx` (or `app.settings.<area>.tsx`) calling `runAction` from `ui/api.ts`; wrap each page section in `HydrationUnit`; use the `st-*` classes and `--stump-*` tokens in `ui/styles.ts` (add tokens there, never colours in a screen). Commit the regenerated `src/routeTree.gen.ts`; on a merge conflict, regenerate it.
@@ -52,6 +56,7 @@ Every action is declared once, in a `StumpTool`, and runs through one path:
 ## Tests
 
 Through public doors only, under the seed's 200-test cap, aiming far lower.
-`tests/stump/instance.mjs` attaches to `STUMP_URL` (with `STUMP_DEV_KEY_FILE`)
-or starts `rer dev` itself; add a test only for a flow a person would notice
-breaking.
+Stop `rer dev`, then run `rer build` before running `node --test tests/stump/<area>.test.mjs`.
+`tests/stump/instance.mjs` serves the built Worker in Miniflare against a fresh
+D1 database with every migration applied. It exercises the app's real sign-in
+and action routes. Run all seed checks with `rer verify`.

@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
+import { venuesCsv } from '../../src/stump/venues/csv.ts'
 
 let app
 const fitHost = 'https://fit-venues.example.test'
@@ -33,6 +34,7 @@ test('the register keeps one venue per place, and its rules decide the routes an
 
   const subreddit = (await manage('owner', { action: 'create', kind: 'subreddit', name: 'r/synthetic1', url: 'https://www.reddit.com/r/synthetic1/', status: 'ready', priority: 'high' })).body.result
   assert.equal(subreddit.details.subreddit, 'r/synthetic1')
+  assert.equal(subreddit.category, null)
   const journalist = await app.mcp(token, 'stump.venues.manage', { action: 'create', kind: 'journalist', name: 'Synthetic Reporter', status: 'editorial', details: { publication: 'Synthetic Times', beat: 'clinics' } })
   assert.equal(journalist.result.structuredContent.details.publication, 'Synthetic Times')
   const newsletter = (await manage('owner', { action: 'create', kind: 'newsletter', name: 'Synthetic Weekly', url: 'https://synthetic-stump-2.example/news', status: 'editorial' })).body.result
@@ -158,19 +160,19 @@ broken-s${run},Broken,not a url,,ready,,,false,,,,,,
 ,Synthetic Spam ${run},https://spam-s${run}.example/,,,,,false,,Bans self-promotion.,The builders forum.,,,
 `
 
-async function door(verb, source, body) {
-  const response = await app.request('owner', `/api/operator/import/${verb}?source=${source}`, { method: 'POST', body: JSON.stringify(body) })
+async function door(verb, source, body, destination = app) {
+  const response = await destination.request('owner', `/api/operator/import/${verb}?source=${source}`, { method: 'POST', body: JSON.stringify(body) })
   return { status: response.status, body: await response.json() }
 }
-async function plan(source, text) {
+async function plan(source, text, destination = app) {
   const bytes = Buffer.from(text), sha = value => createHash('sha256').update(value).digest('hex')
-  const upload = await door('uploads', source, { name: `synthetic.${source === 'venues-csv' ? 'csv' : 'md'}`, bundleSha256: sha(bytes), totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: sha(bytes), base64: bytes.toString('base64') })
+  const upload = await door('uploads', source, { name: `synthetic.${source === 'venues-csv' ? 'csv' : 'md'}`, bundleSha256: sha(bytes), totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: sha(bytes), base64: bytes.toString('base64') }, destination)
   assert.equal(upload.status, 200, JSON.stringify(upload.body))
-  return door('plan', source, { uploadId: upload.body.uploadId })
+  return door('plan', source, { uploadId: upload.body.uploadId }, destination)
 }
-async function apply(source, planned) {
+async function apply(source, planned, destination = app) {
   for (let round = 0; round < 50; round++) {
-    const answer = await door('apply', source, { planId: planned.planId, reviewedFingerprint: planned.fingerprint })
+    const answer = await door('apply', source, { planId: planned.planId, reviewedFingerprint: planned.fingerprint }, destination)
     assert.equal(answer.status, 200, JSON.stringify(answer.body))
     if (answer.body.job.state === 'completed') return answer.body.job
   }
@@ -501,4 +503,56 @@ test('venue fit ranks by priority and product, explains the scores, and clears a
   for (const { id } of [network, clinicBoard, staffBoard]) {
     assert.equal(rank(ranked.items.find(venue => venue.id === id)).factors.find(factor => factor.factor === 'recent_findings').score, 20)
   }
+})
+
+test('the venue export imports categories and exclusions, and keeps existing venues intact', async t => {
+  await app.owner()
+  const url = 'https://synthetic-stump-territory.example/news'
+  const sourceList = category => `name,url,kind,status,priority,category
+=Grounds Notes,${url},newsletter,ready,high,${category}
+`
+  const first = await plan('venues-csv', sourceList(`"'East, Portland"`))
+  assert.equal(first.status, 200, JSON.stringify(first.body))
+  await apply('venues-csv', first.body)
+  const listed = (await manage('owner', { action: 'list', q: 'east, portland' })).body.result.items
+  assert.equal(listed.length, 1)
+  const [venue] = listed
+  assert.equal(venue.category, "'East, Portland")
+  const next = await plan('venues-csv', sourceList('Westside'))
+  assert.ok(next.body.changes.find(change => change.id === venue.id)?.fields.some(field =>
+    field.field === 'category' && field.before === "'East, Portland" && field.after === 'Westside'))
+  const invalid = await plan('venues-csv', sourceList('x'.repeat(81)))
+  assert.ok(invalid.body.rejected.some(row => row.reason.includes('category exceeds 80 characters')))
+
+  const created = await manage('owner', { action: 'create', name: 'Area Reporter', kind: 'journalist', status: 'editorial', publication: 'Area News' })
+  assert.equal(created.status, 200, JSON.stringify(created.body))
+  const exclusion = await manage('owner', { action: 'exclude', venue_id: venue.id, reason: 'No pitches', alternative: 'Area Reporter' })
+  assert.equal(exclusion.status, 200, JSON.stringify(exclusion.body))
+  const journalist = created.body.result, excluded = exclusion.body.result
+  const file = venuesCsv([excluded, journalist])
+  assert.match(file, /"'=Grounds Notes"/)
+  const kept = await plan('venues-csv', file)
+  assert.ok(kept.body.existing.some(row => row.id === venue.id))
+  assert.ok(kept.body.existing.some(row => row.id === journalist.id))
+
+  const destination = await stump()
+  t.after(() => destination.stop())
+  await destination.owner()
+  const listAtDestination = async q => {
+    const found = await destination.action('owner', 'stump.venues.manage', { action: 'list', q, include_excluded: true })
+    assert.equal(found.status, 200, JSON.stringify(found.body))
+    return found.body.result.items
+  }
+  assert.deepEqual(await listAtDestination(), [], 'a separate installation starts empty')
+  const portable = await plan('venues-csv', file, destination)
+  assert.equal(portable.status, 200, JSON.stringify(portable.body))
+  assert.deepEqual(portable.body.rejected, [])
+  await apply('venues-csv', portable.body, destination)
+  const [restored] = await listAtDestination('east, portland')
+  assert.deepEqual(
+    [restored.name, restored.kind, restored.status, restored.priority, restored.category, restored.excluded],
+    [excluded.name, excluded.kind, excluded.status, excluded.priority, excluded.category, excluded.excluded],
+  )
+  const [reporter] = await listAtDestination('Area Reporter')
+  assert.deepEqual([reporter.kind, reporter.status, reporter.url], ['journalist', 'editorial', null])
 })

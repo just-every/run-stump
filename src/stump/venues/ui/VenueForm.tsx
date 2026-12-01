@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { profile } from '../../profile.ts'
 import { runAction } from '../../ui/api.ts'
 import { Outcome, useRun, SelectField } from '../../ui/kit.tsx'
 import { DETAIL_LABELS, KIND_FIELDS, STATUS_LABELS, type KindId } from '../kinds.ts'
@@ -7,6 +8,7 @@ import type { ProductOption, Venue } from './types.ts'
 const PRIORITIES = ['top', 'high', 'medium', 'low']
 const detailText = (value: unknown) => Array.isArray(value) ? value.join(', ') : String(value ?? '')
 const key = () => crypto.randomUUID()
+const category = profile.venues.category
 
 function details(kind: KindId, form: FormData) {
   const out: Record<string, unknown> = {}
@@ -34,6 +36,7 @@ export function VenueForm({ venue, products, onDone, onCancel, onImport }: {
     const existing = new Map(venue?.products.map(product => [product.product_id, product.fit]))
     const linked = form.getAll('product').map(String).map(product_id => ({ product_id, fit: existing.get(product_id) ?? null }))
     const args = { kind, name: text('name'), url: text('url'), platform: text('platform'), priority: text('priority'), details: details(kind, form),
+      ...(category ? { category: text('category') } : {}),
       audience: text('audience'), why: text('why'), products: linked, ...(venue?.status === 'excluded' ? {} : { status: text('status') ?? 'candidate' }) }
     const saved = await run(() => runAction<Venue>('stump.venues.manage', venue
       ? { action: 'update', idempotency_key: key(), venue_id: venue.id, expected_revision: venue.revision, ...args }
@@ -50,6 +53,11 @@ export function VenueForm({ venue, products, onDone, onCancel, onImport }: {
       {venue?.status === 'excluded' ? null : <SelectField label="Status" name="status" defaultValue={venue?.status ?? 'candidate'}>
         {Object.entries(STATUS_LABELS).filter(([id]) => id !== 'excluded').map(([id, label]) => <option key={id} value={id}>{label}</option>)}</SelectField>}
       <SelectField label="Priority" name="priority" defaultValue={venue?.priority ?? ''}><option value="">None</option>{PRIORITIES.map(item => <option key={item} value={item}>{item[0]!.toUpperCase() + item.slice(1)}</option>)}</SelectField>
+      {category ? <SelectField label={category.label} name="category" defaultValue={venue?.category ?? ''}>
+        <option value="">None</option>
+        {venue?.category && !category.options.includes(venue.category) ? <option value={venue.category}>{venue.category} (retired)</option> : null}
+        {category.options.map(value => <option key={value} value={value}>{value}</option>)}
+      </SelectField> : null}
       <label className="st-field">Platform<input name="platform" maxLength={80} defaultValue={venue?.platform ?? ''} placeholder="Reddit, Discourse, Substack…" /></label>
       {Object.entries(fields.details).map(([name, type]) => <label className="st-field" key={`${kind}.${name}`}>{DETAIL_LABELS[name] ?? name}{(fields.required as readonly string[]).includes(name) ? '' : ' (optional)'}
         <input name={`detail.${name}`} type={type === 'date' ? 'date' : type === 'url' ? 'url' : type === 'integer' || type === 'number' ? 'number' : 'text'} min={type === 'integer' || type === 'number' ? 0 : undefined}

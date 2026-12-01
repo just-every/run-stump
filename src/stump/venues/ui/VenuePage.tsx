@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
+import { profile } from '../../profile.ts'
 import { me, runAction } from '../../ui/api.ts'
 import { Disc, Outcome, Tip, monthYear, useLoaded, useRun, when, words, SelectField } from '../../ui/kit.tsx'
 import type { Team } from '../../ui/types.ts'
@@ -193,7 +194,7 @@ function WhyCard({ venue }: { venue: Venue }) {
   const details = Object.entries(venue.details).filter(([name, value]) => name !== 'subreddit' && value !== null && value !== '')
     .map(([name, value]) => [DETAIL_LABELS[name] ?? name, Array.isArray(value) ? value.join(', ') : String(value)] as const)
   const needs = typeof venue.requirements.text === 'string' && venue.requirements.text.trim() ? venue.requirements.text.trim() : null
-  const lines = ([...details, ['Who reads it', venue.audience], ['What readers get', venue.reader_value], ['How to post', howTo || null], ['What posting takes', needs], ['Reception', venue.reception], ['Notes', venue.notes]] as const)
+  const lines = ([[profile.venues.category?.label ?? 'Category', venue.category], ...details, ['Who reads it', venue.audience], ['What readers get', venue.reader_value], ['How to post', howTo || null], ['What posting takes', needs], ['Reception', venue.reception], ['Notes', venue.notes]] as const)
     .filter(([, value]) => value)
   if (!venue.why && !lines.length) return null
   const link = (value: string) => /^https?:\/\//.test(value) ? <a href={value} target="_blank" rel="noreferrer noopener">{bare(value)} ↗</a> : value

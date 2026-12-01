@@ -4,7 +4,8 @@ import { CONTRIBUTORS, EVERYONE } from '../people/roles.ts'
 import { classes, plan, prepare } from '../handoffs/prepare.ts'
 import { linkClasses, record } from '../handoffs/posted.ts'
 import { edit, get, hold, queue, release, skip } from '../handoffs/manage.ts'
-import { handoffOrRefuse, LAPSES } from '../handoffs/model.ts'
+import { handoffOrRefuse } from '../handoffs/model.ts'
+import { LAPSES } from '../profile.ts'
 import { one } from '../handoffs/view.ts'
 
 // The hand-off queue (STUMP-HANDOFF-001 to -003): a brief and a draft for the

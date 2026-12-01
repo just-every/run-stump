@@ -1,6 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
+import branding from '../branding.json'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Outcome, Saved, accountWord, useLoaded, useRun, useSaved } from '../stump/ui/kit.tsx'
@@ -9,7 +10,7 @@ import { Outcome, Saved, accountWord, useLoaded, useRun, useSaved } from '../stu
 // /setup, Stump asks only what must be answered (L6): the company, its product,
 // one account and the venues. The company site prefills the names (L5); every
 // value stays editable and saves as you go.
-export const Route = createFileRoute('/app/setup')({ head: () => ({ meta: [{ title: 'Set up Stump' }] }), component: SetupPage })
+export const Route = createFileRoute('/app/setup')({ head: () => ({ meta: [{ title: `Set up ${branding.name}` }] }), component: SetupPage })
 
 const key = () => crypto.randomUUID()
 interface Product { id: string; name: string; urls: string[] }
@@ -73,7 +74,7 @@ function SetupPage() {
     // A site Stump cannot read leaves the names to the owner: a quiet line says so, never a refusal code.
     setSiteNote(null)
     const read = await runAction<{ url: string; name: string | null }>('stump.brand.manage', { action: 'site_read', url: site.trim() }).catch(() => null)
-    if (!read?.name) { setSiteNote(`Stump could not read ${domain}. Type the names below.`); return }
+    if (!read?.name) { setSiteNote(`${branding.name} could not read ${domain}. Type the names below.`); return }
     const next = { company: data?.company || read.name, product: product?.name || read.name }
     setNames(next)
     if (!data?.company) await saveCompany(next.company)
@@ -82,9 +83,9 @@ function SetupPage() {
 
   return <HydrationUnit>
     <div className="st-setup">
-      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />Stump</a>
+      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
       <img className="st-setup-plate" src="/art/stump-small.webp" alt="" width="180" height="116" />
-      <h1>Set up Stump</h1>
+      <h1>Set up {branding.name}</h1>
       <section className="st-setup-card" aria-label="Setup steps">
         <ol className="st-setup-steps">
           <li>

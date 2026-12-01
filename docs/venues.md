@@ -7,8 +7,13 @@ A venue is any place the company could show up: a subreddit, a forum, a Slack or
 - Its priority, why it matters and what its readers get. Its kind reads with its platform: a Mastodon instance or an X community is a forum on that platform.
 - How to post there, and what it requires: karma, account age, membership or a price.
 - The members of your team who belong there, with their handles.
+- An optional category, if your installation configures one (for example, a service area or crew territory).
 
 A second venue with the same address is refused, naming the first. An excluded venue keeps its reason and an alternative, so nobody proposes it again.
+
+Search **Venues** by name, address or category. **Export shown venues as CSV**
+downloads the rows currently shown, including the category column. For larger
+registers, narrow the view to export additional groups of venues.
 
 ## Product fit
 

@@ -86,7 +86,7 @@ export async function venueListSource(db: D1Database, namespace: VenueSource, ow
   function mapVenue(record: SourceRecord): MappingResult {
     const p = record.payload as Record<string, Json>, key = String(p.url_key)
     const found = state.venues.get(key)
-    if (found && found.namespace !== namespace) return keep('venue', record.sourceId, found.id, found.name, `Already in the register as "${found.name}" (${found.id}); it is kept as it is and the list's entries attach to it.`)
+    if (found && (found.namespace !== namespace || p.stump_export === true)) return keep('venue', record.sourceId, found.id, found.name, `Already in the register as "${found.name}" (${found.id}); it is kept as it is and the list's entries attach to it.`)
     const kind = p.kind as VenueKind, products = (p.products as Array<{ name: string }>).map(item => ({ name: item.name, ...productRef(item.name) }))
     const limit = p.shared_limit as { text: string; posts: number | null; per: string | null } | null
     const value: Record<string, Json> = {
@@ -98,6 +98,7 @@ export async function venueListSource(db: D1Database, namespace: VenueSource, ow
       shared_limit: limit && limit.posts && limit.per ? { posts: limit.posts, per: limit.per, text: limit.text } : null,
       limit_text: limit && !(limit.posts && limit.per) ? limit.text : null,
       excluded: p.excluded ?? null, products: products.map(item => ({ product_id: item.product_id, product_target: item.target })),
+      ...(p.category ? { category: p.category } : {}),
       external_id: p.external_id ?? null, listed_status: p.listed_status ?? null, rules_urls: p.rules_urls ?? [], sources: p.sources ?? [],
     }
     return { effects: [{ targetKind: 'venue', targetId: record.sourceId, value }] }

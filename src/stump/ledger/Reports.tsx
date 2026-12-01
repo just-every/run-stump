@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { runAction } from '../ui/api.ts'
 import { SelectField, useLoaded } from '../ui/kit.tsx'
-import { downloadCsv } from './download.ts'
+import { downloadCsv } from '../ui/download.ts'
 import type { LedgerReport, ReportCounts, ReportGroup, ReportPeriod } from './reports.ts'
 
 const GROUP_LABELS: Record<ReportGroup, string> = {

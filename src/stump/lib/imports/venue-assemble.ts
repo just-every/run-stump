@@ -24,6 +24,8 @@ export interface VenueDraft {
   /** The list says outright whether human-written text is required (true or false), not just left it empty. */
   humanWrittenStated: boolean;
   priority: string | null;
+  category?: string | null;
+  stumpExport?: boolean;
   excluded: { reason: string; alternative: string | null } | null;
   sources: string[];
   listedEntryIds: string[];
@@ -197,6 +199,7 @@ function mergeExcluded(listed: VenueDraft, exclusion: VenueDraft): VenueDraft {
   return {
     ...listed,
     excluded: exclusion.excluded,
+    category: exclusion.category ?? listed.category,
     products: listed.products.length ? listed.products : exclusion.products,
     sources: [...new Set([...listed.sources, ...exclusion.sources])],
     humanWritten: listed.humanWritten,
@@ -237,6 +240,8 @@ function venueValue(venue: VenueDraft, exclusionOf: VenueDraft | null, entries: 
     status: isExcluded ? 'excluded' : venue.status,
     listed_status: isExcluded && exclusionOf !== null ? venue.status : null,
     priority: strongestPriority(priorities),
+    ...(venue.category ? { category: venue.category } : {}),
+    ...(venue.stumpExport ? { stump_export: true } : {}),
     audience: venue.audience,
     how_to_post: venue.promotionRoute,
     rules_text: venue.rulesText,

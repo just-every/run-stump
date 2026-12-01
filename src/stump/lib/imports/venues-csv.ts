@@ -6,7 +6,7 @@
 // Venue columns:  venue_id, name, url, platform, kind, status, priority, audience,
 //   promotion_route, rules, rules_urls, rules_read_at, shared_limit, reception, seeds
 //   (or products), human_written_required, requirements, why, reader_value, reason,
-//   alternative, sources, and the rules posting, links and disclosure_line.
+//   alternative, category, sources, and the rules posting, links and disclosure_line.
 // Entry columns:  entry_id, product, post_type, post_url, community_url, how_to_post,
 //   requirements, why, reader_value, notes, draft_title, draft.
 // A row with a `reason`, or status "excluded", is an excluded venue.
@@ -30,7 +30,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 const normalizeHeader = (h: string): string => {
   const key = h.trim().toLowerCase().replace(/[\s-]+/g, '_');
-  return ALIASES[key] ?? key;
+  return Object.hasOwn(ALIASES, key) ? ALIASES[key]! : key;
 };
 
 export function parseVenuesCsv(input: string, limits: Partial<ImportLimits> = {}): ParsedVenueList {
@@ -50,7 +50,11 @@ export function parseVenuesCsv(input: string, limits: Partial<ImportLimits> = {}
   for (const row of table.rows) {
     const cells = new Map<string, string>();
     header.forEach((name, index) => { if (!cells.has(name)) cells.set(name, row.cells[index] ?? ''); });
-    const get = (key: string) => (cells.get(key) ?? '').trim();
+    const stumpExport = cells.get('stump_venue_csv') === '1';
+    const get = (key: string) => {
+      const value = cells.get(key) ?? '';
+      return (stumpExport && value.startsWith("'") ? value.slice(1) : value).trim();
+    };
     const errors: string[] = [];
     const externalId = str(get('venue_id'));
     const url = str(get('url'));
@@ -63,11 +67,13 @@ export function parseVenuesCsv(input: string, limits: Partial<ImportLimits> = {}
     if (!name && url) name = normalizeVenueUrl(url);
     if (!name) errors.push('name is empty');
     if (url && !normalizeVenueUrl(url)) errors.push(`url "${url}" is not an http(s) URL`);
-    if (!url && !isExcluded) errors.push(get('community_url') ? 'url is empty: put the venue\'s address in the url column (community_url is an entry\'s own link)' : 'url is empty');
+    if (!url && !isExcluded && !(stumpExport && externalId && !entryIdEarly)) errors.push(get('community_url') ? 'url is empty: put the venue\'s address in the url column (community_url is an entry\'s own link)' : 'url is empty');
     if (isExcluded && !reason) errors.push('an excluded venue needs a reason');
     if (!isExcluded && !status) errors.push(`status "${get('status')}" is not one of candidate, join-first, ready, editorial, paid, hold or excluded`);
     const priority = get('priority') ? normalizePriority(get('priority')) : null;
     if (get('priority') && !priority) errors.push(`priority "${get('priority')}" is not one of top, high, strong, medium, low or fallback`);
+    const category = str(get('category'));
+    if (category && category.length > 80) errors.push('category exceeds 80 characters');
     const human = parseBool(get('human_written_required'));
     if (human === null) errors.push(`human_written_required "${get('human_written_required')}" is not true or false`);
     const lists: Record<string, string[]> = {};
@@ -111,6 +117,7 @@ export function parseVenuesCsv(input: string, limits: Partial<ImportLimits> = {}
       excluded: isExcluded ? { reason: reason!, alternative: str(get('alternative')) } : null, sources: lists.sources!, listedEntryIds: [],
       requirements: str(get('requirements')), why: str(get('why')), readerValue: str(get('reader_value')), rulesReadAt: readAt,
       posting: str(get('posting')), links: str(get('links')), disclosureLine: str(get('disclosure_line')),
+      category, stumpExport,
     };
     if (!draft) { rejected.push({ id, kind: entryId ? 'entry' : isExcluded ? 'excluded' : 'venue', line: row.line, reason: errors.join('; '), reasons: errors }); continue; }
 
@@ -129,17 +136,17 @@ export function parseVenuesCsv(input: string, limits: Partial<ImportLimits> = {}
   return assembleVenueList({ source: 'venues-csv', listDate: null, venues, excluded, entries, rejected, warnings: [] });
 }
 
-const SCALARS = ['externalId', 'platform', 'audience', 'promotionRoute', 'rulesText', 'sharedLimit', 'reception', 'priority', 'posting', 'links', 'disclosureLine'] as const;
+const SCALARS = ['externalId', 'platform', 'audience', 'promotionRoute', 'rulesText', 'sharedLimit', 'reception', 'priority', 'posting', 'links', 'disclosureLine', 'category'] as const;
 
 /** Fold a later row about the same venue into the first; returns a reason when the rows disagree. */
 function mergeVenueRow(first: VenueDraft, later: VenueDraft): string | null {
   for (const field of SCALARS) {
     const a = first[field], b = later[field];
-    if (a !== null && b !== null && a !== b) return `disagrees with line ${first.line} about "${first.name}": ${field} is "${b}" here and "${a}" there`;
+    if (a != null && b != null && a !== b) return `disagrees with line ${first.line} about "${first.name}": ${field} is "${b}" here and "${a}" there`;
   }
   if (first.status !== later.status) return `disagrees with line ${first.line} about "${first.name}": status is "${later.status}" here and "${first.status}" there`;
   if ((first.excluded?.reason ?? null) !== (later.excluded?.reason ?? null)) return `disagrees with line ${first.line} about "${first.name}": the exclusion differs`;
-  for (const field of SCALARS) if (first[field] === null) (first as unknown as JsonObject)[field] = later[field];
+  for (const field of SCALARS) if (first[field] == null) (first as unknown as JsonObject)[field] = later[field] ?? null;
   first.rulesUrls = [...new Set([...first.rulesUrls, ...later.rulesUrls])];
   first.products = uniqueFolded([...first.products, ...later.products]);
   first.sources = [...new Set([...first.sources, ...later.sources])];

@@ -1,10 +1,13 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
+import { profile } from '../../profile.ts'
 import { me, runAction } from '../../ui/api.ts'
+import { downloadCsv } from '../../ui/download.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Empty, useLoaded, SelectField } from '../../ui/kit.tsx'
 import type { FitSettings } from '../fit.ts'
+import { venuesCsv } from '../csv.ts'
 import { KIND_FIELDS, STATUS_LABELS } from '../kinds.ts'
 import { FitWeightsForm } from './Fit.tsx'
 import { ImportPanel } from './ImportPanel.tsx'
@@ -56,13 +59,13 @@ export function VenuesPage() {
   return <HydrationUnit>
     <section className="st-page st-venues" aria-labelledby="venues-title" style={{ maxWidth: 1120 }}>
       <h1 id="venues-title">Venues</h1>
-      {empty ? null : <p className="st-sub">Find and manage the best places to tell your story.</p>}
+      {empty ? null : <p className="st-sub">{profile.venues.intro}</p>}
       {error ? <p className="st-error" role="alert">{error}</p> : null}
       {empty && panel === 'none' ? <div className="st-venues-empty">
         <Empty title="Add your first venue" actions={editor || owner ? <>
           {editor ? <button className="st-button primary pill" type="button" onClick={() => setPanel('add')}>Add your first venue</button> : null}
           {owner ? <button className="st-button pill outline" type="button" onClick={() => setPanel('import')}>Import a venue list</button> : null}
-        </> : undefined}>Communities, newsletters, podcasts and journalists worth showing up in.</Empty>
+        </> : undefined}>{profile.venues.empty}</Empty>
       </div> : <>
         <div className="st-toolbar" role="search">
           <div className="st-grow st-search-field"><Icon name="search" /><input className="st-search" type="search" aria-label="Search venues" placeholder="Search venues…" value={query} onChange={event => setQuery(event.target.value)} /></div>
@@ -92,7 +95,8 @@ export function VenuesPage() {
         <thead><tr><th>Venue</th><th className="st-cell">Kind</th><th className="st-cell">Status</th><th className="st-cell">Route</th><th className="st-cell">Next open</th></tr></thead>
         <tbody>{data.list.items.map(venue => <Row key={venue.id} venue={venue} productId={filters.product_id} open={() => void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id } })} />)}</tbody>
       </table></div> : <p className="st-note">No venues match.</p> : null}
-      {data && !empty ? <p className="st-note">{data.list.total} {data.list.total === 1 ? 'venue' : 'venues'}
+      {data && !empty ? <p className="st-note">{data.list.items.length < data.list.total ? `Showing ${data.list.items.length} of ` : ''}{data.list.total} {data.list.total === 1 ? 'venue' : 'venues'}
+        {data.list.items.length ? <> · <button className="st-value" type="button" onClick={() => downloadCsv(venuesCsv(data.list.items), 'venues.csv')}>Export shown venues as CSV</button></> : null}
         {data.excluded ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => set('include_excluded', true)}>Show {data.excluded} excluded</button></> : null}
         {owner && panel !== 'import' ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => setPanel('import')}>Import a venue list</button></> : null}</p> : null}
     </section>
@@ -107,6 +111,7 @@ function Row({ venue, productId, open }: { venue: Venue; productId?: string; ope
     <td>
       <Link to="/app/venues/$venueId" params={{ venueId: venue.id }} onClick={event => event.stopPropagation()}>{venue.name}</Link>
       {venue.archived ? <span className="st-chip" style={{ marginLeft: 8 }}>Archived</span> : null}
+      {venue.category ? <div className="st-meta">{profile.venues.category?.label ?? 'Category'} · {venue.category}</div> : null}
       <div className="st-rowline">{[kind, statusLabel(venue.status), route].filter(Boolean).join(' · ')}</div>
       {venue.priority || fit?.ranking ? <div className="st-meta">
         {venue.priority ? `${venue.priority[0]!.toUpperCase()}${venue.priority.slice(1)} priority` : null}

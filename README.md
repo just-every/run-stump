@@ -27,17 +27,62 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump
 
 The one line installs `rer`, clones Stump into `./run-stump` and starts it ([docs/install.md](docs/install.md)). Already have Node 22 or later? `npx -y @runeditrun/rer dev just-every/run-stump` does the same. Later, run `cd run-stump && rer dev`.
 
-It starts `main`. To try a branch, a release candidate or a tag, check it out in that folder first, then start it the same way:
+It starts `main`. When adapting Stump, start from your existing checkout so you run the code you edit:
 
 ```sh
-cd run-stump
-git fetch origin
-git checkout <branch or tag>
+cd /path/to/run-stump
 rer dev
 ```
 
-`rer dev` installs the dependencies that version locks and keeps your local data. A fresh folder for it works too: `git clone --branch <branch or tag> https://github.com/just-every/run-stump run-stump-rc && cd run-stump-rc && rer dev`.
+`rer dev` installs the dependencies this revision locks, creates a local test owner on first run and keeps your local data on later runs. For a branch or tag you want to try separately, use `git clone --branch <branch or tag> https://github.com/just-every/run-stump run-stump-rc && cd run-stump-rc && rer dev`.
 
-Open the private sign-in link printed by `rer`, on this computer. The installed `/` is Base's shared Lobby; finish first-run setup at `/setup`. `RER_SITE` names the separate static site (its homepage, `/run` and `/contract`), which `rer dev` serves beside the app; `rer build --site` writes it to its folder, and `rer deploy --site` publishes it on your Cloudflare account.
+If your shell cannot find `rer`, run the following once, then retry `rer dev`:
+
+```sh
+npx -y @runeditrun/rer cli install
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+If `rer dev` cannot download the pinned pnpm or Node runtime, but npm can reach its configured registry, put both pinned tools on PATH for the entire command. From the checkout root, with an existing Node and npm:
+
+```sh
+stump_tools="$HOME/.rer/stump-tools"
+npm install --prefix "$stump_tools" --no-save \
+  "node@$(cat .node-version)" "pnpm@$(node -p "require('./package.json').packageManager.split('@')[1]")"
+export PATH="$stump_tools/node_modules/.bin:$HOME/.local/bin:$PATH"
+rer dev
+```
+
+Keep that PATH for later commands in the same shell.
+
+In a Linux container whose PID 1 does not reap orphaned processes, setup can
+claim the owner and then report `Your application is running locally failed
+(Error).` Run RER under the supplied Python 3 child reaper and retry:
+
+```sh
+python3 scripts/reap-local.py rer dev
+```
+
+Use Ctrl-C in the launch terminal to stop the app. From another terminal, use
+the same prefix for `rer dev --stop`. If the pinned runner reports a
+`SyntaxError` during stop, repeat the stop command to confirm shutdown. Use the
+prefix for `rer build` and `rer verify` in this container too. If you control
+how the container is started, its usual init process serves the same purpose.
+
+Wait for `RER_READY` and the private sign-in link. On first launch the runner
+may download headless Chromium and warm up the first page before it prints
+them. Open the sign-in link on this computer and let it finish signing you in.
+If `/setup` asks you to review the local owner, check the confirmation box and
+choose **Finish setup**. Stump then opens its app setup screen, where you can
+choose **Open Today** to start working.
+
+The installed `/` is Base's shared Lobby. `RER_SITE` names the separate static
+site with its homepage, `/run` and `/contract`. `rer dev` serves it beside the
+app, `rer build --site` writes it to its folder, and `rer deploy --site`
+publishes it on your Cloudflare account.
 
 This checkout pins `@runeditrun/rer` **0.2.141**, Node **22.20.0** and pnpm **10.12.4**. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
+
+## Adapt Stump to your business
+
+Use the [adaptation guide](docs/adapt-stump.md) to set the app name and color, organize the venue register around a category your team uses, and choose how app hand-offs lapse. The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md) shows all three in a Portland landscaping company's outreach desk.

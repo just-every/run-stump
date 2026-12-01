@@ -1,22 +1,8 @@
-# Foundation setup adapter
+# Stump setup adapter
 
-For a product that offers data move-in, sign in as the owner and use its import
-screen. First step: open this path on the destination app:
-
-```text
-/app/import
-```
-
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
-
-This technical foundation has no product import screen or product data yet.
-When adding data move-in, mount the shared door and build `/app/import` before
-publishing that workflow; do not add a separate importer. Follow Base's
-[door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
+For Stump's product import screens and installation archives, see
+[AGENTS.md](AGENTS.md). To change the app name or color, use the examples in
+[the adaptation guide](docs/adapt-stump.md).
 
 First-party setup runs through `rer setup`. To set up a fresh clone in one line,
 run `npx -y @runeditrun/rer setup just-every/run-stump` (`dev` in place of

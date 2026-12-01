@@ -75,6 +75,7 @@ export interface VenueRow {
   priority: number | null; rules: string; shared_limit: string | null; archived: number; excluded: string | null; notes: string | null
   revision: number; created_by: string; created_at: number; updated_at: number; details: string; audience: string | null; why: string | null
   reader_value: string | null; how_to_post: string; requirements: string; reception: string | null; archived_at: number | null; archived_by: string | null
+  category: string | null
 }
 
 const json = <T,>(value: string | null, fallback: T): T => value === null ? fallback : JSON.parse(value) as T
@@ -126,7 +127,7 @@ export function publicVenue(row: VenueRow, products: Array<ProductLink & { ranki
     archived: row.archived === 1, excluded: json<{ reason: string; alternative: string | null } | null>(row.excluded, null),
     details, audience: row.audience, why: row.why, reader_value: row.reader_value,
     how_to_post: json<Record<string, unknown>>(row.how_to_post, {}), requirements: json<Record<string, unknown>>(row.requirements, {}),
-    reception: row.reception, notes: row.notes, imported: computed.imported, revision: row.revision,
+    reception: row.reception, notes: row.notes, category: row.category, imported: computed.imported, revision: row.revision,
     created_at: iso(row.created_at), updated_at: iso(row.updated_at), archived_at: iso(row.archived_at),
   }
 }

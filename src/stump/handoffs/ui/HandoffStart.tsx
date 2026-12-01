@@ -8,9 +8,10 @@ import { runAction } from '../../ui/api.ts'
 import { Outcome, useLoaded, useRun, SelectField } from '../../ui/kit.tsx'
 import type { Team } from '../../ui/types.ts'
 import type { Members, Venue } from '../../venues/ui/types.ts'
+import { LAPSES, profile, type Lapse } from '../../profile.ts'
 
 const key = () => crypto.randomUUID()
-const LAPSE_WORDS: Record<string, string> = { expire: 'Let it expire', reassign: 'Hand it to the next member', next_slot: 'Move it to the next opening' }
+const LAPSE_WORDS: Record<Lapse, string> = { expire: 'Let it expire', reassign: 'Hand it to the next member', next_slot: 'Move it to the next opening' }
 const inDays = (days: number) => { const at = new Date(Date.now() + days * 86_400_000); return new Date(at.getTime() - at.getTimezoneOffset() * 60_000).toISOString().slice(0, 10) }
 
 export function HandoffStart({ venue, routes, members, team, me }: { venue: Venue; routes: string[]; members: Members; team: Team; me: { id: string; role: string } }) {
@@ -66,7 +67,7 @@ function HandoffForm({ venue, routes, members, team, me, showHn, onClose }: { ve
           <option value="signup_only">See a landing page, sign up or join a waitlist</option>
         </SelectField>
       </> : <>
-        <SelectField label="If it is not posted by then" name="lapse" defaultValue="expire">{Object.entries(LAPSE_WORDS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}</SelectField>
+        <SelectField label="If it is not posted by then" name="lapse" defaultValue={profile.handoffLapse}>{LAPSES.map(lapse => <option key={lapse} value={lapse}>{LAPSE_WORDS[lapse]}</option>)}</SelectField>
         <label className="st-field">Thread (optional)<input name="thread" type="url" maxLength={2048} placeholder="https://" autoComplete="off" /></label>
       </>}
     </div>

@@ -10,8 +10,8 @@ export const STATES = ['open', 'join_first', 'held', 'posted', 'skipped', 'expir
 export type HandoffState = typeof STATES[number]
 /** States that still wait on the named person. */
 export const ACTIVE: readonly HandoffState[] = ['open', 'join_first', 'held']
-export const LAPSES = ['expire', 'reassign', 'next_slot'] as const
-export type Lapse = typeof LAPSES[number]
+export type { Lapse } from '../profile.ts'
+import type { Lapse } from '../profile.ts'
 
 export interface Fact { claim_id: string; text: string; proof: unknown }
 /** Who holds a hand-off and why: a person until a review date, or a venue rule until it no longer applies. */
