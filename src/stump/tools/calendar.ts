@@ -200,7 +200,7 @@ export const calendarTools: StumpTool[] = [{
       classify: () => standard(1),
       target: campaignTarget,
       async summary(args, ctx) {
-        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, launch: String(args.name) }
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, items: [`${args.name} on ${args.planned_on}`] }
       },
       async run(args, ctx) { return campaigns.createLaunch(ctx, await readCampaign(args, ctx), args) },
     },
@@ -211,7 +211,7 @@ export const calendarTools: StumpTool[] = [{
       classify: () => standard(1),
       target: campaignTarget,
       async summary(args, ctx) {
-        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, launch: String(args.launch_id), state: String(args.launch_state) }
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, items: [`Change launch ${args.launch_id} to ${args.launch_state}`] }
       },
       async run(args, ctx) { return campaigns.setLaunchState(ctx, await readCampaign(args, ctx), args) },
     },

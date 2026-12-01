@@ -793,6 +793,10 @@
       "sha256": "115ea4967a85c6b23f234d6e527398c7ca96edd99e372f23b2e02b7c5c5eb69e",
       "executable": false
     },
+    "migrations/core/0739_stump_campaign_launches.sql": {
+      "sha256": "84be69d0ed2b327bb2bc7fa5bf1387b9b0a210410e41adc6088e7c95f6d68311",
+      "executable": false
+    },
     "ONBOARDING.md": {
       "sha256": "50fec796269349e4ddc68851495e7a991b0ccd42bfccd015c7318a6df6ffeb60",
       "executable": false
@@ -4646,7 +4650,7 @@
       "executable": false
     },
     "src/stump/tools/calendar.ts": {
-      "sha256": "cb13c643fb78ab195297b01625bec497df9f62e6d3046b69a0de75adc914b9ec",
+      "sha256": "8e40efcaca1882371b1ce867aa8d7fd397038086b64da73ea31cd9dbf167b265",
       "executable": false
     },
     "src/stump/tools/data.ts": {
@@ -4914,7 +4918,7 @@
       "executable": false
     },
     "tests/stump/campaigns.test.mjs": {
-      "sha256": "9e9f27013ef336828380e261d465db63917160ba951a452534f2e603d8f9789a",
+      "sha256": "60401d6a04e030ee660504408e625f70a2d01e1dbac99c9ce1e5945806387671",
       "executable": false
     },
     "tests/stump/data.test.mjs": {

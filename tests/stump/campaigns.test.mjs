@@ -67,7 +67,7 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   assert.equal(issued.status, 201)
   async function mcp(action, fields) {
     const answer = await app.mcp(issued.body.token, TOOL, { action: `campaign_${action}`, ...fields })
-    assert.ok(!answer.result?.isError, JSON.stringify(answer.error))
+    assert.ok(answer.result && !answer.result.isError, JSON.stringify({ status: answer.status, error: answer.error }))
     return answer.result.structuredContent
   }
   await mcp('add', add(post, 'item'))
