@@ -90,7 +90,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.ledger.search` | `search`, `get` (entry_id), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
-| `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content) |
+| `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content), `shorten` (destination), `short_links` (optional offset), `change_destination` (short_code, destination), `short_link_history` (short_code, optional before_revision) |
 | `stump.press.contacts` | `create` (kind, name), `get` (contact_id), `list` |
 | `stump.setup.apps` | `list`, `set` (network, client_id, client_secret), `set_prices` (network, prices) |
 | `stump.setup.ai` | `get`, `set` (base_url, model), `clear` |
