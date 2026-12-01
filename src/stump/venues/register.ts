@@ -100,13 +100,17 @@ async function checkProducts(ctx: ActionContext, products: Array<{ product_id: s
   const missing = ids.find(id => !found.includes(id))
   if (missing) refuse('not_found', { product_id: missing })
 }
-const productStatements = (ctx: ActionContext, venueId: string, products: Array<{ product_id: string; fit?: number | null }>) => [
-  ctx.db.prepare('DELETE FROM stump_venue_products WHERE venue_id=? AND product_id NOT IN (SELECT value FROM json_each(?))')
-    .bind(venueId, JSON.stringify(products.map(item => item.product_id))),
-  ctx.db.prepare(`INSERT INTO stump_venue_products(venue_id,product_id,fit)
-    SELECT ?,json_extract(value,'$.product_id'),json_extract(value,'$.fit') FROM json_each(?) WHERE 1
-    ON CONFLICT(venue_id,product_id) DO UPDATE SET fit=excluded.fit`).bind(venueId, JSON.stringify(products)),
-]
+function productStatements(ctx: ActionContext, venueId: string, products: Array<{ product_id: string; fit?: number | null }>, revision?: number) {
+  const guard = revision === undefined ? '1' : 'EXISTS(SELECT 1 FROM stump_venues WHERE id=? AND revision=?)'
+  const bindings = revision === undefined ? [] : [venueId, revision]
+  return [
+    ctx.db.prepare(`DELETE FROM stump_venue_products WHERE venue_id=? AND product_id NOT IN (SELECT value FROM json_each(?)) AND ${guard}`)
+      .bind(venueId, JSON.stringify(products.map(item => item.product_id)), ...bindings),
+    ctx.db.prepare(`INSERT INTO stump_venue_products(venue_id,product_id,fit)
+      SELECT ?,json_extract(value,'$.product_id'),json_extract(value,'$.fit') FROM json_each(?) WHERE ${guard}
+      ON CONFLICT(venue_id,product_id) DO UPDATE SET fit=excluded.fit`).bind(venueId, JSON.stringify(products), ...bindings),
+  ]
+}
 
 interface Fields { kind: VenueKind; name: string; url: string | null; url_key: string; details: Record<string, unknown> }
 function fieldsOf(args: Args, current?: VenueRow): Fields {
@@ -202,12 +206,13 @@ const revision = async (args: Args, ctx: ActionContext) => (await readVenue(ctx.
 async function change(ctx: ActionContext, venue: VenueRow, action: string, set: Record<string, unknown>, detail: Record<string, unknown>, extra: D1PreparedStatement[] = []) {
   const columns = Object.keys(set)
   const changed = await ctx.db.batch([
+    // The product writes check the same revision inside this transaction, before it advances.
+    ...extra,
     ctx.db.prepare(`UPDATE stump_venues SET ${columns.map(column => `${column}=?`).join(',')},revision=revision+1,updated_at=? WHERE id=? AND revision=?`)
       .bind(...columns.map(column => set[column]), ctx.now(), venue.id, venue.revision),
-    ...extra,
-    venueHistory(ctx.db, venue.id, action, mover(ctx), detail),
+    venueHistory(ctx.db, venue.id, action, mover(ctx), detail, true),
   ])
-  if (!changed[0]!.meta.changes) refuse('revision_conflict', { current_revision: (await readVenue(ctx.db, venue.id))?.revision ?? null })
+  if (!changed[extra.length]!.meta.changes) refuse('revision_conflict', { current_revision: (await readVenue(ctx.db, venue.id))?.revision ?? null })
   const next = (await readVenue(ctx.db, venue.id))!
   const refreshed = await refreshItems(ctx.db, next, mover(ctx))
   if (refreshed.length) await ctx.db.batch(refreshed)
@@ -265,7 +270,7 @@ export const manageActions: Record<string, StumpAction> = {
       if (args.products !== undefined) {
         const products = args.products as Array<{ product_id: string; fit?: number | null }>
         await checkProducts(ctx, products)
-        extra = productStatements(ctx, venue.id, products)
+        extra = productStatements(ctx, venue.id, products, venue.revision)
       }
       return change(ctx, venue, 'update', set, { fields: Object.keys(args).filter(key => !['action', 'venue_id', 'idempotency_key'].includes(key)) }, extra)
     },

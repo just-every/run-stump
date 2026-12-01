@@ -3,7 +3,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { compileTerms, isListedAuthor, matchTerms, normalizeForMatch, type Finding, type TermLogic } from '../lib/discovery/index.ts'
 import { blockedAuthors, blockRefs } from '../watches/blocks.ts'
 import { loadProducts, rankContext } from '../watches/context.ts'
-import { findingVenue, loadVenues } from '../watches/routes.ts'
+import { loadVenues, venueFinder } from '../watches/routes.ts'
 import type { VenueRow } from './model.ts'
 
 export const FIT_FACTORS = ['audience_match', 'allowed_route', 'past_reception', 'recent_findings'] as const
@@ -65,6 +65,7 @@ async function recentFindings(db: D1Database, links: LinkRow[], now: number) {
     .bind(now - DAYS_30, now).all<FindingRow>()).results
   if (!findings.length) return counts
   const [venues, products, blocked] = await Promise.all([loadVenues(db), loadProducts(db), blockedAuthors(db).then(blockRefs)])
+  const findVenue = venueFinder(venues)
   const productTerms = new Map(products.map(product => {
     const context = rankContext({ product_ids: [product.id], terms: {} }, [product], now)
     return [product.id, compileTerms({ any: [...context.product_terms ?? [], ...context.topic_terms ?? []] })] as const
@@ -76,7 +77,7 @@ async function recentFindings(db: D1Database, links: LinkRow[], now: number) {
       url: row.url, title: row.title ?? '', text: row.text ?? '', links: [], author: row.author ?? '',
       source_id: row.url_key, kind: '', points: null, counts: {}, published_at: '',
     }
-    const venue = findingVenue(venues, finding)
+    const venue = findVenue(finding)
     const linked = venue && productsAt.get(venue.id)
     if (!venue || !linked || isListedAuthor(finding, blocked)) continue
     let watch = watches.get(row.watch_id)

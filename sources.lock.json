@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "a0854c0ebe278b315e5422bdadc725c4ef19808ebbca4763c7432cfc35cb08f7",
+      "sha256": "5815aae07238a6c3b3d372e4b6d4acfa54a355cf836134efe9d713eb8c736de0",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a066d5b09c06bc446dc064eea77255d978a8dfdf27640b6c1b6eebf3ba4d10a9",
+      "sha256": "b25481d6dcd09ff1817645c5eed1dd025f4a5001be159cab235d8b8d50bfbea9",
       "executable": false
     },
     "deploy-demo.json": {
@@ -542,7 +542,7 @@
       "executable": false
     },
     "docs/venues.md": {
-      "sha256": "b7f92166574949d77c648d96cdeb9fb3e0e552d169b7d6e34d7b0dd75815811d",
+      "sha256": "9449170bb23948382443bfc84ebf3c7e582e73b388c805da8f79f0fa82bc8e97",
       "executable": false
     },
     "edition.json": {
@@ -4730,7 +4730,7 @@
       "executable": false
     },
     "src/stump/venues/fit.ts": {
-      "sha256": "a4a86e8895a0906b56f7533b8528a3021a2bb29da5d10394a093378c49940734",
+      "sha256": "c4f288329b5940d6a34fa2eff7b39e8a25f32fc4cc47d7535f70089433b6a3db",
       "executable": false
     },
     "src/stump/venues/import/changes.ts": {
@@ -4746,7 +4746,7 @@
       "executable": false
     },
     "src/stump/venues/import/targets.ts": {
-      "sha256": "862977c47df91c6a969acf75a628a0e30e7c2fc7f0eb1b3a11e20fab5ae7cafc",
+      "sha256": "eaa89e651216783e7431b60cc6d839c3ae44398768e51cc0e16bb5f8f400c715",
       "executable": false
     },
     "src/stump/venues/kinds.ts": {
@@ -4766,7 +4766,7 @@
       "executable": false
     },
     "src/stump/venues/register.ts": {
-      "sha256": "12dd6fdacb23087a3461e62bbc84a3ee0b75782ea61d84504888a3c4b5a505c4",
+      "sha256": "576c94216adc74b3a330fce0721d9f1f0c54e7be548baad689ea49dc06e9f518",
       "executable": false
     },
     "src/stump/venues/rules.ts": {
@@ -4830,7 +4830,7 @@
       "executable": false
     },
     "src/stump/watches/findings.ts": {
-      "sha256": "cdafe9cb1bee47a76a86458042ce1087e475fabb759da691dbf01b6f8cd6eb9a",
+      "sha256": "c08d9ad290957d65564bbedaf8289d47c33fae8ebf0ba490ef2341ef8c9e2d4e",
       "executable": false
     },
     "src/stump/watches/model.ts": {
@@ -4846,7 +4846,7 @@
       "executable": false
     },
     "src/stump/watches/routes.ts": {
-      "sha256": "3ccddc562ffac74795938d8d64ee81d991e5adffc2717543241c68d8fa7b81f2",
+      "sha256": "d3d238f3e263928863440207369a743f46f265ae9ffbb65e69951a9e6b60cfd2",
       "executable": false
     },
     "src/stump/watches/scheduled.ts": {
@@ -4950,7 +4950,7 @@
       "executable": false
     },
     "tests/stump/venues.test.mjs": {
-      "sha256": "3b9336a77d8d9535abb684f89bff640153ed1d804990d984240452058923a0f4",
+      "sha256": "c189a37c0e5aa738a510e76bac8f0340fbc13f0e66e5b93b5ce919c8ddcad306",
       "executable": false
     },
     "tests/stump/watch-edge.mjs": {

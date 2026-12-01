@@ -1,4 +1,5 @@
-import { canonicalUrl, parseHttpUrl, type Finding } from '../lib/discovery/index.ts'
+import { canonicalUrl, isRedditHost, parseHttpUrl, type Finding } from '../lib/discovery/index.ts'
+import { normalizeVenueUrl } from '../lib/imports/index.ts'
 
 export type Route = 'publish' | 'handoff_draft' | 'handoff_brief' | 'dismiss'
 export interface FindingRoutes { routes: Route[]; venue: { id: string; name: string } | null }
@@ -7,17 +8,8 @@ export interface VenueRow { id: string; name: string; url: string | null; url_ke
 /** A venue rule as the venues area stores it (STUMP-VENUE-002): its value and the page and date it was read from. */
 interface Rule { value?: unknown; source_url?: string | null; read_at?: string | null }
 
-const hostOf = (url: string | null | undefined) => (url ? parseHttpUrl(url)?.hostname.replace(/^www\./, '').toLowerCase() ?? null : null)
 const ruleOf = (rules: Record<string, unknown>, key: string): Rule | null => { const rule = rules[key]; return rule && typeof rule === 'object' ? rule as Rule : null }
 const says = (rule: Rule | null, ...values: string[]) => rule !== null && values.includes(String(rule.value))
-
-/** Where a finding lives, as venue addresses name it. */
-function homes(finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): { exact: string[]; hosts: string[] } {
-  if (finding.source === 'hn') return { exact: [], hosts: ['news.ycombinator.com'] }
-  if (finding.source === 'bluesky') return { exact: [], hosts: ['bsky.app'] }
-  if (finding.source === 'mastodon') return { exact: [], hosts: [finding.source_ref.toLowerCase()] }
-  return { exact: [canonicalUrl(finding.source_ref)], hosts: [hostOf(finding.source_ref), hostOf(finding.url)].filter((host): host is string => host !== null) }
-}
 
 /**
  * The routes a venue's rules open, read as the venues area reads them (D-3, STUMP-VENUE-002.1, .2):
@@ -43,32 +35,54 @@ export function venueRoutes(rulesJson: string): Route[] {
  * only the hand-off with a brief, whatever its venue records (STUMP-WATCH-001.3).
  * Every finding can also be dismissed.
  */
-export function routesFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): FindingRoutes {
-  const venue = findingVenue(venues, finding)
+export function routesFor(findVenue: ReturnType<typeof venueFinder>, finding: FindingAddress): FindingRoutes {
+  const venue = findVenue(finding)
   const open: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
   const routes: Route[] = [...open, 'dismiss']
   return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }
 }
 
-/** Attribute a finding to the most specific recorded place, even on a shared host. */
-export function findingVenue(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>) {
-  const place = homes(finding)
-  const exact = venues.find(row => row.url && place.exact.includes(canonicalUrl(row.url)))
-  if (exact) return exact
-  const address = parseHttpUrl(finding.url)
-  const addressHost = hostOf(finding.url)
-  let closest: VenueRow | undefined, length = -1
+type FindingAddress = Pick<Finding, 'source' | 'source_ref' | 'url'>
+const pathOf = (url: URL) => (isRedditHost(url.hostname) ? url.pathname.toLowerCase() : url.pathname).replace(/\/+$/, '')
+
+/** Match the finding's own address first, with the feed or instance as a fallback. */
+export function venueFinder(venues: readonly VenueRow[]) {
+  const byHost = new Map<string, Array<{ venue: VenueRow; path: string; query: [string, string][] }>>()
+  const exact = new Map<string, VenueRow>()
   for (const venue of venues) {
-    const url = venue.url ? parseHttpUrl(venue.url) : null
-    const host = hostOf(venue.url)
-    if (!url || !host || !place.hosts.includes(host)) continue
-    const path = url.pathname.replace(/\/+$/, '')
-    if (path.length <= length) continue
-    if (path && (addressHost !== host || !address || (address.pathname !== path && !address.pathname.startsWith(`${path}/`)))) continue
-    closest = venue
-    length = path.length
+    if (!venue.url) continue
+    const url = parseHttpUrl(canonicalUrl(venue.url))
+    if (!url) continue
+    const key = normalizeVenueUrl(url.href)
+    if (key && !exact.has(key)) exact.set(key, venue)
+    const matches = byHost.get(url.host) ?? []
+    matches.push({ venue, path: pathOf(url), query: [...url.searchParams] })
+    byHost.set(url.host, matches)
   }
-  return closest
+  for (const matches of byHost.values()) {
+    matches.sort((a, b) => b.path.length - a.path.length || b.query.length - a.query.length)
+  }
+
+  function match(address: string, exactOnly = false) {
+    const url = parseHttpUrl(canonicalUrl(address))
+    if (!url) return
+    const key = normalizeVenueUrl(url.href)
+    const direct = key && exact.get(key)
+    if (direct) return direct
+    if (exactOnly) return
+    const path = pathOf(url)
+    return byHost.get(url.host)?.find(candidate =>
+      (path === candidate.path || path.startsWith(`${candidate.path}/`)) &&
+      candidate.query.every(([name, value]) => url.searchParams.getAll(name).includes(value)),
+    )?.venue
+  }
+
+  return (finding: FindingAddress) => {
+    const source = finding.source === 'hn' ? 'https://news.ycombinator.com'
+      : finding.source === 'bluesky' ? 'https://bsky.app'
+        : finding.source === 'mastodon' ? `https://${finding.source_ref}` : finding.source_ref
+    return match(finding.url) ?? match(source, finding.source === 'rss')
+  }
 }
 
 /** The venues a finding can live in: every one not archived or excluded, in priority order. */

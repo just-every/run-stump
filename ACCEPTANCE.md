@@ -85,7 +85,7 @@ Core · published · **done** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 5. Undo removes what the import created and lists the edits made since, which it keeps.
 6. A CSV with mapped columns creates the same venues as the Markdown fixture.
 
-**Evidence.** `tests/stump/venues.test.mjs` "a venue list imports from Markdown and CSV: a dry run, apply, a rerun that changes nothing, a named conflict and Undo"; held-out acceptance A03
+**Evidence.** `tests/stump/venues.test.mjs` "a venue list imports from Markdown and CSV: a dry run, apply, a rerun that changes nothing, a named conflict and Undo" and "Undo keeps a fit override and the product linked by an editor after importing a venue"; held-out acceptance A03
 **Gap.** None.
 
 #### STUMP-VENUE-006 — Membership, gates and standing

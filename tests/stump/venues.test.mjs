@@ -7,12 +7,13 @@ let app
 const fitHost = 'https://fit-venues.example.test'
 const fitFeeds = 'https://fit-feeds.example.test'
 function fitEdge(request) {
-  if (![fitFeeds + '/clinics.xml', fitFeeds + '/scheduling.xml'].includes(request.url)) return null
+  if (![fitFeeds + '/clinics.xml', fitFeeds + '/scheduling.xml', fitHost + '/boards'].includes(request.url)) return null
   const now = Date.now()
-  const clinics = request.url.endsWith('/clinics.xml')
-  const rows = clinics
-    ? [['alpha/one', 1], ['alpha/two', 2], ['alpha/three', 3], ['alpha/four', 4], ['alpha/old', 45], ['alphabet/wrong-place', 1]]
-    : [['beta/scheduling', 1]]
+  const rows = {
+    [fitFeeds + '/clinics.xml']: [['alpha/one', 1], ['alpha/two', 2], ['alpha/three', 3], ['alpha/four', 4], ['alpha/old', 45], ['alphabet/wrong-place', 1]],
+    [fitFeeds + '/scheduling.xml']: [['beta/scheduling', 1]],
+    [fitHost + '/boards']: [['boards?board=clinic&amp;topic=1', 1], ['boards?board=staff&amp;topic=2', 1], ['boards?board=unregistered&amp;topic=3', 1]],
+  }[request.url]
   const items = rows.map(([path, age]) => `<item><title>Clinic operations at ${path}</title><link>${fitHost}/${path}</link>
     <guid>${path}</guid><pubDate>${new Date(now - age * 86_400_000).toUTCString()}</pubDate><description>A practical question about clinic operations.</description></item>`)
   return new Response(`<rss version="2.0"><channel><title>Clinic board</title><link>${fitHost}</link><description>Clinic board</description>${items.join('')}</channel></rss>`,
@@ -242,6 +243,33 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   assert.deepEqual((await ours()).map(venue => [venue.name, venue.kind, venue.status]).sort(), venues.map(venue => [venue.name, venue.kind, venue.status]).sort())
 })
 
+test('Undo keeps a fit override and the product linked by an editor after importing a venue', async () => {
+  await app.owner()
+  const text = csv.replaceAll(run, `${run}-fit`).replaceAll('Synthwell', 'Fit Clinics').replaceAll('Ledgerly', 'Fit Ledger')
+  const planned = await plan('venues-csv', text)
+  assert.equal(planned.status, 200, JSON.stringify(planned.body))
+  await apply('venues-csv', planned.body)
+  const venues = (await manage('owner', { action: 'list', q: `${run}-fit` })).body.result.items
+  const reddit = venues.find(venue => venue.kind === 'subreddit')
+  const forum = venues.find(venue => venue.kind === 'forum')
+  const product = forum.products.find(link => link.name === 'Fit Ledger')
+  const linked = await manage('owner', { action: 'update', venue_id: reddit.id,
+    products: [...reddit.products.map(({ product_id }) => ({ product_id })), { product_id: product.product_id, fit: 81 }] })
+  assert.equal(linked.status, 200, JSON.stringify(linked.body))
+  const reason = 'The new product serves this community.'
+  const edited = await app.action('owner', 'stump.venues.fit', {
+    action: 'set_override', venue_id: reddit.id, product_id: product.product_id, score: 89, reason,
+  })
+  assert.equal(edited.status, 200, JSON.stringify(edited.body))
+
+  const undone = await door('undo', 'venues-csv', { planId: planned.body.planId })
+  assert.equal(undone.body.job.state, 'undone')
+  assert.equal((await manage('owner', { action: 'get', venue_id: forum.id })).status, 404)
+  const retained = (await manage('owner', { action: 'get', venue_id: reddit.id })).body.result
+  const fit = retained.products.find(link => link.product_id === product.product_id)
+  assert.deepEqual([fit.name, fit.fit, fit.ranking.score, fit.ranking.override.reason], ['Fit Ledger', 81, 89, reason])
+})
+
 test('venue fit ranks by priority and product, explains the scores, and clears an override against live weights', async () => {
   const owner = await app.owner()
   const ok = async promise => { const answer = await promise; assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
@@ -323,4 +351,18 @@ test('venue fit ranks by priority and product, explains the scores, and clears a
   assert.deepEqual(scores(await list(clinics)), [[top.id, 28.33], [b.id, 72.22], [a.id, 65]])
   assert.deepEqual(scores(await list(scheduling), scheduling), [[b.id, 78.33], [a.id, 43.33]])
   await ok(fit({ action: 'set_weights', weights: settings.weights }))
+
+  const network = await makeVenue('boards', 'Network', null, 'top')
+  const clinicBoard = await makeVenue('boards?board=clinic', 'Clinic board', null, 'low')
+  const staffBoard = await makeVenue('boards?board=staff', 'Staff board', null, 'low')
+  const boards = await ok(act('watches.manage', { action: 'create', name: 'Boards', product_ids: [clinics.id],
+    terms: { any: ['clinic operations'] }, sources: [{ kind: 'rss', url: `${fitHost}/boards` }] }))
+  const { items } = await ok(act('findings.work', { action: 'list', watch_id: boards.id }))
+  assert.deepEqual(Object.fromEntries(items.map(finding => [new URL(finding.url).searchParams.get('board'), finding.venue?.id])), {
+    clinic: clinicBoard.id, staff: staffBoard.id, unregistered: network.id,
+  })
+  const ranked = await list(clinics)
+  for (const { id } of [network, clinicBoard, staffBoard]) {
+    assert.equal(rank(ranked.items.find(venue => venue.id === id)).factors.find(factor => factor.factor === 'recent_findings').score, 20)
+  }
 })
