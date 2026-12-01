@@ -29,5 +29,8 @@ if (process.argv[1] === import.meta.filename) {
  const selected = process.env.SEED_VERIFY_SHARD;
  const shards = selected ? all.filter(shard => shard.name === selected) : all;
  if (!shards.length) throw Error(`Unknown verification shard: ${selected}`);
+ // A globally installed runner can warm up a different Chromium revision.
+ // Playwright reuses its cache when this checkout's headless shell is present.
+ if (shards.some(shard => shard.browser)) run('pnpm exec playwright install chromium-headless-shell');
  for (const shard of shards) for (const command of shard.commands) run(command);
 }

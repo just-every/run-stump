@@ -29,6 +29,11 @@ test('first-run setup goes on to Stump\'s steps, and the company site names the 
   assert.match(html, /href="\/app\/settings\/accounts\?connect=bluesky"/)
   assert.match(html, /href="\/app\/settings\/import"/)
 
+  // Until the first client read finishes, the name fields cannot lose early edits
+  // or accidentally create a second product over an existing installation.
+  assert.match(html, /<input[^>]*disabled[^>]*autoComplete="organization"/i)
+  assert.match(html, /Product name\s*<input[^>]*disabled/i)
+
   // Setup can use the site's name to prefill the company and product.
   const read = await app.action('owner', 'stump.brand.manage', { action: 'site_read', url: 'synthetic-stump-1.example' })
   assert.equal(read.status, 200)

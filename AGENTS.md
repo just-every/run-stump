@@ -13,7 +13,8 @@ shared door for new sources using Base's
 Stump's own code is under `src/stump/`. Read [src/stump/README.md](src/stump/README.md) before adding a tool, an action, a screen, a nav entry, a migration or an agent-surface entry: every action is declared once and runs through the person door (`/app/api/actions/<tool>`) and the MCP door (`/mcp`) alike.
 
 For a business adaptation, start with [docs/adapt-stump.md](docs/adapt-stump.md).
-It identifies the edition-owned files and links to the Fernleaf example.
+It covers the edition-owned files, a separate business checkout with its own owner,
+and a worked migration and team handover.
 
 ## Launch for review
 
@@ -176,9 +177,10 @@ does not authenticate or catch failures.
 
 `setup` builds, applies declared migrations, prepares the explicit first
 owner and stops its temporary Worker. `dev`
-serves actual Vite HMR with the same auth and data. Managed foreground servers
-remain active in their first invocation; compatible repeated invocations reuse
-the server and exit. Stop before build or verification.
+serves Vite HMR with the same auth and data. Some runners return after starting
+a background server. When the launch says it is running in the background, use
+`rer dev --stop` from that checkout. For a foreground launch, Ctrl-C also
+stops it. Stop before build or verification.
 
 `deploy --dry-run` validates and builds locally, then reads target secret bindings without provider writes. Real
 owner-account deploy applies declared D1 migrations and checks health. Local

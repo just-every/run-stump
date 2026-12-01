@@ -5,6 +5,47 @@ sign-in link and finish owner setup if prompted. Stop the server with
 `rer dev --stop` before changing or testing the edition. The [local launch
 guide](../README.md#run-locally) covers pinned tools and Linux containers.
 
+## Take a business from trial to handover
+
+A trial `rer dev` saves a test owner and a database in that checkout. For
+the business, start a second checkout at the same Git revision. Keep using the
+original checkout to run the stock seed's tests. From the original root:
+
+```sh
+git worktree add --detach ../stump-business HEAD
+cd ../stump-business
+```
+
+Copy the chosen example's branding and profile into their edition paths below.
+For a long-lived company copy, create your company's branch in this worktree.
+Then run the following from the **business checkout**, substituting the
+company owner's mailbox:
+
+```sh
+rer install
+rer run source:lock
+rer setup --owner-email owner@example.com
+rer dev
+```
+
+Use the Linux child reaper for setup as well as dev when required. In
+`/app/setup`, enter **Company name** and **Product name**, leave each field
+and wait for its saved message before choosing **Open Today**. The name in
+the shell comes from branding. The company and product saved here belong to
+Brand, and a product is required to prepare a hand-off.
+
+The owner imports the incumbent's report under **Settings → Import**, and the
+partner register under **Venues → Import a venue list**. Check each batch
+against its destination before inviting staff. Use the [team role table](team.md)
+to assign access. A Poster accepts the invitation and signs in before a
+coordinator records their existing venue membership. These are separate steps.
+
+The [Kettle & Crumb runbook](../examples/kettle-and-crumb/RUNBOOK.md) supplies
+the two files to import, expected counts, a two-shift rota and a handover
+check. Keep real exports, local sign-in links and installation archives in
+private storage. Save the company's source configuration and source lock with
+its revision for recovery.
+
 ## Set the installed app's identity
 
 Set `name` and a six-digit hex `primaryColor` in `src/branding.json` before
@@ -55,4 +96,10 @@ and callers of `stump.handoffs.prepare` still send `lapse` explicitly.
 
 The [Fernleaf example](../examples/fernleaf-field-services/README.md) shows
 how to try all three changes. See the [domain guide](../src/stump/README.md)
-and run `rer verify` when changing code.
+and run `rer verify` when changing code. Browser shards install the headless
+Chromium revision required by the checkout. If running a browser test directly
+after the launch runner warmed up a different revision, prepare this checkout:
+
+```sh
+node node_modules/@playwright/test/cli.js install chromium-headless-shell
+```

@@ -25,7 +25,7 @@ function domainOf(value: string): string | null {
 const Stored = ({ children }: { children: ReactNode }) => <p className="st-setup-done"><span className="st-tick" aria-hidden="true"><Icon name="check" /></span><span>{children}</span></p>
 
 function SetupPage() {
-  const { data, refresh } = useLoaded(async () => {
+  const { data, error, refresh } = useLoaded(async () => {
     const who = await me()
     const may = (tool: string) => who.actions.includes(tool)
     const [products, accounts, venues, links] = await Promise.all([
@@ -86,6 +86,7 @@ function SetupPage() {
       <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
       <img className="st-setup-plate" src="/art/stump-small.webp" alt="" width="180" height="116" />
       <h1>Set up {branding.name}</h1>
+      {error ? <p className="st-error" role="alert">{error} <button className="st-button" type="button" onClick={() => void refresh()}>Retry</button></p> : null}
       <section className="st-setup-card" aria-label="Setup steps">
         <ol className="st-setup-steps">
           <li>
@@ -94,12 +95,12 @@ function SetupPage() {
               <h2>Company</h2>
               {/* URL first (L5): the site fills the names below, which stay editable. */}
               <label className="st-field">Company site
-                <input value={site} placeholder="yourcompany.com" inputMode="url" autoComplete="url" maxLength={2048}
+                <input disabled={!data} value={site} placeholder="yourcompany.com" inputMode="url" autoComplete="url" maxLength={2048}
                   onChange={event => setSite(event.target.value)} onBlur={() => void readSite()} onKeyDown={event => { if (event.key === 'Enter') void readSite() }} />
               </label>
               {siteNote ? <p className="st-setup-note">{siteNote}</p> : null}
               <label className="st-field">Company name
-                <input key={`c-${company}`} defaultValue={company} maxLength={120} autoComplete="organization" onBlur={event => void saveCompany(event.target.value.trim())} />
+                <input disabled={!data} key={`c-${company}`} defaultValue={company} maxLength={120} autoComplete="organization" onBlur={event => void saveCompany(event.target.value.trim())} />
               </label>
               {data?.company ? <Stored>{data.company} saved</Stored> : null}
             </div>
@@ -109,7 +110,7 @@ function SetupPage() {
             <div className="st-setup-fields">
               <h2>Product</h2>
               <label className="st-field">Product name
-                <input key={`p-${productName}`} defaultValue={productName} maxLength={120} onBlur={event => void saveProduct(event.target.value.trim())} />
+                <input disabled={!data} key={`p-${productName}`} defaultValue={productName} maxLength={120} onBlur={event => void saveProduct(event.target.value.trim())} />
               </label>
               {product ? <Stored>{product.name} saved</Stored> : null}
             </div>

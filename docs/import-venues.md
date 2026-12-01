@@ -103,7 +103,10 @@ escaped for spreadsheets. Use an installation archive for the full venue record,
 including rules, membership and archive state.
 
 1. Upload the file. The dry run reports how many venues, entries and exclusions it found, and every row it refused with the reason. Nothing is written. A file Stump cannot read at all says what it expected instead.
-2. Apply it. Each venue is created once, with its rules, gates, limit and products. Excluded venues arrive excluded with their reason and alternative.
+2. Choose **Apply import**. Each venue is created once, with its rules, gates, limit and products. Excluded venues arrive excluded with their reason and alternative.
+
+3. Choose **Check against register**. The result counts source records such as venues, products and entries. Review any reported differences. Select **Done** to return to the register.
+4. To check or undo the latest applied batch later, reopen **Import a venue list** and select its original **Format**. Choose **Check against register** or **Undo last import**. If applying a batch was interrupted, choose **Resume import**. Undo shows the records it kept because your team edited them or used them elsewhere.
 
 Every rule from the list is sourced when the row names one rules page and the day it was read. A venue imported without a `posting` rule has no **Publish** route: Stump does not guess whether software may post there, so it offers hand-offs only, and its page says "No posting rule is recorded". Add the column, or set the rule on the venue's page under **Rules**, to open publishing.
 

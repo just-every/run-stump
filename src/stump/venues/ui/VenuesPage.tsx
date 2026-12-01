@@ -68,7 +68,7 @@ export function VenuesPage() {
         </> : undefined}>{profile.venues.empty}</Empty>
       </div> : <>
         <div className="st-toolbar" role="search">
-          <div className="st-grow st-search-field"><Icon name="search" /><input className="st-search" type="search" aria-label="Search venues" placeholder="Search venues…" value={query} onChange={event => setQuery(event.target.value)} /></div>
+          <div className="st-grow st-search-field"><Icon name="search" /><input className="st-search" type="search" disabled={!data && !error} aria-label="Search venues" placeholder="Search venues…" value={query} onChange={event => setQuery(event.target.value)} /></div>
           <button className="st-button pill outline" type="button" aria-expanded={panel === 'filters'} onClick={() => setPanel(panel === 'filters' ? 'none' : 'filters')}>Filters{applied.length ? ` (${applied.length})` : ''}</button>
           {editor && products.size ? <button className="st-button pill outline" type="button" aria-expanded={panel === 'weights'} onClick={() => setPanel(panel === 'weights' ? 'none' : 'weights')}>Fit weights</button> : null}
           {editor ? <button className="st-button primary pill st-end" type="button" onClick={() => setPanel('add')}>+ Add venue</button> : null}

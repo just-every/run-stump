@@ -71,8 +71,9 @@ claim the owner and then report `Your application is running locally failed
 python3 scripts/reap-local.py rer dev
 ```
 
-Use Ctrl-C in the launch terminal to stop the app. From another terminal, use
-the same prefix for `rer dev --stop`. If the pinned runner reports a
+If the launch keeps the terminal open, Ctrl-C stops the app. If it prints
+“The server keeps running in the background” and returns to your prompt, run
+`rer dev --stop` from the same checkout. Use the same child-reaper prefix. If the pinned runner reports a
 `SyntaxError` during stop, repeat the stop command to confirm shutdown. Use the
 prefix for `rer build` and `rer verify` in this container too. If you control
 how the container is started, its usual init process serves the same purpose.
@@ -98,3 +99,7 @@ Use the [adaptation guide](docs/adapt-stump.md) to set the app name and color, o
 The [Juniper Legal example](examples/juniper-legal/) adapts Listening for a
 legal practice. Its [guide](ADAPTING.md) follows a category field through the
 app, MCP and CSV, then rehearses an upgrade with existing data.
+
+The [Kettle & Crumb runbook](examples/kettle-and-crumb/RUNBOOK.md) follows an
+Auckland bakery from a fresh owner installation through importing Hootsuite
+history and 40 partner café bulletins, assigning shifts and checking the handover.
