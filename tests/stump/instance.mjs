@@ -18,9 +18,23 @@ const { Miniflare, convertV4MiniflareOptions, Log, LogLevel } = require('minifla
 const { Agent } = require('undici')
 const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
+// Only this test entry reads the clock header. The production Worker handles the
+// same request under a per-request clock without changing auth in other requests.
+const clockEntry = `
+  import { AsyncLocalStorage } from 'node:async_hooks'
+  import worker from './index.js'
+  const clock = new AsyncLocalStorage()
+  const realNow = Date.now
+  Date.now = () => clock.getStore() ?? realNow()
+  export default { ...worker, fetch(request, env, execution) {
+    const value = request.headers.get('x-synthetic-stump-time')
+    return clock.run(value === null ? undefined : Number(value), () => worker.fetch(request, env, execution))
+  } }
+`
+
 
 /** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write; `checkout` serves another checkout's build. */
-export async function stump({ bindings = {}, edge = null, signedOwner = false, checkout = root } = {}) {
+export async function stump({ bindings = {}, edge = null, signedOwner = false, checkout = root, clock = false } = {}) {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
   const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
@@ -39,7 +53,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   let db
   const worker = new Miniflare(convertV4MiniflareOptions({
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
-    modules: [{ type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
+    modules: [...(clock ? [{ type: 'ESModule', path: join(server, 'test-clock.mjs'), contents: clockEntry }] : []),
+      { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
     modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
     assets: { directory: join(checkout, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
     bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),

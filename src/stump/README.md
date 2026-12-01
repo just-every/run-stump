@@ -15,7 +15,7 @@ and are never edited in place.
 | `publish/` | The scheduler tick, scheduling checks, queue slots and one publisher per network (Bluesky, Mastodon, X, LinkedIn). |
 | `accounts/` | Connected accounts and the company's network apps: consent, sealed credentials (`seal.ts`), refresh and disconnect. |
 | `ledger/` | Reading, searching, correcting and exporting ledger entries (`query.ts`, `correct.ts`, `csv.ts`); `record.ts` is the one writer of `stump_ledger` and `stump_ledger_versions`. |
-| `links/` | The company's link rules and `tagOwnLinks`, the one function that puts UTM tags on its own links. |
+| `links/` | The company's link rules and `tagOwnLinks`, UTM tagging, branded short redirects and company account link-in-bio pages. |
 | `inbox/` | The inbox: reading a connected X account's mentions and replies once each at the company's read price (`poll.ts`), the records both doors answer (`store.ts`), and replies to people who engaged first through drafting, the publisher and the ledger (`reply.ts`). |
 | `stack/` | Connections to Orbit and Vane (secrets sealed), offers, signed sends, and `annotateLedgerEntry` for the posting path. |
 | `net/` | `stumpFetch`, the one outbound fetch every network call uses: every address it is given or redirected to must be on the public web (`address.ts`) before anything is sent, a write never follows a redirect, and every answer is capped in size; in a local runtime only a loopback service the person named (`named`) is exempt. `publicFetch` on top of it for reads whose address a person, an agent or a feed chooses, with no exemption. |

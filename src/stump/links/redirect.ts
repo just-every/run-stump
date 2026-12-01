@@ -13,7 +13,7 @@ export async function shortLinkResponse(request: Request, path: string, db: D1Da
     return new Response(null, { status: 405, headers })
   }
   const kind = previewBot.test(request.headers.get('user-agent') ?? '') ? 'preview' : request.method === 'HEAD' ? 'head' : 'click'
-  const destination = await shortDestination(db, code, kind)
+  const destination = await shortDestination(db, code, kind, Date.now())
   if (!destination) return new Response(null, { status: 404, headers })
   headers.set('location', destination)
   return new Response(null, { status: 302, headers })

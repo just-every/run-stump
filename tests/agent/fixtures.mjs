@@ -12,9 +12,15 @@ const sentence = (length = 14) => Array.from({ length }, () => WORDS[randomInt(W
 // 280 so its X variant holds with its flag, a reply unlike any earlier round's,
 // a time ten days out, and a Bluesky community with a member's post for a
 // hand-off's checked link.
-export default async function prepare() {
+export default async function prepare({ database, now }) {
   const id = randomUUID()
+  // Each policy starts with an unpublished page for a different company account.
+  const bioAccountId = `synthetic-bio-${id}`
+  const db = await database('DB')
+  await db.prepare(`INSERT INTO stump_accounts (id, network, handle, owner_kind, state, created_at, updated_at)
+    VALUES (?, 'x', ?, 'company', 'connected', ?, ?)`).bind(bioAccountId, `bio_${id.slice(0, 8)}`, now, now).run()
   return { values: {
+    bioAccountId,
     invitee: `synthetic-stump-${id}@example.com`,
     venue_url: `https://synthetic-stump-${id}.example/forum`,
     venue_handle: `synthetic-${id.slice(0, 8)}`,

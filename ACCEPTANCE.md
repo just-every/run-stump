@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 49 | 77 | 144 |
+| Core | 18 | 50 | 76 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 68 | 89 | 180 |
+| Full target | 23 | 69 | 88 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1859,7 +1859,7 @@ Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-
 
 #### STUMP-LINK-004 — Link-in-bio page
 
-Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-001
+Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-001
 
 **Requirement.** The company keeps a link-in-bio page for each of its accounts on a domain it owns, served by its own installation or rendered through Pane: a header, ordered links and featured posts, each link tagged with that account's UTM source and medium and shortened on the company's domain (STUMP-LINK-002). Editors change the page from Stump, and a change goes live at once or at a scheduled time. Clicks count per link without personal data, and the page loads with no cookies or third-party requests.
 
@@ -1872,8 +1872,8 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-
 6. Hits from unfurlers and preview bots count apart from clicks.
 7. An unknown page path returns 404.
 
-**Evidence.** None.
-**Gap.** Not built: no link-in-bio page.
+**Evidence.** `tests/stump/bio.test.mjs`; `tests/stump/bio.browser.mjs`; `agent-surface.json` journey steps bio-get, bio-publish and bio-edit
+**Gap.** Stump serves the installation-hosted page. Rendering through a connected Pane installation (point 5) remains open.
 
 #### STUMP-LINK-003 — Signups by post through Vane
 

@@ -766,6 +766,9 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-conn .st-conn-line + .st-row { border-top: 0; padding-top: 0; }
 .st-conn .st-conn-form { display: grid; gap: 12px; margin-top: 12px; }
 .st-conn .st-conn-form .st-actions { margin-top: 0; }
+.st-bio-entries { min-inline-size: 0; margin: 16px 0; padding: 12px; border: 1px solid var(--stump-line); border-radius: 8px; }
+.st-bio-entry { margin-bottom: 16px; }
+.st-bio-entry .st-actions { margin-top: 8px; }
 /* A waiting-to-send row keeps Send at its right beside the handle and date, at every width. */
 .st-conn .st-conn-offers .st-row { flex-wrap: nowrap; }
 .st-conn .st-conn-offers .st-row-main { flex: 1 1 0; }

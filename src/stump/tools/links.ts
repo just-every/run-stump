@@ -1,5 +1,7 @@
+import type { JsonSchema } from '../../modules/agent-door/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
+import { BIO_HEADER_LENGTH, BIO_LABEL_LENGTH, BIO_MAX_ENTRIES, bioView, companyBioAccount, companyBioAccounts, hasLiveBio, publishBio, type BioEntryInput } from '../links/bio.ts'
 import { checkRules, readRules, tagOwnLinksDetailed, writeRules } from '../links/index.ts'
 import { changeShortDestination, createShortLink, DESTINATION_MAX_LENGTH, listShortLinks, SHORT_CODE, shortLinkHistory } from '../links/short.ts'
 import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
@@ -10,7 +12,7 @@ const view = (rules: Awaited<ReturnType<typeof readRules>>) => rules ?? { own_do
 const shortCode = { type: 'string', pattern: `^${SHORT_CODE}$` }
 const destination = { type: 'string', minLength: 1, maxLength: DESTINATION_MAX_LENGTH }
 
-export const linksTools: StumpTool[] = [{
+const manageLinks: StumpTool = {
   name: 'stump.links.manage', title: 'Tag and shorten links',
   description: 'Set the company\'s link tagging rules, preview tags, or shorten a tagged destination on the installation domain. Read click and preview totals or change a short link\'s destination.',
   scope: 'stump:links', classes: ['standard', 'live'], clauses: ['STUMP-LINK-001', 'STUMP-LINK-002'],
@@ -81,4 +83,72 @@ export const linksTools: StumpTool[] = [{
       async run(args, ctx) { return shortLinkHistory(ctx.db, String(args.short_code), typeof args.before_revision === 'number' ? args.before_revision : null) },
     },
   },
-}]
+}
+
+const accountId = { type: 'string', minLength: 1, maxLength: 120 } satisfies JsonSchema
+const bioEntries = {
+  type: 'array', maxItems: BIO_MAX_ENTRIES,
+  items: {
+    type: 'object',
+    properties: {
+      kind: { enum: ['link', 'post'] },
+      label: { type: 'string', minLength: 1, maxLength: BIO_LABEL_LENGTH },
+      url: destination,
+      short_code: shortCode,
+    },
+    required: ['kind', 'label', 'url'], additionalProperties: false,
+  },
+} satisfies JsonSchema
+const publicChange = { class: 'external' as const, facts: { measure: 1, counterparty: 'public' as const } }
+
+const manageBio: StumpTool = {
+  name: 'stump.links.bio', title: 'Link-in-bio pages',
+  description: 'Read and publish a company account’s link-in-bio page, now or at a scheduled time. Each link has separate click and preview counts.',
+  scope: 'stump:links', classes: ['standard', 'live', 'external'], clauses: ['STUMP-LINK-004'],
+  actions: {
+    list: {
+      roles: EDITORS, read: true,
+      classify: () => standard(),
+      async run(_args, ctx) { return { accounts: await companyBioAccounts(ctx.db) } },
+    },
+    get: {
+      roles: EDITORS, read: true,
+      properties: { account_id: accountId }, required: ['account_id'],
+      classify: () => standard(),
+      async run(args, ctx) { return bioView(ctx, await companyBioAccount(ctx.db, String(args.account_id))) },
+    },
+    publish: {
+      roles: EDITORS,
+      properties: {
+        account_id: accountId,
+        page_revision: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER },
+        header: { type: 'string', minLength: 1, maxLength: BIO_HEADER_LENGTH },
+        entries: bioEntries,
+        publish_at: { type: 'string', maxLength: 35, pattern: '^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2}(\\.\\d+)?)?(Z|[+-]\\d{2}:\\d{2})$' },
+      },
+      required: ['account_id', 'page_revision', 'header', 'entries'],
+      async classify(args, ctx) {
+        const account = await companyBioAccount(ctx.db, String(args.account_id))
+        const known = await hasLiveBio(ctx.db, account.id, ctx.now())
+        return known
+          ? [{ class: 'live', facts: { measure: 1, service: `Link-in-bio page for ${account.handle}` } }, publicChange]
+          : [...standard(), publicChange]
+      },
+      async summary(args, ctx) {
+        const account = await companyBioAccount(ctx.db, String(args.account_id))
+        const targets = (args.entries as BioEntryInput[]).map(entry => `${entry.label.trim()} — ${entry.url.trim()}`)
+        return { target: { id: account.id, name: `Publish “${String(args.header)}” for ${account.handle}` },
+          items: args.publish_at ? [`Scheduled for ${String(args.publish_at)}`, ...targets] : targets }
+      },
+      target: args => ({ kind: 'bio-page', id: String(args.account_id) }),
+      async run(args, ctx) {
+        return publishBio(ctx, await companyBioAccount(ctx.db, String(args.account_id)), {
+          header: String(args.header), entries: args.entries as BioEntryInput[],
+          page_revision: Number(args.page_revision), publish_at: args.publish_at as string | undefined,
+        })
+      },
+    },
+  },
+}
+
+export const linksTools = [manageLinks, manageBio]
