@@ -3758,7 +3758,7 @@
       "executable": false
     },
     "src/stump/data/anonymise.ts": {
-      "sha256": "6082941f02d1bcd5b01b9a956ec22a4ae7e5b274e39f99f5fa8cddc51b8a5ea3",
+      "sha256": "4c245cac4dde39158d7ee487acf72da6c59110c2e1348b0d18ed1a0b952ec872",
       "executable": false
     },
     "src/stump/data/erase.ts": {

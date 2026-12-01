@@ -58,7 +58,7 @@ export async function pitchStatements(db: D1Database, items: string[], name: Reg
   const revisions = (await db.prepare(`SELECT item_id,revision,text,parts FROM stump_item_revisions WHERE item_id IN (${marks})`).bind(...items)
     .all<{ item_id: string; revision: number; text: string | null; parts: string | null }>()).results
   return [
-    { sql: `UPDATE stump_draft_review_links SET revoked_at=? WHERE revoked_at IS NULL AND item_id IN (${marks})`, params: [now, ...items] },
+    { sql: 'UPDATE stump_draft_review_links SET revoked_at=? WHERE revoked_at IS NULL AND item_id IN (SELECT value FROM json_each(?))', params: [now, JSON.stringify(items)] },
     ...rows.map(row => ({
       sql: 'UPDATE stump_items SET text=?,subject=?,parts=?,options=?,ai=?,recipient=? WHERE id=?',
       params: [row.text === null ? null : withoutName(row.text, name), row.subject === null ? null : withoutName(row.subject, name), jsonColumn(row.parts, name),
