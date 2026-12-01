@@ -8,12 +8,12 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 19 | 48 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 24 | 67 | 89 | 180 |
 
-Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
+Judged from the code and tests at commit `4b37105bcd289e78bf9c0517394ebaa81fbd817e` (1 December 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
 ## Core
 
@@ -1057,7 +1057,7 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-002 · Rules D-7 
 
 #### STUMP-DRAFT-014 — Preview links for reviewers without a seat
 
-Core · target · **missing** · From new · Cites BASE-ACCESS-003
+Core · target · **done** · From new · Cites BASE-ACCESS-003
 
 **Requirement.** A person shares one revision of an item with someone outside the team through a signed preview link. It shows only that revision with its network previews, expires at the time they set, and can be revoked. They choose whether the reviewer may comment; comments arrive on the item marked as from an outside reviewer, with the name the reviewer gives. Every opening and comment is logged. A later revision is not shown until a new link is shared.
 
@@ -1070,8 +1070,8 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-003
 6. Each opening and comment appears in the item's history with its time.
 7. A link with a tampered signature is refused.
 
-**Evidence.** None.
-**Gap.** Not built: no preview links.
+**Evidence.** `tests/stump/review-links.test.mjs` proves isolated network previews (1), expiry and revocation (2), named outside comments (3), view-only enforcement (4), revision pinning (5), timed history (6), and signature refusal (7). Chromium exercised sharing in Compose and submitting the anonymous form. Mutation checks caught unrelated draft exposure, missing network labels, latest-revision exposure, ignored expiry, revocation and signatures, comments on view-only links, missing reviewer names and attribution, and missing opens, comments and timestamps.
+**Gap.** None.
 
 #### STUMP-DRAFT-005 — Venue-fit check before ready
 
