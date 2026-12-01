@@ -4614,7 +4614,7 @@
       "executable": false
     },
     "src/stump/stack/vane-stats.ts": {
-      "sha256": "9e0a3d70d27a8180a81d97de6b8c006748e7462c20b2e3cc973ec6257d82051f",
+      "sha256": "3803baedf3227d1f6f4e6e9eb89428121192663609ea3836d64863b2689cf899",
       "executable": false
     },
     "src/stump/stack/vane.ts": {
@@ -4930,7 +4930,7 @@
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {
-      "sha256": "0179af04ecf38ce874554068acfdf34933eb406218d57bc309926ea1611d22d0",
+      "sha256": "5b050de3a33e61f1e526559282c200c80f75774e65e9489019b3c2e320f66a4a",
       "executable": false
     },
     "tests/stump/mail-off.test.mjs": {

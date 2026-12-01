@@ -23,10 +23,11 @@ export async function vaneSignups(env: StumpEnv): Promise<Stats> {
       await response.body?.cancel()
       return { state: 'unavailable' }
     }
-    const report = await response.json() as { breakdown?: Array<{ value: string; conversions: number }> } | null
+    const report = await response.json() as { breakdown?: Array<{ value: string | null; conversions: number }> } | null
     if (!Array.isArray(report?.breakdown)) return { state: 'unavailable' }
     const counts = new Map<string, number>()
     for (const row of report.breakdown) {
+      if (row?.value === null || row?.value === '') continue
       if (!row || typeof row.value !== 'string' || !Number.isSafeInteger(row.conversions) || row.conversions < 0 || counts.has(row.value)) return { state: 'unavailable' }
       counts.set(row.value, row.conversions)
     }

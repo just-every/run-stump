@@ -38,6 +38,7 @@ async function outbound(request) {
       { value: 'publish-one', visits: 25, conversions: 4, conversion_rate: 16 },
       { value: '2ba999aa', visits: 20, conversions: 7, conversion_rate: 35 },
       { value: 'another-company-tag', visits: 30, conversions: 15, conversion_rate: 50 },
+      { value: null, visits: 100, conversions: 21, conversion_rate: 21 },
     ] })
   }
   return null
