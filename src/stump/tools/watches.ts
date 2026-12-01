@@ -165,6 +165,7 @@ export const watchesTools: StumpTool[] = [{
       async run(args, ctx) {
         mayAlert(ctx, args)
         const watch = await need(ctx, args), now = ctx.now()
+        if (watch.sources.some(source => source.hn_story_id)) refuse('forbidden', { reason: 'This watch follows the story verified by its Show HN hand-off.' })
         const terms: TermLogic = args.terms === undefined ? watch.terms : normaliseTerms(args.terms)
         const sources = normaliseSources(args.sources === undefined ? watch.sources : args.sources, terms)
         const products = args.product_ids === undefined ? watch.product_ids : await validProducts(ctx, args.product_ids)
@@ -200,7 +201,9 @@ export const watchesTools: StumpTool[] = [{
       properties: { watch_id: schemas.watch_id, source: schemas.source }, required: ['watch_id', 'source'],
       classify: () => [standard(1), reaches(1)],
       async run(args, ctx) {
-        const watch = await need(ctx, args), source: WatchSource = normaliseSource(args.source, watch.terms, -1)
+        const watch = await need(ctx, args)
+        if (watch.sources.some(source => source.hn_story_id)) refuse('forbidden', { reason: 'This watch follows the story verified by its Show HN hand-off.' })
+        const source: WatchSource = normaliseSource(args.source, watch.terms, -1)
         if (watch.sources.some(item => item.key === source.key)) refuse('conflict', { reason: 'The watch already follows this source.', source: source.key })
         await ctx.db.prepare('UPDATE stump_watches SET sources=?,revision=revision+1,updated_at=? WHERE id=?').bind(JSON.stringify([...watch.sources, source]), ctx.now(), watch.id).run()
         // Backfills that source only, marked backfill, with no immediate alert.

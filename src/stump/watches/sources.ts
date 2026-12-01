@@ -44,9 +44,10 @@ export async function runSource(source: WatchSource, previous: SourceState, back
   const { fetch, now, terms } = input
   const state = backfill ? {} : previous.state
   if (source.kind === 'hn') {
+    const story_id = source.hn_story_id
     const result = backfill
-      ? await backfillHackerNews({ fetch, now, terms, story_types: source.story_types })
-      : await searchHackerNews({ fetch, now, terms, story_types: source.story_types, since: typeof state.since === 'number' ? state.since : nowSeconds(now) - BACKFILL_DAYS * 86_400 })
+      ? await backfillHackerNews({ fetch, now, terms, story_types: source.story_types, story_id })
+      : await searchHackerNews({ fetch, now, terms, story_types: source.story_types, story_id, since: typeof state.since === 'number' ? state.since : nowSeconds(now) - BACKFILL_DAYS * 86_400 })
     const next = hnNextSince(result, typeof state.since === 'number' ? state.since : undefined) ?? nowSeconds(now) - OVERLAP_SECONDS
     return { findings: result.findings, state: { since: next }, warnings: [], truncated: result.truncated, unchanged: false }
   }

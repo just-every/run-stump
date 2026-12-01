@@ -41,6 +41,14 @@ Paste the link to the post. Stump checks that it belongs to the venue (for a Dis
 
 A confirmed link marks the hand-off posted and writes the [ledger](/docs/ledger) entry with the posted text. A link to another venue or another author is refused, with the reason.
 
+## Prepare a Show HN
+
+Open your Hacker News venue under **Venues** and choose **Prepare Show HN**. Pick the maker and product, enter the title and demo link, and indicate what visitors can do there. A landing page, signup or waitlist alone holds the brief with the [Show HN rule](https://news.ycombinator.com/showhn.html).
+
+The maker gets the title, demo link and product facts with proof. They write and submit the post from their own Hacker News account. When they record the item link, Stump checks that it is a Show HN story by their handle recorded on the venue. Its comments appear on the brief and in **Listening**, with links to reply on Hacker News.
+
+An agent prepares the same brief with `stump.launches.kit` and the `show_hn` action. The `comments` action reads findings from a posted brief by `handoff_id`.
+
 ## When a hand-off lapses
 
 Every hand-off has a due date and a lapse action its creator chose: expire it, give it to another member of the venue, or move it to the venue's next open place. When it lapses, the action runs and is logged. A skip needs a reason and frees the venue's place for another post.

@@ -13,6 +13,8 @@ export interface WatchSource {
   kind: SourceKind
   key: string
   story_types?: HnStoryType[]
+  /** Set by a verified Show HN hand-off. */
+  hn_story_id?: string
   url?: string
   instance?: string
   hashtags?: string[]

@@ -4,6 +4,7 @@ import { HydrationUnit } from '../../../base/hydration/unit'
 import { me, runAction } from '../../ui/api.ts'
 import { Chip, Disc, Outcome, pageName, proofText, useLoaded } from '../../ui/kit.tsx'
 import { extractUrls } from '../../lib/text/index.ts'
+import type { FindingView } from '../../watches/ui-types.ts'
 import { Icon, type IconName } from '../../ui/icons.tsx'
 import { handoffStyles } from './styles.ts'
 import { briefTitle, dayOf, dueLine, LAPSE_AT, limitLine, ruleLines, say, STATE, type Handoff } from './words.ts'
@@ -81,9 +82,26 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             <Side icon="shield" title="Disclosure"><p>{handoff.disclosure_line}</p></Side>
           </div>
         </div>
+        {handoff.show_hn && handoff.state === 'posted' ? <ShowHnComments handoffId={handoff.id} /> : null}
       </> : null}
     </section>
   </HydrationUnit>
+}
+
+function ShowHnComments({ handoffId }: { handoffId: string }) {
+  const { data, error, refresh } = useLoaded(() => runAction<{ items: FindingView[] }>('stump.launches.kit', { action: 'comments', handoff_id: handoffId }))
+  return <section className="st-ho-card" aria-labelledby="show-hn-comments">
+    <div className="st-card-head">
+      <h2 id="show-hn-comments" className="st-panel-title"><Disc icon="ledger" />Show HN comments</h2>
+      <button className="st-button" type="button" onClick={() => void refresh()}>Refresh list</button>
+    </div>
+    {error ? <p className="st-error" role="alert">{error}</p> : null}
+    {data && !data.items.length ? <p className="st-meta">No comments yet. Stump checks the story automatically.</p> : null}
+    {data?.items.length ? <ul className="st-ho-points">{data.items.map(comment => <li key={comment.id}>
+      <p><strong>{comment.author}</strong> · <a href={comment.url} target="_blank" rel="noreferrer noopener">Reply on Hacker News ↗</a></p>
+      {comment.excerpts.map(excerpt => <p key={excerpt}>{excerpt}</p>)}
+    </li>)}</ul> : null}
+  </section>
 }
 
 /** A fact's proof named by its page ("changelog"), or by its own words. */
@@ -103,6 +121,7 @@ function Notice({ handoff, mine, onChanged }: { handoff: Handoff; mine: boolean;
   if (handoff.state === 'held' && handoff.hold) return <div className="st-ho-notice held" role="note">
     <h2>Held</h2>
     <p>{handoff.hold.kind === 'rule' ? handoff.hold.reason : `${handoff.hold.by_name ?? 'Someone'}${handoff.hold.agent ? ` (${handoff.hold.agent.name})` : ''}: ${handoff.hold.reason}`}</p>
+    {handoff.hold.rule === 'show_hn_try_it' && handoff.hold.source_url ? <p><a href={handoff.hold.source_url} target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p> : null}
     {handoff.hold.review_at ? <p>{LAPSE_AT[handoff.lapse ?? 'expire']} {dueLine(handoff.hold.review_at).replace(/^Due /, '')}.</p> : null}
     {handoff.hold.next_open_at ? <p>{handoff.venue.name} next has room {dayOf(handoff.hold.next_open_at)}.</p> : null}
     {handoff.hold.kind === 'person' ? <div className="st-actions">
@@ -188,10 +207,15 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
       {working ? <textarea className="st-ho-draft" aria-labelledby="draft-title" value={draft} onChange={event => setDraft(event.target.value)} onBlur={() => void save()} />
         : <div className="st-ho-words"><p>{handoff.draft_text}</p></div>}
     </> : <>
-      <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />Talking points</h2>
-      <p className="st-ho-voice">{handoff.attestation_required ? 'Say it in your own words; Stump writes no text for you here.' : `${handoff.venue.name} takes no AI-written text.`}</p>
-      <ul className="st-ho-points">{handoff.talking_points.map(point => <li key={point}>{point}</li>)}</ul>
-      {working ? <label className="st-field">Your own words
+      <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />{handoff.show_hn ? 'Launch brief' : 'Talking points'}</h2>
+      {handoff.show_hn ? <>
+        <p><a href={handoff.show_hn.demo_url} target="_blank" rel="noreferrer noopener">Open demo ↗</a> · <a href="https://news.ycombinator.com/showhn.html" target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p>
+        {working ? <p className="st-ho-voice">Write the post in your own words, say how you’re connected, and submit it from your Hacker News account.</p> : null}
+      </> : <>
+        <p className="st-ho-voice">{handoff.attestation_required ? 'Say it in your own words; Stump writes no text for you here.' : `${handoff.venue.name} takes no AI-written text.`}</p>
+        <ul className="st-ho-points">{handoff.talking_points.map(point => <li key={point}>{point}</li>)}</ul>
+      </>}
+      {working && !handoff.show_hn ? <label className="st-field">Your own words
         <textarea className="st-ho-draft" value={own} onChange={event => setOwn(event.target.value)} placeholder="Write what you will post." style={{ minHeight: 160 }} /></label>
         // Once posted, the words that went out, as the poster recorded them.
         : handoff.own_words ? <div className="st-ho-words"><h3>{mine ? 'Your own words' : `${(handoff.person_name ?? '').split(/\s+/)[0] || 'Their'}'s own words`}</h3><p>{handoff.own_words}</p></div> : null}
@@ -203,8 +227,8 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
     </div> : null}
     {working ? <>
       <div className="st-ho-buttons">
-        <button className="st-button primary st-ho-copy" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button>
-        {thread ? <a className="st-button outline" href={thread} target="_blank" rel="noreferrer noopener">Open thread ↗</a> : null}
+        {!handoff.show_hn ? <button className="st-button primary st-ho-copy" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button> : null}
+        {thread ? <a className="st-button outline" href={thread} target="_blank" rel="noreferrer noopener">{handoff.show_hn ? "Open Hacker News ↗" : "Open thread ↗"}</a> : null}
       </div>
       {open && mine ? <form className="st-ho-link" onSubmit={recordLink}>
         <input type="url" inputMode="url" aria-label="Paste the link" placeholder="Paste the link" value={url} onChange={event => setUrl(event.target.value)} />
@@ -219,7 +243,7 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
       </form> : null}
       <Outcome message={message} />
       {open && mine ? <div className="st-ho-bar">
-        <button className="st-button primary" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button>
+        {!handoff.show_hn ? <button className="st-button primary" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button> : null}
         <button className="st-button primary" type="button" disabled={busy} onClick={() => void recordLink()}>Record the link</button>
       </div> : null}
     </> : <Outcome message={message} />}

@@ -4,6 +4,7 @@
 // members-only and other pages are confirmed by the person, with no request.
 import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
+import { hnItemId } from '../lib/discovery/hn.ts'
 import { resolveHandle } from '../lib/bluesky/index.ts'
 import { htmlToText } from '../lib/mastodon/index.ts'
 import { NotPublicError, publicFetch, stumpFetch } from '../net/fetch.ts'
@@ -71,6 +72,7 @@ export type Method = 'bluesky' | 'mastodon' | 'x' | 'hn' | 'person'
 export interface Checked {
   network: string; method: Method; confirmation: 'network' | 'person'; network_id: string | null; author: string | null; text: string | null; posted_at: number | null
   /** Bluesky: the post's author handle as the AppView shows it, and the handles this check resolved to DIDs. */
+  hn_story_title?: string;
   author_handle?: string | null; resolved?: Map<string, string | null>
 }
 
@@ -97,6 +99,7 @@ const bare = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
 
 /** Whether the post's author is the person's recorded handle at the venue (STUMP-HANDOFF-002.3). */
 function sameAuthor(method: Method, recorded: string, author: string, host: string): boolean {
+  if (method === 'hn') return recorded.trim().replace(/^@/, '') === author
   const mine = bare(recorded), theirs = bare(author)
   if (method !== 'mastodon') return mine === theirs
   // Mastodon: a local account's acct has no instance; the recorded handle may carry one.
@@ -184,11 +187,12 @@ export async function checkLink(env: StumpEnv, venue: VenueRow, link: URL): Prom
     const paragraph = /<p[^>]*>([\s\S]*?)<\/p>/i.exec(String(body.html ?? ''))?.[1]
     return { ...person, confirmation: 'network', network_id: id, author: new URL(String(body.author_url)).pathname.split('/').filter(Boolean)[0] ?? null, text: paragraph ? htmlToText(paragraph) : null, posted_at: null }
   }
-  const id = link.searchParams.get('id')
-  if (!id || !/^\d+$/.test(id)) return notFound(network, url)
+  const id = hnItemId(link)
+  if (!id) return notFound(network, url)
   const body = await read(env, `https://hn.algolia.com/api/v1/items/${id}`, network)
-  if (!body?.id) return notFound(network, url)
+  if (String(body?.id) !== id || !body) return notFound(network, url)
   return { ...person, confirmation: 'network', network_id: String(body.id), author: typeof body.author === 'string' ? body.author : null,
+    ...(body.type === 'story' && typeof body.title === 'string' ? { hn_story_title: body.title } : {}),
     text: typeof body.text === 'string' && body.text ? htmlToText(body.text) : typeof body.title === 'string' ? body.title : null,
     posted_at: typeof body.created_at_i === 'number' ? body.created_at_i * 1000 : null }
 }

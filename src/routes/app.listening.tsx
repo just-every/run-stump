@@ -120,12 +120,13 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     await onChange()
   }
   const failing = watch.last_error
+  const showHn = watch.sources.some(source => source.hn_story_id)
   // Each thread is listed once, at its best finding's rank, saying how many more findings it holds; a finding opened by its
   // own link (an alert's) is always listed.
   const threads: Array<{ finding: FindingView; more: number }> = []
   const listed = new Map<string, { finding: FindingView; more: number }>()
   for (const finding of data?.items ?? []) {
-    const thread = finding.thread_url ?? finding.url, first = listed.get(thread)
+    const thread = showHn ? finding.url : finding.thread_url ?? finding.url, first = listed.get(thread)
     if (first && finding.id !== focus) { first.more += 1; continue }
     const row = { finding, more: 0 }
     if (!first) listed.set(thread, row)
@@ -135,13 +136,13 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     <div className="st-card-head">
       <h2>Top findings</h2>
       {/* Checking now and editing the watch are the header's one ⋯ menu, below the focal finding in weight. */}
-      {may ? <MoreMenu items={[{ label: busy ? 'Checking…' : 'Check now', run: () => checkNow() }, { label: 'Edit watch', run: onEdit }]} /> : null}
+      {may ? <MoreMenu items={[{ label: busy ? 'Checking…' : 'Check now', run: () => checkNow() }, ...(showHn ? [] : [{ label: 'Edit watch', run: onEdit }])]} /> : null}
     </div>
     <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p>
     <Outcome message={message} />
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
-    {data && !data.items.length ? <p className="st-listen-none">No findings yet. Matches from the last 30 days and anything new will show here.</p> : null}
+    {data && !data.items.length ? <p className="st-listen-none">{showHn ? 'No Show HN comments yet.' : 'No findings yet. Matches from the last 30 days and anything new will show here.'}</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
     <ol className="st-findings">
       {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={index + 1} more={more} watch={watch} focal={focus ? finding.id === focus : index === 0} act={act} may={may} context={context}
@@ -170,7 +171,8 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const job = context.role === 'viewer' ? null : jobOf(finding)
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
-  const title = wordClip(finding.title || finding.text)
+  const showHn = watch.sources.some(source => source.hn_story_id)
+  const title = wordClip(showHn ? finding.text : finding.title || finding.text)
   const source = KINDS[finding.source] ?? finding.source
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
@@ -190,13 +192,13 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         {job && !working ? <button type="button" className="st-button primary" onClick={() => setWorking(true)}>{JOB_WORDS[job]} <Icon name="arrowRight" /></button> : null}
         {/* A hand-off goes to a member of a venue: with no venue recorded for this thread's site, the way there is to add it. */}
         {!job && context.role !== 'viewer' && !finding.venue && finding.routes.some(route => route.startsWith('handoff')) ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
-        <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">Open thread ↗</a>
+        <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">{showHn ? "Reply on Hacker News ↗" : "Open thread ↗"}</a>
       </div> : null}
       {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
       {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
     </div>
     {may || !focal ? <MoreMenu items={[
-      ...(focal ? [] : [{ label: 'Open thread ↗', run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
+      ...(focal ? [] : [{ label: showHn ? 'Reply on Hacker News ↗' : 'Open thread ↗', run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
       ...(may ? [{ label: watch.muted ? 'Unmute watch' : 'Mute watch', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'mute', watch_id: watch.id, muted: !watch.muted, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && finding.author ? [{ label: 'Block author', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'block_author', watch_id: watch.id, handle: finding.author, source: finding.source, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && finding.routes.includes('dismiss') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),

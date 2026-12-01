@@ -12,7 +12,8 @@ import { readVenue, type VenueRow } from '../venues/model.ts'
 import { refreshItems } from '../venues/rules.ts'
 import { draftDuplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { lapse } from './lapse.ts'
-import { ACTIVE, move, type Actor, type HandoffRow, type Hold } from './model.ts'
+import { showHnHold } from './show-hn.ts'
+import { ACTIVE, move, showHnOf, type Actor, type HandoffRow, type Hold } from './model.ts'
 
 type Outcome = { statements: D1PreparedStatement[]; lapsed: boolean }
 const none: Outcome = { statements: [], lapsed: false }
@@ -29,7 +30,7 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
   const held = (hold: NonNullable<ReturnType<typeof ruleHold>>) => ({ statements: move(actor, row, 'held', 'rule_hold', { hold: ruleHoldJson(hold, now) },
     { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) }), lapsed: false })
   // A venue rule that forbids it, else a draft that nearly repeats a queued or posted one until it is rewritten.
-  const venueHold = ruleHold(venue, row) ?? await draftDuplicateHold(actor.db, row.item_id)
+  const venueHold = showHnHold(showHnOf(row)) ?? ruleHold(venue, row) ?? await draftDuplicateHold(actor.db, row.item_id)
   if (venueHold && (row.state !== 'held' || current?.rule !== venueHold.rule)) return held(venueHold)
   if (!venueHold && row.state === 'held' && current?.kind === 'rule') {
     // A venue rule or full shared limit no longer holds it: back in the queue, unless its period is (still) full.

@@ -48,7 +48,8 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
   const items = []
   for (const { row, finding, ranked } of scored.slice(0, limit)) {
-    const where = finding ? routesFor(venues, finding) : { routes: [], venue: null }
+    const where = watch.sources.some(source => source.hn_story_id) ? { routes: ['dismiss'], venue: null }
+      : finding ? routesFor(venues, finding) : { routes: [], venue: null }
     const details = ranked?.reasons ?? []
     items.push({
       id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text: row.text ?? '', author: row.author ?? '', points: row.points,

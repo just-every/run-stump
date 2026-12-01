@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1749,7 +1749,7 @@ Core · target · **missing** · From new · Rules D-1, D-4 · Register R-7
 
 #### STUMP-LAUNCH-003 — Show HN
 
-Core · target · **missing** · From new · Rules D-3, D-4 · Register R-7
+Core · target · **partial** · From new · Rules D-3, D-4 · Register R-7
 
 **Requirement.** Stump prepares a Show HN as a hand-off to the person who made the thing, with the title, the link and a brief, checked against HN's Show HN rules as its venue records them: it must be something people can try, not a landing page or sign-up page, and no one is asked to upvote. HN bans generated comments, so the brief carries facts and the person writes their own text. Comments on the post appear as findings for the maker to answer by hand.
 
@@ -1760,8 +1760,8 @@ Core · target · **missing** · From new · Rules D-3, D-4 · Register R-7
 4. New comments on the post arrive as findings linked to it.
 5. No step in the plan asks anyone to vote.
 
-**Evidence.** None.
-**Gap.** Not built: no Show HN plan.
+**Evidence.** `tests/stump/show-hn.test.mjs`; `src/stump/handoffs/show-hn.ts`; `src/stump/watches/show-hn.ts`
+**Gap.** The brief, link verification and comment findings have public-door fixture coverage. Exact-candidate Verify and mutation evidence await contract judgment.
 
 #### STUMP-LAUNCH-004 — Directory submissions
 

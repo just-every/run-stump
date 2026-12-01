@@ -17,6 +17,7 @@ import { disclosureFor, factsFor, nextOpening, outsideVoice, talkingPoints } fro
 import { duplicateHold, limitHold, ruleHold, ruleHoldJson, type RuleHold } from './holds.ts'
 import { notOnVenueReason, onVenue, parseLink } from './link.ts'
 import { history } from './model.ts'
+import { showHnHold, type ShowHn } from './show-hn.ts'
 
 export const TOOL = 'stump.handoffs.prepare'
 
@@ -103,7 +104,7 @@ export async function classes(args: Args, ctx: ActionContext) {
 }
 
 /** Writes the hand-off: the draft item through the drafting module where the route takes one, then the brief. */
-export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Promise<string> {
+export async function prepare(ctx: ActionContext, args: Args, planned: Plan, showHn: ShowHn | null = null): Promise<string> {
   const { eligibility, full } = await admit(ctx, planned)
   const { venue, person, product, brand, due, route, d8, unused } = planned
   const disclosure = disclosureFor(venue, person, brand, product.name)
@@ -127,20 +128,20 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Pr
   const facts = factsFor(brand, product.id, ctx.now(), used)
   const id = crypto.randomUUID(), now = ctx.now()
   // A venue rule holds it first; then a draft that nearly repeats a queued or posted one (STUMP-TRUTH-004), with its matches; then a full shared limit.
-  const hold: RuleHold | null = ruleHold(venue, { draft_text: draft, thread_url: (args.thread_url as string | undefined) ?? null }) ?? duplicateHold(flags) ?? full
+  const hold: RuleHold | null = showHnHold(showHn) ?? ruleHold(venue, { draft_text: draft, thread_url: (args.thread_url as string | undefined) ?? null }) ?? duplicateHold(flags) ?? full
   const state = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'
   const opening = hold?.rule === 'shared_limit' ? Date.parse(hold.next_open_at ?? '') || null : await nextOpening(ctx.db, venue, now)
   const actor = { db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now }
   const holdJson = hold ? ruleHoldJson(hold, now) : null
   await ctx.db.batch([
     ctx.db.prepare(`INSERT INTO stump_handoffs(id,item_id,venue_id,person_id,product_id,state,due_at,lapse,rules,facts,disclosure_line,draft_text,talking_points,own_words_required,
-      attestation_required,join_steps,next_open_at,hold,thread_url,campaign,agent,created_by,created_at,updated_at,route,recommends) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      attestation_required,join_steps,next_open_at,hold,thread_url,campaign,agent,created_by,created_at,updated_at,route,recommends,show_hn) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(id, itemId, venue.id, person.id, product.id, state, due, String(args.lapse), venue.rules, JSON.stringify(facts), disclosure, draft,
-        JSON.stringify(draft === null ? talkingPoints(venue, product, facts, disclosure) : []), draft === null ? 1 : 0, d8 ? 1 : 0, JSON.stringify(eligibility.join_steps),
+        JSON.stringify(draft === null && !showHn ? talkingPoints(venue, product, facts, disclosure) : []), draft === null ? 1 : 0, d8 ? 1 : 0, JSON.stringify(eligibility.join_steps),
         opening, holdJson, (args.thread_url as string | undefined) ?? null, (args.campaign as string | undefined) ?? null,
-        ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route, args.recommends === true ? 1 : 0),
+        ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route, args.recommends === true ? 1 : 0, showHn ? JSON.stringify(showHn) : null),
     history(actor, id, 'prepared', null, state, { route, lapse: args.lapse, due_at: new Date(due).toISOString(), item_id: itemId,
-      ...(hold ? { rule: hold.rule, reason: hold.reason, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } : {}),
+      ...(hold ? { rule: hold.rule, reason: hold.reason, ...(showHn && hold.source_url ? { source_url: hold.source_url } : {}), ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } : {}),
       ...(eligibility.join_first ? { join_first: true } : {}), ...(d8 ? { d8: true } : {}),
       ...(unused ? { text_not_used: { field: unused.field, rule: unused.rule, source: unused.source, reason: unused.because } } : {}) }),
   ])

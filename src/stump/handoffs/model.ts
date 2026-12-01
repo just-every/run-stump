@@ -4,6 +4,8 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { limitOf, rulesOf, type VenueRow } from '../venues/model.ts'
 
+import type { ShowHn } from './show-hn.ts'
+
 export const STATES = ['open', 'join_first', 'held', 'posted', 'skipped', 'expired'] as const
 export type HandoffState = typeof STATES[number]
 /** States that still wait on the named person. */
@@ -27,6 +29,7 @@ export interface HandoffRow {
   lapse: Lapse | null; rules: string; facts: string; disclosure_line: string | null; draft_text: string | null; talking_points: string; own_words: string | null
   own_words_required: number; attestation_required: number; join_steps: string; next_open_at: number | null; hold: string | null; thread_url: string | null
   url: string | null; ledger_id: string | null; campaign: string | null; agent: string | null; revision: number; created_by: string; created_at: number; updated_at: number
+  show_hn: string | null
   route: 'handoff_draft' | 'handoff_brief' | null; recommends: number; confirmation: 'network' | 'person' | null; posted_at: number | null; attested_at: number | null
 }
 
@@ -35,6 +38,8 @@ export interface Actor { db: D1Database; person: { id: string } | null; agent: {
 
 const json = <T,>(value: string | null, fallback: T): T => value === null ? fallback : JSON.parse(value) as T
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
+
+export const showHnOf = (row: HandoffRow): ShowHn | null => json<ShowHn | null>(row.show_hn, null)
 
 export const readHandoff = (db: D1Database, id: unknown) => typeof id === 'string' ? db.prepare('SELECT * FROM stump_handoffs WHERE id=?').bind(id).first<HandoffRow>() : Promise.resolve(null)
 
@@ -78,7 +83,7 @@ export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_
   return {
     id: row.id, venue_id: row.venue_id, venue: { id: venue.id, name: venue.name, url: venue.url, kind: venue.kind, platform: venue.platform, how_to_post: howTo, shared_limit: limitOf(venue) },
     person_id: row.person_id, person_name: extra.person_name, product_id: row.product_id, product_name: extra.product_name, item_id: row.item_id, state: row.state, route: row.route,
-    due_at: iso(row.due_at), lapse: row.lapse, rules: rulesOf(venue), why: venue.why, thread_url: row.thread_url,
+    due_at: iso(row.due_at), lapse: row.lapse, show_hn: showHnOf(row), rules: rulesOf(venue), why: venue.why, thread_url: row.thread_url,
     facts: json<Fact[]>(row.facts, []), disclosure_line: row.disclosure_line, draft_text: extra.draft_text, link: extra.link ?? null, talking_points: json<string[]>(row.talking_points, []),
     own_words: row.own_words, own_words_required: extra.draft_text === null, attestation_required: row.attestation_required === 1, recommends: row.recommends === 1,
     join_steps: json<string[]>(row.join_steps, []), next_open_at: iso(row.next_open_at), hold: json<Hold | null>(row.hold, null), flags: extra.flags,
