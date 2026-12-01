@@ -37,8 +37,8 @@ export async function checkRow(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row)
 
 /**
  * Runs the draft check on an item as it stands and stores its flags and the claims it used
- * (the draft-check data contract). Anything that changes what the check reads without a new
- * revision, such as attaching media or setting its alt text, calls this.
+ * (the draft-check data contract). Readiness and inputs changed outside an item edit
+ * can refresh the stored flags without advancing its revision.
  */
 export async function storeCheck(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row, check?: CheckResult) {
   const result = check ?? await checkRow(ctx, row)

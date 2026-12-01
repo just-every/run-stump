@@ -12,6 +12,12 @@ Variants open only for connected accounts, so connect one first in **Settings â€
 
 A variant that fails a check holds alone, naming the check, and the rest go ahead.
 
+## Reusable images
+
+In **Image library**, editors can upload a PNG, JPEG, GIF or WebP up to 1,900,000 bytes. Add alt text and choose who owns the rights. Record the license source for a licensed image or permission from the rights holder for someone elseâ€™s image.
+
+Open a draft, select an image from the library, and use **Attach image**. For a master post, choose the variant that should carry it. **Usage history** links to drafts and posts that use that image and to their confirmed ledger entries. Changing image details updates its unposted drafts and returns ready or scheduled uses to draft for a fresh review.
+
 ## Counting
 
 | Network | Counted as | Limit |

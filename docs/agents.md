@@ -86,7 +86,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.inbox.read` | `poll` (account_id), `list` (account_id), `check` (inbox_item_id, account_id, text) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
-| `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
+| `stump.items.media` | `list`, `get` (media_id), `upload` (file), `attach_saved` (item_id, media_id), `set_details` (media_id, alt, rights, rights_note), `attach` (item_id, file), `set_alt` (media_id, alt) |
 | `stump.ledger.search` | `search`, `get` (entry_id), `history`, `export_csv` |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content) |

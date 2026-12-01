@@ -7,6 +7,8 @@ import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.ts
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
+import { ImageLibrary } from '../stump/media/ImageLibrary.tsx'
+import type { Image } from '../stump/media/store.ts'
 import type { ItemRecord } from '../stump/drafting/records.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
@@ -24,11 +26,11 @@ export const Route = createFileRoute('/app/compose')({
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
 async function draftAlone(itemId: string, accounts: Account[]): Promise<Variant> {
-  const [item, shown] = await Promise.all([runAction<ItemRecord>('stump.drafts.revise', { action: 'get', item_id: itemId }),
+  const [item, shown] = await Promise.all([runAction<ItemRecord & { media: Image[] }>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId })])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
-  return { item_id: item.id, network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
+  return { media: item.media, person_id: String(item.person_id), item_id: item.id, network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
@@ -110,6 +112,7 @@ function ComposePage() {
     if (remember) storeZone(next)
   }
   useEffect(() => { const stored = storedZone(); if (stored) { pickZone(stored, false); setWhen(nextHour(stored)) } }, [])
+  const [imageId, setImageId] = useState('')
   const [checksOpen, setChecksOpen] = useState(false)
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const preview = data?.preview ?? null
@@ -211,6 +214,8 @@ function ComposePage() {
 
   // Scheduling is editors' work; a contributor marks their variants ready for sign-off (STUMP-TEAM-001, STUMP-TEAM-002.7).
   const schedules = !!data && ['owner', 'admin', 'editor'].includes(data.who.person.role)
+  const canUseImages = schedules || data?.who.person.role === 'contributor'
+  const imageTargets = variants.filter(variant => variant.state !== 'cancelled' && (schedules || variant.person_id === data?.who.person.id))
   async function markReady() {
     setNote(null)
     try {
@@ -258,8 +263,9 @@ function ComposePage() {
     <ul className="st-check-list">
       <li className="st-check-matched"><Disc icon="check" /><span>{matched.size} {matched.size === 1 ? 'claim' : 'claims'} matched</span></li>
       {(data?.claims ?? []).filter(claim => matched.has(claim.id)).map(claim => <li key={claim.id} className="st-check-detail"><span>{claim.text}{proofLabel(claim.proof) ? ` · ${proofLabel(claim.proof)}` : ''}</span></li>)}
-      {[...flagRows.values()].map(({ flag, item }) => <li key={`${flag.code}-${String(flag.text ?? flag.network)}`} className="danger"><Disc icon="alert" tone="danger" /><span>
+      {[...flagRows.values()].map(({ flag, item }) => <li key={`${flag.code}-${String(flag.text ?? flag.media_id ?? flag.network)}`} className="danger"><Disc icon="alert" tone="danger" /><span>
         {flagLine(flag, spanOf(flag, claimsOf()))}
+        {typeof flag.media_id === 'string' && canUseImages ? <span className="st-fix"><a className="st-quiet-link" href="#image-library" onClick={() => setImageId(String(flag.media_id))}>Open image</a></span> : null}
         {flag.code.startsWith('claim_') ? <span className="st-fix">
           <button className="st-pill" type="button" onClick={() => setFixing({ item, at: Date.now(), flag })}>Fix claim</button>
           {/* A banned claim has no proof to update: the words come out of the post. */}
@@ -364,6 +370,8 @@ function ComposePage() {
         {preview ? checks : drafts}
       </div>}
       {preview && !sent ? variantsPanel : null}
+      {canUseImages ? <ImageLibrary variants={allVariants} editable={imageTargets} mayManage={schedules}
+        selected={imageId} onSelect={setImageId} onAttach={refresh} /> : null}
       {open && !(alone && !aloneAccount) && !variants.length ? <div className="st-bar st-bar-done">
         <Link className="st-quiet-link" to="/app/ledger">See the ledger</Link>
       </div> : null}

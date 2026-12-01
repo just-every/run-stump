@@ -1,4 +1,4 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import type { LedgerEntry } from '../stump/ledger/entry.ts'
@@ -9,7 +9,10 @@ import { Chip, Empty, Outcome, useLoaded, useRun, when, SelectField } from '../s
 import type { Team } from '../stump/ui/types.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 
-export const Route = createFileRoute('/app/ledger')({ component: LedgerPage })
+export const Route = createFileRoute('/app/ledger')({
+  validateSearch: (search: Record<string, unknown>) => ({ ...(typeof search.entry === 'string' ? { entry: search.entry } : {}) }),
+  component: LedgerPage,
+})
 
 interface Page { items: LedgerEntry[]; total: number }
 type Filters = Partial<Record<'q' | 'network' | 'route' | 'state' | 'campaign' | 'from' | 'to' | 'venue_id' | 'person_id', string>>
@@ -18,6 +21,31 @@ const key = () => crypto.randomUUID()
 const LABELS: Record<string, string> = { q: 'Text', network: 'Network', route: 'Route', state: 'State', campaign: 'Campaign', from: 'From', to: 'To', venue_id: 'Venue', person_id: 'Person' }
 
 function LedgerPage() {
+  const { entry } = Route.useSearch()
+  return entry ? <LinkedEntry entryId={entry} /> : <LedgerList />
+}
+
+function LinkedEntry({ entryId }: { entryId: string }) {
+  const context = useLoaded(async () => ({ me: await me(), team: await runAction<Team>('stump.team.manage', { action: 'list' }).catch(() => null) }))
+  const { data, error, refresh } = useLoaded(() => runAction<LedgerEntry>('stump.ledger.search', { action: 'get', entry_id: entryId }))
+  useEffect(() => { void refresh() }, [entryId, refresh])
+  const person = (id: string | null) => context.data?.team?.items.find(item => item.id === id)?.display_name ?? null
+  const role = context.data?.me.person.role ?? ''
+  return <HydrationUnit>
+    <style>{screenStyles}</style>
+    <section className="st-page st-ledger-screen" aria-labelledby="ledger-title">
+      <h1 id="ledger-title">Ledger entry</h1>
+      <Link className="st-quiet-link" to="/app/ledger">All ledger entries</Link>
+      {error ? <p className="st-error">{error}</p> : null}
+      {data?.id === entryId ? <div className="st-panel">
+        <Detail entry={data} mayCorrect={['owner', 'admin', 'editor'].includes(role)} admin={['owner', 'admin'].includes(role)}
+          person={person} onChange={() => void refresh()} onVenue={null} onPerson={null} />
+      </div> : null}
+    </section>
+  </HydrationUnit>
+}
+
+function LedgerList() {
   const [filters, setFilters] = useState<Filters>({})
   const [names, setNames] = useState<Record<string, string>>({})
   const [typed, setTyped] = useState('')

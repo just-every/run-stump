@@ -928,8 +928,8 @@ Core · target · **partial** · From new · Cites BASE-INPUT-003
 4. The image lists every item and ledger entry that used it.
 5. An upload over the limits is refused with the limit named.
 
-**Evidence.** `tests/stump/drafting.test.mjs` "an avoided word and an image without alt text keep an item from ready, each named, until they are fixed"; held-out acceptance A10; `src/stump/tools/items.ts`
-**Gap.** No media library: rights and recorded permission (point 3 and the rights in point 1) and where each image was used (point 4) are not built; the size refusal (point 5) is built and not proven.
+**Evidence.** `tests/stump/accounts.test.mjs` exercises reuse, alt and permission checks, size refusal and a confirmed ledger use through the app and MCP; `tests/stump/drafting.test.mjs` covers direct attachment; `src/routes/app.compose.tsx` opens the company library
+**Gap.** The reusable library supports images, screenshots and GIFs. Video remains outside its supported uploads.
 
 #### STUMP-BRAND-006 — AI-made images and short video
 

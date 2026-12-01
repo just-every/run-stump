@@ -34,7 +34,7 @@ export const holdOwner = (item: Pick<ItemRow, 'scheduled_by' | 'person_id'>) => 
 
 const hold = (owner: string, reason: string, extra: Record<string, unknown> = {}) => JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, ...extra })
 
-async function mediaOf(db: D1Database, itemId: string): Promise<Array<Media & Image>> {
+async function mediaOf(db: D1Database, itemId: string): Promise<Media[]> {
   const rows = (await db.prepare(`SELECT ${IMAGE_FIELDS},m.bytes ${ITEM_IMAGES}`).bind(itemId).all<Image & { bytes: ArrayBuffer | number[] }>()).results
   return rows.map(row => ({ ...row, bytes: row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : Uint8Array.from(row.bytes) }))
 }

@@ -5,7 +5,7 @@ import { stump } from './instance.mjs'
 
 // X's OAuth 2.0 token, users and posts endpoints and Vane's annotation door at the network edge, in their published shapes.
 const USER = { id: '1500000000000000001', username: 'synthetic_co', name: 'Synthetic Co', public_metrics: { followers_count: 2400, following_count: 3, tweet_count: 9, listed_count: 0 } }
-const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, next: 1900000000000000001n, user: USER, users: new Map() }
+const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], media: new Map(), nextMedia: 1800000000000000001n, refuse: false, limit: false, next: 1900000000000000001n, user: USER, users: new Map() }
 const VANE = 'https://vane.synthetic-stump.example', annotations = []
 async function network(request) {
   const url = new URL(request.url)
@@ -21,13 +21,33 @@ async function network(request) {
   if (url.pathname === '/2/oauth2/revoke') { x.revoked.add(new URLSearchParams(await request.text()).get('token')); return Response.json({ revoked: true }) }
   if (!x.issued.has(request.headers.get('authorization')?.slice(7))) return Response.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
   if (url.pathname === '/2/users/me') return Response.json({ data: x.users.get(request.headers.get('authorization').slice(7)) })
+  if (request.method === 'POST' && url.pathname === '/2/media/upload/initialize') {
+    const id = String(x.nextMedia++)
+    x.media.set(id, { ...(await request.json()), bytes: null, alt: null })
+    return Response.json({ data: { id } })
+  }
+  const upload = /^\/2\/media\/upload\/(\d+)\/(append|finalize)$/.exec(url.pathname)
+  if (request.method === 'POST' && upload && x.media.has(upload[1])) {
+    const asset = x.media.get(upload[1])
+    if (upload[2] === 'append') {
+      const form = await request.formData()
+      asset.bytes = Buffer.from(await form.get('media').arrayBuffer())
+      return new Response(null, { status: 204 })
+    }
+    return Response.json({ data: { id: upload[1] } })
+  }
+  if (request.method === 'POST' && url.pathname === '/2/media/metadata') {
+    const { id, metadata } = await request.json()
+    x.media.get(id).alt = metadata.alt_text.text
+    return new Response(null, { status: 204 })
+  }
   if (url.pathname === '/2/tweets' && request.method === 'POST') {
     // X refuses an access token the account's person revoked with a 401.
     if (x.refuse) return Response.json({ title: 'Unauthorized', type: 'about:blank', status: 401, detail: 'Unauthorized' }, { status: 401 })
     // X's rate limit answers 429 with the window's reset time.
     if (x.limit) return Response.json({ title: 'Too Many Requests', type: 'about:blank', status: 429, detail: 'Too Many Requests' }, { status: 429, headers: { 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 900) } })
-    const { text } = await request.json(), id = String(x.next++)
-    x.posts.set(id, { id, text, author_id: USER.id, created_at: new Date().toISOString(), edit_history_tweet_ids: [id] })
+    const { text, media } = await request.json(), id = String(x.next++)
+    x.posts.set(id, { id, text, ...(media ? { media } : {}), author_id: USER.id, created_at: new Date().toISOString(), edit_history_tweet_ids: [id] })
     return Response.json({ data: { id, text, edit_history_tweet_ids: [id] } }, { status: 201 })
   }
   const read = /^\/2\/tweets\/(\d+)$/.exec(url.pathname)
@@ -163,6 +183,92 @@ test('an agent\'s held post goes out only as its approver saw it: words changed 
   assert.deepEqual([scheduled.state, scheduled.revision], ['scheduled', 2])
   const attached = (await app.mcp(agent.token, 'stump.items.media', { action: 'attach', item_id: draft.id, file: { name: 'groups.png', type: 'image/png', base64: png }, alt: 'The group booking form.' })).result.structuredContent
   assert.deepEqual([attached.item.state, attached.item.revision, attached.item.scheduled_at], ['draft', 3, null])
+})
+
+test('an editor reuses one library image in two drafts, clears the alt and permission holds, and sees the confirmed ledger use', async () => {
+  const ok = answer => { assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
+  const account = await connectX()
+  const email = app.email('library-editor')
+  ok(await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Library Editor', role: 'editor', connection: 'employee' }))
+  assert.equal(await app.signIn('editor', email), 303)
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
+    spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] } }, 'PUT')).status, 200)
+  const credential = (await app.json('editor', '/app/api/agent-credentials', { name: 'Library editor agent' })).body
+  const media = args => app.action('editor', 'stump.items.media', args)
+  const mcp = async (tool, args) => {
+    const answer = await app.mcp(credential.token, tool, args)
+    assert.equal(answer.error, null, JSON.stringify(answer.error))
+    return answer.result.structuredContent
+  }
+  const ready = item_id => app.action('editor', 'stump.drafts.revise', { action: 'mark_ready', item_id })
+  const draft = text => app.action('editor', 'stump.drafts.write', { action: 'create', format: 'post', network: 'x', account_id: account.id, text })
+  const publish = item_id => app.action('editor', 'stump.items.schedule', { action: 'publish', item_id })
+  const file = { name: 'field-notes.png', type: 'image/png', base64: png }
+  const oversized = await media({ action: 'upload', file: { ...file, base64: Buffer.alloc(1_900_001).toString('base64') } })
+  assert.equal(oversized.body.code, 'media_too_large')
+  assert.equal(oversized.body.limit, 1_900_000)
+  const unsupported = await media({ action: 'upload', file: { ...file, type: 'image/svg+xml' } })
+  assert.equal(unsupported.body.code, 'invalid_arguments')
+
+  const image = ok(await media({ action: 'upload', file, rights: 'third_party' })).media
+  assert.equal(ok(await media({ action: 'list' })).items.filter(item => item.name === file.name).length, 1)
+  const path = `/app/api/media/${image.id}`
+  assert.equal((await app.request('signed-out', path)).status, 401)
+  const preview = await app.request('editor', path)
+  assert.equal(preview.headers.get('content-type'), 'image/png')
+  assert.deepEqual(Buffer.from(await preview.arrayBuffer()), Buffer.from(png, 'base64'))
+
+  const first = ok(await draft('The Saturday clinic opens at noon.'))
+  const second = ok(await draft('Here are the tools our volunteers packed.'))
+  const attached = ok(await media({ action: 'attach_saved', item_id: first.id, media_id: image.id })).item
+  assert.equal(attached.media[0].id, image.id)
+  assert.equal(ok(await media({ action: 'attach_saved', item_id: first.id, media_id: image.id })).item.revision, attached.revision)
+  const reused = await mcp('stump.items.media', { action: 'attach_saved', item_id: second.id, media_id: image.id })
+  assert.deepEqual(reused.item.media.map(item => item.id), [image.id])
+  const compose = await app.request('editor', `/app/compose?item=${first.id}`)
+  assert.equal(compose.status, 200)
+  await compose.text()
+
+  const missing = await ready(first.id)
+  assert.equal(missing.body.code, 'checks_failed')
+  assert.deepEqual(missing.body.flags.filter(flag => flag.media_id === image.id).map(flag => flag.code), ['alt_text_missing', 'media_permission_missing'])
+  const alt = 'A blue notebook next to a green pencil.'
+  ok(await media({ action: 'set_alt', media_id: image.id, alt }))
+  const refused = await app.mcp(credential.token, 'stump.drafts.revise', { action: 'mark_ready', item_id: second.id })
+  assert.equal(refused.error.code, 'checks_failed')
+  assert.deepEqual(refused.error.flags.map(flag => flag.code), ['media_permission_missing'])
+  assert.deepEqual((await publish(second.id)).body.flags.map(flag => flag.code), ['media_permission_missing'])
+
+  const rights_note = 'Written permission from the photographer for company social posts.'
+  const saved = await mcp('stump.items.media', { action: 'set_details', media_id: image.id, alt, rights: 'third_party', rights_note })
+  assert.deepEqual([saved.media.alt, saved.media.rights, saved.media.rights_note], [alt, 'third_party', rights_note])
+  assert.equal(ok(await ready(first.id)).state, 'ready')
+  assert.equal(ok(await ready(second.id)).state, 'ready')
+  const before = ok(await media({ action: 'get', media_id: image.id }))
+  assert.deepEqual(new Set(before.items.map(item => item.id)), new Set([first.id, second.id]))
+  assert.deepEqual(before.ledger_entries, [])
+  const sent = ok(await publish(first.id))
+  assert.equal(sent.outcome, 'posted', JSON.stringify(sent.item.error))
+  const post = x.posts.get(sent.item.network_id)
+  const [mediaId] = post.media.media_ids
+  assert.deepEqual(x.media.get(mediaId).bytes, Buffer.from(png, 'base64'))
+  assert.equal(x.media.get(mediaId).alt, alt)
+  const history = await mcp('stump.items.media', { action: 'get', media_id: image.id })
+  assert.deepEqual(new Map(history.items.map(item => [item.id, item.state])), new Map([[first.id, 'posted'], [second.id, 'ready']]))
+  assert.equal(history.ledger_entries.length, 1)
+  const [logged] = history.ledger_entries
+  assert.deepEqual([logged.item_id, logged.state, logged.url], [first.id, 'posted', sent.item.url])
+  const ledger = ok(await app.action('editor', 'stump.ledger.search', { action: 'get', entry_id: logged.id }))
+  assert.equal(ledger.id, logged.id)
+  assert.equal(ledger.text, first.text)
+
+  // Losing permission changes the unposted draft's revision and leaves the
+  // confirmed entry linked to the image that actually went out.
+  ok(await media({ action: 'set_details', media_id: image.id, alt, rights: 'third_party', rights_note: '' }))
+  const current = ok(await app.action('editor', 'stump.drafts.revise', { action: 'get', item_id: second.id }))
+  assert.equal(current.state, 'draft')
+  assert.equal(current.flags.find(flag => flag.media_id === image.id).code, 'media_permission_missing')
+  assert.deepEqual(ok(await media({ action: 'get', media_id: image.id })).ledger_entries, history.ledger_entries)
 })
 
 test('a key an agent hands over through an approval rests sealed while it waits, and is gone once the owner decides', async () => {

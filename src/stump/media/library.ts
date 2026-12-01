@@ -114,7 +114,10 @@ export async function updateImage(args: Args, ctx: ActionContext, altOnly: boole
   const image = await imageAsset(ctx.db, String(args.media_id))
   const rows = (await ctx.db.prepare(`SELECT i.* FROM stump_item_media a JOIN stump_items i ON i.id=a.item_id
     WHERE a.media_id=? AND i.state NOT IN ('posted','cancelled')`).bind(image.id).all<Row>()).results
-  if (!EDITORS.includes(ctx.person.role) && (image.created_by !== ctx.person.id || rows.some(row => row.person_id !== ctx.person.id))) {
+  const ownsInlineDraft = rows.some(row => row.id === image.item_id && row.person_id === ctx.person.id)
+  if (!EDITORS.includes(ctx.person.role) && (
+    (image.created_by !== ctx.person.id && !ownsInlineDraft) || rows.some(row => row.person_id !== ctx.person.id)
+  )) {
     refuse('forbidden', { media_id: image.id })
   }
   const inFlight = rows.find(row => !editable(row))

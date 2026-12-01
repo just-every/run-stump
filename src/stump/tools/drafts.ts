@@ -8,6 +8,7 @@ import { wordDiff } from '../drafting/diff.ts'
 import { checkRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, storeCheck } from '../drafting/items.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
+import { itemImages, type Image } from '../media/store.ts'
 import { sentText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
@@ -237,7 +238,7 @@ export const draftTools: StumpTool[] = [{
           refuse('held', heldFields(row.id, JSON.parse(hold!) as Record<string, unknown>))
         }
         // Every blocking flag is named: an avoided word, a missing alt text, a claim, a limit (STUMP-BRAND-001.3, -004, STUMP-PUBLISH-002.5).
-        const blocking = check.flags.filter(flag => flag.blocking)
+        const blocking = check.flags.filter(flag => flag.blocking && (row.state !== 'ready' || typeof flag.media_id === 'string'))
         if (blocking.length) {
           // The item keeps what this check found, so its flags name what stops it on every screen and door.
           await storeCheck(ctx, row, check)
@@ -350,7 +351,8 @@ export const draftTools: StumpTool[] = [{
         const { record, rows } = await visibleMaster(ctx, args.master_id)
         const items = await Promise.all(rows.map(async row => {
           const item = itemRecord(row), text = itemText(row)
-          return { item_id: item.id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
+          const media = (await itemImages(ctx.db, item.id).all<Image>()).results
+          return { media, person_id: item.person_id, item_id: item.id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
             sent_text: await sentText(ctx.db, { id: item.id, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text }),
             count: counted(item.network) ? countText({ network: item.network }, text) : null, flags: item.flags, state: item.state, revision: item.revision, differs_from_master: item.differs_from_master }
         }))

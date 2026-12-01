@@ -467,6 +467,10 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-chars.over { color: var(--stump-danger); font-weight: 600; }
 .st-drafting .st-source { display: flex; align-items: flex-end; gap: var(--stump-space); margin-top: calc(var(--stump-space) * 2); max-width: 520px; }
 .st-drafting .st-source .st-field { flex: 1; }
+.st-drafting .st-image-library { margin-bottom: calc(var(--stump-space) * 3); }
+.st-image-library .st-image-details { display: grid; gap: 16px; margin-top: 16px; }
+.st-image-library .st-image-preview { max-width: min(100%, 320px); max-height: 180px; object-fit: contain; }
+.st-image-library summary { cursor: pointer; font-weight: 600; }
 .st-drafting .st-compose-noai { margin-top: var(--stump-space); }
 .st-drafting .st-compose-from { max-width: 520px; margin: 0 0 calc(var(--stump-space) * 2); }
 .st-drafting .st-icon { font: inherit; font-size: 20px; line-height: 1; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--stump-sunk); color: var(--stump-text); cursor: pointer; }

@@ -25,8 +25,8 @@ const file = { type: 'object', additionalProperties: false, required: ['name', '
   properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES },
     base64: { type: 'string', minLength: 4, maxLength: 2_600_000 } } }
 const alt = { type: 'string', maxLength: 2000 }
-const mediaDetails = { alt, rights: { enum: [...RIGHTS] }, rights_note: { type: 'string', maxLength: 2000 } }
-const mediaWrite = () => [{ class: 'standard' as const, facts: { measure: 1 } }]
+const mediaDetails = { alt, rights: { enum: [null, ...RIGHTS] }, rights_note: { type: 'string', maxLength: 2000 } }
+const standardMedia = () => [{ class: 'standard' as const, facts: { measure: 1 } }]
 const mediaTarget = (args: Args) => ({ kind: 'media', id: String(args.media_id) })
 
 /** What an approver sees and approves: each post's words, revision and content, so an edit before the approval runs asks again. */
@@ -36,7 +36,7 @@ const summary = async (plans: Plan[], verb: string) => ({
 })
 /** The revision a call on one item names. */
 const itemRevision = async (args: Args, ctx: ActionContext) => (await item(ctx, args.item_id)).revision
-const attachment = { roles: CONTRIBUTORS, classify: mediaWrite, revision: itemRevision, target: (args: Args) => ({ kind: 'item', id: String(args.item_id) }) }
+const attachment = { roles: CONTRIBUTORS, classify: standardMedia, revision: itemRevision, target: (args: Args) => ({ kind: 'item', id: String(args.item_id) }) }
 /** The master's revision a schedule_master call names. */
 async function masterRevision(args: Args, ctx: ActionContext) {
   const row = await ctx.db.prepare('SELECT revision FROM stump_masters WHERE id=?').bind(String(args.master_id)).first<{ revision: number }>()
@@ -203,15 +203,15 @@ export const itemTools: StumpTool[] = [{
   actions: {
     list: {
       roles: CONTRIBUTORS, read: true, properties: { offset: { type: 'integer', minimum: 0, maximum: 1_000_000 } },
-      classify: () => [], run: (args, ctx) => listImages(ctx.db, Number(args.offset ?? 0)),
+      classify: standardMedia, run: (args, ctx) => listImages(ctx.db, Number(args.offset ?? 0)),
     },
     get: {
       roles: CONTRIBUTORS, read: true, properties: { media_id: id }, required: ['media_id'],
-      classify: () => [], target: mediaTarget, run: (args, ctx) => imageUsage(ctx.db, String(args.media_id)),
+      classify: standardMedia, target: mediaTarget, run: (args, ctx) => imageUsage(ctx.db, String(args.media_id)),
     },
     upload: {
       roles: EDITORS, properties: { file, ...mediaDetails }, required: ['file'],
-      classify: mediaWrite, run: uploadImage,
+      classify: standardMedia, run: uploadImage,
     },
     attach_saved: {
       ...attachment, properties: { item_id: id, media_id: id }, required: ['item_id', 'media_id'],
@@ -223,11 +223,11 @@ export const itemTools: StumpTool[] = [{
     },
     set_alt: {
       roles: CONTRIBUTORS, properties: { media_id: id, alt }, required: ['media_id', 'alt'],
-      classify: mediaWrite, target: mediaTarget, run: (args, ctx) => updateImage(args, ctx, true),
+      classify: standardMedia, target: mediaTarget, run: (args, ctx) => updateImage(args, ctx, true),
     },
     set_details: {
       roles: EDITORS, properties: { media_id: id, ...mediaDetails }, required: ['media_id', 'alt', 'rights', 'rights_note'],
-      classify: mediaWrite, target: mediaTarget, run: (args, ctx) => updateImage(args, ctx, false),
+      classify: standardMedia, target: mediaTarget, run: (args, ctx) => updateImage(args, ctx, false),
     },
   },
 }]

@@ -3,6 +3,8 @@ import { allowedTools, runAsPerson } from '../actions/runner.ts'
 import { issueCredential, listCredentials, revokeCredential } from '../agent-door/credentials.ts'
 import { agentOverview } from '../agent-door/overview.ts'
 import { policyAnswersResponse } from '../agent-door/policy-answers.ts'
+import { IMAGE_TYPES } from '../media/store.ts'
+import { CONTRIBUTORS } from '../people/roles.ts'
 import type { StumpEnv } from '../env.ts'
 import type { StumpTool } from '../actions/types.ts'
 import { stumpTools } from '../tools/index.ts'
@@ -54,6 +56,15 @@ export async function personDoorResponse(request: Request, original: StumpEnv): 
       if (args === 'too_large') return refusal('request_too_large', { max_bytes: bodyLimit(tool) })
       if (!args) return refusal('invalid_arguments')
       return json({ result: await runAsPerson(tool, args, personContext(request, env, person)) })
+    }
+    const image = /^\/app\/api\/media\/([A-Za-z0-9_-]{1,64})$/.exec(path)
+    if (image) {
+      if (request.method !== 'GET') return refusal('method_not_allowed')
+      if (!CONTRIBUTORS.includes(person.role)) return refusal('forbidden')
+      const row = await env.DB.prepare('SELECT type,bytes FROM stump_media WHERE id=?').bind(image[1]).first<{ type: string; bytes: ArrayBuffer | number[] }>()
+      if (!row || !IMAGE_TYPES.includes(row.type)) return refusal('not_found')
+      const bytes = row.bytes instanceof ArrayBuffer ? row.bytes : Uint8Array.from(row.bytes)
+      return new Response(bytes, { headers: { 'content-type': row.type, 'x-content-type-options': 'nosniff', 'cache-control': 'private, no-store', 'cross-origin-resource-policy': 'same-origin' } })
     }
     if (path === '/app/api/agent-credentials') {
       if (request.method === 'GET') {
