@@ -36,7 +36,7 @@ export async function sendOffer(env: StumpEnv, offerId: string, by: string | nul
   if (offer.state === 'sent') return { status: 'already_sent', offer }
   if (offer.state === 'dismissed') return { status: 'dismissed', offer }
   const connection = await readConnection(env.DB, offer.seed)
-  if (!connection || connection.state !== 'connected') return { status: 'not_connected', offer, seed: offer.seed }
+  if (!connection || connection.state !== 'connected' || !connection.secret_sealed) return { status: 'not_connected', offer, seed: offer.seed }
   let secret: string
   try { secret = await secretOf(env, connection) } catch (error) {
     const outcome: SendOutcome = { ok: false, status: null, at: new Date(now).toISOString(), detail: {}, error: error instanceof SealError ? error.message : 'The stored secret could not be read.' }

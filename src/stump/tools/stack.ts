@@ -25,16 +25,18 @@ async function originOf(raw: string, ctx: ActionContext): Promise<string> {
 
 export const stackTools: StumpTool[] = [{
   name: 'stump.stack.connect', title: 'Connect Orbit and Vane',
-  description: 'Connect the company\'s Orbit (the signed signal source engagers are sent through) or Vane (the site whose annotations Stump adds). The secret is sealed and never answered back.',
-  scope: 'stump:stack', classes: ['security'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004'],
+  description: 'Connect the company\'s Orbit signal source or Vane site for annotations and signup attribution. Credentials are sealed and never returned.',
+  scope: 'stump:stack', classes: ['security'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-LINK-003'],
   actions: {
     connect: {
       roles: ADMINS,
       properties: {
         seed, origin: { type: 'string', minLength: 8, maxLength: 300 }, source_id: { type: 'string', minLength: 1, maxLength: 100 }, site_id: { type: 'string', minLength: 1, maxLength: 100 },
         secret: { type: 'string', minLength: 20, maxLength: 256, writeOnly: true },
+        stats_key: { type: 'string', minLength: 20, maxLength: 256, writeOnly: true },
+        signup_goal: { type: 'string', minLength: 1, maxLength: 100 },
       },
-      required: ['seed', 'origin', 'secret'],
+      required: ['seed', 'origin'],
       classify: args => [{ class: 'security', facts: { measure: 1, setting: `${String(args.seed)} connection` } }],
       summary: args => ({ target: { name: `Connect ${String(args.seed)}` } }),
       target: args => ({ kind: 'connection', id: String(args.seed) }),
@@ -42,10 +44,15 @@ export const stackTools: StumpTool[] = [{
         const which = args.seed as Seed, origin = await originOf(String(args.origin), ctx)
         const id = which === 'orbit' ? args.source_id : args.site_id
         if (typeof id !== 'string' || !ID.test(id) || (which === 'orbit' && !/^[A-Za-z0-9_-]{1,80}$/.test(id))) refuse('invalid_arguments', { field: which === 'orbit' ? 'source_id' : 'site_id', reason: `Name the ${which === 'orbit' ? 'signal source' : 'site'} to send to.` })
-        const secret = String(args.secret)
-        if (/\s/.test(secret) || (which === 'orbit' && secret.length < 32)) refuse('invalid_arguments', { field: 'secret', reason: which === 'orbit' ? 'Orbit signal secrets are at least 32 characters.' : 'Use the site\'s annotation secret exactly as Vane showed it.' })
+        const secret = args.secret as string | undefined, statsKey = args.stats_key as string | undefined
+        const signupGoal = (args.signup_goal as string | undefined)?.trim()
+        if ((secret && /\s/.test(secret)) || (which === 'orbit' && (!secret || secret.length < 32))) refuse('invalid_arguments', { field: 'secret', reason: which === 'orbit' ? 'Orbit signal secrets are at least 32 characters.' : 'Use the site\'s annotation secret exactly as Vane showed it.' })
+        if (which === 'orbit' && (statsKey || args.signup_goal !== undefined)) refuse('invalid_arguments', { field: 'seed', reason: 'Stats keys and signup goals belong to Vane.' })
+        if (which === 'vane' && !secret && !statsKey) refuse('invalid_arguments', { field: 'stats_key', reason: 'Enter a Vane Stats API key or annotation secret.' })
+        if (statsKey && /\s/.test(statsKey)) refuse('invalid_arguments', { field: 'stats_key', reason: 'Use the site\'s Stats API key as Vane showed it.' })
+        if (args.signup_goal !== undefined && (!signupGoal || /[\u0000-\u001f\u007f]/.test(signupGoal))) refuse('invalid_arguments', { field: 'signup_goal', reason: 'Enter the signup goal as it appears in Vane.' })
         let connection
-        try { connection = await saveConnection(ctx.env, { seed: which, origin, id, secret, by: ctx.person.id, now: ctx.now() }) } catch (error) {
+        try { connection = await saveConnection(ctx.env, { seed: which, origin, id, secret, statsKey, signupGoal, by: ctx.person.id, now: ctx.now() }) } catch (error) {
           if (error instanceof SealError) refuse('installation_key_missing', { reason: error.message })
           throw error
         }

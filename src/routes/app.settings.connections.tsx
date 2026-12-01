@@ -37,7 +37,7 @@ function ConnectionsPage() {
           <Seed seed="orbit" connection={data.connections.find(item => item.seed === 'orbit')} admin={data.admin} offers={data.offers.filter(offer => offer.seed === 'orbit')} onChange={refresh}
             line="People who ask a question or reply to you reach Orbit as a contact signal with their public handle and the link to their post." />
           <Seed seed="vane" connection={data.connections.find(item => item.seed === 'vane')} admin={data.admin} offers={data.offers.filter(offer => offer.seed === 'vane')} onChange={refresh}
-            line="Each post that goes out is marked on its day in Vane, linked to its ledger entry." />
+            line="Read signup counts in the ledger and mark posts on the day they went out in Vane." />
         </> : null}
         <Links rules={data.rules} admin={data.admin} onChange={refresh} />
       </> : null}
@@ -55,8 +55,11 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    const secret = String(form.get('secret')).trim(), statsKey = String(form.get('stats_key') ?? '').trim()
     const saved = await run(() => runAction('stump.stack.connect', { action: 'connect', idempotency_key: key(), seed, origin: String(form.get('origin')).trim(),
-      ...(seed === 'orbit' ? { source_id: String(form.get('id')).trim() } : { site_id: String(form.get('id')).trim() }), secret: String(form.get('secret')).trim() }), () => `${NAMES[seed]} connected.`)
+      ...(seed === 'orbit' ? { source_id: String(form.get('id')).trim() } : {
+        site_id: String(form.get('id')).trim(), signup_goal: String(form.get('signup_goal')).trim(), ...(statsKey ? { stats_key: statsKey } : {}),
+      }), ...(secret ? { secret } : {}) }), () => `${NAMES[seed]} connected.`)
     if (saved) { setEditing(false); await onChange() }
   }
   return <section className="st-panel" aria-labelledby={`conn-${seed}`}>
@@ -67,19 +70,24 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
       <div className="st-row-main">
         <div className="st-name">{connection.origin}</div>
         <div className="st-meta">{seed === 'orbit' ? `Source ${connection.source_id}` : `Site ${connection.site_id}`} · connected {when(connection.connected_at)}{connection.last_sent_at ? ` · last send ${when(connection.last_sent_at)}` : ''}</div>
+        {seed === 'vane' ? <div className="st-meta">{connection.stats_key_set ? `Signup goal ${connection.signup_goal}` : 'Add a Stats API key to show signups in the ledger.'}</div> : null}
         {connection.last_error ? <div className="st-error">Last send failed: {connection.last_error}</div> : null}
       </div>
       {admin ? <div className="st-actions">
         <button className="st-button" type="button" onClick={() => setEditing(true)}>Change</button>
-        <button className="st-button danger" type="button" disabled={busy} onClick={() => void run(() => runAction('stump.stack.connect', { action: 'disconnect', idempotency_key: key(), seed }), () => `${NAMES[seed]} disconnected. Nothing is sent to it.`).then(onChange)}>Disconnect</button>
+        <button className="st-button danger" type="button" disabled={busy} onClick={() => void run(() => runAction('stump.stack.connect', { action: 'disconnect', idempotency_key: key(), seed }), () => `${NAMES[seed]} disconnected.`).then(onChange)}>Disconnect</button>
       </div> : null}
     </div> : null}
-    {connection && !connected && !editing ? <p className="st-meta">Disconnected {when(connection.disconnected_at)}. Nothing is sent.</p> : null}
+    {connection && !connected && !editing ? <p className="st-meta">Disconnected {when(connection.disconnected_at)}.</p> : null}
     {admin && (!connected || editing) ? <form className="st-conn-form" onSubmit={connect} aria-label={`Connect ${NAMES[seed]}`}>
       <div className="st-form">
         <label className="st-field">{NAMES[seed]} address<input name="origin" type="url" required maxLength={300} defaultValue={connection?.origin ?? ''} placeholder={`https://${seed}.example.com`} autoComplete="off" /></label>
         <label className="st-field">{seed === 'orbit' ? 'Signal source ID' : 'Site ID'}<input name="id" required maxLength={100} defaultValue={(seed === 'orbit' ? connection?.source_id : connection?.site_id) ?? ''} autoComplete="off" /></label>
-        <label className="st-field">{seed === 'orbit' ? 'Source secret' : 'Annotation secret'}<input name="secret" type="password" required minLength={20} maxLength={256} autoComplete="new-password" /></label>
+        <label className="st-field">{seed === 'orbit' ? 'Source secret' : 'Annotation secret (optional)'}<input name="secret" type="password" required={seed === 'orbit'} minLength={20} maxLength={256} autoComplete="new-password" /></label>
+        {seed === 'vane' ? <>
+          <label className="st-field">Stats API key<input name="stats_key" type="password" minLength={20} maxLength={256} autoComplete="new-password" /></label>
+          <label className="st-field">Signup goal<input name="signup_goal" required maxLength={100} defaultValue={connection?.signup_goal ?? 'signup'} autoComplete="off" /></label>
+        </> : null}
       </div>
       <Outcome message={message} />
       <div className="st-actions">
@@ -87,7 +95,7 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
         {editing ? <button className="st-button" type="button" onClick={() => setEditing(false)}>Cancel</button> : null}
       </div>
     </form> : <Outcome message={message} />}
-    {connected && waiting.length ? <Waiting offers={waiting} onChange={onChange} /> : null}
+    {connected && connection.secret_set && waiting.length ? <Waiting offers={waiting} onChange={onChange} /> : null}
   </section>
 }
 
