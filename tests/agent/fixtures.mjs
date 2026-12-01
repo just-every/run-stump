@@ -24,6 +24,7 @@ export default async function prepare() {
     xClientId: `synthetic-${randomUUID().slice(0, 8)}`,
     xClientSecret: randomUUID().replaceAll('-', ''),
     aiKey: `synthetic-stump-${randomUUID()}`,
+    releaseUrl: `https://ai.synthetic-stump.example/release-notes?id=${id}`,
     xPost: `${sentence()} https://example.com/changelog`,
     xLong: sentence(60),
     xReply: `${sentence(10)} every week`,
