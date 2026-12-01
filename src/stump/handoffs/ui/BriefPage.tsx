@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
 import { me, runAction } from '../../ui/api.ts'
-import { Chip, Disc, Outcome, pageName, proofText, useLoaded } from '../../ui/kit.tsx'
+import { Chip, Disc, Outcome, pageName, proofText, useLoaded, useRun } from '../../ui/kit.tsx'
 import { extractUrls } from '../../lib/text/index.ts'
 import type { FindingView } from '../../watches/ui-types.ts'
 import { Icon, type IconName } from '../../ui/icons.tsx'
@@ -46,6 +46,7 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
     return { who, handoff }
   })
   const handoff = data?.handoff
+  const mine = !!handoff && handoff.person_id === data.who.person.id
   return <HydrationUnit>
     <style>{handoffStyles}</style>
     <section className="st-page st-handoffs" aria-labelledby="brief-title">
@@ -60,9 +61,9 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             {handoff.state !== 'open' && handoff.state !== 'posted' ? <Chip tone={STATE[handoff.state]!.tone} tick={STATE[handoff.state]!.tick}>{STATE[handoff.state]!.label}</Chip> : null}
           </p>
         </header>
-        <Notice handoff={handoff} mine={handoff.person_id === data.who.person.id} onChanged={refresh} />
+        <Notice handoff={handoff} mine={mine} onChanged={refresh} />
         <div className="st-ho-grid">
-          <Work handoff={handoff} mine={handoff.person_id === data.who.person.id} viewer={data.who.person.id} editor={['owner', 'admin', 'editor'].includes(data.who.person.role)} onChanged={refresh} />
+          <Work handoff={handoff} mine={mine} viewer={data.who.person.id} editor={['owner', 'admin', 'editor'].includes(data.who.person.role)} onChanged={refresh} />
           <div className="st-ho-side">
             <Side icon="ledger" title="Rules">
               {ruleLines(handoff.rules as never).map(line => <div className="st-ho-rule" key={line.key}>
@@ -82,21 +83,31 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             <Side icon="shield" title="Disclosure"><p>{handoff.disclosure_line}</p></Side>
           </div>
         </div>
-        {handoff.show_hn && handoff.state === 'posted' ? <ShowHnComments handoffId={handoff.id} /> : null}
+        {handoff.show_hn && handoff.state === 'posted' ? <ShowHnComments handoffId={handoff.id} mine={mine} /> : null}
       </> : null}
     </section>
   </HydrationUnit>
 }
 
-function ShowHnComments({ handoffId }: { handoffId: string }) {
-  const { data, error, refresh } = useLoaded(() => runAction<{ items: FindingView[] }>('stump.launches.kit', { action: 'comments', handoff_id: handoffId }))
+function ShowHnComments({ handoffId, mine }: { handoffId: string; mine: boolean }) {
+  const { data, error, refresh } = useLoaded(() => runAction<{ watch_id: string | null; last_error: string | null; items: FindingView[] }>(
+    'stump.launches.kit', { action: 'comments', handoff_id: handoffId }))
+  const watchId = data?.watch_id
+  const { busy, message, run } = useRun()
+  async function check(watchId: string) {
+    await run(async () => {
+      await runAction('stump.watches.manage', { action: 'poll', watch_id: watchId, idempotency_key: key() })
+      await refresh()
+    })
+  }
   return <section className="st-ho-card st-ho-comments" aria-labelledby="show-hn-comments">
     <div className="st-card-head">
       <h2 id="show-hn-comments" className="st-panel-title"><Disc icon="ledger" />Show HN comments</h2>
-      <button className="st-button" type="button" onClick={() => void refresh()}>Refresh list</button>
+      {mine && watchId ? <button className="st-button" type="button" disabled={busy} onClick={() => void check(watchId)}>{busy ? 'Checking…' : 'Check for comments'}</button> : null}
     </div>
-    {error ? <p className="st-error" role="alert">{error}</p> : null}
-    {data && !data.items.length ? <p className="st-meta">No comments yet. Stump checks the story automatically.</p> : null}
+    <Outcome message={message} />
+    {error || data?.last_error ? <p className="st-error" role="alert">{error ?? data?.last_error}</p> : null}
+    {data && !data.items.length && !data.last_error ? <p className="st-meta">No comments yet. Stump checks the story automatically.</p> : null}
     {data?.items.length ? <ul className="st-ho-points">{data.items.map(comment => <li key={comment.id}>
       <p><strong>{comment.author}</strong> · <a href={comment.url} target="_blank" rel="noreferrer noopener">Reply on Hacker News ↗</a></p>
       {comment.excerpts.map(excerpt => <p key={excerpt}>{excerpt}</p>)}
@@ -210,7 +221,7 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />{handoff.show_hn ? 'Launch brief' : 'Talking points'}</h2>
       {handoff.show_hn ? <>
         <p><a href={handoff.show_hn.demo_url} target="_blank" rel="noreferrer noopener">{handoff.show_hn.destination === 'try' ? 'Open demo ↗' : 'Open destination ↗'}</a> · <a href="https://news.ycombinator.com/showhn.html" target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p>
-        {working ? <p className="st-ho-voice">Write the post in your own words, say how you’re connected, and submit it from your Hacker News account.</p> : null}
+        {working ? <p className="st-ho-voice">Link to the demo and say how you’re connected in the title or body of the post. Write it in your own words and submit it from your Hacker News account.</p> : null}
       </> : <>
         <p className="st-ho-voice">{handoff.attestation_required ? 'Say it in your own words; Stump writes no text for you here.' : `${handoff.venue.name} takes no AI-written text.`}</p>
         <ul className="st-ho-points">{handoff.talking_points.map(point => <li key={point}>{point}</li>)}</ul>

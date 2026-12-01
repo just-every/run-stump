@@ -15,7 +15,7 @@ import { recordHandedOff } from './ledger.ts'
 import { authorMatches, checkLink, methodFor, notOnVenueReason, onVenue, parseLink, sameLink, venueMethod, type Checked } from './link.ts'
 import { hnItemId, hnItemUrl } from '../lib/discovery/hn.ts'
 import { showHnWatch } from '../watches/show-hn.ts'
-import { isShowHnTitle } from './show-hn.ts'
+import { isShowHnTitle, matchesShowHnDemo } from './show-hn.ts'
 import { handoffOrRefuse, move, showHnOf, type HandoffRow, type Hold } from './model.ts'
 import { refreshed } from './refresh.ts'
 
@@ -80,22 +80,29 @@ export async function record(args: Args, ctx: ActionContext) {
         reason: `The post's author is not ${member?.handle ?? 'the person'} on ${venue.name}.` })
     }
   }
-  if (showHn && (!checked.hn_story_title || !isShowHnTitle(checked.hn_story_title) || !checked.network_id)) {
-    refuse('post_not_found', { network: 'hn', url: link.href, reason: 'Paste the link to your submitted Show HN story.' })
+  const story = showHn ? checked.hn_story : undefined
+  if (showHn) {
+    if (!story || !isShowHnTitle(story.title) || !checked.network_id) {
+      refuse('post_not_found', { network: 'hn', url: link.href, reason: 'Paste the link to your submitted Show HN story.' })
+    }
+    if (!matchesShowHnDemo(showHn.demo_url, story.links)) {
+      refuse('post_not_found', { network: 'hn', url: link.href, reason: 'That Show HN story does not link to the demo in this brief.' })
+    }
   }
   const postedUrl = showHn ? hnItemUrl(checked.network_id!) : link.href
+  const postedText = story ? [story.title, story.body].filter(Boolean).join('\n\n') : checked.text
   // The text as the network shows it carries the disclosure too; with none read back, the draft the person posted does.
-  if (checked.text !== null) await recordedDisclosure(ctx.db, row!, checked.text, 'url', checked.network, ctx.now())
+  if (postedText !== null) await recordedDisclosure(ctx.db, row!, postedText, 'url', checked.network, ctx.now())
   else if (ownWords === null && row!.draft_text !== null) await recordedDisclosure(ctx.db, row!, row!.draft_text, 'draft_text', checked.network, ctx.now())
   // With no draft and no text read back, the person's own words are what the ledger keeps (the venue's AI text rule, or a superseded draft).
-  if (row!.draft_text === null && checked.text === null && ownWords === null) {
+  if (row!.draft_text === null && postedText === null && ownWords === null) {
     refuse('own_words_required', { handoff_id: row!.id, rule: row!.route === 'handoff_brief' ? 'ai_text' : 'own_words', source_url: rulesOf(venue).ai_text?.source_url ?? null, reason: 'Paste the words you posted.' })
   }
   const person = (await readPerson(ctx.db, row!.person_id))!, now = ctx.now()
   const prepared = row!.agent ? JSON.parse(row!.agent) as { id: string; name: string } : null
   const agent = ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : prepared
   // The text as posted: read back where the network shows it, else what the person posted, with the company's own links tagged for the hand-off route.
-  const text = checked.text ?? await tagOwnLinks(ctx.db, { text: ownWords ?? row!.draft_text!, route: 'handoff', source: venue.platform ?? venue.name, campaign: row!.campaign, content: shortContent(row!.id) })
+  const text = postedText ?? await tagOwnLinks(ctx.db, { text: ownWords ?? row!.draft_text!, route: 'handoff', source: venue.platform ?? venue.name, campaign: row!.campaign, content: shortContent(row!.id) })
   const item = row!.item_id ? await ctx.db.prepare('SELECT revision,claims_used FROM stump_items WHERE id=?').bind(row!.item_id).first<{ revision: number; claims_used: string }>() : null
   const ledgerId = crypto.randomUUID(), postedAt = checked.posted_at ?? now
   const [, updated] = await ctx.db.batch([

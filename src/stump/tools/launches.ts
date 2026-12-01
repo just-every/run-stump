@@ -43,9 +43,10 @@ export const launchTools: StumpTool[] = [{
         return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a Show HN brief` }, items: [planned.product.name, String(args.title)] }
       },
       async run(args, ctx) {
-        const planned = await plan(ctx, args)
+        const launch = { ...args, lapse: 'expire', recommends: true }
+        const planned = await plan(ctx, launch)
         const brief = await showHnBrief(ctx, args, planned.venue)
-        return one(ctx, await prepare(ctx, { ...args, lapse: 'expire' }, { ...planned, route: 'handoff_brief' }, brief))
+        return one(ctx, await prepare(ctx, launch, { ...planned, route: 'handoff_brief' }, brief))
       },
     },
   },

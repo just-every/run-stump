@@ -1,7 +1,8 @@
 import { automationRule, refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/types.ts'
 import type { TermLogic } from '../lib/discovery/index.ts'
-import { ADMINS, EDITORS, READERS } from '../people/roles.ts'
+import { hnItemUrl } from '../lib/discovery/hn.ts'
+import { ADMINS, CONTRIBUTORS, EDITORS, READERS } from '../people/roles.ts'
 import { replayEvent, type Channel } from '../watches/alerts.ts'
 import { sealAlerts, setsDestination } from '../watches/alerts-config.ts'
 import { blockedAuthors, sourceKeyCondition, type BlockedAuthor } from '../watches/blocks.ts'
@@ -16,6 +17,17 @@ const id = (args: Args) => String(args.watch_id)
 async function need(ctx: ActionContext, args: Args): Promise<WatchRow> {
   const watch = await readWatch(ctx.db, id(args))
   if (!watch) refuse('not_found', { watch_id: id(args) })
+  return watch
+}
+
+async function needForPoll(ctx: ActionContext, args: Args): Promise<WatchRow> {
+  const watch = await need(ctx, args)
+  if (EDITORS.includes(ctx.person.role)) return watch
+  const storyId = watch.sources.find(source => source.hn_story_id)?.hn_story_id
+  if (!storyId || !await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE state='posted' AND show_hn IS NOT NULL AND url=? AND person_id=?")
+    .bind(hnItemUrl(storyId), ctx.person.id).first()) {
+    refuse('not_found', { watch_id: watch.id })
+  }
   return watch
 }
 
@@ -151,10 +163,11 @@ export const watchesTools: StumpTool[] = [{
       },
     },
     poll: mutating({
+      roles: [...CONTRIBUTORS, 'poster'],
       properties: { watch_id: schemas.watch_id, source_key: schemas.source_key, source: schemas.source }, required: ['watch_id'],
-      async classify(args, ctx) { const watch = await need(ctx, args), only = onlySource(args, watch); return [reaches((only ? 1 : Math.max(1, watch.sources.length)) + (watch.muted ? 0 : alertHosts(watch.alerts).length))] },
-      async summary(args, ctx) { const watch = await need(ctx, args); return { target: { id: watch.id, name: watch.name }, recipients: alertHosts(watch.alerts) } },
-      async run(args, ctx) { const watch = await need(ctx, args); return presentOutcome(await pollNow(ctx, watch.id, { only: onlySource(args, watch) })) },
+      async classify(args, ctx) { const watch = await needForPoll(ctx, args), only = onlySource(args, watch); return [reaches((only ? 1 : Math.max(1, watch.sources.length)) + (watch.muted ? 0 : alertHosts(watch.alerts).length))] },
+      async summary(args, ctx) { const watch = await needForPoll(ctx, args); return { target: { id: watch.id, name: watch.name }, recipients: alertHosts(watch.alerts) } },
+      async run(args, ctx) { const watch = await needForPoll(ctx, args); return presentOutcome(await pollNow(ctx, watch.id, { only: onlySource(args, watch) })) },
     }),
     update: mutating({
       properties: { watch_id: schemas.watch_id, name: schemas.name, product_ids: schemas.product_ids, terms: schemas.terms, sources: schemas.sources, alerts: schemas.alerts, interval_minutes: schemas.interval_minutes },

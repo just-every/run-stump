@@ -2777,7 +2777,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-021` | Competitor account benchmarks | target | missing | | Not built: no competitor account benchmarks. |
 | `STUMP-LAUNCH-001` | Launch plans with Cradle | target | missing | | Not built: no launch plans. |
 | `STUMP-LAUNCH-002` | Product Hunt launch | target | missing | | Not built: no Product Hunt launch. |
-| `STUMP-LAUNCH-003` | Show HN | target | done | `tests/stump/show-hn.test.mjs` (points 1–5; disabling the signup, author, or story check fails the test); `agent-surface.json` (Show HN journey) | |
+| `STUMP-LAUNCH-003` | Show HN | target | done | `tests/stump/show-hn.test.mjs` (points 1–5, including wrong demo rejection, a maker polling their own story and one finding per comment); `agent-surface.json` (Show HN journey) | |
 | `STUMP-LAUNCH-004` | Directory submissions | target | missing | | Not built: no directory submissions. |
 | `STUMP-PITCH-001` | Journalists, publications and podcasts | target | partial | `agent-surface.json` journey steps publication, journalist; held-out acceptance A06 | A publication listing its journalists and past coverage (point 4) is not built. |
 | `STUMP-PITCH-002` | Pitches sent through Orbit | target | missing | | Not built: pitches do not go through Orbit. |

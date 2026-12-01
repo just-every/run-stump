@@ -1760,7 +1760,7 @@ Core · target · **done** · From new · Rules D-3, D-4 · Register R-7
 4. New comments on the post arrive as findings linked to it.
 5. No step in the plan asks anyone to vote.
 
-**Evidence.** `tests/stump/show-hn.test.mjs` (points 1–5; disabling the signup, author, or story check fails the test); `agent-surface.json` (Show HN journey)
+**Evidence.** `tests/stump/show-hn.test.mjs` (points 1–5, including wrong demo rejection, a maker polling their own story and one finding per comment); `agent-surface.json` (Show HN journey)
 **Gap.** None.
 
 #### STUMP-LAUNCH-004 — Directory submissions

@@ -45,7 +45,7 @@ A confirmed link marks the hand-off posted and writes the [ledger](/docs/ledger)
 
 Open your Hacker News venue under **Venues** and choose **Prepare Show HN**. Pick the maker and product, enter the title and demo link, and indicate what visitors can do there. A landing page, signup or waitlist alone holds the brief with the [Show HN rule](https://news.ycombinator.com/showhn.html).
 
-The maker gets the title, demo link and product facts with proof. They write and submit the post from their own Hacker News account. When they record the item link, Stump checks that it is a Show HN story by their handle recorded on the venue. Its comments appear on the brief and in **Listening**, with links to reply on Hacker News.
+The maker gets the title, demo link and product facts with proof. They link to the demo, explain their connection in the title or body, and submit the post from their own Hacker News account. When they record the item link, Stump checks the story's demo link and the maker's handle recorded on the venue. Its comments appear on the brief and in **Listening**, with links to reply on Hacker News. The maker can also use **Check for comments** on the brief.
 
 An agent prepares the same brief with `stump.launches.kit` and the `show_hn` action. The `comments` action reads findings from a posted brief by `handoff_id`.
 

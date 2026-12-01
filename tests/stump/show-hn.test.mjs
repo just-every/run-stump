@@ -13,19 +13,23 @@ const ok = answer => { assert.equal(answer.status, 200, JSON.stringify(answer.bo
 
 test('a Show HN brief holds signup links and gives the named maker one manual finding per comment on their verified story', async t => {
   const now = Math.floor(Date.now() / 1000)
-  const title = 'Show HN: I built a browser-based timetable editor'
+  const title = 'Show HN: I built Timetable, a browser-based editor'
   const demo = 'https://timetable.example/editor'
   const makerHandle = 'makerTimetable'
   const seen = []
   let hits = []
+  let failPoll = false
 
-  // Public HN Algolia item and comment search fixture shapes. Include a stray comment to
-  // prove the watch checks the story id returned with each result as well as the search tag.
+  // Shapes from Algolia's public items/50713581 and search_by_date with
+  // comment,story_50713581. Substitute launch details and timestamps for this test.
   const story = { type: 'story', title, text: '<p>I built this editor.</p>', url: demo, created_at_i: now - 60, children: [] }
   const items = {
-    50001: { ...story, id: 50001, author: makerHandle },
+    50001: { ...story, id: 50001, author: makerHandle, text: null, url: `${demo}?utm_source=hn` },
     50002: { ...story, id: 50002, author: makerHandle.toLowerCase() },
     50003: { id: 50003, type: 'comment', title: null, author: makerHandle, text: '<p>Thanks.</p>', created_at_i: now },
+    50004: { ...story, id: 50004, author: makerHandle, url: 'https://timetable.example/signup' },
+    50005: { ...story, id: 50005, author: makerHandle, url: null, text: `<p>I built this editor. <a href="${demo}">Try it</a>.</p>` },
+    50006: { ...story, id: 50006, author: makerHandle, title: 'Show HN: Timetable, a browser-based editor', text: null },
   }
   const hit = (id, text, storyId = 50001, parentId = storyId) => ({
     objectID: String(id), author: `reader${id}`, story_id: storyId, parent_id: parentId, story_title: title,
@@ -39,6 +43,7 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
     if (url.pathname.endsWith('/search_by_date')) {
       assert.equal(url.searchParams.get('tags'), 'comment,story_50001')
       assert.equal(url.searchParams.get('query'), '')
+      if (failPoll) return new Response(null, { status: 503 })
       return Response.json({ hits })
     }
     const item = items[url.pathname.split('/').at(-1)]
@@ -49,9 +54,9 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   const owner = await app.owner()
   const action = (tool, args) => app.action('owner', tool, args)
   const makerEmail = app.email('show-hn-maker'), otherEmail = app.email('other-poster')
-  const invite = (email, name) => action('stump.team.manage', { action: 'invite', email, display_name: name, role: 'poster', connection: 'employee' })
+  const invite = (email, name, connection = 'employee') => action('stump.team.manage', { action: 'invite', email, display_name: name, role: 'poster', connection })
   const maker = ok(await invite(makerEmail, 'Maya Chen'))
-  ok(await invite(otherEmail, 'Other Poster'))
+  const other = ok(await invite(otherEmail, 'Other Poster', 'contractor'))
   assert.equal(await app.signIn('maker', makerEmail), 303)
   assert.equal(await app.signIn('other', otherEmail), 303)
 
@@ -62,6 +67,7 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   const sourced = (value, source_url = RULES) => ({ value, source_url, read_at: '2026-10-30' })
   ok(await action('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: sourced('members_only'), ai_text: sourced('banned', `${HN}/newsguidelines.html`) } }))
   ok(await action('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: maker.id, handle: makerHandle }))
+  ok(await action('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: other.id, handle: 'otherMaker' }))
   const request = { action: 'show_hn', venue_id: venue.id, person_id: maker.id, product_id: product.id,
     due_at: new Date(Date.now() + 86_400_000).toISOString(), title, demo_url: demo, destination: 'try' }
 
@@ -71,12 +77,16 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal(held.state, 'held')
   assert.equal(held.hold.rule, 'show_hn_try_it')
   assert.equal(held.hold.source_url, RULES)
+  assert.equal(ok(await action(launch, { ...request, demo_url: 'https://timetable.example/%73ignup' })).state, 'held')
   const readHeld = ok(await app.action('maker', 'stump.handoffs.manage', { action: 'get', handoff_id: held.id }))
   assert.equal(readHeld.state, 'held')
   const landing = ok(await action(launch, { ...request, demo_url: 'https://timetable.example/', destination: 'signup_only' }))
   assert.equal(landing.hold.source_url, RULES)
   const record = (handoff_id, url, who = 'maker') => app.action(who, check, { action: 'record', handoff_id, url })
   assert.equal((await record(held.id, itemUrl(50001))).body.code, 'handoff_not_open')
+  const outsideBrief = ok(await action(launch, { ...request, person_id: other.id }))
+  assert.equal(outsideBrief.attestation_required, true)
+  assert.equal((await record(outsideBrief.id, itemUrl(50001), 'other')).body.code, 'attestation_required')
 
   const askForVotes = await action(launch, { ...request, title: 'Show HN: Please upvote our launch' })
   assert.equal(askForVotes.body.code, 'act_refused')
@@ -109,6 +119,8 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal(wrongAuthor.body.code, 'author_mismatch')
   assert.equal(wrongAuthor.body.handle, makerHandle)
   assert.equal((await record(brief.id, itemUrl(50003))).body.code, 'post_not_found')
+  assert.match((await record(brief.id, itemUrl(50004))).body.reason, /does not link to the demo/)
+  assert.equal((await record(brief.id, itemUrl(50006))).body.code, 'disclosure_required')
   assert.equal(ok(await action(watches, { action: 'list' })).total, 0)
 
   const recorded = ok(await record(brief.id, itemUrl(50001)))
@@ -123,7 +135,9 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
 
   const first = hit(50011, 'Can I import an existing spreadsheet?')
   hits = [first, first, hit(50012, 'I also have a question.', 50001, 50011), hit(50013, 'On a different launch.', 49999)]
-  assert.equal(ok(await action(watches, { action: 'poll', watch_id: watch.id })).added, 2)
+  const poll = { action: 'poll', watch_id: watch.id }
+  assert.equal((await app.action('other', watches, poll)).status, 404)
+  assert.equal(ok(await app.action('maker', watches, poll)).added, 2)
   assert.equal(ok(await action(watches, { action: 'poll', watch_id: watch.id })).added, 0)
   const commentsAction = { action: 'comments', handoff_id: brief.id }
   const { items: findings, total } = ok(await app.action('maker', launch, commentsAction))
@@ -138,4 +152,21 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal((await app.action('other', launch, commentsAction)).status, 404)
   const agentComments = (await app.mcp(token, launch, commentsAction)).result.structuredContent
   assert.deepEqual(agentComments.items.map(item => item.id), findings.map(item => item.id))
+
+  failPoll = true
+  assert.equal(ok(await app.action('maker', watches, poll)).sources[0].status, 'error')
+  const afterFailure = ok(await app.action('maker', launch, commentsAction))
+  assert.ok(afterFailure.last_error)
+  assert.equal(afterFailure.total, 2)
+
+  const textBrief = ok(await action(launch, request))
+  const textRecord = ok(await record(textBrief.id, itemUrl(50005)))
+  const ledger = ok(await action('stump.ledger.search', { action: 'search' }))
+  assert.equal(ledger.items.find(entry => entry.id === textRecord.ledger_id).text, `${title}\n\nI built this editor. Try it.`)
+
+  const otherCompany = await stump()
+  t.after(() => otherCompany.stop())
+  await otherCompany.owner()
+  assert.equal((await otherCompany.action('owner', launch, commentsAction)).status, 404)
+  assert.equal((await otherCompany.action('owner', watches, poll)).status, 404)
 })

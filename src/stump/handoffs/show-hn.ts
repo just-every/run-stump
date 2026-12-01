@@ -1,6 +1,7 @@
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { findVoteRequests } from '../lib/claims/index.ts'
+import { canonicalUrl, parseHttpUrl } from '../lib/discovery/url.ts'
 import { publicByName } from '../net/address.ts'
 import type { VenueRow } from '../venues/model.ts'
 import type { RuleHold } from './holds.ts'
@@ -19,6 +20,14 @@ export function isHackerNews(url: string | null): boolean {
 
 export const isShowHnTitle = (title: string) => /^Show HN: \S/i.test(title)
 
+export function matchesShowHnDemo(demoUrl: string, submittedLinks: string[]): boolean {
+  const demo = new URL(demoUrl)
+  return submittedLinks.some(link => {
+    const submitted = parseHttpUrl(link)
+    return submitted !== null && submitted.hash === demo.hash && canonicalUrl(submitted.href) === canonicalUrl(demo.href)
+  })
+}
+
 export async function showHnBrief(ctx: ActionContext, args: Args, venue: VenueRow): Promise<ShowHn> {
   if (!isHackerNews(venue.url)) refuse('invalid_arguments', { field: 'venue_id', reason: 'Choose a Hacker News venue.' })
   const title = String(args.title).trim()
@@ -30,7 +39,7 @@ export async function showHnBrief(ctx: ActionContext, args: Args, venue: VenueRo
 
   // The maker checks what visitors can actually do. A conventional signup URL is also flagged.
   const signup = /^(?:sign[-_]?up|register|wait[-_]?list|log[-_]?in|sign[-_]?in|coming[-_]?soon)(?:\.html?)?$/i
-  const path = demo.pathname.split('/')
+  const path = demo.pathname.replace(/%([\da-f]{2})/gi, (_, byte) => String.fromCharCode(Number.parseInt(byte, 16))).split('/')
   return { title, demo_url: demo.href, destination: args.destination === 'signup_only' || path.some(segment => signup.test(segment)) ? 'signup_only' : 'try' }
 }
 

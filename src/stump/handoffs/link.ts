@@ -5,6 +5,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
 import { hnItemId } from '../lib/discovery/hn.ts'
+import { extractLinks } from '../lib/discovery/text.ts'
 import { resolveHandle } from '../lib/bluesky/index.ts'
 import { htmlToText } from '../lib/mastodon/index.ts'
 import { NotPublicError, publicFetch, stumpFetch } from '../net/fetch.ts'
@@ -71,8 +72,8 @@ export const sameLink = (a: string, b: string) => {
 export type Method = 'bluesky' | 'mastodon' | 'x' | 'hn' | 'person'
 export interface Checked {
   network: string; method: Method; confirmation: 'network' | 'person'; network_id: string | null; author: string | null; text: string | null; posted_at: number | null
+  hn_story?: { title: string; body: string; links: string[] }
   /** Bluesky: the post's author handle as the AppView shows it, and the handles this check resolved to DIDs. */
-  hn_story_title?: string;
   author_handle?: string | null; resolved?: Map<string, string | null>
 }
 
@@ -190,9 +191,12 @@ export async function checkLink(env: StumpEnv, venue: VenueRow, link: URL): Prom
   const id = hnItemId(link)
   if (!id) return notFound(network, url)
   const body = await read(env, `https://hn.algolia.com/api/v1/items/${id}`, network)
-  if (String(body?.id) !== id || !body) return notFound(network, url)
+  if (!body || String(body.id) !== id || body.deleted === true || body.dead === true) return notFound(network, url)
+  const html = typeof body.text === 'string' ? body.text : ''
+  const text = htmlToText(html)
+  const title = typeof body.title === 'string' ? body.title : null
   return { ...person, confirmation: 'network', network_id: String(body.id), author: typeof body.author === 'string' ? body.author : null,
-    ...(body.type === 'story' && typeof body.title === 'string' ? { hn_story_title: body.title } : {}),
-    text: typeof body.text === 'string' && body.text ? htmlToText(body.text) : typeof body.title === 'string' ? body.title : null,
+    ...(body.type === 'story' && title ? { hn_story: { title, body: text, links: typeof body.url === 'string' && body.url ? [body.url] : extractLinks(html) } } : {}),
+    text: html ? text : title,
     posted_at: typeof body.created_at_i === 'number' ? body.created_at_i * 1000 : null }
 }
