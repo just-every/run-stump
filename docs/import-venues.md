@@ -76,6 +76,7 @@ mastodon-freelancers,Freelancers on Mastodon,https://mastodon.social/tags/freela
 | `name`, `venue_id` | Its name and your own id for it. |
 | `status` | `candidate`, `join-first`, `ready`, `editorial`, `paid`, `hold` or `excluded`. |
 | `priority` | `top`, `high`, `medium` or `low` (`strong` reads as high, `fallback` as low). |
+| `category` | Optional category text of up to 80 characters. Values outside your installation's options are kept and shown as retired when editing. |
 | `kind` | `subreddit`, `forum`, `slack`, `discord`, `newsletter`, `podcast`, `directory`, `publication`, `journalist`, `launch`, `event` or `own_channel`. Left empty, it comes from the id, platform, name or address. A Mastodon instance, an X community or a Bluesky feed is a `forum` with its `platform`. |
 | `platform` | Where it runs: Reddit, Mastodon, Discord… |
 | `rules_urls` (or `rules_url`) | The rules page, or several separated by `;`. |
@@ -92,6 +93,14 @@ mastodon-freelancers,Freelancers on Mastodon,https://mastodon.social/tags/freela
 | `entry_id`, `product`, `post_type`, `post_url`, `community_url`, `how_to_post`, `notes`, `draft_title`, `draft` | An entry's draft and its details. |
 
 ## How an import runs
+
+The CSV downloaded from **Export shown venues as CSV** carries venue summaries,
+including categories and exclusion reasons. Import uses the source id for
+provenance and assigns a new native id to each new venue. The plan lists venues
+already present as kept, including ones from an earlier CSV import. Keep the
+`stump_venue_csv` column so Stump can read address-free rows and recover text
+escaped for spreadsheets. Use an installation archive for the full venue record,
+including rules, membership and archive state.
 
 1. Upload the file. The dry run reports how many venues, entries and exclusions it found, and every row it refused with the reason. Nothing is written. A file Stump cannot read at all says what it expected instead.
 2. Apply it. Each venue is created once, with its rules, gates, limit and products. Excluded venues arrive excluded with their reason and alternative.

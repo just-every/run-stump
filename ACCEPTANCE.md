@@ -85,8 +85,9 @@ Core · published · **done** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 4. Running the same file again changes nothing; a changed row shows a conflict and waits for a choice.
 5. Undo removes what the import created and lists the edits made since, which it keeps.
 6. A CSV with mapped columns creates the same venues as the Markdown fixture.
+7. A venue summary CSV exported by Stump imports its categories and exclusion reasons into an empty installation. The plan reports existing venues as kept.
 
-**Evidence.** `tests/stump/venues.test.mjs` "a venue list imports from Markdown and CSV: a dry run, apply, a rerun that changes nothing, a named conflict and Undo"; held-out acceptance A03
+**Evidence.** `tests/stump/venues.test.mjs` "a venue list imports from Markdown and CSV: a dry run, apply, a rerun that changes nothing, a named conflict and Undo", "the venue export imports categories and exclusions, and keeps existing venues intact"; held-out acceptance A03
 **Gap.** None.
 
 #### STUMP-VENUE-006 — Membership, gates and standing

@@ -1,12 +1,12 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useEffect, useMemo, useState } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
-import { csvCell } from '../../csv.ts'
 import { profile } from '../../profile.ts'
 import { me, runAction } from '../../ui/api.ts'
 import { downloadCsv } from '../../ui/download.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Empty, useLoaded, SelectField } from '../../ui/kit.tsx'
+import { venuesCsv } from '../csv.ts'
 import { KIND_FIELDS, STATUS_LABELS } from '../kinds.ts'
 import { ImportPanel } from './ImportPanel.tsx'
 import { kindLabel, nextOpenWords, primaryRoute, statusLabel, statusTone } from './labels.ts'
@@ -17,12 +17,6 @@ interface Filters { kind?: string; status?: string; priority?: string; product_i
 const FILTER_WORDS: Record<keyof Filters, (value: string, products: Map<string, string>) => string> = {
   kind: value => kindLabel(value), status: statusLabel, priority: value => `${value[0]!.toUpperCase()}${value.slice(1)} priority`,
   product_id: (value, products) => products.get(value) ?? 'Product', include_excluded: () => 'Excluded shown', include_archived: () => 'Archived shown',
-}
-const CSV_COLUMNS = ['id', 'name', 'url', 'kind', 'status', 'priority', 'category'] as const
-
-function exportShownVenues(venues: Venue[]) {
-  const rows = venues.map(venue => CSV_COLUMNS.map(column => csvCell(venue[column])).join(','))
-  downloadCsv([CSV_COLUMNS.join(','), ...rows].join('\n') + '\n', 'venues.csv')
 }
 
 function StatusChip({ status }: { status: string }) {
@@ -94,7 +88,7 @@ export function VenuesPage() {
         <tbody>{data.list.items.map(venue => <Row key={venue.id} venue={venue} open={() => void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id } })} />)}</tbody>
       </table></div> : <p className="st-note">No venues match.</p> : null}
       {data && !empty ? <p className="st-note">{data.list.items.length < data.list.total ? `Showing ${data.list.items.length} of ` : ''}{data.list.total} {data.list.total === 1 ? 'venue' : 'venues'}
-        {data.list.items.length ? <> · <button className="st-value" type="button" onClick={() => exportShownVenues(data.list.items)}>Export shown venues as CSV</button></> : null}
+        {data.list.items.length ? <> · <button className="st-value" type="button" onClick={() => downloadCsv(venuesCsv(data.list.items), 'venues.csv')}>Export shown venues as CSV</button></> : null}
         {data.excluded ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => set('include_excluded', true)}>Show {data.excluded} excluded</button></> : null}
         {owner && panel !== 'import' ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => setPanel('import')}>Import a venue list</button></> : null}</p> : null}
     </section>

@@ -34,14 +34,16 @@ The category is available on the add and edit forms, the venue page and the
 register. Venue search matches category text as well as name and URL.
 **Export shown venues as CSV** includes the rows shown by the search and
 filters, with a stable `category` header. For more than 1,000 matches, narrow
-the view and export in groups. Installation archives carry the stored value.
+the view and export in groups. Use **Import a venue list** to bring those
+summaries into another installation. Use an installation archive for a full
+backup and restore.
 
 The person and MCP doors share `stump.venues.manage`. Pass an option's exact
 value as `category` to `create` or `update`, send `null` to clear it, and
-use `q` on `list` to search. Old venues and venue-list imports start blank.
-Option strings are stored on records. Removing an option preserves old
-assignments for reading, searching and export. Edit affected venues if you
-want to move them to a renamed option.
+use `q` on `list` to search. Old venues and imports without a category start
+blank. A venue CSV can carry a category from another edition. Removing an
+option preserves old assignments for reading, searching and export. The
+edit form labels a saved value outside the configured list as retired.
 
 ## Set the hand-off default
 
