@@ -12,6 +12,12 @@ import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
 import { itemRecord, parse, type Row } from './records.ts'
 
+// Compare with the version saved on each draft, so an edit catches even a draft generated during a poll.
+export const SOURCE_CHANGED = `i.state IN ('draft','held','ready','paused','scheduled','failed') AND EXISTS (
+  SELECT 1 FROM json_each(i.sources) s JOIN stump_changelog_releases r ON r.id=i.sources->s.fullkey->>'$.release_id'
+  WHERE r.version>CAST(i.sources->s.fullkey->>'$.version' AS INTEGER)
+) AS source_changed`
+
 export const NOT_EDITABLE: readonly ItemState[] = ['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled']
 
 export async function readItem(ctx: Pick<ActionContext, 'db' | 'person'>, id: unknown): Promise<Row> {
@@ -162,7 +168,7 @@ export async function saveItem(ctx: ActionContext, row: Row, next: SaveNext, rea
 /** An item with its history and media, as get answers it. */
 export async function itemView(db: D1Database, id: string) {
   const [items, history, media, revisions] = await db.batch([
-    db.prepare('SELECT * FROM stump_items WHERE id=?').bind(id),
+    db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(id),
     db.prepare('SELECT from_state,to_state,person_id,agent_id,reason,at FROM stump_item_history WHERE item_id=? ORDER BY at,id').bind(id),
     db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
     db.prepare('SELECT revision,saved_by,agent_id,at FROM stump_item_revisions WHERE item_id=? ORDER BY revision').bind(id),

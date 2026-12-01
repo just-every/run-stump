@@ -17,6 +17,7 @@ import { personDoorResponse } from './stump/http/routes.ts'
 import { readCapped } from './stump/http/body.ts'
 import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
+import { pollDueChangelogs } from './stump/changelogs/feeds.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
 
@@ -47,11 +48,15 @@ async function agentDoorRequest(request: Request, path: string): Promise<Request
 export default withDemo<Bindings, ExportedHandler<Bindings>>({
   // The scheduler tick: due items go out unless a Pause covers them (src/stump/publish/tick.ts).
   async scheduled(controller, env) {
-    try { await publishDue(runtimeBindings(env), controller.scheduledTime) }
+    const bindings = runtimeBindings(env), now = controller.scheduledTime
+    try { await publishDue(bindings, now) }
     finally {
       // Hand-offs never wait in silence: review dates, rule changes and lapses (src/stump/handoffs/lapse.ts).
-      try { await tickHandoffs(runtimeBindings(env), controller.scheduledTime) }
-      finally { await pollDueWatches(runtimeBindings(env), controller.scheduledTime) }
+      try { await tickHandoffs(bindings, now) }
+      finally {
+        try { await pollDueWatches(bindings, now) }
+        finally { await pollDueChangelogs(bindings, now) }
+      }
     }
   },
   async fetch(request, env, execution) {

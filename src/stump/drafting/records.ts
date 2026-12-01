@@ -59,11 +59,13 @@ export const libClaim = (claim: ClaimRecord): Claim => ({
 
 export interface Flag { code: string; blocking: boolean; [fact: string]: unknown }
 
+export interface SourceRef { url: string; title?: string | null; release_id?: string; version?: number }
+
 export const itemRecord = (row: Row) => ({
   id: String(row.id), format: row.format, network: row.network ?? null, account_id: row.account_id ?? null, venue_id: row.venue_id ?? null,
   person_id: row.person_id, product_id: row.product_id ?? null, master_id: row.master_id ?? null, state: row.state, revision: Number(row.revision),
   text: row.text ?? null, parts: parse(row.parts, null), flags: parse<Flag[]>(row.flags, []), routes: parse(row.routes, []),
-  claims_used: parse<string[]>(row.claims_used, []), sources: parse(row.sources, []), ai: parse(row.ai, null), url: row.url ?? null,
+  claims_used: parse<string[]>(row.claims_used, []), sources: parse<SourceRef[]>(row.sources, []), source_changed: Number(row.source_changed) === 1, ai: parse(row.ai, null), url: row.url ?? null,
   network_id: row.network_id ?? null, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone ?? null, hold: parse(row.hold, null),
   error: parse(row.error, null), recipient: parse(row.recipient, null), subject: row.subject ?? null, reply_to: parse(row.reply_to, null),
   differs_from_master: Number(row.differs_from_master ?? 0) === 1, campaign: row.campaign ?? null, options: parse(row.options, {}),
@@ -92,5 +94,5 @@ export const contactRecord = (row: Row) => ({
 
 export const masterRecord = (row: Row) => ({
   id: String(row.id), person_id: String(row.person_id), product_id: row.product_id ?? null, text: String(row.text),
-  account_ids: parse<string[]>(row.account_ids, []), sources: parse(row.sources, []), revision: Number(row.revision), updated_at: iso(row.updated_at),
+  account_ids: parse<string[]>(row.account_ids, []), sources: parse<SourceRef[]>(row.sources, []), revision: Number(row.revision), updated_at: iso(row.updated_at),
 })

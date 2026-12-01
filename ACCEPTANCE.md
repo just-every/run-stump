@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1924,7 +1924,7 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-OPS-003
 
 #### STUMP-STACK-008 — Releases from GitHub and changelog feeds
 
-Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-OPS-003
+Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-OPS-003
 
 **Requirement.** A company without Penny connects its release source instead: a GitHub repository whose signed release webhook Stump receives, or a changelog's RSS or Atom feed. A published GitHub release or a new changelog entry becomes a source for drafting with its title, body, version and link, exactly as a Penny release does, and starts the release-to-posts loop (STUMP-LOOP-001). An edited release or entry flags the drafts built on it.
 
@@ -1936,8 +1936,8 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-OPS-003
 5. An edited release or entry flags the drafts built on it.
 6. Either source starts the same release-to-posts plan a Penny release does.
 
-**Evidence.** None.
-**Gap.** Not built: no GitHub or changelog release intake.
+**Evidence.** `tests/stump/drafting.test.mjs` "changelog feeds replay one release, and edits flag only drafts using the old version"
+**Gap.** Public RSS and Atom entries are available in Compose, and edits flag drafts using older versions (point 4 and the feed portion of point 5). Signed GitHub release intake (points 1 to 3 and the GitHub portion of point 5) and the automatic release-to-posts plan (point 6) remain open.
 
 #### STUMP-STACK-002 — Engagers and signals to Orbit
 

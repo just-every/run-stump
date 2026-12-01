@@ -2279,7 +2279,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.results.read` | Read post results, signups and reports | STUMP-LEDGER-003, STUMP-LEDGER-004, STUMP-LINK-003, STUMP-STACK-007 | standard (+ money) | planned |
 | `stump.links.manage` | Tag links and keep short links | STUMP-LINK-001, STUMP-LINK-002 | standard or live | planned |
 | `stump.links.bio` | Keep and publish link-in-bio pages | STUMP-LINK-004 | standard or live · external | planned |
-| `stump.stack.connect` | Connect Penny, GitHub releases, changelog feeds, Orbit, Mango, Cradle, Vane, HubSpot, Attio, Pipedrive, beehiiv, Kit, Ghost and Google Analytics | STUMP-STACK-001, STUMP-STACK-002, STUMP-STACK-004, STUMP-STACK-008, STUMP-STACK-007, STUMP-STACK-009, STUMP-STACK-010 | security | planned |
+| `stump.stack.connect` | Connect Penny, GitHub releases, changelog feeds, Orbit, Mango, Cradle, Vane, HubSpot, Attio, Pipedrive, beehiiv, Kit, Ghost and Google Analytics | STUMP-STACK-001, STUMP-STACK-002, STUMP-STACK-004, STUMP-STACK-008, STUMP-STACK-007, STUMP-STACK-009, STUMP-STACK-010 | security, external, or standard | partial |
 | `stump.stack.send` | Send engagers to Orbit or another CRM, newsletters to Mango, beehiiv, Kit or Ghost, and annotations to Vane | STUMP-STACK-002, STUMP-STACK-003, STUMP-STACK-004, STUMP-STACK-007, STUMP-STACK-009, STUMP-STACK-010 | standard or external (+ sensitive) | planned |
 | `stump.notices.route` | Choose notice channels and Slack routes | STUMP-STACK-005 | standard or live (+ security) | planned |
 | `stump.api.keys` | Issue, scope and revoke API keys, webhooks and Zapier and Make connections | STUMP-STACK-006 | access · security | planned |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2789,7 +2789,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-LINK-003` | Signups by post through Vane | target | partial | `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16 | Each post's utm_content tag and its Vane annotation let Vane count the signups it brought. Reading those signups back onto the post and venue in Stump (points 1 and 2) and short-link clicks (point 3) are not built. |
 | `STUMP-LEDGER-004` | Reports and scheduled reports | target | missing | | Not built: no reports. |
 | `STUMP-STACK-001` | Penny releases as a source | target | missing | | Not built: no Penny release intake. |
-| `STUMP-STACK-008` | Releases from GitHub and changelog feeds | target | missing | | Not built: no GitHub or changelog release intake. |
+| `STUMP-STACK-008` | Releases from GitHub and changelog feeds | target | partial | `tests/stump/drafting.test.mjs` "changelog feeds replay one release, and edits flag only drafts using the old version" | Public RSS and Atom entries are available in Compose, and edits flag drafts using older versions (point 4 and the feed portion of point 5). Signed GitHub release intake (points 1 to 3 and the GitHub portion of point 5) and the automatic release-to-posts plan (point 6) remain open. |
 | `STUMP-STACK-002` | Engagers and signals to Orbit | target | partial | `tests/stump/inbox.test.mjs` "people who engaged first with substance become offers to Orbit, signed, with only a publicly shown email and one identity each; a failed send stays offered"; `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; `agent-surface.json` journey steps stack-offers; held-out acceptance A16 | Engagers on Bluesky (point 1) and the labelled engager fixture (point 5) are not built. |
 | `STUMP-STACK-010` | Engagers to Attio, Pipedrive and any CRM | target | missing | | Not built: no Attio, Pipedrive or generic CRM sends. |
 | `STUMP-STACK-003` | Newsletter drafts to Mango | target | missing | | Not built: no newsletter drafts to Mango. |

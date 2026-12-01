@@ -1,6 +1,7 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { Link, createFileRoute } from '@tanstack/react-router'
 import { useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
+import type { FeedSummary } from '../stump/changelogs/feeds.ts'
 import { AiProviderPanel } from '../stump/drafting/AiProviderPanel.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
 import type { ConnectionView, OfferView, PreviewView, RulesView } from '../stump/stack/view.ts'
@@ -33,6 +34,7 @@ function ConnectionsPage() {
       {error ? <p className="st-error">{error}</p> : null}
       {data ? <>
         <AiProviderPanel admin={data.admin} />
+        {data.editor ? <ChangelogFeeds admin={data.admin} /> : null}
         {data.editor ? <>
           <Seed seed="orbit" connection={data.connections.find(item => item.seed === 'orbit')} admin={data.admin} offers={data.offers.filter(offer => offer.seed === 'orbit')} onChange={refresh}
             line="People who ask a question or reply to you reach Orbit as a contact signal with their public handle and the link to their post." />
@@ -43,6 +45,47 @@ function ConnectionsPage() {
       </> : null}
     </section>
   </HydrationUnit>
+}
+
+function ChangelogFeeds({ admin }: { admin: boolean }) {
+  const { data, error, refresh } = useLoaded(() => runAction<{ items: FeedSummary[] }>('stump.stack.connect', { action: 'list_feeds' }))
+  const { busy, message, run } = useRun()
+  const [url, setUrl] = useState('')
+  const action = <T,>(args: Record<string, unknown>) => runAction<T>('stump.stack.connect', { ...args, idempotency_key: key() })
+
+  async function connect(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const feed = await run(() => action<FeedSummary>({ action: 'connect_feed', feed_url: url.trim() }))
+    if (feed) { setUrl(''); await refresh() }
+  }
+
+  return <section className="st-panel" aria-labelledby="conn-changelogs">
+    <PanelTitle icon="list" id="conn-changelogs">Changelog feeds</PanelTitle>
+    <p className="st-meta st-conn-line">Connect a public RSS or Atom feed to pick its releases in <Link to="/app/compose">Compose</Link>.</p>
+    {error ? <p className="st-error">{error}</p> : null}
+    <ul className="st-list">{data?.items.map(feed => <li className="st-row" key={feed.id}>
+      <div className="st-row-main">
+        <a className="st-name" href={feed.url}>{feed.title || feed.url}</a>
+        {feed.last_error ? <div className="st-error">{feed.last_error}</div> : null}
+      </div>
+      {admin ? <div className="st-actions">
+        <button type="button" className="st-button" disabled={busy} onClick={() => void run(
+          () => action<{ polled: boolean; feed: FeedSummary }>({ action: 'refresh_feed', feed_id: feed.id }),
+          result => result.feed.last_error ? undefined : result.polled ? 'Feed checked.' : 'Feed refresh is already underway or waiting to retry.',
+        ).then(refresh)}>Refresh feed</button>
+        <button type="button" className="st-button danger" disabled={busy} onClick={() => void run(
+          () => action({ action: 'disconnect_feed', feed_id: feed.id }), () => 'Feed disconnected.',
+        ).then(refresh)}>Disconnect</button>
+      </div> : null}
+    </li>)}</ul>
+    {admin ? <form className="st-conn-form" onSubmit={connect}>
+      <label className="st-field">Feed URL
+        <input type="url" required maxLength={2048} value={url} onChange={event => setUrl(event.target.value)} />
+      </label>
+      <div className="st-actions"><button type="submit" className="st-button primary" disabled={busy}>Connect feed</button></div>
+    </form> : null}
+    <Outcome message={message} />
+  </section>
 }
 
 function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbit' | 'vane'; connection: ConnectionView | undefined; admin: boolean; offers: OfferView[]; line: string; onChange(): Promise<void> }) {
