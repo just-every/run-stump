@@ -3806,7 +3806,7 @@
       "executable": false
     },
     "src/stump/data/ui/HootsuiteImport.tsx": {
-      "sha256": "f46f39af81c768a34ab6b63258831807a36dc5395af80332c42a8ed412535c56",
+      "sha256": "5c6dbc0c57675f40c33588218d22563b71830947efce25d9f706963884a4633d",
       "executable": false
     },
     "src/stump/demo/community.ts": {
@@ -4022,7 +4022,7 @@
       "executable": false
     },
     "src/stump/ledger/correct.ts": {
-      "sha256": "0f6d3bc71d60acf75f30269f51e7f01553dd46d9828b515198711edff0ba8648",
+      "sha256": "61642133765a868f34cdd4a0c56f2a27724176ea380ffab9576d953064ab04d5",
       "executable": false
     },
     "src/stump/ledger/csv.ts": {
@@ -4942,7 +4942,7 @@
       "executable": false
     },
     "tests/stump/hootsuite.test.mjs": {
-      "sha256": "b8a3337173090503e49d139aa1995ab87ef7281831f9982a9ee5e712e0b94d67",
+      "sha256": "2008195b83409594922c89336bfcea30f51e5c81e6a073de074f03cfad094c74",
       "executable": false
     },
     "tests/stump/inbox.test.mjs": {

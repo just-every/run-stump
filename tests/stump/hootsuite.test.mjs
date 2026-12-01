@@ -43,6 +43,10 @@ test('Hootsuite X Post performance imports published history once, reports skipp
   const page = await company.request('owner', '/app/settings/import')
   assert.equal(page.status, 200)
   assert.equal((await company.json('signed-out', route('status'), {})).status, 401)
+  const wrongOrigin = await company.request('owner', route('status'), {
+    method: 'POST', headers: { origin: 'https://another-company.example' }, body: '{}',
+  })
+  assert.equal(wrongOrigin.status, 403)
   const email = company.email('editor')
   const invitation = await company.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Synthetic Editor', role: 'editor', connection: 'employee' })
   assert.equal(invitation.status, 200, JSON.stringify(invitation.body))
@@ -155,4 +159,13 @@ test('Hootsuite review reports excluded columns and preserves the source URL and
   assert.equal((await ledger(app)).items[0].results.values.detail_expands, 19)
   await finish(app, 'undo', update, 'undone')
   assert.equal((await ledger(app)).items[0].results.values.detail_expands, 9)
+
+  const reply = await app.action('owner', 'stump.ledger.correct', {
+    action: 'correct', entry_id: entry.id, note: 'Reviewed for the migration.',
+  })
+  assert.equal(reply.status, 200, JSON.stringify(reply.body))
+  const undone = await finish(app, 'undo', plan, 'undone')
+  assert.deepEqual(undone.kept.map(item => [item.id, item.reason]), [[entry.id, 'edited']])
+  const retained = await ledger(app, { action: 'get', entry_id: entry.id })
+  assert.ok(retained.versions.some(version => version.note === 'Reviewed for the migration.'))
 })

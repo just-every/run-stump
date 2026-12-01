@@ -87,10 +87,10 @@ export function HootsuiteImport() {
       {plan.summary.omittedColumns?.length ? <p className="st-meta">Columns excluded from Ledger: {plan.summary.omittedColumns.join(', ')}.</p> : null}
       {plan.summary.skippedFiles?.length ? <p className="st-meta">CSV files excluded from this import: {plan.summary.skippedFiles.join(', ')}.</p> : null}
       {plan.changes.length ? <><h3>Changes to prior imports</h3><ul className="st-list">{plan.changes.map(change => <li className="st-row" key={change.source_id}>
-        <div className="st-row-main">{change.name || change.source_id}
+        <div className="st-row-main" style={{ overflowWrap: 'anywhere' }}>{change.name || change.source_id}
           {change.conflict ? <p className="st-meta">{change.reason ?? 'Stump will keep the current entry.'}</p> : <dl>
             {change.fields.map(field => <div key={field.field}><dt>{field.field.replaceAll('_', ' ')}</dt>
-              <dd>{show(field.before)} → {show(field.after)}</dd></div>)}
+              <dd style={{ whiteSpace: 'pre-wrap' }}>{show(field.before)} → {show(field.after)}</dd></div>)}
           </dl>}
         </div>
       </li>)}</ul></> : null}
