@@ -121,7 +121,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     })()
     return ownerReady.then(async () => (await json('owner', '/app/api/me')).body.person)
   }
-  return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
+  const browserCookies = who => [...(sessions.get(who) ?? [])].map(([name, value]) => ({ name, value, url: origin, httpOnly: true, secure: true }))
+  return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
     async stop() { await dispatcher.close(); await worker.dispose(); await rm(directory, { recursive: true, force: true }) } }
 }

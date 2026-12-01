@@ -6,6 +6,7 @@ import { Icon } from '../stump/ui/icons.tsx'
 import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import type { Idea } from '../stump/ideas/model.ts'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
+import { CONTRIBUTORS, type Role } from '../stump/people/roles.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
@@ -149,6 +150,7 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     if (!first) listed.set(thread, row)
     threads.push(row)
   }
+  const focalId = threads.find(row => row.finding.id === focus)?.finding.id ?? threads[0]?.finding.id
   return <>
     <div className="st-card-head">
       <h2>{history ? 'Brand24 mentions' : 'Top findings'}</h2>
@@ -171,7 +173,7 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     {data && !data.items.length ? <p className="st-listen-none">{history ? 'No Brand24 mentions on this page.' : showHn ? 'No Show HN comments yet.' : 'No findings yet. Matches from the last 30 days and anything new will show here.'}</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
     <ol className="st-findings">
-      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={offset + index + 1} more={more} watch={watch} focal={focus ? finding.id === focus : index === 0} act={act} may={may} context={context}
+      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={offset + index + 1} more={more} watch={watch} focal={finding.id === focalId} act={act && finding.id === focus} may={may} context={context}
         onFocus={() => onFocus(finding.id)} onChange={onChange} />)}
     </ol>
     {history && data && (offset > 0 || data.total > HISTORY_PAGE_SIZE) ? <nav className="st-actions st-spaced" aria-label="Brand24 history pages">
@@ -204,9 +206,11 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
     const idea = await capture.run(() => runAction<Idea>('stump.ideas.manage', { action: 'create', finding_id: finding.id, idempotency_key: key() }))
     if (idea) await navigate({ to: '/app/ideas', search: { idea: idea.id } })
   }
+  const feedback = useRun()
   const job = context.role === 'viewer' ? null : jobOf(finding)
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
+  const adjustment = finding.reason_details.find(reason => reason.factor === 'marks')
   const showHn = watch.sources.some(source => source.hn_story_id)
   const title = wordClip(showHn ? finding.text : finding.title || finding.text) || siteOf(finding.url)
   const source = KINDS[finding.source] ?? finding.source
@@ -214,7 +218,18 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const isDiscoursePost = finding.source === 'discourse' && finding.kind === 'post'
   const openLabel = showHn ? 'Reply on Hacker News ↗' : isDiscoursePost ? 'Open post ↗' : 'Open thread ↗'
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
-  const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
+  const shown = focal ? chips : adjustment
+    ? [{ label: adjustment.points > 0 ? 'raised by team feedback' : 'lowered by team feedback', title: adjustment.label }]
+    : chips.slice(0, 1)
+  const hidden = focal ? [] : chips.slice(adjustment ? 0 : 1)
+  async function mark(useful: boolean) {
+    await feedback.run(async () => {
+      await runAction('stump.findings.work', { action: 'mark', finding_id: finding.id, useful, idempotency_key: key() })
+      // Keep the marked finding open if the revised ranking moves it away from the top.
+      onFocus()
+      await onChange()
+    })
+  }
   return <li className={focal ? 'st-finding focal' : 'st-finding'} id={`finding-${finding.id}`}>
     <span className="st-numeral" aria-hidden="true">{rank}</span>
     <div className="st-finding-body">
@@ -223,8 +238,13 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         : [source, finding.category?.name, finding.source === 'discourse' ? finding.author : null, date, threadMore(inThread)].filter(Boolean).join(' · ')}</div>
       {shown.length ? <ul className="st-chips" aria-label="Why it ranks here">
         {shown.map(chip => <li className="st-chip" key={chip.label} title={chip.title}>{chip.label}</li>)}
-        {more > 0 ? <li className="st-meta st-chip-more" title={chips.slice(1).map(chip => chip.label).join(', ')}>+{more} more {more === 1 ? 'reason' : 'reasons'}</li> : null}
+        {hidden.length ? <li className="st-meta st-chip-more" title={hidden.map(chip => chip.label).join(', ')}>+{hidden.length} more {hidden.length === 1 ? 'reason' : 'reasons'}</li> : null}
       </ul> : null}
+      {focal && adjustment ? <p className="st-meta st-finding-feedback-reason">{adjustment.label}</p> : null}
+      {focal && finding.reason_details.length ? <details className="st-meta">
+        <summary>Ranking details</summary>
+        <ul>{finding.reason_details.filter(reason => reason.factor !== 'marks').map(reason => <li key={reason.factor}>{reason.label}</li>)}</ul>
+      </details> : null}
       {/* Opened, a finding shows what it says where it matched, so it can be judged here before leaving for the thread. */}
       {focal && finding.excerpts.length ? <div className="st-finding-quote" aria-label="Where it matched">{finding.excerpts.map((passage, index) => <p key={index}>{passage}</p>)}</div> : null}
       {focal ? <div className="st-finding-actions">
@@ -236,6 +256,13 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         {isDiscoursePost && finding.thread_url ? <a className="st-open-link" href={finding.thread_url} target="_blank" rel="noopener noreferrer">Open topic ↗</a> : null}
       </div> : null}
       {capture.message ? <Outcome message={capture.message} /> : null}
+      {focal && CONTRIBUTORS.includes(context.role as Role) ? <>
+        <div className="st-finding-feedback" role="group" aria-label="Finding relevance feedback">
+          <button type="button" className="st-button" aria-pressed={finding.useful === true} disabled={feedback.busy} onClick={() => void mark(true)}>Useful</button>
+          <button type="button" className="st-button" aria-pressed={finding.useful === false} disabled={feedback.busy} onClick={() => void mark(false)}>Not useful</button>
+        </div>
+        {feedback.message ? <Outcome message={feedback.message} /> : null}
+      </> : null}
       {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
       {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
     </div>

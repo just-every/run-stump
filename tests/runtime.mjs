@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { stump } from './stump/instance.mjs'
+import { watchEdge } from './stump/watch-edge.mjs'
 
 // The installed homepage reads the claim state from D1: run the emitted Worker
 // on its own migrated store, never the checkout's local data.
@@ -122,3 +123,50 @@ async function checkListening(origin, cookies) {
     }
   } finally { await browser.close() }
 }
+
+// Use the built Listening screen with real sessions and D1, with only Hacker News faked.
+const fake = watchEdge({})
+fake.addHn({ id: 301, title: 'Ask HN: Which crewplanner supports rotating shifts?', author: 'rota-ops', at: fake.minutes(5) })
+fake.addHn({ id: 302, title: 'Ask HN: Which crewplanner works for small teams?', author: 'small-team', at: fake.minutes(60) })
+const listening = await stump({ edge: fake.edge })
+try {
+  await listening.owner()
+  const created = await listening.action('owner', 'stump.watches.manage', { action: 'create', name: 'Crew planning', terms: { any: ['crewplanner'] }, sources: [{ kind: 'hn' }] })
+  assert.equal(created.status, 200)
+  const browser = await chromium.launch({ args: ['--allow-insecure-localhost'] })
+  try {
+    const context = await browser.newContext()
+    await context.addCookies(listening.browserCookies('owner'))
+    const page = await context.newPage()
+    await page.goto(`${listening.origin}/app/listening?watch=${created.body.result.id}`)
+    const useful = page.getByRole('button', { name: 'Useful', exact: true })
+    const notUseful = page.getByRole('button', { name: 'Not useful', exact: true })
+    await expect(page.getByRole('heading', { name: /rotating shifts/ })).toBeVisible()
+    await expect(notUseful).toHaveAttribute('aria-pressed', 'false')
+    await notUseful.click()
+    await expect(notUseful).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText('lowered by team feedback', { exact: true })).toBeVisible()
+    await page.reload()
+    await expect(notUseful).toHaveAttribute('aria-pressed', 'true')
+    await expect(page.getByText(/Lowered by team feedback.*Not useful/)).toBeVisible()
+    await expect(page.getByText('lowered by team feedback', { exact: true })).toHaveAttribute('title', /Ask HN stories/)
+    await useful.click()
+    await expect(useful).toHaveAttribute('aria-pressed', 'true')
+    await expect(notUseful).toHaveAttribute('aria-pressed', 'false')
+    await expect(page.getByText('raised by team feedback', { exact: true })).toBeVisible()
+    await page.getByText('Ranking details', { exact: true }).click()
+    await expect(page.getByText('author standing unknown', { exact: true })).toBeVisible()
+
+    const listed = await listening.action('owner', 'stump.findings.work', { action: 'list', watch_id: created.body.result.id })
+    const focused = listed.body.result.items.find(item => item.useful === true)
+    assert.equal((await listening.action('owner', 'stump.findings.work', { action: 'dismiss', finding_id: focused.id })).status, 200)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: /small teams/ })).toBeVisible()
+    await expect(useful).toHaveAttribute('aria-pressed', 'false')
+  } finally {
+    await browser.close()
+  }
+} finally {
+  await listening.stop()
+}
+console.log('Listening saves and reloads a finding mark and shows the effect of team feedback on similar findings.')

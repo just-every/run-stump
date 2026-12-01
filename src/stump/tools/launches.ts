@@ -27,7 +27,7 @@ export const launchTools: StumpTool[] = [{
       async run(args, ctx) {
         const handoff = await handoffOrRefuse(ctx, args.handoff_id)
         if (!handoff.show_hn || handoff.state !== 'posted' || !handoff.url) refuse('not_found', { handoff_id: handoff.id })
-        return showHnComments(ctx.db, handoff.url, ctx.now())
+        return showHnComments(ctx.db, handoff.url, ctx.now(), ctx.person.id)
       },
     },
     show_hn: {

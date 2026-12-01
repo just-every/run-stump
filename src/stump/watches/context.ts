@@ -1,4 +1,5 @@
 import { compileTerms, matchTerms, type Finding, type HandleRef, type RankContext, type TermInput } from '../lib/discovery/index.ts'
+import { venueFinder, type VenueRow } from './routes.ts'
 import type { WatchRow } from './store.ts'
 
 /** A product as listening reads it; `match_case` when its names count only written as recorded ("Rota", never "a month rota"). */
@@ -48,6 +49,19 @@ export function rankContext(watch: Pick<WatchRow, 'terms' | 'product_ids'>, prod
     product_terms: chosen.flatMap(namesOf),
     topic_terms: chosen.flatMap(product => product.competitors),
     now,
+  }
+}
+
+/** A venue's highest recorded fit among the watch's products. With no product filter, use all products. */
+export async function loadVenueFit(db: D1Database, productIds: string[], venues: readonly VenueRow[]): Promise<NonNullable<RankContext['venue_fit']>> {
+  const rows = (await db.prepare(`SELECT venue_id,MAX(COALESCE(json_extract(fit_override,'$.score'),fit)) AS fit FROM stump_venue_products
+    WHERE (fit_override IS NOT NULL OR fit IS NOT NULL) AND (?='[]' OR product_id IN (SELECT value FROM json_each(?))) GROUP BY venue_id`)
+    .bind(JSON.stringify(productIds), JSON.stringify(productIds)).all<{ venue_id: string; fit: number }>()).results
+  const scores = new Map(rows.map(row => [row.venue_id, row.fit]))
+  const findVenue = venueFinder(venues)
+  return finding => {
+    const venue = findVenue(finding)
+    return venue ? scores.get(venue.id) ?? null : null
   }
 }
 

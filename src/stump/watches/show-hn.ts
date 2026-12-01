@@ -15,9 +15,9 @@ export function showHnWatch(db: D1Database, input: { id: string; title: string; 
       input.now, input.personId, input.now, input.now, input.handoffId, input.ledgerId)
 }
 
-export async function showHnComments(db: D1Database, url: string, now: number) {
+export async function showHnComments(db: D1Database, url: string, now: number, personId: string) {
   const id = hnItemId(new URL(url))
   const watch = id ? await readWatch(db, watchIdFor(id)) : null
-  return watch ? { watch_id: watch.id, last_error: watch.last_error?.message ?? null, ...await rankedFindings(db, watch, now, 200) }
+  return watch ? { watch_id: watch.id, last_error: watch.last_error?.message ?? null, ...await rankedFindings(db, watch, now, 200, personId) }
     : { watch_id: null, last_error: null, items: [], total: 0 }
 }

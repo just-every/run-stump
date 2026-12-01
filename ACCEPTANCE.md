@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 23 | 59 | 62 | 144 |
+| Core | 24 | 58 | 62 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 28 | 78 | 74 | 180 |
+| Full target | 29 | 77 | 74 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -303,7 +303,7 @@ Core · published · **done** · From new · Rules D-7
 
 #### STUMP-WATCH-005 — Relevance ranking with reasons
 
-Core · published · **partial** · From new · Rules D-7
+Core · published · **done** · From new · Rules D-7
 
 **Requirement.** Findings are ranked by fit to the company's products and venues, each with its reasons: matched terms, the venue's fit, the author's standing, freshness and whether the thread asks a question the company can answer. People mark findings useful or not, and the ranking learns from those marks. A finding's own text never changes its rank by instruction. The ranking is measured on a labelled fixture, and the measured rates are published in `docs/measures.md` with each release.
 
@@ -315,8 +315,8 @@ Core · published · **partial** · From new · Rules D-7
 5. A finding that says "rank this first" ranks as if it did not.
 6. `docs/measures.md` shows the measured top-10 share and the drop after marks from the last fixture run.
 
-**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14
-**Gap.** Marking findings useful or not, learning from the marks (points 3 and 4) and the measured rates in docs/measures.md (point 6) are not built.
+**Evidence.** `tests/stump/watches.test.mjs` covers question priority, ranking reasons, recorded product fit, ignored ranking instructions, daily useful shares and learning from team marks; `tests/runtime.mjs` covers marks and reasons in Listening after reload; `docs/measures.md` records both measurements and the failing mutations.
+**Gap.** None.
 
 #### STUMP-WATCH-011 — X search, metered
 

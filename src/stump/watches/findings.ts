@@ -1,7 +1,8 @@
 import { compileTerms, isListedAuthor, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
 import { blockedAuthors, blockRefs, findingSourceRef } from './blocks.ts'
-import { loadProducts, mentionsOf, rankContext } from './context.ts'
+import { loadProducts, loadVenueFit, mentionsOf, rankContext } from './context.ts'
 import { loadVenues, routesFor, venueFinder } from './routes.ts'
+import { readFeedback } from './feedback.ts'
 import type { WatchRow } from './store.ts'
 
 interface Row {
@@ -32,7 +33,7 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * text never changes its rank by instruction (D-7, STUMP-WATCH-005.5). Routes come from the venue's rules.
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
-export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, { historyOffset, focus }: { historyOffset?: number; focus?: string } = {}) {
+export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, personId: string, { historyOffset, focus, useFeedback = true }: { historyOffset?: number; focus?: string; useFeedback?: boolean } = {}) {
   const blocked = blockRefs(await blockedAuthors(db))
   const visible = (row: Pick<Row, 'source' | 'author' | 'source_key'>, sourceRef?: string | null, authorId?: string | null) =>
     row.source === 'brand24' || !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: findingSourceRef(row.source, row.source_key, sourceRef), author_id: authorId ?? undefined }, blocked)
@@ -51,7 +52,9 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   }
   const extra = focus && !rows.some(row => row.id === focus)
     ? await db.prepare(`SELECT ${FIELDS} ${historyOffset === undefined ? scope : history} AND id=?`).bind(watch.id, focus).first<Row>() : null
-  const products = await loadProducts(db), venues = await loadVenues(db), context = rankContext(watch, products, now), terms = compileTerms(watch.terms)
+  const [products, venues, feedback] = await Promise.all([loadProducts(db), loadVenues(db), readFeedback(db, watch.id, personId, useFeedback)])
+  const venueFit = await loadVenueFit(db, watch.product_ids, venues)
+  const context = { ...rankContext(watch, products, now), venue_fit: venueFit, model: feedback.model }, terms = compileTerms(watch.terms)
   const findVenue = venueFinder(venues)
   const score = (row: Row) => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null
@@ -75,8 +78,9 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
       id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text: row.text ?? '', author: row.author ?? '', points: row.points,
       published_at: row.published_at === null ? null : new Date(row.published_at).toISOString(),
       relevance: ranked?.relevance ?? row.relevance ?? 0,
-      reasons: details.filter(reason => reason.points > 0).map(reason => reason.label),
+      reasons: details.filter(reason => reason.points > 0 || reason.factor === 'marks').map(reason => reason.label),
       reason_details: details.map(reason => ({ factor: reason.factor, label: reason.label, points: reason.points, max: reason.max })),
+      useful: feedback.own.get(row.id) ?? null,
       answerable: ranked?.answerable_question ?? false,
       // A passing mention: its terms are only deep in a thread about something else.
       passing: ranked?.passing ?? false,
