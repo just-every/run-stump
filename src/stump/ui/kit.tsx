@@ -71,7 +71,7 @@ export function Empty({ title, children, actions }: { title: string; children: R
  * Loads a view's data once and refreshes it in place: a refresh never clears
  * what is on screen, so nothing remounts, flashes or loses its scroll.
  */
-export function useLoaded<T>(load: () => Promise<T>) {
+export function useLoaded<T>(load: () => Promise<T>, refreshKey?: string) {
   const [data, setData] = useState<T | null>(null)
   const [error, setError] = useState<string | null>(null)
   const loader = useRef(load)
@@ -83,7 +83,7 @@ export function useLoaded<T>(load: () => Promise<T>) {
     try { const value = await loader.current(); if (mine === latest.current) { setData(value); setError(null) } }
     catch (cause) { if (mine === latest.current) setError(explain(cause)) }
   }, [])
-  useEffect(() => { void refresh() }, [refresh])
+  useEffect(() => { void refresh() }, [refresh, refreshKey])
   return { data, error, refresh, setData }
 }
 

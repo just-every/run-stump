@@ -2241,7 +2241,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.watches.manage` | Keep watches, terms, sources, filters, alert inputs and alerts | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-004, STUMP-WATCH-013, STUMP-WATCH-011, STUMP-WATCH-014, STUMP-WATCH-006, STUMP-WATCH-015, STUMP-WATCH-016, STUMP-WATCH-017, STUMP-WATCH-018, STUMP-WATCH-012 | standard (+ money · external · security) | planned |
 | `stump.findings.work` | List, rank, mark and dismiss findings, and open opportunities | STUMP-WATCH-001, STUMP-WATCH-005, STUMP-WATCH-009 | standard | planned |
 | `stump.watches.supplier` | Connect and query a licensed Reddit supplier | STUMP-WATCH-007 | security or money · external | planned |
-| `stump.mentions.report` | Report mentions and share of voice | STUMP-WATCH-008 | standard | planned |
+| `stump.mentions.report` | Report mentions and share of voice | STUMP-WATCH-008 | standard | available |
 | `stump.sources.terms` | Record source terms and clear copies deleted at source | STUMP-WATCH-010 | standard or destructive | planned |
 | `stump.community.members` | Keep member profiles, timelines and segments | STUMP-WATCH-019 | standard · sensitive | planned |
 | `stump.answers.track` | Keep buyer prompts and run them through AI assistants | STUMP-WATCH-020 | standard (+ money · external) | planned |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 31 | 6 | 50 |
-| Target and push further | 12 | 43 | 75 | 130 |
-| All | 25 | 74 | 81 | 180 |
+| Target and push further | 12 | 44 | 74 | 130 |
+| All | 25 | 75 | 80 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2768,7 +2768,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-016` | Stack Overflow and Stack Exchange | target | missing | | Not built: no Stack Overflow watch. |
 | `STUMP-WATCH-017` | Public Discourse forums | target | missing | | Not built: no Discourse watch. |
 | `STUMP-WATCH-018` | Web and news search | target | missing | | Not built: no web or news search. |
-| `STUMP-WATCH-008` | Mentions and share of voice | target | missing | | Not built: no mention counts, share of voice or sentiment. |
+| `STUMP-WATCH-008` | Mentions and share of voice | target | partial | `tests/stump/watches.test.mjs` "weekly mention trends count each finding once per name, break down share of voice, and link back from a peak"; `tests/runtime.mjs` Listening filters and peak navigation at 1440 and 390, and separate demo and ordinary installations | Listening and MCP report weekly mentions, share of voice by source, venue and product, and the findings behind peaks (points 1 to 3). Sentiment, corrections, spike alerts and sentiment accuracy measurements remain open (points 4 to 6). |
 | `STUMP-WATCH-009` | From a thread to an opportunity | target | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `src/stump/watches/routes.ts`; held-out acceptance A13 | A finding offers the reply or hand-off its venue's rules allow (points 1 to 3). X findings (point 4) and an outcome linked to its ledger entry (point 5) are not built. |
 | `STUMP-WATCH-010` | Source terms and deletions | target | missing | | Not built: deleted source posts are not re-checked, and source terms are not recorded. |
 | `STUMP-WATCH-012` | Your own community's activity | target | missing | | Not built: no Discord, Slack or GitHub community reading. |

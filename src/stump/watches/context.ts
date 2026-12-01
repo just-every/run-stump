@@ -13,7 +13,12 @@ export async function loadProducts(db: D1Database): Promise<ProductInfo[]> {
 }
 
 const strings = (json: string): string[] => { try { const value: unknown = JSON.parse(json); return Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim() !== '') : [] } catch { return [] } }
-const namesOf = (product: ProductInfo): TermInput[] => [product.name, ...product.names].map(name => product.match_case ? { text: name, match_case: true as const } : name)
+export const namesOf = (product: ProductInfo): TermInput[] => [product.name, ...product.names].map(name => product.match_case ? { text: name, match_case: true as const } : name)
+
+export async function loadCompanyNames(db: D1Database): Promise<string[]> {
+  const row = await db.prepare('SELECT company_names FROM stump_drafting_settings WHERE id=1').first<{ company_names: string }>()
+  return row ? strings(row.company_names) : []
+}
 
 /**
  * Handles recorded for the company's own people and connected accounts (STUMP-WATCH-013.3): a post by

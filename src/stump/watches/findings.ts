@@ -1,15 +1,16 @@
 import { compileTerms, isListedAuthor, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
-import { blockedAuthors, blockRefs } from './blocks.ts'
+import { blockedAuthors, blockRefs, findingSourceRef } from './blocks.ts'
 import { loadProducts, mentionsOf, rankContext } from './context.ts'
 import { loadVenues, routesFor, venueFinder } from './routes.ts'
 import type { WatchRow } from './store.ts'
 
 interface Row {
-  id: string; watch_id: string; source: string; url: string; title: string | null; text: string | null; author: string | null; points: number | null
+  id: string; watch_id: string; source: SourceKind | 'brand24'; url: string; title: string | null; text: string | null; author: string | null; points: number | null
   published_at: number | null; relevance: number | null; backfill: number; state: string; created_at: number; raw: string | null; source_key: string | null
 }
 
 const CANDIDATES = 500
+const FIELDS = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
 
 /**
  * What a finding says where it matched: a short passage around each watch term its text holds, so a person can judge
@@ -33,37 +34,40 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  */
 export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, { historyOffset, focus }: { historyOffset?: number; focus?: string } = {}) {
   const blocked = blockRefs(await blockedAuthors(db))
-  const listed = (finding: Finding | null) => !finding || !isListedAuthor(finding, blocked)
-  const columns = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
+  const visible = (row: Pick<Row, 'source' | 'author' | 'source_key'>, sourceRef?: string | null, authorId?: string | null) =>
+    row.source === 'brand24' || !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: findingSourceRef(row.source, row.source_key, sourceRef), author_id: authorId ?? undefined }, blocked)
   const scope = "FROM stump_findings WHERE watch_id=? AND state<>'dismissed'"
   const history = `${scope} AND source='brand24'`
   const rows = (await (historyOffset === undefined
-    ? db.prepare(`SELECT ${columns} ${scope} ORDER BY relevance DESC,published_at DESC,id LIMIT ?`).bind(watch.id, CANDIDATES)
-    : db.prepare(`SELECT ${columns} ${history} ORDER BY published_at DESC,id LIMIT ? OFFSET ?`).bind(watch.id, limit, historyOffset)).all<Row>()).results
+    ? db.prepare(`SELECT ${FIELDS} ${scope} ORDER BY relevance DESC,published_at DESC,id LIMIT ?`).bind(watch.id, CANDIDATES)
+    : db.prepare(`SELECT ${FIELDS} ${history} ORDER BY published_at DESC,id LIMIT ? OFFSET ?`).bind(watch.id, limit, historyOffset)).all<Row>()).results
   let total: number
   if (historyOffset === undefined) {
-    const authors = (await db.prepare(`SELECT source,author,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id ${scope}`).bind(watch.id)
-      .all<{ source: SourceKind; author: string | null; source_ref: string | null; author_id: string | null }>()).results
-    total = blocked.length ? authors.filter(row => !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: row.source_ref ?? '', ...(row.author_id ? { author_id: row.author_id } : {}) } as Finding, blocked)).length : authors.length
+    const authors = (await db.prepare(`SELECT source,author,source_key,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id ${scope}`).bind(watch.id)
+      .all<{ source: Row['source']; author: string | null; source_key: string | null; source_ref: string | null; author_id: string | null }>()).results
+    total = blocked.length ? authors.filter(row => visible(row, row.source_ref, row.author_id)).length : authors.length
   } else {
     total = (await db.prepare(`SELECT COUNT(*) AS total ${history}`).bind(watch.id).first<{ total: number }>())?.total ?? 0
   }
   const extra = focus && !rows.some(row => row.id === focus)
-    ? await db.prepare(`SELECT ${columns} ${historyOffset === undefined ? scope : history} AND id=?`).bind(watch.id, focus).first<Row>() : null
+    ? await db.prepare(`SELECT ${FIELDS} ${historyOffset === undefined ? scope : history} AND id=?`).bind(watch.id, focus).first<Row>() : null
   const products = await loadProducts(db), venues = await loadVenues(db), context = rankContext(watch, products, now), terms = compileTerms(watch.terms)
   const findVenue = venueFinder(venues)
   const score = (row: Row) => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null
     return { row, finding, ranked: finding ? scoreFinding(finding, context) : null }
   }
-  const read = rows.map(score).filter(item => listed(item.finding))
+  const read = rows.map(score).filter(({ row, finding }) => visible(row, finding?.source_ref, finding?.author_id))
   // Each thread is listed once at its rank; a further finding in it (another comment under the same story) counts half.
   const spread = new Map(spreadThreads(read.flatMap(item => item.ranked ? [item.ranked] : [])).map(ranked => [ranked.finding, ranked]))
   const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
   const page = scored.slice(0, limit)
   if (focus && !page.some(item => item.row.id === focus)) {
     const focused = extra ? score(extra) : scored.find(item => item.row.id === focus)
-    if (focused && listed(focused.finding)) page.push(focused)
+    if (focused && visible(focused.row, focused.finding?.source_ref, focused.finding?.author_id)) {
+      if (historyOffset === undefined) page.splice(limit - 1, 1, focused)
+      else page.push(focused)
+    }
   }
   const items = []
   for (const { row, finding, ranked } of page) {

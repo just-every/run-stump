@@ -1,6 +1,6 @@
 import { canonicalUrl, type Finding } from '../lib/discovery/index.ts'
 import { normaliseSource, normaliseTerms } from '../watches/model.ts'
-import { DAY, FORUM_URL, HOUR, PRODUCT, type Sample } from './types.ts'
+import { COMPETITORS, DAY, FORUM_URL, HOUR, PRODUCT, type Sample } from './types.ts'
 
 export function seedListening({ add, now, stamp }: Sample) {
   const watch = 'demo-dispatch-watch'
@@ -28,6 +28,15 @@ export function seedListening({ add, now, stamp }: Sample) {
     { slug: 'friday-handover', author: 'jules_route', hours: 19, points: 4,
       title: 'A Friday handover checklist for a two-crew shop',
       text: 'We pin one short list of changes for the weekend: late bookings, access codes held by the office and who has the spare van.' },
+    { slug: 'compare-crew-calendars', author: 'sam_dispatch', hours: 8 * 24, points: 5,
+      title: 'Comparing crew calendars for a Friday handover',
+      text: `We tried Juniper Calendar, ${COMPETITORS[0]} and ${COMPETITORS[1]} with two crews. Has anyone kept both crews on the same calendar?` },
+    { slug: 'print-a-crew-calendar', author: 'leila_route', hours: 8 * 24, points: 3,
+      title: 'Printing the crew calendar for a cover dispatcher',
+      text: `Our cover dispatcher tried Juniper Calendar and ${COMPETITORS[0]}. The paper copy still helps when we hand over the early shift.` },
+    { slug: 'split-a-crew-calendar', author: 'devon_dispatch', hours: 15 * 24, points: 2,
+      title: 'Splitting the crew calendar by service area',
+      text: `We tried ${COMPETITORS[1]} for the north route. What do other two-crew shops do?` },
   ]
   for (const thread of threads) {
     const published = now - thread.hours * HOUR

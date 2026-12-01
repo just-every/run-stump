@@ -42,7 +42,7 @@ export function routesFor(findVenue: ReturnType<typeof venueFinder>, finding: Fi
   return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }
 }
 
-type FindingAddress = Pick<Finding, 'source' | 'source_ref' | 'url'>
+type FindingAddress = Pick<Finding, 'source_ref' | 'url'> & { source: Finding['source'] | 'brand24' }
 const pathOf = (url: URL) => (isRedditHost(url.hostname) ? url.pathname.toLowerCase() : url.pathname).replace(/\/+$/, '')
 
 /** Match the finding's own address first, with the feed or instance as a fallback. */
