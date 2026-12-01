@@ -16,6 +16,7 @@ export default async function prepare() {
   const id = randomUUID()
   return { values: {
     invitee: `synthetic-stump-${id}@example.com`,
+    campaign_slug: `synthetic-release-${id}`,
     venue_url: `https://synthetic-stump-${id}.example/forum`,
     venue_handle: `synthetic-${id.slice(0, 8)}`,
     slack_webhook: `https://hooks.slack.com/services/T${randomBytes(4).toString('hex')}/B${randomBytes(4).toString('hex')}/${randomBytes(12).toString('hex')}`,

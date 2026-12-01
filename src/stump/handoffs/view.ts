@@ -5,6 +5,7 @@
 import { shortContent } from './link-content.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { readRules, tagOwnLinks, type StoredRules } from '../links/index.ts'
+import { campaignLinkTags } from '../links/tag.ts'
 import { tagLinks } from '../lib/text/index.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { handoffRecord, historyOf, type HandoffRecord, type HandoffRow } from './model.ts'
@@ -24,9 +25,10 @@ export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]
   const out: HandoffRecord[] = []
   for (const row of rows) {
     const venue = venues.get(row.venue_id)!
-    const draft = row.draft_text === null ? null : await tagOwnLinks(ctx.db, { text: row.draft_text, route: 'handoff', source: venue.platform ?? venue.name, campaign: row.campaign, content: shortContent(row.id) })
+    const tags = await campaignLinkTags(ctx.db, 'handoff', row.id, row.campaign)
+    const draft = row.draft_text === null ? null : await tagOwnLinks(ctx.db, { text: row.draft_text, route: 'handoff', source: venue.platform ?? venue.name, ...tags, content: shortContent(row.id) }, rules)
     const product = row.product_id ? products.get(row.product_id) : undefined
-    const link = row.show_hn ? null : productLink(row, venue, product ? JSON.parse(product.urls) as string[] : [], rules)
+    const link = row.show_hn ? null : productLink(row, venue, product ? JSON.parse(product.urls) as string[] : [], rules, tags)
     const item = row.item_id ? items.get(row.item_id) : undefined
     // Who wrote the draft: a draft generated with the person's voice guide is in their voice; any other is the preparer's words.
     const drafted = row.draft_text === null ? null : { ai: !!item?.ai, in_voice: !!item?.ai?.fields_sent?.includes('voice'), by: { person_id: row.created_by, name: people.get(row.created_by) ?? null } }
@@ -40,10 +42,10 @@ export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]
  * paste: the product's first link on a company domain, else the company's own site. None where
  * the venue does not allow links, or with no company domain to tag.
  */
-function productLink(row: HandoffRow, venue: VenueRow, urls: string[], rules: StoredRules | null): string | null {
+function productLink(row: HandoffRow, venue: VenueRow, urls: string[], rules: StoredRules | null, tags: { campaign: string; replaceCampaign: boolean }): string | null {
   if (String(rulesOf(venue).links?.value ?? '') === 'banned' || !rules?.own_domains.length) return null
   for (const url of [...urls, `https://${rules.own_domains[0]}/`]) {
-    const tagged = tagLinks(url, rules, { source: venue.platform ?? venue.name, route: 'handoff', campaign: row.campaign ?? '', content: shortContent(row.id) }).links[0]
+    const tagged = tagLinks(url, rules, { source: venue.platform ?? venue.name, route: 'handoff', ...tags, content: shortContent(row.id) }).links[0]
     if (tagged?.own) return tagged.tagged
   }
   return null

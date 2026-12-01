@@ -1,9 +1,10 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
+import * as campaigns from '../campaigns/store.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
-import { EDITORS, EVERYONE } from '../people/roles.ts'
+import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { moveItem, pauseFor, type ItemState } from '../items/state.ts'
 import { approvalLine } from '../publish/evidence.ts'
 import { readItem } from '../publish/items.ts'
@@ -44,6 +45,12 @@ async function releasable(ctx: ActionContext, args: Args) {
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
 const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
+const campaignId = { type: 'string', minLength: 1, maxLength: 64 }
+const campaignDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
+const campaignText = { type: 'string', minLength: 1, maxLength: 120 }
+const campaignTarget = (args: Args) => ({ kind: 'campaign', id: String(args.campaign_id) })
+const readCampaign = (args: Args, ctx: ActionContext) => campaigns.read(ctx.db, String(args.campaign_id))
+const standard = (measure: number) => [{ class: 'standard' as const, facts: { measure } }]
 
 interface Scope { scope: 'all' | 'account'; account_id: string | null }
 async function scopeOf(args: Args, ctx: ActionContext): Promise<Scope & { label: string }> {
@@ -133,9 +140,9 @@ export const calendarTools: StumpTool[] = [{
     },
   },
 }, {
-  name: 'stump.calendar.plan', title: 'Plan the calendar and queue',
-  description: 'Read scheduled, handed-off and posted items for a date range, keep each account\'s queue slots, queue an item, or release imported posts.',
-  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
+  name: 'stump.calendar.plan', title: 'Plan the calendar, queue and campaigns',
+  description: 'Read the calendar, manage queue slots, release imported posts, and group posts, pitches, hand-offs and launches into campaigns with recorded results.',
+  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   actions: {
     range: {
       roles: EVERYONE, read: true,
@@ -147,6 +154,79 @@ export const calendarTools: StumpTool[] = [{
       required: ['from', 'to'],
       classify: () => [{ class: 'standard', facts: { measure: 0 } }],
       run: calendarRange,
+    },
+    campaign_create: {
+      roles: EDITORS,
+      properties: { name: campaignText, product_id: campaignId, goal: { type: 'string', minLength: 1, maxLength: 1000 },
+        starts_on: campaignDate, ends_on: campaignDate, utm_campaign: campaignText },
+      required: ['name', 'product_id', 'goal', 'starts_on', 'ends_on', 'utm_campaign'],
+      classify: () => standard(1),
+      summary: args => ({ target: { name: String(args.name) } }),
+      run: (args, ctx) => campaigns.create(ctx, args),
+    },
+    campaign_list: {
+      roles: READERS, read: true,
+      classify: () => standard(0),
+      run: (_args, ctx) => campaigns.list(ctx.db),
+    },
+    campaign_get: {
+      roles: READERS, read: true,
+      properties: { campaign_id: campaignId }, required: ['campaign_id'],
+      classify: () => standard(0),
+      target: campaignTarget,
+      async run(args, ctx) { return campaigns.workspace(ctx.db, await readCampaign(args, ctx)) },
+    },
+    campaign_candidates: {
+      roles: EDITORS, read: true,
+      properties: { campaign_id: campaignId, q: { type: 'string', maxLength: 150 } }, required: ['campaign_id'],
+      classify: () => standard(0),
+      target: campaignTarget,
+      async run(args, ctx) { return campaigns.candidates(ctx.db, await readCampaign(args, ctx), String(args.q ?? '')) },
+    },
+    campaign_add: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId, member_id: campaignId, member_kind: { enum: ['item', 'handoff'] } },
+      required: ['campaign_id', 'member_id', 'member_kind'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, items: [String(args.member_id)] }
+      },
+      async run(args, ctx) {
+        return campaigns.add(ctx, await readCampaign(args, ctx), args.member_kind as 'item' | 'handoff', String(args.member_id))
+      },
+    },
+    campaign_archive: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId }, required: ['campaign_id'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name } }
+      },
+      async run(args, ctx) { return campaigns.archive(ctx, await readCampaign(args, ctx)) },
+    },
+    campaign_launch_create: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId, name: campaignText, planned_on: campaignDate },
+      required: ['campaign_id', 'name', 'planned_on'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, items: [`${args.name} on ${args.planned_on}`] }
+      },
+      async run(args, ctx) { return campaigns.createLaunch(ctx, await readCampaign(args, ctx), args) },
+    },
+    campaign_launch_state: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId, launch_id: campaignId, launch_state: { enum: campaigns.LAUNCH_STATES } },
+      required: ['campaign_id', 'launch_id', 'launch_state'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, items: [`Change launch ${args.launch_id} to ${args.launch_state}`] }
+      },
+      async run(args, ctx) { return campaigns.setLaunchState(ctx, await readCampaign(args, ctx), args) },
     },
     set_slots: {
       roles: EDITORS,

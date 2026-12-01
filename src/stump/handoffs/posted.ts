@@ -6,6 +6,7 @@ import { shortContent } from './link-content.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { tagOwnLinks } from '../links/index.ts'
+import { campaignLinkTags } from '../links/tag.ts'
 import { readPerson } from '../people/store.ts'
 import { annotateLedgerEntry } from '../stack/index.ts'
 import { memberOf } from '../venues/members.ts'
@@ -101,8 +102,9 @@ export async function record(args: Args, ctx: ActionContext) {
   const person = (await readPerson(ctx.db, row!.person_id))!, now = ctx.now()
   const prepared = row!.agent ? JSON.parse(row!.agent) as { id: string; name: string } : null
   const agent = ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : prepared
-  // The text as posted: read back where the network shows it, else what the person posted, with the company's own links tagged for the hand-off route.
-  const text = postedText ?? await tagOwnLinks(ctx.db, { text: ownWords ?? row!.draft_text!, route: 'handoff', source: venue.platform ?? venue.name, campaign: row!.campaign, content: shortContent(row!.id) })
+  // Prefer the network's read-back text, then the person's own words, then the tagged draft.
+  const text = postedText ?? ownWords ?? await tagOwnLinks(ctx.db, { text: row!.draft_text!, route: 'handoff', source: venue.platform ?? venue.name,
+    ...await campaignLinkTags(ctx.db, 'handoff', row!.id, row!.campaign), content: shortContent(row!.id) })
   const item = row!.item_id ? await ctx.db.prepare('SELECT revision,claims_used FROM stump_items WHERE id=?').bind(row!.item_id).first<{ revision: number; claims_used: string }>() : null
   const ledgerId = crypto.randomUUID(), postedAt = checked.posted_at ?? now
   const [, updated] = await ctx.db.batch([
