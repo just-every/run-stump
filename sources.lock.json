@@ -3574,7 +3574,7 @@
       "executable": false
     },
     "src/routes/app.listening.tsx": {
-      "sha256": "4cb9be64b7232ad1fab8f92477af603cf743eac9e305450af8acff4eec7e5cc6",
+      "sha256": "bc2e3288af99c2fe642c3e4c180ca0deabb8e65d979326a0310f8bafb3d04d66",
       "executable": false
     },
     "src/routes/app.pause.tsx": {
@@ -4190,7 +4190,7 @@
       "executable": false
     },
     "src/stump/lib/discovery/screen.ts": {
-      "sha256": "2faa98554d9b8c8d62d08144271573b52168487e632fa2ca6ed8d1fc2a2d4a01",
+      "sha256": "46b9c32447cbcb6d91800a12e0fea812aa39dff741194beb1f383cef481be80a",
       "executable": false
     },
     "src/stump/lib/discovery/slack.ts": {
@@ -4946,7 +4946,7 @@
       "executable": false
     },
     "tests/stump/watch-edge.mjs": {
-      "sha256": "7fc9d92b92e4b3b3849688987cc89e0d378e3696d6d6e89da5174efc82dbddac",
+      "sha256": "c712d335a8df3a14e4c11f23be9ea5b4249aa777766cd0ff2187de01ff8b75da",
       "executable": false
     },
     "tests/stump/watches.test.mjs": {

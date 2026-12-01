@@ -138,7 +138,9 @@ export function screenFindings(findings: Finding[], spec: ScreenSpec): ScreenRes
       dropped.push({ finding: f, reason: 'blocked' })
       continue
     }
-    const m = matchTerms(terms, { title: f.title, text: f.text, links: f.links.join('\n'), transcript: undefined })
+    // A Stack Exchange answer displays its parent question's title. Match the answer's own text.
+    const title = f.source === 'stackexchange' && f.kind === 'answer' ? '' : f.title
+    const m = matchTerms(terms, { title, text: f.text, links: f.links.join('\n'), transcript: undefined })
     // A none-term in the title, text or links always drops the finding. A transcript finding is exempt
     // only from missing positive terms: those were matched in the transcript at fetch time, and the
     // transcript text is not kept on the finding.

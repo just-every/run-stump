@@ -75,7 +75,7 @@ function Listening() {
       {none ? mayEdit && !setAside
         ? <div className="st-card st-listen-first"><Editor role={role} onDone={async id => { await reload(); choose(id) }} onCancel={() => setSetAside(true)} /></div>
         : <Empty title="No watches yet" actions={mayEdit ? <button className="st-button primary" type="button" onClick={() => setSetAside(false)}>+ New watch</button> : undefined}>
-          A watch follows Hacker News, feeds, Bluesky and Mastodon for threads you could answer.</Empty> : null}
+          A watch follows Hacker News, feeds, Bluesky, Mastodon and Stack Exchange for threads you could answer.</Empty> : null}
       {watches.data && !none ? <div className="st-listen-grid">
         <div className="st-card" aria-label="Your watches">
           <h2>Your watches</h2>
@@ -120,8 +120,8 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     await onChange()
   }
   const failing = watch.last_error
-  // Each thread is listed once, at its best finding's rank, saying how many more findings it holds; a finding opened by its
-  // own link (an alert's) is always listed.
+  // Group findings by thread, with their best finding first. Stack Exchange questions and answers
+  // each have a separate post link. A finding opened by its own link is always listed.
   const threads: Array<{ finding: FindingView; more: number }> = []
   const listed = new Map<string, { finding: FindingView; more: number }>()
   for (const finding of data?.items ?? []) {
@@ -367,7 +367,7 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
         <strong>Stack Exchange questions and answers</strong>
         {draft.stackExchange.map((row, index) => <div className="st-form" key={index}>
           <label className="st-field">API site name<input value={row.site} placeholder="stackoverflow" required maxLength={100} onChange={event => set('stackExchange', draft.stackExchange.map((item, at) => at === index ? { ...item, site: event.target.value } : item))} autoComplete="off" /></label>
-          <label className="st-field">Tags, comma separated<input value={row.tags} placeholder="crm" onChange={event => set('stackExchange', draft.stackExchange.map((item, at) => at === index ? { ...item, tags: event.target.value } : item))} autoComplete="off" /></label>
+          <label className="st-field">Require tags, comma separated<input value={row.tags} placeholder="crm" onChange={event => set('stackExchange', draft.stackExchange.map((item, at) => at === index ? { ...item, tags: event.target.value } : item))} autoComplete="off" /></label>
           <button className="st-button" type="button" onClick={() => set('stackExchange', draft.stackExchange.filter((_, at) => at !== index))}>Remove site</button>
         </div>)}
         <div><button className="st-button" type="button" onClick={() => set('stackExchange', [...draft.stackExchange, { site: '', tags: '' }])}>Add a Stack Exchange site</button></div>

@@ -109,7 +109,7 @@ export function watchEdge({ webhookSecret }) {
   })
   const stackSites = new Map([
     ['stackoverflow', [
-      question('stackoverflow.com', 10, 'How do I import Orbit records?', ['crm', 'csv'], 1),
+      question('stackoverflow.com', 10, 'How do I import Orbit records?', ['crm', 'csv'], 2),
       question('stackoverflow.com', 11, 'What is a reliable export format?', ['crm'], 1),
       question('stackoverflow.com', 12, 'How do I deploy Orbit?', ['devops']),
       question('stackoverflow.com', 13, 'How do I export contacts?', ['crm']),
@@ -117,7 +117,7 @@ export function watchEdge({ webhookSecret }) {
     ['superuser', [question('superuser.com', 10, 'Where does Orbit store exports?', ['crm'])]],
     ['serverfault', [question('serverfault.com', 10, 'Where are Orbit backups?', ['crm'])]],
   ])
-  const answers = [answer(10, 21, 'Orbit can import a CSV.'), answer(11, 22, 'We export Orbit data as CSV.')]
+  const answers = [answer(10, 21, 'Orbit can import a CSV.'), answer(11, 22, 'We export Orbit data as CSV.'), answer(10, 24, 'I save a backup first.')]
   function stackExchange(request, url) {
     const params = url.searchParams
     const site = params.get('site'), q = params.get('q')?.toLowerCase()
