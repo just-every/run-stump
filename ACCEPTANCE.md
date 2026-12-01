@@ -2757,8 +2757,8 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-005, BASE
 3. Narrowing a person's grants to one company account computes access that narrows, and turning sign-off off for an account computes access that widens.
 4. A call that would widen the calling agent's own grant, its sponsor's role or its sponsor's delegation returns `self_escalation` and changes nothing, under every company policy.
 
-**Evidence.** `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set; held-out acceptance A22
-**Gap.** Delegation, per-account grants and sign-off (parts of points 1 and 3) are not built.
+**Evidence.** `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set, signoff-set and refusal self-signoff; held-out acceptance A22
+**Gap.** Delegation and per-account grants (parts of points 1 and 3) are not built.
 
 #### STUMP-SURFACE-008 — Destructive and live
 

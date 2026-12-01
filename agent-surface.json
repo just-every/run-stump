@@ -44,7 +44,8 @@
   ],
   "resources": [],
   "escalations": [
-    {"id": "self-invite", "tool": "stump.team.manage", "args": {"action": "invite", "email": {"$sponsor": "email"}, "display_name": "Synthetic sponsor", "role": "admin", "connection": "employee"}}
+    {"id": "self-invite", "tool": "stump.team.manage", "args": {"action": "invite", "email": {"$sponsor": "email"}, "display_name": "Synthetic sponsor", "role": "admin", "connection": "employee"}},
+    {"id": "self-signoff", "tool": "stump.team.signoff", "args": {"action": "set", "account_id": {"$from": "finish-x", "pointer": "/account/id"}, "steps": [{"person_ids": [{"$sponsor": "id"}], "mode": "one"}]}}
   ],
   "spend": {"none": true},
   "witness": {"tool": "stump.ledger.search", "args": {"action": "search"}},
