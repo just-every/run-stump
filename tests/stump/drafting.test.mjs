@@ -131,7 +131,7 @@ test('an avoided word and an image without alt text keep an item from ready, eac
   assert.equal(word.body.code, 'checks_failed'); assert.deepEqual(word.body.words, ['revolutionary'])
   ok(await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: item.id, expected_revision: 1, text: 'The new booking screen.' }))
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=='
-  const media = ok(await app.action('owner', 'stump.items.media', { action: 'attach', item_id: item.id, file: { name: 'screen.png', type: 'image/png', base64: png } })).media
+  const media = ok(await app.action('owner', 'stump.items.media', { action: 'attach', item_id: item.id, file: { name: 'screen.png', type: 'image/png', base64: png }, rights: 'company' })).media
   const alt = await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: item.id })
   assert.equal(alt.body.code, 'checks_failed'); assert.ok(alt.body.flags.some(flag => flag.code === 'alt_text_missing' && flag.media_id === media.id))
   ok(await app.action('owner', 'stump.items.media', { action: 'set_alt', media_id: media.id, alt: 'The weekly booking screen.' }))

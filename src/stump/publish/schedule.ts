@@ -5,6 +5,7 @@ import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { heldForImport, moveItem, pauseFor, type ItemState, type Mover } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
 import { checkDraft, loadBrand } from '../drafting/check.ts'
+import { imageFlags } from '../media/store.ts'
 import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
@@ -151,12 +152,16 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (step) refuse('held', { item_id: row.id, ...step })
   const checked = await checkedFor(ctx, stored, account)
   if (checked) row = { ...stored, flags: checked.flags }
-  const flagged = blockingFlags(row)
-  if (flagged.length && !options.holdFlagged) refuse('item_flagged', { item_id: row.id, flag: flagged[0]!.code, flags: flagged })
   // The checks see the text as it will go out, own links tagged (STUMP-LINK-001).
   const due = await sendable(ctx.db, row, account)
-  const missingAlt = due.media.find(media => !media.alt?.trim())
-  if (missingAlt) refuse('alt_text_missing', { item_id: row.id, media_id: missingAlt.id })
+  const missingMedia = due.media.flatMap(imageFlags)
+  if (missingMedia.length && options.holdFlagged) row = { ...row, flags: JSON.stringify([...blockingFlags(row), ...missingMedia]) }
+  const flagged = blockingFlags(row)
+  if (flagged.length && !options.holdFlagged) refuse('item_flagged', { item_id: row.id, flag: flagged[0]!.code, flags: flagged })
+  if (missingMedia.length && !options.holdFlagged) {
+    const first = missingMedia[0]!
+    refuse(first.code, { item_id: row.id, media_id: first.media_id, name: first.name })
+  }
   const publisher = publishers[account.network]
   if (!publisher) refuse('network_unsupported', { network: account.network })
   const slots = await ctx.db.prepare('SELECT time_zone FROM stump_queue_slots WHERE account_id=?').bind(account.id).first<{ time_zone: string }>()

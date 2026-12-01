@@ -1,8 +1,9 @@
 import type { AccountRow } from '../accounts/store.ts'
 import type { StumpEnv } from '../env.ts'
 import type { XPriceTable } from '../lib/x/index.ts'
+import type { ImageDetails } from '../media/store.ts'
 
-export interface Media { id: string; name: string; type: string; size: number; alt: string | null; bytes: Uint8Array }
+export interface Media extends ImageDetails { id: string; name: string; type: string; size: number; bytes: Uint8Array }
 
 /** A scheduled item as the scheduler hands it to a network's publisher: the exact revision it claimed. */
 export interface DueItem {

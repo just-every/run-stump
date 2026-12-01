@@ -4,6 +4,7 @@
 // result, and stores its outcome in the item's flags as {code, blocking, ...facts}.
 import { bannedAct, checkClaims, checkDisclosure, claimsUsed, extractMentions, screenDraftForVenue, type ClaimFinding, type MentionSet } from '../lib/claims/index.ts'
 import { countText, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
+import { imageFlags, itemImages, type Image } from '../media/store.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
@@ -73,13 +74,6 @@ function venueHold(venue: VenueRow, draft: Draft): CheckResult['venue_hold'] {
   return hold ? { ...hold, venue_id: venue.id, venue_name: venue.name } : null
 }
 
-/** Attached media without alt text: each one stops the item until its alt text is set (STUMP-PUBLISH-002.5). */
-async function mediaWithoutAlt(db: D1Database, itemId: string | undefined) {
-  if (!itemId) return []
-  const rows = await db.prepare("SELECT id,name,type FROM stump_media WHERE item_id=? AND (alt IS NULL OR trim(alt)='') ORDER BY created_at,id").bind(itemId).all<{ id: string; name: string; type: string }>()
-  return rows.results
-}
-
 /** Every company and product name the brand profile knows: what makes "we" and "our" a disclosure. */
 export const brandTerms = (brand: Brand) => [...new Set([...brand.company_names, ...brand.products.flatMap(product => [product.name, ...product.other_names])].filter(Boolean))]
 
@@ -129,10 +123,10 @@ export function countDraft(draft: Pick<Draft, 'network' | 'text' | 'parts'>): { 
  * an agent submitting the same item get the same result (STUMP-BRAND-004.5,
  * STUMP-TRUTH-004.5): nothing here reads who is asking.
  */
-export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, person: StumpPerson | null, now: number): Promise<CheckResult> {
+export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, person: StumpPerson | null, now: number, projectedImages?: Image[]): Promise<CheckResult> {
   const text = itemText(draft)
-  const [account, venue, unlabelled] = await Promise.all([draft.account_id ? readAccount(db, draft.account_id) : null, draft.venue_id ? readVenue(db, draft.venue_id) : null,
-    mediaWithoutAlt(db, draft.id)])
+  const [account, venue, images] = await Promise.all([draft.account_id ? readAccount(db, draft.account_id) : null, draft.venue_id ? readVenue(db, draft.venue_id) : null,
+    projectedImages ?? (draft.id ? itemImages(db, draft.id).all<Image>().then(result => result.results) : [])])
   const network = draft.network ?? account?.network ?? null
   const flags: Flag[] = []
 
@@ -172,8 +166,8 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   if (disclosure.status === 'missing') flags.push({ code: 'disclosure_missing', blocking: true, rule: 'D-2', because: disclosure.because, connection: person?.connection ?? null, ...(venueDisclosureLine(venue) ? { venue_line: venueDisclosureLine(venue) } : {}) })
   if (disclosure.status === 'below_cut') flags.push({ code: 'disclosure_below_cut', blocking: true, rule: 'D-2', cut, network })
 
-  // An image without alt text (STUMP-PUBLISH-002.5).
-  for (const media of unlabelled) flags.push({ code: 'alt_text_missing', blocking: true, media_id: media.id, name: media.name, type: media.type })
+  // Alt text and documented rights are required for each image (STUMP-BRAND-005).
+  flags.push(...images.flatMap(imageFlags))
 
   // The venue's rules where the item is aimed: outside its promotion thread, a link where links are banned,
   // or the company's account where only members post (D-3). The flag has the venue register's shape.

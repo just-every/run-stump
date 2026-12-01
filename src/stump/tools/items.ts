@@ -3,10 +3,9 @@ import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
-import { loadBrand } from '../drafting/check.ts'
-import { prepareSave, readItem as readDraft, storeCheck } from '../drafting/items.ts'
-import { parse } from '../drafting/records.ts'
 import { moveItem, pauseFor } from '../items/state.ts'
+import { attachImage, imageUsage, listImages, updateImage, uploadImage } from '../media/library.ts'
+import { IMAGE_TYPES, RIGHTS } from '../media/store.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
 import { approvalLine } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
@@ -22,9 +21,13 @@ import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, m
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const at = { type: 'string', minLength: 10, maxLength: 40 }
 const TOOL = 'stump.items.schedule'
-const MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-/** A D1 row holds about 2 MB; an image stays under it. */
-const MEDIA_MAX_BYTES = 1_900_000
+const file = { type: 'object', additionalProperties: false, required: ['name', 'type', 'base64'],
+  properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES },
+    base64: { type: 'string', minLength: 4, maxLength: 2_600_000 } } }
+const alt = { type: 'string', maxLength: 2000 }
+const mediaDetails = { alt, rights: { enum: [...RIGHTS] }, rights_note: { type: 'string', maxLength: 2000 } }
+const mediaWrite = () => [{ class: 'standard' as const, facts: { measure: 1 } }]
+const mediaTarget = (args: Args) => ({ kind: 'media', id: String(args.media_id) })
 
 /** What an approver sees and approves: each post's words, revision and content, so an edit before the approval runs asks again. */
 const summary = async (plans: Plan[], verb: string) => ({
@@ -33,6 +36,7 @@ const summary = async (plans: Plan[], verb: string) => ({
 })
 /** The revision a call on one item names. */
 const itemRevision = async (args: Args, ctx: ActionContext) => (await item(ctx, args.item_id)).revision
+const attachment = { roles: CONTRIBUTORS, classify: mediaWrite, revision: itemRevision, target: (args: Args) => ({ kind: 'item', id: String(args.item_id) }) }
 /** The master's revision a schedule_master call names. */
 async function masterRevision(args: Args, ctx: ActionContext) {
   const row = await ctx.db.prepare('SELECT revision FROM stump_masters WHERE id=?').bind(String(args.master_id)).first<{ revision: number }>()
@@ -88,28 +92,6 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
     }
   }
   return { plans, held }
-}
-
-/**
- * A change to an item's media is an edit (STUMP-SURFACE-009): the media write and a new
- * revision of the item's words land together, so an item that was ready, scheduled or
- * paused returns to draft with its approval cleared, and what it waited on is asked
- * for again. The item's stored check then reads the media as it is now
- * (STUMP-PUBLISH-002.5). Answers the item as saved.
- */
-async function mediaEdit(ctx: ActionContext, itemId: string, change: (revision: number) => D1PreparedStatement, reason: string): Promise<FullItemRow> {
-  const row = await readDraft(ctx, itemId)
-  if (row.person_id !== ctx.person.id && !EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: itemId })
-  const saved = await prepareSave(ctx, await loadBrand(ctx.db), row, { text: (row.text as string | null) ?? null, parts: parse<string[] | null>(row.parts, null) }, reason)
-  const [written, update] = await ctx.db.batch([change(Number(row.revision)), ...saved.statements])
-  if (!written!.meta.changes || !update!.meta.changes) {
-    const current = await readItem(ctx.db, itemId)
-    refuse('revision_conflict', { item_id: itemId, current_revision: current?.revision ?? null })
-  }
-  const next = (await readItem(ctx.db, itemId))!
-  await storeCheck(ctx, { ...next })
-  ctx.emit('item.saved', `stump://items/${itemId}`, { revision: saved.revision })
-  return (await readItem(ctx.db, itemId))!
 }
 
 export const itemTools: StumpTool[] = [{
@@ -215,51 +197,37 @@ export const itemTools: StumpTool[] = [{
     },
   },
 }, {
-  name: 'stump.items.media', title: 'Attach media with alt text',
-  description: 'Attach an image to an item with its alt text, or change an image\'s alt text. An image without alt text keeps its item from being scheduled.',
-  scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005'],
+  name: 'stump.items.media', title: 'Company image library',
+  description: 'Upload and reuse company images, record alt text and rights, and see where an image was used.',
+  scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-BRAND-005'],
   actions: {
+    list: {
+      roles: CONTRIBUTORS, read: true, properties: { offset: { type: 'integer', minimum: 0, maximum: 1_000_000 } },
+      classify: () => [], run: (args, ctx) => listImages(ctx.db, Number(args.offset ?? 0)),
+    },
+    get: {
+      roles: CONTRIBUTORS, read: true, properties: { media_id: id }, required: ['media_id'],
+      classify: () => [], target: mediaTarget, run: (args, ctx) => imageUsage(ctx.db, String(args.media_id)),
+    },
+    upload: {
+      roles: EDITORS, properties: { file, ...mediaDetails }, required: ['file'],
+      classify: mediaWrite, run: uploadImage,
+    },
+    attach_saved: {
+      ...attachment, properties: { item_id: id, media_id: id }, required: ['item_id', 'media_id'],
+      run: (args, ctx) => attachImage(args, ctx, true),
+    },
     attach: {
-      roles: CONTRIBUTORS,
-      properties: { item_id: id, file: { type: 'object', additionalProperties: false, required: ['name', 'type', 'base64'],
-        properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: MEDIA_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 2_600_000 } } },
-        alt: { type: 'string', maxLength: 2000 } },
-      required: ['item_id', 'file'],
-      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
-      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
-      async run(args, ctx) {
-        const file = args.file as { name: string; type: string; base64: string }
-        let bytes: Uint8Array
-        try { bytes = Uint8Array.from(atob(file.base64), char => char.charCodeAt(0)) } catch { refuse('invalid_arguments', { field: 'file.base64' }) }
-        if (!bytes.byteLength) refuse('invalid_arguments', { field: 'file.base64' })
-        if (bytes.byteLength > MEDIA_MAX_BYTES) refuse('media_too_large', { size: bytes.byteLength, limit: MEDIA_MAX_BYTES })
-        const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-        const mediaId = crypto.randomUUID(), alt = typeof args.alt === 'string' && args.alt.trim() ? args.alt.trim() : null
-        const row = await mediaEdit(ctx, String(args.item_id), revision => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
-          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=?)`)
-          .bind(mediaId, String(args.item_id), file.name, file.type, bytes.byteLength, sha, bytes, alt, ctx.person.id, ctx.now(), String(args.item_id), revision), 'image attached')
-        return { media: { id: mediaId, item_id: row.id, name: file.name, type: file.type, size: bytes.byteLength, sha256: sha, alt }, item: await itemView(ctx.db, row) }
-      },
+      ...attachment, properties: { item_id: id, file, ...mediaDetails }, required: ['item_id', 'file'],
+      run: (args, ctx) => attachImage(args, ctx, false),
     },
     set_alt: {
-      roles: CONTRIBUTORS,
-      properties: { media_id: id, alt: { type: 'string', maxLength: 2000 } }, required: ['media_id', 'alt'],
-      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
-      target: args => ({ kind: 'media', id: String(args.media_id) }),
-      async run(args, ctx) {
-        const media = await ctx.db.prepare('SELECT m.id,m.item_id,m.name,m.type,m.size,i.person_id FROM stump_media m LEFT JOIN stump_items i ON i.id=m.item_id WHERE m.id=?')
-          .bind(String(args.media_id)).first<{ id: string; item_id: string | null; name: string; type: string; size: number; person_id: string | null }>()
-        if (!media) refuse('not_found', { media_id: String(args.media_id) })
-        if (media.person_id !== ctx.person.id && !EDITORS.includes(ctx.person.role)) refuse('forbidden', { media_id: media.id })
-        const alt = String(args.alt).trim() || null
-        if (!media.item_id) {
-          await ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=?').bind(alt, media.id).run()
-          return { media: { id: media.id, item_id: null, name: media.name, type: media.type, size: media.size, alt } }
-        }
-        const row = await mediaEdit(ctx, media.item_id, revision => ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=?)')
-          .bind(alt, media.id, media.item_id, revision), 'alt text changed')
-        return { media: { id: media.id, item_id: media.item_id, name: media.name, type: media.type, size: media.size, alt }, item: await itemView(ctx.db, row) }
-      },
+      roles: CONTRIBUTORS, properties: { media_id: id, alt }, required: ['media_id', 'alt'],
+      classify: mediaWrite, target: mediaTarget, run: (args, ctx) => updateImage(args, ctx, true),
+    },
+    set_details: {
+      roles: EDITORS, properties: { media_id: id, ...mediaDetails }, required: ['media_id', 'alt', 'rights', 'rights_note'],
+      classify: mediaWrite, target: mediaTarget, run: (args, ctx) => updateImage(args, ctx, false),
     },
   },
 }]

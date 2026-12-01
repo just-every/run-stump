@@ -219,12 +219,11 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
-        if (row.state === 'ready') return itemView(ctx.db, String(row.id))
         // A held item names what holds it: the venue rule with its source, or the near-duplicate match.
         if (row.state === 'held') refuse('held', heldFields(row.id, parse<Record<string, unknown> | null>(row.hold, null)))
-        if (row.state !== 'draft') refuse('invalid_state', { item_id: row.id, state: row.state })
+        if (row.state !== 'draft' && row.state !== 'ready') refuse('invalid_state', { item_id: row.id, state: row.state })
         const check = await checkRow(ctx, row), now = ctx.now()
-        if (check.duplicates.length || check.venue_hold) {
+        if (row.state === 'draft' && (check.duplicates.length || check.venue_hold)) {
           // Nearly repeats something queued or posted since it was drafted (STUMP-TRUTH-004), or its venue's rules hold it where it is aimed (D-3):
           // held, naming the match or the rule, until it is rewritten or the rule allows it.
           const hold = holdOf(check, String(row.person_id))
@@ -245,6 +244,7 @@ export const draftTools: StumpTool[] = [{
           const words = blocking.filter(flag => flag.code === 'avoid_word').map(flag => flag.word)
           refuse('checks_failed', { item_id: row.id, codes: [...new Set(blocking.map(flag => flag.code))], ...(words.length ? { words: [...new Set(words)] } : {}), flags: blocking })
         }
+        if (row.state === 'ready') return itemView(ctx.db, String(row.id))
         const approvers = ctx.approvers.length ? JSON.stringify(ctx.approvers) : null
         const [update] = await ctx.db.batch([
           ctx.db.prepare("UPDATE stump_items SET state='ready',flags=?,claims_used=?,approved_by=?,updated_at=? WHERE id=? AND state='draft' AND revision=?")

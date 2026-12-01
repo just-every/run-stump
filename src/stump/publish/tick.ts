@@ -3,6 +3,7 @@ import { readAccount, saveFollowers, type AccountRow } from '../accounts/store.t
 import type { StumpEnv } from '../env.ts'
 import { moveItem, NOT_PAUSED, type ItemState, type Mover } from '../items/state.ts'
 import { annotatePosted, recordOutcome, type LedgerItem } from '../ledger/record.ts'
+import { IMAGE_FIELDS, ITEM_IMAGES, imageFlags, type Image } from '../media/store.ts'
 import { outgoing } from './outgoing.ts'
 import { publishers as registered } from './publishers.ts'
 import { agentRuleBroken } from './rules.ts'
@@ -33,8 +34,8 @@ export const holdOwner = (item: Pick<ItemRow, 'scheduled_by' | 'person_id'>) => 
 
 const hold = (owner: string, reason: string, extra: Record<string, unknown> = {}) => JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, ...extra })
 
-export async function mediaOf(db: D1Database, itemId: string): Promise<Media[]> {
-  const rows = (await db.prepare('SELECT id,name,type,size,alt,bytes FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(itemId).all<Omit<Media, 'bytes'> & { bytes: ArrayBuffer | number[] }>()).results
+async function mediaOf(db: D1Database, itemId: string): Promise<Array<Media & Image>> {
+  const rows = (await db.prepare(`SELECT ${IMAGE_FIELDS},m.bytes ${ITEM_IMAGES}`).bind(itemId).all<Image & { bytes: ArrayBuffer | number[] }>()).results
   return rows.map(row => ({ ...row, bytes: row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : Uint8Array.from(row.bytes) }))
 }
 
@@ -72,7 +73,11 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
     if (broken) outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: broken.reason, message: broken.message } }
     else {
       try {
-        outcome = await publisher.publish(await sendable(db, row, account), { db, env, account, prices: await xPrices(db), now: () => Date.now() })
+        const due = await sendable(db, row, account)
+        const flag = due.media.flatMap(imageFlags)[0]
+        outcome = flag
+          ? { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: flag.code, message: `Check the alt text and rights for ${flag.name}.` } }
+          : await publisher.publish(due, { db, env, account, prices: await xPrices(db), now: () => Date.now() })
       } catch (error) {
         // An exception after a request left may hide a post that went out: never retry it blindly (D-5).
         outcome = { state: 'uncertain', error: { code: 'publisher_error', message: error instanceof Error ? error.message : 'The publisher failed.' } }

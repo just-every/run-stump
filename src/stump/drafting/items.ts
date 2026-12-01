@@ -6,6 +6,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
+import { itemImages, type Image } from '../media/store.ts'
 import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
@@ -109,6 +110,8 @@ export async function insertItems(ctx: ActionContext, items: NewItem[], before: 
 /** What a save writes: the text, and, when the item is aimed again, its venue, product and the routes the venue allows. */
 export interface SaveNext {
   text: string | null; parts: string[] | null; differs_from_master?: 0 | 1
+  media?: Image[]
+  mediaWrite?: { id: string; version: string }
   aim?: { venue_id: string | null; product_id: string | null; routes: string[] }
 }
 
@@ -124,7 +127,7 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const routes = next.aim ? JSON.stringify(next.aim.routes) : row.routes ?? '[]'
   const draft: Draft = draftOf(aimed, next)
   const person = await readPerson(ctx.db, draft.person_id), now = ctx.now()
-  const check = await checkDraft(ctx.db, brand, draft, person, now)
+  const check = await checkDraft(ctx.db, brand, draft, person, now, next.media)
   // An imported post keeps waiting for the person's release through a rewrite; its flags name what the release will meet.
   const importing = heldForImport(row)
   const state = importing ? current : nextState(current, check, true)
@@ -134,14 +137,16 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const unscheduled = state !== current && ['scheduled', 'paused'].includes(current)
   const statements = [
     ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
-      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=? WHERE id=? AND revision=?`)
+      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=? WHERE id=? AND revision=? AND state=?
+      ${next.mediaWrite ? 'AND EXISTS(SELECT 1 FROM stump_media WHERE id=? AND version=?)' : ''}`)
       .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? row.hold : holdOf(check, draft.person_id),
-        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, row.id, row.revision),
+        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, row.id, row.revision, current,
+        ...(next.mediaWrite ? [next.mediaWrite.id, next.mediaWrite.version] : [])),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
     ...(state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
-      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_item_revisions WHERE item_id=? AND revision=? AND at=?)`)
-      .bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : reason, now, row.id, revision, now)] : []),
+      SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`)
+      .bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : reason, now)] : []),
   ]
   return { statements, check, state, revision }
 }
@@ -164,7 +169,7 @@ export async function itemView(db: D1Database, id: string) {
   const [items, history, media, revisions] = await db.batch([
     db.prepare('SELECT * FROM stump_items WHERE id=?').bind(id),
     db.prepare('SELECT from_state,to_state,person_id,agent_id,reason,at FROM stump_item_history WHERE item_id=? ORDER BY at,id').bind(id),
-    db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
+    itemImages(db, id),
     db.prepare('SELECT revision,saved_by,agent_id,at FROM stump_item_revisions WHERE item_id=? ORDER BY revision').bind(id),
   ])
   const row = (items!.results as Row[])[0]

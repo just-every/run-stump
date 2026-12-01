@@ -1,3 +1,4 @@
+import { itemImages, type Image } from '../media/store.ts'
 import type { ItemRow } from './tick.ts'
 
 // The item record every door answers (V1 "Records": Item). Media bytes stay in Stump.
@@ -13,7 +14,7 @@ export interface FullItemRow extends ItemRow {
 export const readItem = (db: D1Database, id: string) => db.prepare('SELECT * FROM stump_items WHERE id=?').bind(id).first<FullItemRow>()
 
 export async function itemView(db: D1Database, row: FullItemRow) {
-  const media = (await db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(row.id).all<{ id: string; name: string; type: string; size: number; alt: string | null }>()).results
+  const media = (await itemImages(db, row.id).all<Image>()).results
   const history = (await db.prepare('SELECT from_state,to_state,person_id,agent_id,reason,at FROM stump_item_history WHERE item_id=? ORDER BY at DESC,id LIMIT 50').bind(row.id)
     .all<{ from_state: string | null; to_state: string; person_id: string | null; agent_id: string | null; reason: string | null; at: number }>()).results
   const parts = (await db.prepare('SELECT part,network_id,url FROM stump_item_parts WHERE item_id=? ORDER BY part').bind(row.id).all<{ part: number; network_id: string; url: string }>()).results

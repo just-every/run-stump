@@ -41,11 +41,16 @@ export async function recordOutcome(db: D1Database, item: LedgerItem, outcome: L
     : { url: outcome.url, network_id: outcome.network_id, text: attempted(item), posted_at: null, confirmation: null,
       hold: outcome.state === 'uncertain' && outcome.hold ? JSON.stringify({ ...outcome.hold, error: outcome.error }) : JSON.stringify({ error: outcome.error }) }
   const existing = await db.prepare("SELECT * FROM stump_ledger WHERE item_id=? AND account_id=? AND route='published'").bind(item.id, item.account_id).first<Record<string, unknown>>()
+  const entryId = existing ? String(existing.id) : crypto.randomUUID()
+  // Only confirmed use belongs in the image's history, including a confirmed
+  // first post of a thread that still has parts left.
+  const media = outcome.url && outcome.network_id ? [db.prepare(`INSERT OR IGNORE INTO stump_ledger_media(ledger_id,media_id)
+    SELECT ?,media_id FROM stump_item_media WHERE item_id=?`).bind(entryId, item.id)] : []
   if (!existing) {
     return [db.prepare(`INSERT INTO stump_ledger(id,item_id,url,network,network_id,venue_id,account_id,person_id,agent,by_label,text,claims,product_id,campaign,route,state,
       confirmation,revision,posted_at,charge_usd,approved_by,hold,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,'published',?,?,?,?,?,?,?,?,?)`)
-      .bind(crypto.randomUUID(), item.id, fields.url, item.network, fields.network_id, item.venue_id, item.account_id, item.person_id, agent ? JSON.stringify(agent) : null, by,
-        fields.text, item.claims_used, item.product_id, item.campaign, outcome.state, fields.confirmation, item.revision, fields.posted_at, charge, approved, fields.hold, now, now)]
+      .bind(entryId, item.id, fields.url, item.network, fields.network_id, item.venue_id, item.account_id, item.person_id, agent ? JSON.stringify(agent) : null, by,
+        fields.text, item.claims_used, item.product_id, item.campaign, outcome.state, fields.confirmation, item.revision, fields.posted_at, charge, approved, fields.hold, now, now), ...media]
   }
   const previous = { state: existing.state, url: existing.url, network_id: existing.network_id, text: existing.text, revision: existing.revision, posted_at: existing.posted_at,
     charge_usd: existing.charge_usd, hold: parse(existing.hold as string | null), by: existing.by_label }
@@ -53,7 +58,8 @@ export async function recordOutcome(db: D1Database, item: LedgerItem, outcome: L
     db.prepare('INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at) VALUES(?,?,?,?,?,?,?,?)')
       .bind(crypto.randomUUID(), existing.id, existing.text, `outcome ${String(existing.state)} then ${outcome.state}`, JSON.stringify(previous), item.person_id, agent?.id ?? null, now),
     db.prepare(`UPDATE stump_ledger SET url=?,network_id=?,agent=?,by_label=?,text=?,state=?,confirmation=?,revision=?,posted_at=?,charge_usd=?,approved_by=?,hold=?,updated_at=? WHERE id=?`)
-      .bind(fields.url, fields.network_id, agent ? JSON.stringify(agent) : null, by, fields.text, outcome.state, fields.confirmation, item.revision, fields.posted_at, charge, approved, fields.hold, now, existing.id),
+      .bind(fields.url, fields.network_id, agent ? JSON.stringify(agent) : null, by, fields.text, outcome.state, fields.confirmation, item.revision, fields.posted_at, charge, approved, fields.hold, now, entryId),
+    ...media,
   ]
 }
 
