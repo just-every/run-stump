@@ -1854,8 +1854,8 @@ Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-
 4. An unknown short path returns 404.
 5. Hits from the known unfurl and bot user agents of X, Slack, LinkedIn and the other services on the bot list are left out of click counts and shown separately.
 
-**Evidence.** `tests/stump/short-links.test.mjs`; `tests/stump/short-links.browser.mjs`; `agent-surface.json` journey steps link-shorten and link-change-destination
-**Gap.** Implemented through Connections, MCP and the public redirect. Full Verify and mutation judgement are pending.
+**Evidence.** `tests/stump/short-links.test.mjs`; `tests/stump/short-links.browser.mjs`; `agent-surface.json` journey steps link-shorten and link-change-destination; local Verify passed at 71a49942e633e21a7467304db8e5231d565b394e
+**Gap.** Point-by-point mutation results remain unrecorded.
 
 #### STUMP-LINK-004 — Link-in-bio page
 
@@ -1872,8 +1872,8 @@ Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-
 6. Hits from unfurlers and preview bots count apart from clicks.
 7. An unknown page path returns 404.
 
-**Evidence.** `tests/stump/bio.test.mjs` (scheduled visibility and invalid dates); `tests/stump/bio.browser.mjs` (publishing and daylight-saving changes); `agent-surface.json` journey steps bio-get, bio-publish and bio-edit
-**Gap.** Stump serves the installation-hosted page. It has no Pane connection for rendering the page through Pane (point 5).
+**Evidence.** `tests/stump/bio.test.mjs` (scheduled visibility, invalid dates and Instagram tags on a fixture account); `tests/stump/bio.browser.mjs` (publishing and daylight-saving changes); `agent-surface.json` journey steps bio-get, bio-publish and bio-edit
+**Gap.** Stump lacks an Instagram account connector for point 1 and a Pane connection for point 5.
 
 #### STUMP-LINK-003 — Signups by post through Vane
 
