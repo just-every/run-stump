@@ -21,6 +21,14 @@ What works today:
 
 ## Run locally
 
+From your current Stump checkout, start that revision:
+
+```sh
+rer dev
+```
+
+For a fresh clone of the published seed:
+
 ```sh
 curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump
 ```
@@ -86,3 +94,7 @@ This checkout pins `@runeditrun/rer` **0.2.141**, Node **22.20.0** and pnpm **10
 ## Adapt Stump to your business
 
 Use the [adaptation guide](docs/adapt-stump.md) to set the app name and color, organize the venue register around a category your team uses, and choose how app hand-offs lapse. The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md) shows all three in a Portland landscaping company's outreach desk.
+
+The [Juniper Legal example](examples/juniper-legal/) adapts Listening for a
+legal practice. Its [guide](ADAPTING.md) follows a category field through the
+app, MCP and CSV, then rehearses an upgrade with existing data.

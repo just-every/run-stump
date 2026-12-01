@@ -274,7 +274,7 @@ Core · published · **partial** · From new · Rules D-7
 
 Core · published · **partial** · From new · Cites BASE-MAIL-001, BASE-OPS-003
 
-**Requirement.** A watch holds its terms (all of, any of, none of, exact phrase), its sources and products, and its alerts: an immediate alert for findings above a relevance the person sets, and a daily or weekly digest at a local time, delivered in the app, by email, in Slack, by push and by signed webhook. Every alert links to its finding. Source filters, team exclusions, block lists and backfill are STUMP-WATCH-013.
+**Requirement.** A watch holds its terms (all of, any of, none of, exact phrase), its sources and products, its optional category and saved polling interval, and its alerts: an immediate alert for findings above a relevance the person sets, and a daily or weekly digest at a local time, delivered in the app, by email, in Slack, by push and by signed webhook. Every alert links to its finding. The watch list can be searched by name or category and exported as CSV. Source filters, team exclusions, block lists and backfill are STUMP-WATCH-013.
 
 **Acceptance.** Through the app, email, Slack and a webhook receiver:
 1. Terms requiring "orbit" and "crm" but not "orbital" match exactly the fixture's expected findings.
@@ -282,8 +282,9 @@ Core · published · **partial** · From new · Cites BASE-MAIL-001, BASE-OPS-00
 3. A daily digest arrives at the person's chosen local time across a US daylight-saving change and lists each finding once.
 4. Muting a watch stops its alerts and keeps collecting findings.
 5. A webhook alert is signed, and a replay has no duplicate effect.
+6. Through the app, API and MCP, set or clear a category, search watches by name or category, and export just the matches with their saved intervals.
 
-**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14
+**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `tests/stump/watches.test.mjs` "a watch category survives edits and filters both the list and the CSV through both doors"; held-out acceptance A14
 **Gap.** Email alerts (part of point 2) and the daily or weekly digest (point 3) are not built.
 
 #### STUMP-WATCH-013 — Watch filters, exclusions and backfill
@@ -2246,7 +2247,7 @@ Core · target · **done** · From new · Cites BASE-DATA-001, BASE-BACKUP-001
 3. Restored accounts read as waiting for their owners to reconnect.
 4. Scheduled items restore paused.
 
-**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.
+**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.; `docs/data.md` "Rehearse an upgrade"
 **Gap.** None.
 
 #### STUMP-DATA-002 — Erasure of a person

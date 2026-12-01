@@ -1,5 +1,6 @@
 import { hnItemId } from '../lib/discovery/hn.ts'
-import { DEFAULT_INTERVAL_MINUTES, type WatchSource } from './model.ts'
+import type { WatchSource } from './model.ts'
+import { DEFAULT_WATCH_INTERVAL } from './cadence.ts'
 import { readWatch } from './store.ts'
 import { rankedFindings } from './findings.ts'
 
@@ -11,7 +12,7 @@ export function showHnWatch(db: D1Database, input: { id: string; title: string; 
   return db.prepare(`INSERT INTO stump_watches(id,name,product_ids,terms,sources,interval_minutes,next_poll_at,created_by,created_at,updated_at)
     SELECT ?,?,?,'{}',?,?,?,?,?,? WHERE EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND ledger_id=?)
     ON CONFLICT(id) DO NOTHING`)
-    .bind(id, input.title, JSON.stringify(input.productId ? [input.productId] : []), JSON.stringify([source]), DEFAULT_INTERVAL_MINUTES,
+    .bind(id, input.title, JSON.stringify(input.productId ? [input.productId] : []), JSON.stringify([source]), DEFAULT_WATCH_INTERVAL,
       input.now, input.personId, input.now, input.now, input.handoffId, input.ledgerId)
 }
 

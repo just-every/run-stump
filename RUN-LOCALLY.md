@@ -12,8 +12,8 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev <owner/repo>
 
 Git is required; rer brings Node and pnpm. Already have Node 22 or later? `npx -y @runeditrun/rer dev <owner/repo>` does the same.
 
-For example, use
-`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-inkwell`.
+For Stump, use
+`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump`.
 It clones the seed into `./<repo>`, installs its dependencies, sets up a local
 owner and starts the app. The clone has every commit and release tag (file
 contents arrive as a checkout needs them), so `git checkout <tag>` adopts an
@@ -33,6 +33,14 @@ off PATH, so where a project's docs say `pnpm run X -- ARGS`, run
 `rer run X -- ARGS`: the same script, with the pnpm and Node the project pins.
 `rer run` alone lists the scripts.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
+
+If the runner cannot download Node or pnpm and your machine can reach the
+npm registry, use the exact versions in this checkout's `package.json`.
+For the current pin, run this from the checkout root:
+
+```sh
+npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 --package=@runeditrun/rer@0.2.141 -- rer dev
+```
 
 To bring existing data into a seed, sign in as the owner and use its import
 screen. First step: open this path on the destination app:
@@ -79,7 +87,9 @@ with exit 3 and a message naming the field.
 - **Idle timeout.** A server stops after 12 hours (43200 seconds) without
   activity. Set `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N` to change
   it.
-- **Stopping.** `rer dev --stop` stops the server, and any launch still preparing.
+- **Stopping.** Press Ctrl-C for a foreground launch or run `rer dev --stop`
+  for the checkout. If the pinned runner reports `SyntaxError` after stopping
+  the app, repeat `rer dev --stop` to confirm that the server is gone.
 - **The run site.** A seed that declares a run site also prints `RER_SITE URL`
   after the ready lines: its static marketing homepage, `/run` and docs, built
   from edition identity and served on the first free port above the app's. The
@@ -265,6 +275,10 @@ needed when you set your own provider as above.
 
 ## Back up and restore this installation
 
+For Stump's record exports and a separate-checkout recovery drill, see
+[Stump data and upgrades](docs/data.md). Keep an adapted installation's Git
+revision and source configuration with its archive.
+
 Use `/app/import` above for owner move-in. The low-level `rer export` and
 `rer import` commands below back up and restore this installation. They do not
 use the shared door's reviewed plan, reconciliation or Undo, and their `.rer` archive cannot be uploaded to that screen.
@@ -278,22 +292,27 @@ refuses other paths in the checkout, `..` segments, unsafe symlinks and any
 path served by the app. Archive restore requires an empty destination and `--yes`
 confirms the restore.
 
-To back up and restore this installation locally, run these in order from the same checkout:
+Back up the current checkout before changing it:
 
 ```sh
 rer dev --stop
 rer export --output exports/x.rer
-rer reset --yes
-rer import --input exports/x.rer --yes
+```
+
+Keep the archive with the corresponding Git revision. In a separate empty
+checkout of that revision, restore using the archive's absolute path:
+
+```sh
+rer install
+rer import --input /absolute/path/to/exports/x.rer --yes
 rer setup --owner-email you@example.com
 rer dev
 ```
 
-Stop the running app so no operation can write during the backup. Export saves
-its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+Use the original owner email. Setup prepares local access and private settings
+after import. Keep the original checkout available while verifying the
+restored data. To reuse a populated checkout for restore, export its data
+first and review the removal inventory before confirming a reset.
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
@@ -316,9 +335,9 @@ writes any, because the archive opens with a manifest that holds the final part 
 stops part-way (the machine slept, or the process was killed), run the same command again: it removes
 the unfinished import's staged data, says so, and starts over. An unexpected failure names its error
 class and code, never row data, and says to run the same command again.
-After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Remote
-transfer is unsupported by the maintained references and fails visibly.
+Stump's archive includes supported team and operator records. Local sign-in
+configuration, private runtime settings and transient state are prepared
+separately. Stump's complete transfer commands support local installations.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this

@@ -1,8 +1,12 @@
 # Stump setup adapter
 
-For Stump's product import screens and installation archives, see
-[AGENTS.md](AGENTS.md). To change the app name or color, use the examples in
-[the adaptation guide](docs/adapt-stump.md).
+Owners use `/app/import` for social and listening exports, and
+**Venues → Import a venue list** for the register. Both use the shared reviewed
+import door. See [AGENTS.md](AGENTS.md) for review, reconciliation and Undo,
+and [backup and upgrade](docs/data.md) for installation archives. The
+[adaptation guides](README.md#adapt-stump-to-your-business) cover branding
+and workflow settings.
+
 
 First-party setup runs through `rer setup`. To set up a fresh clone in one line,
 run `npx -y @runeditrun/rer setup just-every/run-stump` (`dev` in place of

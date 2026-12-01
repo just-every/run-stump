@@ -1,0 +1,11 @@
+{
+  "venues": {
+    "intro": "Find and manage the best places to tell your story.",
+    "empty": "Communities, newsletters, podcasts and journalists worth showing up in.",
+    "category": null
+  },
+  "handoffLapse": "expire",
+  "listeningDescription": "Monitor public Ontario employment-law developments by practice area.",
+  "watchCategoryLabel": "Practice area",
+  "watchIntervalMinutes": 60
+}

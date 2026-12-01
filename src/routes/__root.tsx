@@ -8,7 +8,7 @@ import branding from '../branding.json'
 // root chrome sits in a HydrationUnit. Never set shellComponent, wrapInSuspense
 // or pendingComponent on this root route.
 export const Route = createRootRoute({
-  head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }], title: branding.name, links: [{ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }, { rel: 'icon', href: '/favicon-32.png', type: 'image/png', sizes: '32x32' }, { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }] }),
+  head: () => ({ meta: [{ charSet: 'utf-8' }, { name: 'viewport', content: 'width=device-width, initial-scale=1' }, { title: branding.name }], links: [{ rel: 'icon', href: '/favicon.svg', type: 'image/svg+xml' }, { rel: 'icon', href: '/favicon-32.png', type: 'image/png', sizes: '32x32' }, { rel: 'apple-touch-icon', href: '/apple-touch-icon.png' }] }),
   notFoundComponent: () => <h1>Not found</h1>,
   component: () => <html lang="en"><head>
     {fontLinks.map(link => <link key={link.href} {...link} />)}

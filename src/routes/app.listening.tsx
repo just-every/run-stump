@@ -8,6 +8,9 @@ import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, Select
 import type { Idea } from '../stump/ideas/model.ts'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { CONTRIBUTORS, type Role } from '../stump/people/roles.ts'
+import { downloadCsv } from '../stump/ui/download.ts'
+import { DEFAULT_WATCH_INTERVAL } from '../stump/watches/cadence.ts'
+import { CATEGORY_MAX_LENGTH, matchingWatches, WATCH_QUERY_MAX_LENGTH } from '../stump/watches/category.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
@@ -31,6 +34,8 @@ const KINDS: Record<string, string> = SOURCE_NAMES
 const NEW_WATCH = '+new'
 const HISTORY_PAGE_SIZE = 50
 const kindsOf = (watch: WatchView) => [...new Set(watch.sources.map(source => KINDS[source.kind]))].join(', ') || 'No sources yet'
+const intervalOptions = [5, 15, 30, 60, 240]
+const intervalLabel = (minutes: number) => minutes % 60 ? `${minutes} minutes` : minutes === 60 ? '1 hour' : `${minutes / 60} hours`
 
 /** A refusal in its own words where the door gave them, else the app's plain words. */
 const plain = (error: unknown) => error instanceof ActionError && typeof error.fields.reason === 'string' ? error.fields.reason : explain(error)
@@ -62,7 +67,9 @@ function Listening() {
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
   const [mentionsRevision, setMentionsRevision] = useState(0)
   const focused = search.finding
-  const items = watches.data?.list.items ?? []
+  const [query, setQuery] = useState('')
+  const allWatches = watches.data?.list.items ?? []
+  const items = matchingWatches(allWatches, query)
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
   const canBrowseHistory = selected?.history_source === 'brand24'
   const history = canBrowseHistory && (search.history ?? selected.sources.length === 0)
@@ -78,14 +85,21 @@ function Listening() {
   const role = watches.data?.me.person.role ?? 'viewer'
   const mayEdit = ['owner', 'admin', 'editor'].includes(role)
   // With no watches yet the screen is the new-watch form itself (U5); Cancel leaves the empty state with its one action.
-  const none = !!watches.data && !items.length
+  const none = !!watches.data && !allWatches.length
   const [setAside, setSetAside] = useState(false)
+  const { busy: exporting, message: exportMessage, run: runExport } = useRun()
+  async function exportCsv() {
+    const result = await runExport(() => runAction<{ csv: string; rows: number }>('stump.watches.manage', { action: 'export_csv', q: query }),
+      data => `Exported ${data.rows} ${data.rows === 1 ? 'watch' : 'watches'}.`)
+    if (!result) return
+    downloadCsv(result.csv, 'stump-watches.csv')
+  }
   return <HydrationUnit>
     <style>{listeningStyles}</style>
     <section className="st-page st-listen" aria-labelledby="listening-title">
       <h1 id="listening-title">Listening</h1>
-      <p className="st-lead">Watches and findings</p>
-      {watches.data?.me.actions.includes('stump.mentions.report') ? <MentionTrends revision={mentionsRevision} onOpenFinding={() => setEditing(null)} /> : null}
+      <p className="st-lead">{profile.listeningDescription}</p>
+      {watches.data?.me.actions.includes('stump.mentions.report') ? <MentionTrends revision={mentionsRevision} onOpenFinding={() => { setEditing(null); setQuery('') }} /> : null}
       {watches.error ? <p className="st-error">{watches.error}</p> : null}
       {none ? mayEdit && !setAside
         ? <div className="st-card st-listen-first"><Editor role={role} onDone={async id => { await reload(); choose(id) }} onCancel={() => setSetAside(true)} /></div>
@@ -94,24 +108,29 @@ function Listening() {
       {watches.data && !none ? <div className="st-listen-grid">
         <div className="st-card" aria-label="Your watches">
           <h2>Your watches</h2>
+          <label className="st-field">Search watches<input type="search" value={query} maxLength={WATCH_QUERY_MAX_LENGTH}
+            disabled={editing !== null} onChange={event => setQuery(event.target.value)} /></label>
+          <button className="st-button" type="button" disabled={exporting || !items.length} onClick={() => void exportCsv()}>Export CSV</button>
+          <Outcome message={exportMessage} />
+          {!items.length ? <p className="st-meta" role="status">No watches match.</p> : null}
           {/* At phone width the watches are one picker; New watch is its last choice, below the focal finding in weight. */}
           {items.length ? <select className="st-pick" aria-label="Watch" value={editing === 'new' ? NEW_WATCH : selected?.id ?? ''} onChange={event => event.target.value === NEW_WATCH ? setEditing('new') : choose(event.target.value)}>
-            {items.map(watch => <option key={watch.id} value={watch.id}>{watch.name}</option>)}
+            {items.map(watch => <option key={watch.id} value={watch.id}>{watch.category ? `${watch.name} · ${watch.category}` : watch.name}</option>)}
             {mayEdit ? <option value={NEW_WATCH}>+ New watch</option> : null}
           </select> : null}
           <ul className="st-watches st-watches-list">
             {items.map(watch => <li key={watch.id}>
               <button type="button" className="st-watch" aria-current={watch.id === selected?.id} onClick={() => choose(watch.id)}>
                 <span className="st-watch-mark" aria-hidden="true">{watch.id === selected?.id ? <Icon name="check" /> : null}</span>
-                <span className="st-watch-main"><div className="st-watch-name">{watch.name}</div><div className="st-meta">{kindsOf(watch)}{watch.muted ? ' · muted' : ''}</div></span>
+                <span className="st-watch-main"><span className="st-watch-name">{watch.name}</span><span className="st-meta"><Parts parts={[watch.category, kindsOf(watch), watch.muted ? 'muted' : null]} /></span></span>
               </button>
             </li>)}
           </ul>
           {mayEdit ? <button className={items.length ? 'st-button primary st-new-watch' : 'st-button primary'} type="button" onClick={() => setEditing('new')}>+ New watch</button> : null}
         </div>
-        <div className="st-card" aria-label={editing ? 'Watch' : 'Top findings'}>
-          {editing === 'new' ? <Editor role={role} onDone={async id => { setEditing(null); await reload(); choose(id) }} onCancel={() => setEditing(null)} /> : null}
-          {editing === 'edit' && selected ? <Editor role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
+        {editing || selected ? <div className="st-card" aria-label={editing ? 'Watch' : 'Top findings'}>
+          {editing === 'new' ? <Editor role={role} onDone={async id => { setQuery(''); await reload(); choose(id) }} onCancel={() => setEditing(null)} /> : null}
+          {editing === 'edit' && selected ? <Editor key={selected.id} role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
           {!editing ? <Findings watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
             history={history} offset={offset}
             context={{ me: watches.data?.me.person.id ?? '', role, maySaveIdeas: watches.data?.me.actions.includes('stump.ideas.manage') === true, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
@@ -119,7 +138,7 @@ function Listening() {
             onPage={page => void navigate({ search: { watch: selected?.id, history: true, offset: page } })}
             onHistory={canBrowseHistory && selected.sources.length ? () => void navigate({ search: { watch: selected.id, history: !history } }) : undefined}
             onEdit={() => setEditing('edit')} onChange={reload} /> : null}
-        </div>
+        </div> : null}
       </div> : null}
     </section>
   </HydrationUnit>
@@ -346,7 +365,7 @@ function HandOffForm({ finding, watch, context, onClose }: { finding: FindingVie
 
 type HnTypes = 'both' | 'ask_show' | 'stories' | 'keep'
 interface Draft {
-  name: string; all: string; any: string; none: string
+  name: string; category: string; all: string; any: string; none: string
   hn: boolean; hnTypes: HnTypes; feeds: string; bluesky: boolean; mastodon: Array<{ instance: string; hashtags: string }>
   discourse: Array<{ url: string; category: string; tag: string }>
   interval: number; minRelevance: number; slack: string; webhookUrl: string; webhookSecret: string
@@ -356,17 +375,18 @@ const same = (a: string[] | undefined, b: string[]) => !!a && a.length === b.len
 function draftOf(watch?: WatchView): Draft {
   const hn = watch?.sources.find(source => source.kind === 'hn'), types = hn?.story_types
   return {
-    name: watch?.name ?? '', all: (watch?.terms.all ?? []).join(', '), any: (watch?.terms.any ?? []).join(', '), none: (watch?.terms.none ?? []).join(', '),
+    name: watch?.name ?? '', category: watch?.category ?? '', all: (watch?.terms.all ?? []).join(', '), any: (watch?.terms.any ?? []).join(', '), none: (watch?.terms.none ?? []).join(', '),
     hn: watch ? !!hn : true, hnTypes: !types ? 'both' : same(types, ['ask_hn', 'show_hn']) ? 'ask_show' : same(types, ['story']) ? 'stories' : same(types, ['story', 'comment']) ? 'both' : 'keep',
     feeds: (watch?.sources.filter(source => source.kind === 'rss').map(source => source.url) ?? []).join('\n'), bluesky: watch ? watch.sources.some(source => source.kind === 'bluesky') : false,
     mastodon: watch?.sources.filter(source => source.kind === 'mastodon').map(source => ({ instance: source.instance ?? '', hashtags: (source.hashtags ?? []).join(', ') })) ?? [],
     discourse: watch?.sources.filter(source => source.kind === 'discourse').map(source => ({ url: source.url ?? '', category: source.category ?? '', tag: source.tag ?? '' })) ?? [],
-    interval: watch?.interval_minutes ?? 15, minRelevance: watch?.alerts?.immediate_min_relevance ?? 60, slack: '', webhookUrl: '', webhookSecret: '',
+    interval: watch?.interval_minutes ?? DEFAULT_WATCH_INTERVAL, minRelevance: watch?.alerts?.immediate_min_relevance ?? 60, slack: '', webhookUrl: '', webhookSecret: '',
   }
 }
 
 function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: WatchView; role: string; blocked?: BlockedAuthor[]; onDone(id: string): Promise<void>; onCancel(): void }) {
   const [draft, setDraft] = useState(() => draftOf(watch))
+  const intervals = [...new Set([...intervalOptions, watch?.interval_minutes ?? DEFAULT_WATCH_INTERVAL])].sort((a, b) => a - b)
   const { busy, message, run } = useRun()
   const admin = role === 'owner' || role === 'admin'
   // Alerts are optional (H15): folded until opened, and open when this watch already sends them.
@@ -392,7 +412,10 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
     const alerts = { immediate_min_relevance: draft.minRelevance,
       ...(admin && draft.slack.trim() ? { slack: { webhook_url: draft.slack.trim() } } : {}),
       ...(admin && (draft.webhookUrl.trim() || draft.webhookSecret) ? { webhook: { ...(draft.webhookUrl.trim() ? { url: draft.webhookUrl.trim() } : {}), ...(draft.webhookSecret ? { secret: draft.webhookSecret } : {}) } } : {}) }
-    const saved = await run(() => runAction<WatchView>('stump.watches.manage', { action: watch ? 'update' : 'create', ...(watch ? { watch_id: watch.id } : {}), idempotency_key: key(), name: draft.name, terms, sources, alerts, interval_minutes: draft.interval }))
+    const saved = await run(() => runAction<WatchView>('stump.watches.manage', { action: watch ? 'update' : 'create', ...(watch ? { watch_id: watch.id } : {}),
+      idempotency_key: key(), name: draft.name, terms, sources, alerts,
+      ...(draft.category !== (watch?.category ?? '') ? { category: draft.category } : {}),
+      ...(!watch || draft.interval !== watch.interval_minutes ? { interval_minutes: draft.interval } : {}) }))
     if (saved) await onDone(saved.id)
   }
   async function remove(channel: 'slack' | 'webhook') {
@@ -408,6 +431,7 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
   return <form className="st-editor" onSubmit={submit} aria-label={watch ? 'Edit watch' : 'New watch'}>
     <div className="st-card-head"><h2>{watch ? 'Edit watch' : 'New watch'}</h2></div>
     <label className="st-field">Name<input value={draft.name} onChange={event => set('name', event.target.value)} required maxLength={120} autoComplete="off" /></label>
+    <label className="st-field">{profile.watchCategoryLabel}<input value={draft.category} onChange={event => set('category', event.target.value)} maxLength={CATEGORY_MAX_LENGTH} autoComplete="off" /></label>
     <fieldset>
       <legend>What to look for</legend>
       <label className="st-field">Must include all of<input value={draft.all} onChange={event => set('all', event.target.value)} placeholder="clinic, scheduling" autoComplete="off" /></label>
@@ -455,7 +479,7 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
       <legend className="st-sr">Alerts</legend>
       <div className="st-form">
         <label className="st-field">Alert right away from relevance<input type="number" min={0} max={100} value={draft.minRelevance} onChange={event => set('minRelevance', Number(event.target.value))} /></label>
-        <SelectField label="Check every" value={draft.interval} onChange={event => set('interval', Number(event.target.value))}>{[5, 15, 30, 60, 240].map(minutes => <option key={minutes} value={minutes}>{minutes < 60 ? `${minutes} minutes` : `${minutes / 60} ${minutes === 60 ? 'hour' : 'hours'}`}</option>)}</SelectField>
+        <SelectField label="Check every" value={draft.interval} onChange={event => set('interval', Number(event.target.value))}>{intervals.map(minutes => <option key={minutes} value={minutes}>{intervalLabel(minutes)}</option>)}</SelectField>
       </div>
       {admin ? <>
         {watch?.alerts?.slack ? <div className="st-actions"><span>Slack alerts go to {watch.alerts.slack.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('slack')}>Remove Slack alerts</button></div> : null}

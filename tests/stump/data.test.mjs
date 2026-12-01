@@ -56,7 +56,11 @@ async function until(verb, planned, done) {
 const act = async (tool, args) => { const answer = await app.action('owner', tool, args); assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
 
 test('switching from Buffer: a dry run, sent posts to the ledger, schedules to slots, queued posts paused until released, a rerun that changes nothing, and an Undo that keeps only edits', async () => {
+  assert.equal((await app.request('anonymous', '/app/import')).headers.get('location'), '/signin?returnTo=%2Fapp%2Fimport')
   await app.owner()
+  const importPage = await app.request('owner', '/app/import')
+  assert.equal(importPage.status, 200)
+  assert.equal((await app.request('owner', '/app/settings/import')).status, 200)
   const first = await plan(JSON.stringify(bundle))
   assert.equal(first.status, 200, JSON.stringify(first.body))
   assert.deepEqual([first.body.summary.channels, first.body.summary.sent, first.body.summary.queued], [1, 2, 2])

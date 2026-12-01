@@ -19,7 +19,7 @@ export interface WatchSourceView {
   forum_retry_at?: string
 }
 export interface WatchView {
-  id: string; name: string; product_ids: string[]
+  id: string; name: string; category: string | null; product_ids: string[]
   history_source?: 'brand24'
   terms: { all?: string[]; any?: string[]; none?: string[] }
   sources: WatchSourceView[]

@@ -1,24 +1,75 @@
-Take everything with you any time, and erase a person when they ask.
+Back up your installation, take a copy of a working list, or erase a person
+when they ask.
 
-## Export
+## Export a working list
 
-One archive holds everything the company keeps in Stump: venues and rules, people, voice guides, products and claims, every post with every revision, the ledger, findings and settings.
+In **Listening**, **Export CSV** downloads the watches that match the current
+search. Searches match a name or category. The CSV contains the watch ID, name,
+category and polling interval in minutes. [Ledger exports](/docs/ledger) use the
+filters on that screen. Both downloads are useful for reporting.
+The import screen accepts supported source exports such as Buffer.
+Use the installation archive to restore watches and their settings.
+
+## Back up an installation
+
+Use a `.rer` archive for recovery. It holds database records including watches
+and their categories, venues and rules, people, voice guides, products and
+claims, posts and revisions, the ledger, findings and stored settings.
 
 ```sh
+rer dev --stop
 rer export --output exports/stump.rer
 ```
 
-Run it while the app is stopped.
+If you use preview, stop it before exporting. Keep the archive in private
+backup storage, with the Git revision that produced it. The archive contains
+company records. The checkout's `exports/` directory is ignored by Git.
 
-Network tokens, app keys and the secrets for Orbit, Vane and alert webhooks never leave the installation.
+Branding, profile settings in source, migrations and private runtime settings
+are separate. Keep your adaptation branch and the exact release it builds
+from in version control. Use your private configuration store to recover
+credentials separately.
 
 ## Restore
 
-Restoring an archive into an empty installation gives the same records. Connected accounts wait for their owners to reconnect them, scheduled posts arrive paused, and agent credentials arrive revoked, so people issue new ones.
+Use a separate checkout at the backed-up revision for a recovery drill.
+Install dependencies, then import before you set up an owner or start the app.
+Run these commands in that checkout, with the absolute path to your archive
+and the original owner email.
 
 ```sh
-rer import --input exports/stump.rer --yes
+rer install
+rer import --input /absolute/path/to/stump.rer --yes
+rer setup --owner-email owner@example.com
+rer dev
 ```
+
+Open the local owner entry and check a few known records and exports.
+Connected accounts need to be reconnected, scheduled posts arrive paused,
+and agent credentials arrive revoked. Re-enter provider credentials and
+alert destinations as needed. External sign-in is off after restore. Relink
+the identity provider before enabling it again. Each export advances the
+archived sign-in generation, so re-exporting a restored installation changes
+that metadata and the archive checksum. Compare the restored records when
+checking a round trip. The checkout's `RUN-LOCALLY.md` documents the path
+rules and additional restore flags.
+
+## Rehearse an upgrade
+
+1. At the current revision, stop the app, export an archive and record the
+   Git revision that goes with it.
+2. Restore the archive into a separate checkout. For an additive schema change,
+   also try restoring directly into an empty checkout of the candidate revision.
+   Keep all the original migration files. The restore checks their history.
+3. In the rehearsal checkout, stop the app and switch to the candidate
+   revision, keeping the business's profile files. Run `rer dev` to install
+   the pinned dependencies and apply pending local migrations.
+4. Confirm that existing records still open and keep their saved values.
+   Create a record using the new field. Search for it, export its working list
+   and use a fresh installation archive to verify that it survives restore.
+5. Keep the original archive and source revision for rollback. If the upgrade
+   fails, restore that pair in a separate empty checkout. Keep the upgraded
+   state available if it has writes you need to reconcile.
 
 ## Erase a person
 

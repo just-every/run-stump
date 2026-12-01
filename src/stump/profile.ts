@@ -20,4 +20,4 @@ function readCategory(category: VenueCategory | null): VenueCategory | null {
   return category
 }
 
-export const profile = { venues: { ...values.venues, category: readCategory(values.venues.category) }, handoffLapse }
+export const profile = { ...values, venues: { ...values.venues, category: readCategory(values.venues.category) }, handoffLapse }

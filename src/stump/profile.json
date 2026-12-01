@@ -4,5 +4,8 @@
     "empty": "Communities, newsletters, podcasts and journalists worth showing up in.",
     "category": null
   },
-  "handoffLapse": "expire"
+  "handoffLapse": "expire",
+  "listeningDescription": "Watches and findings",
+  "watchCategoryLabel": "Category",
+  "watchIntervalMinutes": 15
 }

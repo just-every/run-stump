@@ -30,7 +30,7 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number)
   const latest = (channel: Channel) => deliveries.find(row => row.channel === channel)?.last_error ?? null
   const alerts = watch.alerts
   return {
-    id: watch.id, name: watch.name, product_ids: watch.product_ids, terms: watch.terms,
+    id: watch.id, name: watch.name, category: watch.category, product_ids: watch.product_ids, terms: watch.terms,
     ...(watch.id === WATCH_ID ? { history_source: 'brand24' as const } : {}),
     sources: sources.map(({ source, state, due, retry }) => ({
       ...source, backfilled_at: iso(state?.backfilled_at ?? null), last_polled_at: iso(state?.last_polled_at ?? null),

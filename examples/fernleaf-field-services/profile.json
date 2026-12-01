@@ -4,8 +4,15 @@
     "empty": "Add a neighborhood group, business district newsletter or property managers’ directory your crews serve.",
     "category": {
       "label": "Crew territory",
-      "options": ["North & Northeast", "East & Southeast", "Westside"]
+      "options": [
+        "North & Northeast",
+        "East & Southeast",
+        "Westside"
+      ]
     }
   },
-  "handoffLapse": "reassign"
+  "handoffLapse": "reassign",
+  "listeningDescription": "Watches and findings",
+  "watchCategoryLabel": "Category",
+  "watchIntervalMinutes": 15
 }

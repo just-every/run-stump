@@ -319,7 +319,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-WATCH-004 — Watches and alerts
 
-**Requirement.** A watch holds its terms (all of, any of, none of, exact phrase), its sources and products, and its alerts: an immediate alert for findings above a relevance the person sets, and a daily or weekly digest at a local time, delivered in the app, by email, in Slack, by push and by signed webhook. Every alert links to its finding. Source filters, team exclusions, block lists and backfill are STUMP-WATCH-013.
+**Requirement.** A watch holds its terms (all of, any of, none of, exact phrase), its sources and products, its optional category and saved polling interval, and its alerts: an immediate alert for findings above a relevance the person sets, and a daily or weekly digest at a local time, delivered in the app, by email, in Slack, by push and by signed webhook. Every alert links to its finding. The watch list can be searched by name or category and exported as CSV. Source filters, team exclusions, block lists and backfill are STUMP-WATCH-013.
 
 **Acceptance.** Through the app, email, Slack and a webhook receiver:
 1. Terms requiring "orbit" and "crm" but not "orbital" match exactly the fixture's expected findings.
@@ -327,6 +327,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 3. A daily digest arrives at the person's chosen local time across a US daylight-saving change and lists each finding once.
 4. Muting a watch stops its alerts and keeps collecting findings.
 5. A webhook alert is signed, and a replay has no duplicate effect.
+6. Through the app, API and MCP, set or clear a category, search watches by name or category, and export just the matches with their saved intervals.
 
 #### STUMP-WATCH-013 — Watch filters, exclusions and backfill
 
@@ -2241,7 +2242,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.handoffs.manage` | Read the hand-off queue; hold, reassign, skip or expire hand-offs | STUMP-HANDOFF-001, STUMP-HANDOFF-003 | standard | planned |
 | `stump.ledger.search` | Search the ledger and venue and person histories, and read a post's first-week public performance | STUMP-LEDGER-001, STUMP-LEDGER-002, STUMP-LEDGER-003 | standard | planned |
 | `stump.ledger.correct` | Add a corrected version or mark a removal (the company's own post is deleted at its network, unless the entry is under legal hold) | STUMP-LEDGER-001 | standard (+ destructive · external) | planned |
-| `stump.watches.manage` | Keep watches, terms, sources, filters, alert inputs and alerts | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-004, STUMP-WATCH-013, STUMP-WATCH-011, STUMP-WATCH-014, STUMP-WATCH-006, STUMP-WATCH-015, STUMP-WATCH-016, STUMP-WATCH-017, STUMP-WATCH-018, STUMP-WATCH-012 | standard (+ money · external · security) | planned |
+| `stump.watches.manage` | Keep and export watches, terms, sources, filters, alert inputs and alerts | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-004, STUMP-WATCH-013, STUMP-WATCH-011, STUMP-WATCH-014, STUMP-WATCH-006, STUMP-WATCH-015, STUMP-WATCH-016, STUMP-WATCH-017, STUMP-WATCH-018, STUMP-WATCH-012 | standard (+ money · external · security) | planned |
 | `stump.findings.work` | List, rank, mark and dismiss findings, and open opportunities | STUMP-WATCH-001, STUMP-WATCH-005, STUMP-WATCH-009 | standard | planned |
 | `stump.watches.supplier` | Connect and query a licensed Reddit supplier | STUMP-WATCH-007 | security or money · external | planned |
 | `stump.mentions.report` | Report mentions and share of voice | STUMP-WATCH-008 | standard | available |
@@ -2689,7 +2690,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-001` | Hacker News search | published | done | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | |
 | `STUMP-WATCH-002` | RSS and Atom feeds | published | done | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | |
 | `STUMP-WATCH-003` | Bluesky and Mastodon search | published | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A13 | Mastodon is read through hashtag timelines only, and a watch does not say so (point 3). |
-| `STUMP-WATCH-004` | Watches and alerts | published | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14 | Email alerts (part of point 2) and the daily or weekly digest (point 3) are not built. |
+| `STUMP-WATCH-004` | Watches and alerts | published | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `tests/stump/watches.test.mjs` "a watch category survives edits and filters both the list and the CSV through both doors"; held-out acceptance A14 | Email alerts (part of point 2) and the daily or weekly digest (point 3) are not built. |
 | `STUMP-WATCH-013` | Watch filters, exclusions and backfill | published | done | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14 | |
 | `STUMP-WATCH-005` | Relevance ranking with reasons | published | done | `tests/stump/watches.test.mjs` covers question priority, ranking reasons, recorded product fit, ignored ranking instructions, daily useful shares and learning from team marks; `tests/runtime.mjs` covers marks and reasons in Listening after reload; `docs/measures.md` records both measurements and the failing mutations. | |
 | `STUMP-WATCH-011` | X search, metered | published | missing | | Not built: no X search watch. |
@@ -2813,7 +2814,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-IMPORT-009` | Blotato | target | missing | | Not built: no Blotato import. |
 | `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
 | `STUMP-IMPORT-007` | Your own post history | target | missing | | Not built: no import of a person's own post archives. |
-| `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls. | |
+| `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.; `docs/data.md` "Rehearse an upgrade" |  |
 | `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
 | `STUMP-MOBILE-001` | Native iOS and Android apps | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-MOBILE-002` | Compose, schedule and sign off on the phone | target | missing | | Not built: no native iOS or Android app. |

@@ -4,7 +4,7 @@ Stump's owner opens `/app/import` or **Settings → Import** for Buffer,
 Hootsuite, Sprout Social and Brand24. **Venues → Import a venue list** uses the
 same reviewed import door. Review the plan and its differences, approve that
 plan, reconcile the changes and use Undo from its history as needed.
-Installation `.rer` archives use the CLI portability workflow below. Extend the
+Use [the recovery guide](docs/data.md) for installation `.rer` archives. Extend the
 shared door for new sources using Base's
 [door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
@@ -66,8 +66,10 @@ or acquisition fails, the command reports a repair invocation in this form:
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+The runner warms the browser before printing that URL. Open it on this
+computer and confirm the owner at `/setup`. Stump then opens its own setup
+at `/app/setup`, where **Open Today** enters the workspace. Treat the line
+as a credential.
 `dev --as PERSONA` starts as a persona or signed out. Legacy `dev --login`
 uses the same automatic sign-in. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the

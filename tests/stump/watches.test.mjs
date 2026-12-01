@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
+import { readFile } from 'node:fs/promises'
 import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
 import { discourseEdge } from './discourse-edge.mjs'
@@ -25,6 +26,42 @@ const ok = async promise => { const answer = await promise; assert.equal(answer.
 const manage = args => ok(app.mcp(token, 'stump.watches.manage', args))
 const findings = id => ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: id }))
 const classesOf = answer => answer.result?._meta?.['com.runeditrun/decision']?.classes?.map(item => item.class).sort().join(',')
+
+test('a watch category survives edits and filters both the list and the CSV through both doors', async () => {
+  const { watchIntervalMinutes: defaultInterval } = JSON.parse(await readFile(new URL('../../src/stump/profile.json', import.meta.url), 'utf8'))
+  const person = async args => {
+    const response = await app.action('owner', 'stump.watches.manage', args)
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    return response.body.result
+  }
+  const uncategorised = await manage({ action: 'create', name: 'Public updates', interval_minutes: 30 })
+  assert.deepEqual([uncategorised.category, uncategorised.interval_minutes], [null, 30])
+  const added = await person({ action: 'create', name: 'Ontario hours and leave', category: '  Employment Standards  ' })
+  assert.deepEqual([added.category, added.interval_minutes], ['Employment Standards', defaultInterval])
+  const query = { q: '  standards ' }
+  assert.deepEqual((await manage({ action: 'list', ...query })).items.map(watch => watch.id), [added.id])
+  assert.deepEqual((await person({ action: 'list', q: 'ontario' })).items.map(watch => watch.id), [added.id])
+  const exported = await person({ action: 'export_csv', ...query })
+  assert.deepEqual(exported, { rows: 1, csv: `id,name,category,interval_minutes\n${added.id},Ontario hours and leave,Employment Standards,${defaultInterval}\n` })
+  const edited = await manage({ action: 'update', watch_id: added.id, category: '=Review, "Labour"' })
+  assert.equal(edited.interval_minutes, defaultInterval)
+  await manage({ action: 'update', watch_id: added.id, name: 'Public labour updates', interval_minutes: 35 })
+  assert.deepEqual(await manage({ action: 'export_csv', q: 'review' }), {
+    rows: 1, csv: `id,name,category,interval_minutes\n${added.id},Public labour updates,"'=Review, ""Labour""",35\n`,
+  })
+  assert.equal((await person({ action: 'update', watch_id: added.id, category: '' })).category, null)
+  assert.equal((await manage({ action: 'get', watch_id: added.id })).interval_minutes, 35)
+  assert.equal((await manage({ action: 'list', q: 'review' })).total, 0)
+  const tooLong = await app.action('owner', 'stump.watches.manage', { action: 'update', watch_id: added.id, category: 'x'.repeat(81) })
+  assert.equal(tooLong.body.code, 'invalid_arguments')
+
+  const poster = app.email('watch-poster')
+  const invitation = await app.action('owner', 'stump.team.manage', { action: 'invite', email: poster, display_name: 'Watch Poster', role: 'poster', connection: 'employee' })
+  assert.equal(invitation.status, 200)
+  assert.equal(await app.signIn('poster', poster), 303)
+  const denied = await app.action('poster', 'stump.watches.manage', { action: 'export_csv' })
+  assert.deepEqual([denied.status, denied.body.code], [403, 'forbidden'])
+})
 
 test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute', async () => {
   const created = await app.mcp(token, 'stump.watches.manage', { action: 'create', name: 'Orbit on Hacker News', terms: { all: ['orbit', 'crm'], none: ['orbital'] }, sources: [{ kind: 'hn' }],

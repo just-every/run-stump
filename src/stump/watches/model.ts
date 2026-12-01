@@ -1,4 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
+import { WATCH_INTERVAL } from './cadence.ts'
+import { CATEGORY_MAX_LENGTH, WATCH_QUERY_MAX_LENGTH } from './category.ts'
 import {
   assertFeedUrlAllowed, canonicalUrl, compileTerms, discourseUrl, hasPositiveTerms, instanceOrigin, normalizeHashtag, REDDIT_REFUSAL, SourceError, TermError,
   type HnStoryType, type SourceKind, type TermLogic,
@@ -29,7 +31,6 @@ export interface AlertsInput {
   webhook?: { url?: string; secret?: string }
 }
 
-export const DEFAULT_INTERVAL_MINUTES = 15
 export const DEFAULT_IMMEDIATE_MIN_RELEVANCE = 60
 
 const text = { type: 'string', minLength: 1, maxLength: 200 } as const
@@ -52,6 +53,8 @@ const sourceItem = {
 export const schemas = {
   watch_id: { type: 'string', minLength: 1, maxLength: 64 },
   name: { type: 'string', minLength: 1, maxLength: 120 },
+  category: { type: 'string', maxLength: CATEGORY_MAX_LENGTH },
+  q: { type: 'string', maxLength: WATCH_QUERY_MAX_LENGTH },
   product_ids: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 64 } },
   terms: { type: 'object', additionalProperties: false, properties: { all: termList, any: termList, none: termList } },
   /** One source: its kind alone or the object add_source and create take. */
@@ -65,7 +68,7 @@ export const schemas = {
       webhook: { type: 'object', additionalProperties: false, properties: { url: { type: 'string', minLength: 1, maxLength: 2000 }, secret: { type: 'string', minLength: 1, maxLength: 500, writeOnly: true } } },
     },
   },
-  interval_minutes: { type: 'integer', minimum: 5, maximum: 1440 },
+  interval_minutes: { type: 'integer', ...WATCH_INTERVAL },
   handle: { type: 'string', minLength: 1, maxLength: 300 },
   author: { type: 'string', minLength: 1, maxLength: 300 },
   event_id: { type: 'string', minLength: 1, maxLength: 100 },

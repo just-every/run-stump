@@ -13,3 +13,4 @@ dist/
 .rer/docs-search/
 
 delivery-artifact/
+/exports/
