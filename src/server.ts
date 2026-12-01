@@ -14,6 +14,7 @@ import { consentCallback } from './stump/accounts/callback.ts'
 import { appDocumentGate } from './stump/http/app-gate.ts'
 import { importDoorResponse } from './stump/imports/door.ts'
 import { personDoorResponse } from './stump/http/routes.ts'
+import { shortLinkResponse } from './stump/links/redirect.ts'
 import { readCapped } from './stump/http/body.ts'
 import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
@@ -55,9 +56,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     }
   },
   async fetch(request, env, execution) {
+    const path = new URL(request.url).pathname
+    if (path === '/s' || path.startsWith('/s/')) return rejectedResponse(request, await shortLinkResponse(request, path, env.DB))
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const path = new URL(request.url).pathname
     // The one MCP door and the Agents pages, before app sign-in redirects (Base modules/agent-door/ADOPTING.md).
     if (AGENT_PATHS(path)) {
       const moved = agentsPageRedirect(request)

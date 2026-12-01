@@ -3,6 +3,7 @@ import { useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { AiProviderPanel } from '../stump/drafting/AiProviderPanel.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
+import { ShortLinksPanel } from '../stump/links/ShortLinksPanel.tsx'
 import type { ConnectionView, OfferView, PreviewView, RulesView } from '../stump/stack/view.ts'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Outcome, PanelTitle, Saved, handleWord, networkWord, useLoaded, useRun, useSaved, when, SelectField } from '../stump/ui/kit.tsx'
@@ -40,6 +41,7 @@ function ConnectionsPage() {
             line="Each post that goes out is marked on its day in Vane, linked to its ledger entry." />
         </> : null}
         <Links rules={data.rules} admin={data.admin} onChange={refresh} />
+        {data.editor ? <ShortLinksPanel /> : null}
       </> : null}
     </section>
   </HydrationUnit>

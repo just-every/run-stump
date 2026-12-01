@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1843,7 +1843,7 @@ Core · target · **done** · From new
 
 #### STUMP-LINK-002 — Short links on the company's domain
 
-Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-001
+Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-001
 
 **Requirement.** Stump can shorten tagged links on a domain the company owns, served by its own installation. A short link redirects without cookies or third-party requests, counts clicks without personal data, counts hits from link unfurlers and preview bots apart from clicks, and can have its destination changed, which is recorded.
 
@@ -1854,8 +1854,8 @@ Core · target · **missing** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-
 4. An unknown short path returns 404.
 5. Hits from the known unfurl and bot user agents of X, Slack, LinkedIn and the other services on the bot list are left out of click counts and shown separately.
 
-**Evidence.** None.
-**Gap.** Not built: no short links.
+**Evidence.** `tests/stump/short-links.test.mjs`; `tests/stump/short-links.browser.mjs`; `agent-surface.json` journey steps link-shorten and link-change-destination
+**Gap.** Implemented through Connections, MCP and the public redirect. Full Verify and mutation judgement are pending.
 
 #### STUMP-LINK-004 — Link-in-bio page
 
@@ -2772,8 +2772,8 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE
 3. Changing queue slots that queued items follow, pacing, Pause and resume, and a short link's destination compute live with the account or service.
 4. Editing a draft, or a slot no queued item uses, stays standard.
 
-**Evidence.** `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save; held-out acceptance A20
-**Gap.** Pacing and short links (part of point 3) are not built.
+**Evidence.** `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save, link-change-destination; `tests/stump/short-links.test.mjs`; held-out acceptance A20
+**Gap.** Pacing (part of point 3) is not built.
 
 #### STUMP-SURFACE-015 — Personal data computes sensitive
 
