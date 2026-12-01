@@ -1,10 +1,10 @@
 import { isRedditUrl, parseHttpUrl, canonicalUrl } from '../lib/discovery/index.ts'
-import { htmlToText } from '../lib/discovery/text.ts'
+import { htmlToText, truncateGraphemes } from '../lib/discovery/text.ts'
 import { Brand24ReportError, checkMentionLimit, readMentionSheets, type MentionSheet } from './brand24-workbook.ts'
 
 const HEADINGS = {
   url: ['url', 'link', 'mention url', 'mention link', 'source url', 'source link', 'link to mention', 'address', 'entry address'],
-  date: ['date', 'date and time', 'date time', 'published', 'published at', 'publication date', 'date of publication', 'mention date', 'mention created date', 'mention created date day', 'created at', 'created date', 'time'],
+  date: ['date and time', 'date time', 'mention created date', 'published at', 'date', 'published', 'publication date', 'date of publication', 'mention date', 'mention created date day', 'created at', 'created date', 'time'],
   title: ['title', 'mention title', 'entry title'],
   text: ['content', 'mention content', 'mention text', 'text', 'snippet', 'description', 'entry content'],
   author: ['author', 'author name', 'author username', 'username'],
@@ -20,7 +20,7 @@ export interface Mention {
   author: string | null
 }
 
-const heading = (text: string) => text.trim().toLowerCase().replace(/[\s_/-]+/g, ' ')
+const heading = (text: string) => text.toLowerCase().replace(/[\s_/()-]+/g, ' ').trim()
 function columns(row: MentionSheet['rows'][number]) {
   const byHeading = new Map([...row.cells].map(([col, cell]) => [heading(cell.value), col]))
   const find = (names: readonly string[]) => names.map(name => byHeading.get(name)).find(Boolean) ?? ''
@@ -47,58 +47,67 @@ function dateOf(cell: { value: string; numeric: boolean } | undefined, date1904:
   return Number.isFinite(time) && !parts[2]?.startsWith('24:') ? time : null
 }
 
-const plain = (value: string, limit: number) => htmlToText(value).slice(0, limit) || null
-
 export function readBrand24(bytes: Uint8Array) {
-  const sheets = readMentionSheets(bytes)
-  for (const { rows, date1904 } of sheets) {
-    for (const [index, row] of rows.slice(0, 15).entries()) {
-      const fields = columns(row)
-      if (fields) return readRows(rows.slice(index + 1), fields, date1904)
-    }
-  }
-  throw new Brand24ReportError('No mention rows were found. Download the Excel report from the Brand24 project’s Mentions dashboard.')
-}
-
-function readRows(rows: MentionSheet['rows'], fields: NonNullable<ReturnType<typeof columns>>, date1904: boolean) {
-  checkMentionLimit(rows.length)
   const mentions: Mention[] = []
   const authors = new Set<string>()
-  const rejected: Array<{ row: number; reason: string }> = []
+  const urls = new Set<string>()
+  const omittedColumns = new Set<string>()
+  const rejected: Array<{ sheet: number; row: number; reason: string }> = []
   const seen = new Set<string>()
+  let mentionSheets = 0
+  let ignoredSheets = 0
+  let rowsRead = 0
   let linksOnly = 0
-  for (const { cells, number: row } of rows) {
-    if (![...cells.values()].some(cell => cell.value.trim() || cell.link)) continue
-    const cell = cells.get(fields.url)
-    const url = parseHttpUrl(cell?.link ?? cell?.value ?? '')
-    const published_at = dateOf(cells.get(fields.date), date1904)
-    const url_key = url ? canonicalUrl(url.href) : ''
-    const reddit = (url && isRedditUrl(url.href)) || isRedditUrl(url_key) || cells.get(fields.category)?.value.trim().toLowerCase() === 'reddit'
-    const author = plain(cells.get(fields.author)?.value ?? '', 300)
-    if (author) authors.add(author)
-    if (reddit && [fields.title, fields.text, fields.author].some(field => cells.get(field)?.value.trim())) {
-      throw new Brand24ReportError('The report contains Reddit text. Exclude Reddit in Brand24, or clear the Reddit titles, text and authors in the workbook before uploading it.')
-    }
-    if (!url || url.username || url.password || url.href.length > 2_000) {
-      rejected.push({ row, reason: 'No usable mention URL. Brand24 may withhold links for some social sources.' })
-      continue
-    }
-    if (published_at === null) {
-      rejected.push({ row, reason: 'The mention date is missing or invalid.' })
-      continue
-    }
-    if (seen.has(url_key)) {
-      rejected.push({ row, reason: 'This mention URL already appears earlier in the report.' })
-      continue
-    }
-    seen.add(url_key)
-    if (reddit) linksOnly++
-    mentions.push({
-      url: reddit ? url_key : url.href, url_key, published_at,
-      title: reddit ? null : plain(cells.get(fields.title)?.value ?? '', 500),
-      text: reddit ? null : plain(cells.get(fields.text)?.value ?? '', 4_000),
-      author: reddit ? null : author,
-    })
+  let shortenedFields = 0
+  const plain = (text: string, limit: number) => {
+    const sanitized = htmlToText(text)
+    const result = truncateGraphemes(sanitized, limit)
+    if (result !== sanitized) shortenedFields++
+    return result || null
   }
-  return { mentions, rejected, linksOnly, authors: [...authors] }
+
+  for (const { number: sheet, rows, date1904 } of readMentionSheets(bytes)) {
+    const layouts = rows.slice(0, 15).map(columns)
+    const headerIndex = layouts.findIndex(layout => layout !== null)
+    const fields = layouts[headerIndex]
+    if (!fields) { ignoredSheets++; continue }
+    mentionSheets++
+    const header = rows[headerIndex]!.cells
+    const imported = new Set([fields.url, fields.date, fields.title, fields.text, fields.author])
+    for (const { cells, number: row } of rows.slice(headerIndex + 1)) {
+      if (![...cells.values()].some(cell => cell.value.trim() || cell.link)) continue
+      checkMentionLimit(++rowsRead)
+      const cell = cells.get(fields.url)
+      const url = parseHttpUrl(cell?.link ?? cell?.value ?? '')
+      const published_at = dateOf(cells.get(fields.date), date1904)
+      const url_key = url ? canonicalUrl(url.href) : ''
+      const reddit = (url && isRedditUrl(url.href)) || isRedditUrl(url_key) || cells.get(fields.category)?.value.trim().toLowerCase() === 'reddit'
+      const author = htmlToText(cells.get(fields.author)?.value ?? '')
+      if (author) authors.add(author)
+      if (url_key) urls.add(url_key)
+      if (reddit && [...cells].some(([column, item]) => column !== fields.url && column !== fields.date && column !== fields.category && (item.value.trim() || item.link))) {
+        throw new Brand24ReportError('The report contains Reddit text or other metadata. Exclude Reddit in Brand24, or clear all fields except the link, date and category on Reddit rows before uploading.')
+      }
+      const reason = !url || url.username || url.password || url.href.length > 2_000
+        ? 'No usable mention URL. Brand24 may withhold links for some social sources.'
+        : published_at === null ? 'The mention date is missing or invalid.'
+        : seen.has(url_key) ? 'This mention URL already appears earlier in the report.' : null
+      if (reason) { rejected.push({ sheet, row, reason }); continue }
+      for (const [column, item] of cells) {
+        if (!imported.has(column) && (item.value.trim() || item.link)) {
+          omittedColumns.add(htmlToText(header.get(column)?.value ?? '').slice(0, 120) || `Column ${column}`)
+        }
+      }
+      seen.add(url_key)
+      if (reddit) linksOnly++
+      mentions.push({
+        url: reddit ? url_key : url!.href, url_key, published_at: published_at!,
+        title: reddit ? null : plain(cells.get(fields.title)?.value ?? '', 500),
+        text: reddit ? null : plain(cells.get(fields.text)?.value ?? '', 4_000),
+        author: reddit ? null : plain(author, 300),
+      })
+    }
+  }
+  if (!mentionSheets) throw new Brand24ReportError('No mention worksheet was found. Download the Excel report from the Brand24 project’s Mentions dashboard.')
+  return { mentions, rejected, linksOnly, ignoredSheets, shortenedFields, omittedColumns: [...omittedColumns].sort(), authors: [...authors], urls: [...urls] }
 }

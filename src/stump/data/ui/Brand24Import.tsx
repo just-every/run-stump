@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react'
 import { FilePick, PanelTitle, useLoaded } from '../../ui/kit.tsx'
-import { applyPlan, importStatus, ImportError, planFile, undoPlan, type ImportSourceId, type Plan } from '../../venues/ui/importer.ts'
+import { applyPlan, importStatus, ImportError, planFile, undoPlan, type Plan } from '../../venues/ui/importer.ts'
 
-const SOURCE = 'brand24' as ImportSourceId
+const SOURCE = 'brand24'
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
+const FIELD_LABELS: Record<string, string> = { url: 'Link', published_at: 'Published', title: 'Title', text: 'Text', author: 'Author' }
 
 function explain(error: unknown): string {
   if (error instanceof ImportError) {
@@ -14,7 +15,7 @@ function explain(error: unknown): string {
 }
 
 export function Brand24Import() {
-  const { data, refresh } = useLoaded(() => importStatus(SOURCE))
+  const { data, error: statusError, refresh } = useLoaded(() => importStatus(SOURCE))
   const [file, setFile] = useState<string | null>(null)
   const [plan, setPlan] = useState<Plan | null>(null)
   const [busy, setBusy] = useState(false)
@@ -25,6 +26,7 @@ export function Brand24Import() {
   const adding = changes.additions.filter(key => JSON.parse(key)[0] === 'finding').length
   const updating = changes.replacements.filter(key => JSON.parse(key)[0] === 'finding').length
   const canApply = plan && !plan.applied && (adding > 0 || updating > 0)
+  const summary = plan?.summary
 
   async function run(work: () => Promise<void>) {
     setBusy(true)
@@ -67,7 +69,25 @@ export function Brand24Import() {
       </div> : null}
     </form> : <div className="st-spaced">
       <p className="st-name">{canApply ? `${count(adding, 'new mention')} and ${count(updating, 'updated mention')}` : 'No mentions to add or update.'}</p>
-      {plan.changes.some(change => change.conflict) ? <p className="st-meta">Mentions changed in Stump keep their current values.</p> : null}
+      {summary?.omittedColumns?.length ? <p className="st-meta">Columns left out of Listening include {summary.omittedColumns.join(', ')}.</p> : null}
+      {summary?.ignoredSheets ? <p className="st-meta">Skipped {count(summary.ignoredSheets, 'worksheet')} without mention columns.</p> : null}
+      {summary?.shortenedFields ? <p className="st-meta">Shortened {count(summary.shortenedFields, 'long text field')}.</p> : null}
+      {summary?.linksOnly ? <p className="st-meta">Reddit mentions carry their link and date.</p> : null}
+      {plan.changes.length ? <details className="st-spaced">
+        <summary>Review mention changes</summary>
+        <ul className="st-list">
+          {plan.changes.map(change => <li className="st-row" key={change.source_id}>
+            <div className="st-row-main">
+              <strong className="st-name">{change.name}</strong>
+              {change.conflict ? <p>{change.reason ?? 'Stump will keep the current record.'}</p> : null}
+              {change.fields.map(({ field, before, after }) => <p className="st-meta" key={field}>
+                {FIELD_LABELS[field]} · {before === null ? null : <>{String(before)} → </>}{after === null ? 'Empty' : String(after)}
+              </p>)}
+            </div>
+          </li>)}
+        </ul>
+      </details> : null}
+      {plan.existing?.length ? <p className="st-meta">Kept {count(plan.existing.length, 'mention')} already in Stump.</p> : null}
       {plan.rejected.length ? <><h3>Skipped rows</h3><ul className="st-list">
         {plan.rejected.map(row => <li className="st-row" key={row.sourceId}>{row.reason}</li>)}
       </ul></> : null}
@@ -85,6 +105,6 @@ export function Brand24Import() {
       </div>
     </div>}
     {message ? <p className="st-note" role="status">{message}</p> : null}
-    {error ? <p className="st-error" role="alert">{error}</p> : null}
+    {error || statusError ? <p className="st-error" role="alert">{error ?? statusError}</p> : null}
   </section>
 }

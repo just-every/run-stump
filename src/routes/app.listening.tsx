@@ -11,9 +11,11 @@ import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-
 
 export const Route = createFileRoute('/app/listening')({
   // `act` opens the focal finding's job at once (Today's "Draft a reply" lands here).
-  validateSearch: (search: Record<string, unknown>): { watch?: string; finding?: string; act?: true } => ({
+  validateSearch: (search: Record<string, unknown>): { watch?: string; finding?: string; act?: true; history?: boolean; offset?: number } => ({
     ...(typeof search.watch === 'string' ? { watch: search.watch } : {}), ...(typeof search.finding === 'string' ? { finding: search.finding } : {}),
     ...(search.act === true || search.act === 'true' ? { act: true as const } : {}),
+    ...(typeof search.history === 'boolean' ? { history: search.history } : {}),
+    ...(typeof search.offset === 'number' && Number.isSafeInteger(search.offset) && search.offset >= 0 ? { offset: search.offset } : {}),
   }),
   component: Listening,
 })
@@ -21,6 +23,7 @@ export const Route = createFileRoute('/app/listening')({
 const key = () => crypto.randomUUID()
 const KINDS: Record<string, string> = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon', brand24: 'Brand24' }
 const NEW_WATCH = '+new'
+const HISTORY_PAGE_SIZE = 50
 const kindsOf = (watch: WatchView) => [...new Set(watch.sources.map(source => KINDS[source.kind]))].join(', ') || 'No sources yet'
 
 /** A refusal in its own words where the door gave them, else the app's plain words. */
@@ -53,10 +56,15 @@ function Listening() {
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
   const items = watches.data?.list.items ?? []
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
-  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selected.id }) : null)
+  const canBrowseHistory = selected?.history_source === 'brand24'
+  const history = canBrowseHistory && (search.history ?? selected.sources.length === 0)
+  const offset = history ? search.offset ?? 0 : 0
+  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', {
+    action: 'list', watch_id: selected.id, ...(history ? { history_offset: offset, limit: HISTORY_PAGE_SIZE } : {}),
+  }) : null)
   const selectedId = selected?.id
   const refreshFindings = findings.refresh
-  useEffect(() => { void refreshFindings() }, [selectedId, refreshFindings])
+  useEffect(() => { void refreshFindings() }, [selectedId, history, offset, refreshFindings])
   const focused = search.finding, loaded = findings.data?.items.length ?? 0
   useEffect(() => { if (focused && loaded) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' }) }, [focused, loaded])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
@@ -98,8 +106,11 @@ function Listening() {
           {editing === 'new' ? <Editor role={role} onDone={async id => { setEditing(null); await reload(); choose(id) }} onCancel={() => setEditing(null)} /> : null}
           {editing === 'edit' && selected ? <Editor role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
           {!editing ? <Findings watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
+            history={history} offset={offset}
             context={{ me: watches.data?.me.person.id ?? '', role, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
-            onFocus={id => void navigate({ search: { ...(selected ? { watch: selected.id } : {}), finding: id } })}
+            onFocus={id => void navigate({ search: { ...search, watch: selected?.id, finding: id, act: undefined } })}
+            onPage={page => void navigate({ search: { watch: selected?.id, history: true, offset: page } })}
+            onHistory={canBrowseHistory && selected.sources.length ? () => void navigate({ search: { watch: selected.id, history: !history } }) : undefined}
             onEdit={() => setEditing('edit')} onChange={reload} /> : null}
         </div>
       </div> : null}
@@ -111,7 +122,7 @@ interface Account { id: string; network: string; handle: string; display_name: s
 /** What a finding's action needs: who is acting, the products and the accounts that can reply. */
 interface Context { me: string; role: string; products: Array<{ id: string; name: string }>; accounts: Account[] }
 
-function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdit, onChange }: { watch: WatchView | null; data: FindingList | null; error: string | null; focus?: string; act: boolean; may: boolean; context: Context; onFocus(id: string): void; onEdit(): void; onChange(): Promise<void> }) {
+function Findings({ watch, data, error, focus, act, may, history, offset, context, onFocus, onPage, onHistory, onEdit, onChange }: { watch: WatchView | null; data: FindingList | null; error: string | null; focus?: string; act: boolean; may: boolean; history: boolean; offset: number; context: Context; onFocus(id: string): void; onPage(offset: number): void; onHistory?(): void; onEdit(): void; onChange(): Promise<void> }) {
   const { busy, message, run } = useRun()
   if (!watch) return <><h2>Top findings</h2><p className="st-listen-none">Create a watch to see the threads worth answering.</p></>
   async function checkNow() {
@@ -133,20 +144,25 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
   }
   return <>
     <div className="st-card-head">
-      <h2>Top findings</h2>
+      <h2>{history ? 'Brand24 mentions' : 'Top findings'}</h2>
       {/* Checking now and editing the watch are the header's one ⋯ menu, below the focal finding in weight. */}
       {may ? <MoreMenu items={[{ label: busy ? 'Checking…' : 'Check now', run: () => checkNow() }, { label: 'Edit watch', run: onEdit }]} /> : null}
     </div>
-    <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p>
+    {onHistory ? <button className="st-button" type="button" onClick={onHistory}>{history ? 'Top findings' : 'Browse Brand24 history'}</button> : null}
+    {!history ? <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p> : null}
     <Outcome message={message} />
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
-    {data && !data.items.length ? <p className="st-listen-none">No findings yet. Matches from the last 30 days and anything new will show here.</p> : null}
+    {data && !data.items.length ? <p className="st-listen-none">{history ? 'No Brand24 mentions on this page.' : 'No findings yet. Matches from the last 30 days and anything new will show here.'}</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
     <ol className="st-findings">
-      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={index + 1} more={more} watch={watch} focal={focus ? finding.id === focus : index === 0} act={act} may={may} context={context}
+      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={offset + index + 1} more={more} watch={watch} focal={focus ? finding.id === focus : index === 0} act={act} may={may} context={context}
         onFocus={() => onFocus(finding.id)} onChange={onChange} />)}
     </ol>
+    {history && data && (offset > 0 || data.total > HISTORY_PAGE_SIZE) ? <nav className="st-actions st-spaced" aria-label="Brand24 history pages">
+      {offset > 0 ? <button className="st-button" type="button" onClick={() => onPage(Math.max(0, offset - HISTORY_PAGE_SIZE))}>Newer mentions</button> : null}
+      {offset + HISTORY_PAGE_SIZE < data.total ? <button className="st-button" type="button" onClick={() => onPage(offset + HISTORY_PAGE_SIZE)}>Older mentions</button> : null}
+    </nav> : null}
   </>
 }
 
@@ -170,7 +186,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const job = context.role === 'viewer' ? null : jobOf(finding)
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
-  const title = wordClip(finding.title || finding.text)
+  const title = wordClip(finding.title || finding.text) || siteOf(finding.url)
   const source = KINDS[finding.source] ?? finding.source
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
@@ -199,7 +215,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       ...(focal ? [] : [{ label: 'Open thread ↗', run: () => { window.open(finding.url, '_blank', 'noopener,noreferrer') } }]),
       ...(may ? [{ label: watch.muted ? 'Unmute watch' : 'Mute watch', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'mute', watch_id: watch.id, muted: !watch.muted, idempotency_key: key() })); await onChange() } }] : []),
       ...(may && finding.author && finding.source !== 'brand24' ? [{ label: 'Block author', run: async () => { await run(() => runAction('stump.watches.manage', { action: 'block_author', watch_id: watch.id, handle: finding.author, source: finding.source, idempotency_key: key() })); await onChange() } }] : []),
-      ...(may && finding.routes.includes('dismiss') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
+      ...(may && (finding.routes.includes('dismiss') || finding.source === 'brand24') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
     ]} /> : <span />}
   </li>
 }

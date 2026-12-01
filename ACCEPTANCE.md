@@ -804,8 +804,8 @@ Core · published · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-
 3. Reddit mentions without a supplier keep only their links.
 4. Running the import again changes nothing.
 
-**Evidence.** `tests/stump/brand24.test.mjs` “Brand24 Excel mentions arrive in Listening after review, stay in their installation, and can be undone”
-**Gap.** Brand24 Excel mention history ships. Keyword setup and the Syften, Octolens and F5Bot importers remain open.
+**Evidence.** `tests/stump/brand24.test.mjs` "Brand24 Excel mentions arrive in Listening after review, stay in their installation, and can be undone"
+**Gap.** Brand24 Excel mention history covers the link, date, title, text and author, with omissions shown in review. Project keywords are entered separately. Syften, Octolens and F5Bot imports remain open.
 
 ### Refusals by design
 

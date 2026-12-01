@@ -6,7 +6,7 @@ export class Brand24ReportError extends Error {}
 
 interface Cell { value: string; numeric: boolean; link?: string }
 interface SheetRow { number: number; cells: Map<string, Cell> }
-export interface MentionSheet { rows: SheetRow[]; date1904: boolean }
+export interface MentionSheet { number: number; rows: SheetRow[]; date1904: boolean }
 
 const MAX_EXPANDED_BYTES = 16 * 1024 * 1024
 const MAX_MEMBERS = 128
@@ -70,8 +70,7 @@ export function* readMentionSheets(bytes: Uint8Array): Generator<MentionSheet> {
   const strings = children(part('xl/sharedStrings.xml'), 'si').map(richText)
   const date1904 = ['1', 'true'].includes(child(workbook, 'workbookPr')?.attrs.date1904 ?? '')
   const sheets = children(child(workbook, 'sheets'), 'sheet')
-  const mentionSheets = sheets.filter(sheet => /mention/i.test(sheet.attrs.name ?? '') && !/reach|sentiment|category|daily/i.test(sheet.attrs.name ?? ''))
-  for (const sheet of [...mentionSheets, ...sheets.filter(sheet => !mentionSheets.includes(sheet))]) {
+  for (const [index, sheet] of sheets.entries()) {
     const ref = refs.get(relationshipId(sheet) ?? '')
     const target = ref?.Target?.replace(/^\/?xl\//, '') ?? ''
     if (ref?.TargetMode === 'External' || !/^worksheets\/[\w.-]+\.xml$/.test(target)) throw new Brand24ReportError('The workbook has an invalid worksheet reference.')
@@ -102,7 +101,7 @@ export function* readMentionSheets(bytes: Uint8Array): Generator<MentionSheet> {
         if (cells) cells.set(ref[1]!, { value: '', numeric: false, ...cells.get(ref[1]!), link: relation.Target })
       }
     }
-    yield { rows, date1904 }
+    yield { number: index + 1, rows, date1904 }
   }
 }
 

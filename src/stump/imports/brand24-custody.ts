@@ -18,6 +18,9 @@ export async function eraseBrand24Custody(ctx: ActionContext, erasureId: string,
   const first = await db.prepare('SELECT target_id FROM stump_brand24_imports WHERE native_id IN (SELECT value FROM json_each(?)) ORDER BY target_id LIMIT 1')
     .bind(ids).first<{ target_id: string }>()
   const authored = (author: unknown) => typeof author === 'string' && names.includes(foldAuthor(author))
+  const { results } = await db.prepare('SELECT url_key FROM stump_findings WHERE id IN (SELECT value FROM json_each(?))')
+    .bind(ids).all<{ url_key: string }>()
+  const urls = new Set(results.map(row => row.url_key))
   const context: D1ImportContext = {
     destination: BRAND24_DESTINATION, namespace: 'erasure', mappingVersion: 'erasure',
     originalErasurePolicy: 'withdraw-affected-artifacts',
@@ -32,9 +35,16 @@ export async function eraseBrand24Custody(ctx: ActionContext, erasureId: string,
   return retireD1ImportCustody({
     target: { kind: 'finding', id: first?.target_id ?? `brand24-erasure-${erasureId}` },
     related: {
-      source: record => record.kind === 'finding' && authored((record.payload as { author?: string | null } | null)?.author),
+      source: record => {
+        if (record.kind !== 'finding') return false
+        const payload = record.payload as { author?: string | null; url_key?: string } | null
+        return authored(payload?.author) || urls.has(payload?.url_key ?? '')
+      },
       original: bytes => {
-        try { return readBrand24(bytes).authors.some(authored) } catch { return false }
+        try {
+          const report = readBrand24(bytes)
+          return report.authors.some(authored) || report.urls.some(url => urls.has(url))
+        } catch { return false }
       },
     },
   }, [...native, {
