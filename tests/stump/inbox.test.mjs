@@ -171,3 +171,58 @@ test('people who engaged first with substance become offers to Orbit, signed, wi
   ok(await inbox('stump.stack.send', { action: 'send', offer_id: offers.items.find(offer => offer.handle === PEOPLE.bo.username).id }))
   assert.deepEqual([signals[2].email, signals[2].identityBasis], ['bo@synthetic-clinic.test', `stump:engager:x:id:${PEOPLE.bo.id}`])
 })
+
+test('teammates fill saved replies, edit and send after the usual checks, and hold an untouched repeat', async () => {
+  const product = ok(await inbox('stump.brand.manage', { action: 'product_create', name: 'Synthetic Canvas' }))
+  const tool = 'stump.inbox.triage'
+  const editorEmail = app.email('inbox-editor')
+  ok(await inbox('stump.team.manage', { action: 'invite', email: editorEmail, display_name: 'Synthetic Editor', role: 'editor', connection: 'employee' }))
+  assert.equal(await app.signIn('editor', editorEmail), 303)
+  const name = 'Quick greeting', template = 'Hi {{author}}, from {{product}}!'
+  const saved = ok(await app.action('editor', tool, { action: 'template_save', name, text: template }))
+  assert.deepEqual(ok(await inbox(tool, { action: 'template_list' })).items, [{ id: saved.id, name, text: template, requires_product: true }])
+
+  const arrivals = [PEOPLE.linh, PEOPLE.bo, PEOPLE.ana].map(person => post(person, `@${COMPANY.username} Can I learn about the canvas?`))
+  x.mentions.push(...arrivals)
+  ok(await inbox('stump.inbox.read', { action: 'poll', account_id: account.id }))
+  const listed = ok(await inbox('stump.inbox.read', { action: 'list', account_id: account.id }))
+  const args = arrivals.map(arrival => ({ inbox_item_id: listed.items.find(item => item.network_id === arrival.id).id, account_id: account.id, template_id: saved.id, product_id: product.id }))
+  const fill = fields => inbox(tool, { action: 'template_fill', ...fields }).then(ok)
+  const check = (fields, text) => inbox('stump.inbox.read', { action: 'check', ...fields, text }).then(ok)
+  const reply = (fields, text) => inbox('stump.inbox.reply', { action: 'reply', ...fields, text })
+  const postsBefore = x.created.length
+
+  const missingProduct = await inbox(tool, { action: 'template_fill', ...args[0], product_id: undefined })
+  assert.deepEqual([missingProduct.body.code, missingProduct.body.field], ['invalid_arguments', 'product_id'])
+  const fromAgent = await app.mcp(agent.token, tool, { action: 'template_fill', ...args[0] })
+  assert.deepEqual(fromAgent.error, null)
+  const { text: filled } = fromAgent.result.structuredContent
+  assert.equal(filled, 'Hi Synthetic Linh, from Synthetic Canvas!')
+  assert.equal(x.created.length, postsBefore, 'Filling a template leaves it as a draft')
+
+  const blocked = 'Hi Synthetic Linh. Synthetic Canvas guarantees 100% uptime.'
+  assert.ok((await check(args[0], blocked)).flags.some(flag => flag.code === 'claim_unmatched' && flag.blocking))
+  assert.equal((await reply(args[0], blocked)).body.code, 'item_flagged')
+  assert.equal(x.created.length, postsBefore)
+  const edited = `${filled} Which part would you like to see?`
+  assert.equal((await check(args[0], edited)).flags.some(flag => flag.blocking), false)
+  const sent = ok(await reply(args[0], edited))
+  assert.deepEqual([sent.state, sent.text, x.created.at(-1).text, x.created.at(-1).reply.in_reply_to_tweet_id], ['posted', edited, edited, arrivals[0].id])
+
+  const firstUse = (await fill(args[1])).text
+  assert.equal(firstUse, 'Hi Synthetic Bo, from Synthetic Canvas!')
+  const untouched = ok(await reply(args[1], firstUse))
+  assert.equal(untouched.state, 'posted')
+  const secondUse = (await fill(args[2])).text
+  assert.equal(secondUse, 'Hi Synthetic Ana, from Synthetic Canvas!')
+  assert.ok((await check(args[2], secondUse)).flags.some(flag => flag.code === 'near_duplicate'))
+  const repeat = ok(await reply(args[2], secondUse))
+  assert.deepEqual([repeat.state, repeat.hold.reason, x.created.length], ['held', 'near_duplicate', postsBefore + 2])
+  assert.ok(repeat.hold.matches.some(match => match.id === untouched.item_id))
+
+  const { inbox_item_id, account_id } = args[2]
+  const reopened = ok(await reply({ inbox_item_id, account_id }, secondUse))
+  assert.deepEqual([reopened.state, reopened.item_id, x.created.length], ['held', repeat.item_id, postsBefore + 2])
+  const personalised = ok(await reply({ inbox_item_id, account_id }, 'Happy to walk you through the options, Ana. What are you looking for?'))
+  assert.deepEqual([personalised.state, personalised.item_id, x.created.length], ['posted', repeat.item_id, postsBefore + 3])
+})

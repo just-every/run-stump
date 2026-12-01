@@ -20,6 +20,7 @@ import { readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from '../publish/rules.ts'
 import { blockingFlags, commit, earlierReply, mover, prepare, sendNow } from '../publish/schedule.ts'
 import { ANSWERED, readInboxItem, type InboxRow } from './store.ts'
+import { fillTemplate } from './templates.ts'
 
 export const REPLY_TOOL = 'stump.inbox.reply'
 
@@ -30,7 +31,7 @@ export const NO_DM: RuleSource = UNENGAGED
 /** Draft states a new reply rewrites in place: nothing of it has gone out. */
 const PENDING: readonly ItemState[] = ['draft', 'ready', 'held', 'failed']
 
-export interface ReplyPlan { inbox: InboxRow; account: AccountRow; speaker: string; text: string | null; generate: boolean; gated: boolean; charge_micro: number; pending: FullItemRow | null }
+export interface ReplyPlan { inbox: InboxRow; account: AccountRow; speaker: string; text: string | null; generate: boolean; gated: boolean; charge_micro: number; pending: FullItemRow | null; templateId: string | null }
 
 /** The inbox item a call names, on the account it names. */
 export async function inboxItemOn(ctx: ActionContext, args: Args): Promise<{ inbox: InboxRow; account: AccountRow }> {
@@ -76,25 +77,33 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   const broken = ctx.agent ? agentRuleBroken(account) : null
   if (broken) await refuseAct(ctx, REPLY_TOOL, 'reply', broken.source, { account_id: account.id, reason: broken.reason })
   const pending = earlier && PENDING.includes(earlier.state) ? earlier : null
+  const templateId = text === null ? null : await unchangedTemplate(ctx.db, inbox, args, text, pending)
   // The claim, disclosure and limit checks stop a reply before anything is written, as they stop every other publish door
   // (item_flagged). A near-duplicate is the one finding that is written and held until rewritten (STUMP-TRUTH-004).
   if (text !== null) {
-    const flags = (await checkText(ctx, account, speaker, text, pending?.id)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
+    const flags = (await checkText(ctx, account, speaker, text, templateId, pending?.id)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
     if (flags.length) refuse('item_flagged', { item_id: pending?.id ?? null, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })
   }
   // X keeps an AI-drafted reply for its own prior approval, which Stump has no record of yet (STUMP-CONNECT-002.3).
   const gated = generate && account.network === 'x'
   const charge_micro = text !== null && account.network === 'x' ? quoteXPost(text, await xPrices(ctx.db)).usd_micro : 0
-  return { inbox, account, speaker, text, generate, gated, charge_micro, pending }
+  return { inbox, account, speaker, text, generate, gated, charge_micro, pending, templateId }
 }
 
 /** Findings a reply is written and held for, rather than refused: it repeats something recent and waits for a rewrite. */
 const HELD = ['near_duplicate']
 
+async function unchangedTemplate(db: D1Database, inbox: InboxRow, args: Args, text: string, pending: FullItemRow | null) {
+  if (pending?.text?.trim() === text.trim() && pending.inbox_template_id) return pending.inbox_template_id
+  if (typeof args.template_id !== 'string') return null
+  const filled = await fillTemplate(db, inbox, args)
+  return filled.text === text.trim() ? args.template_id : null
+}
+
 /** The drafting module's full check of a reply's text from this account, for the person it speaks for. Writes nothing. */
-async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, itemId?: string) {
+async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, templateId: string | null, itemId?: string) {
   return checkDraft(ctx.db, await loadBrand(ctx.db), { ...(itemId ? { id: itemId } : {}), format: 'reply', network: account.network, account_id: account.id, venue_id: null, person_id: speaker,
-    product_id: null, master_id: null, text, parts: null }, await readPerson(ctx.db, speaker), ctx.now())
+    product_id: null, master_id: null, text, parts: null, inbox_template_id: templateId }, await readPerson(ctx.db, speaker), ctx.now())
 }
 
 /** The answered reply is this caller's own, with these words. */
@@ -146,10 +155,10 @@ export async function runReply(ctx: ActionContext, args: Args) {
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   } else if (plan.pending && !plan.pending.ai) {
     // A rewrite of a reply that has not gone out: the new text is checked again, and only a rewrite clears a hold.
-    await saveItem(ctx, await readDraft(ctx, plan.pending.id), { text: plan.text, parts: null }, 'rewritten')
+    await saveItem(ctx, await readDraft(ctx, plan.pending.id), { text: plan.text, parts: null, inbox_template_id: plan.templateId }, 'rewritten')
     itemId = plan.pending.id
   } else {
-    itemId = (await createItem(ctx, { ...base, text: plan.text })).id
+    itemId = (await createItem(ctx, { ...base, text: plan.text }, plan.templateId)).id
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   }
   await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=?').bind(itemId, inbox.id).run()
@@ -178,7 +187,8 @@ export async function checkReply(ctx: ActionContext, args: Args) {
   const { inbox, account } = await inboxItemOn(ctx, args)
   const speaker = speakerOf(ctx, account), text = String(args.text)
   const earlier = inbox.reply_item_id ? await readItem(ctx.db, inbox.reply_item_id) : null
-  const result = await checkText(ctx, account, speaker, text, earlier && PENDING.includes(earlier.state) ? earlier.id : undefined)
+  const pending = earlier && PENDING.includes(earlier.state) ? earlier : null
+  const result = await checkText(ctx, account, speaker, text, await unchangedTemplate(ctx.db, inbox, args, text, pending), pending?.id)
   return {
     ...checkView(result), may_reply: inbox.engaged_first === 1 && !(earlier && (ANSWERED as readonly string[]).includes(earlier.state))
       && !(account.network === 'x' && await earlierReply(ctx.db, account.id, inbox.network_id, [inbox.reply_item_id])),

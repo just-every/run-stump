@@ -39,6 +39,7 @@ export async function loadBrand(db: D1Database): Promise<Brand> {
 export interface Draft {
   id?: string; format: string; network: string | null; account_id: string | null; venue_id: string | null
   person_id: string; product_id: string | null; master_id: string | null; text: string | null; parts: string[] | null
+  inbox_template_id?: string | null
   /** Where the item is aimed inside its venue: the post it answers, or options.thread_url / options.post_url. */
   reply_to?: unknown; options?: Record<string, unknown> | null
 }
@@ -96,7 +97,7 @@ const QUEUED = "('ready','scheduled','posting','posted','partly_posted','paused'
 async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDays: number) {
   const since = now - windowDays * 86_400_000
   const [items, ledger] = await db.batch([
-    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
+    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.inbox_template_id,i.url,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
       FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
       WHERE i.state IN ${QUEUED} AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
     db.prepare(`SELECT l.id,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
@@ -110,7 +111,11 @@ async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDay
     ...(items!.results as Row[]).map(row => { kinds.set(`item:${row.id}`, { kind: 'item', url: null, handoff_id: null }); return { id: `item:${row.id}`, text: itemText(row), at: new Date(Number(row.at)).toISOString(), scope: scope(row) } }),
     ...(ledger!.results as Row[]).map(row => { kinds.set(`ledger:${row.id}`, { kind: 'ledger', url: (row.url as string | null) ?? null, handoff_id: (row.handoff_id as string | null) ?? null }); return { id: `ledger:${row.id}`, text: String(row.text), at: new Date(Number(row.at)).toISOString(), scope: scope(row) } }),
   ]
-  return { texts, kinds }
+  // An untouched saved reply also repeats when the author's name or product differs, even if it is short.
+  const templateRepeats = draft.inbox_template_id ? (items!.results as Row[])
+    .filter(row => row.account_id === draft.account_id && row.inbox_template_id === draft.inbox_template_id).slice(0, 5)
+    .map(row => ({ id: String(row.id), kind: 'item' as const, score: 1, url: (row.url as string | null) ?? null })) : []
+  return { texts, kinds, templateRepeats }
 }
 
 /** The network counts of a post or of each part of a thread, and an over_limit flag per part that does not fit. */
@@ -192,10 +197,11 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   const earlier = await earlierTexts(db, draft, now, brand.window_days)
   const repeat = nearDuplicates(text, earlier.texts, { window_days: brand.window_days, now: new Date(now).toISOString(),
     scope: { network: network ?? undefined, account_id: draft.account_id ?? undefined, venue_id: draft.venue_id ?? undefined, own_account: account?.owner_kind === 'company', group_id: draft.master_id ?? undefined } })
-  const duplicates = repeat.held ? repeat.matches.map(match => {
+  const textRepeats = repeat.matches.map(match => {
     const [kind, id] = [earlier.kinds.get(match.id)!, match.id.slice(match.id.indexOf(':') + 1)]
     return { id, kind: kind.kind, score: Math.round(match.score * 1000) / 1000, url: kind.url, ...(kind.handoff_id ? { handoff_id: kind.handoff_id } : {}) }
-  }) : []
+  })
+  const duplicates = [...earlier.templateRepeats, ...textRepeats.filter(match => !earlier.templateRepeats.some(template => template.kind === match.kind && template.id === match.id))].slice(0, 5)
   if (duplicates.length) flags.push({ code: 'near_duplicate', blocking: true, rule: 'STUMP-TRUTH-004', window_days: brand.window_days, matches: duplicates })
 
   // A draft passes when nothing stops it and every claim it makes is matched (STUMP-BRAND-004.1, .4): a statement only flagged for a

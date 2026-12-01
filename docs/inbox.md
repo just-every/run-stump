@@ -10,6 +10,10 @@ Reply in public to someone who engaged with your account first. On X, Stump allo
 
 Every reply passes the same checks as a post: [disclosure](/docs/disclosure), claims and near-duplicates.
 
+## Saved replies
+
+Choose **Save a reply template** in Inbox to share wording with the team. Use `{{author}}` for the author’s name and `{{product}}` for a product from your Brand settings. In a reply, choose the template and, if prompted, the product, then select **Insert saved reply**. Edit the text before sending. Stump holds an untouched repeat on the same account within the duplicate window, even when it fills in a different author or product.
+
 ## Orbit
 
 With Orbit connected, a person who asked a question or engaged with substance can go to Orbit as a contact, with the public post they wrote. See [Orbit and Vane](/docs/stack).

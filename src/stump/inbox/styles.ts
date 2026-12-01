@@ -6,6 +6,14 @@ export const inboxStyles = `
 .st-inbox .st-inbox-bar .st-meta { margin-right: auto; }
 .st-inbox .st-inbox-bar .st-button { margin-left: auto; }
 .st-inbox .st-inbox-bar .st-inbox-check-icon { display: none; }
+.st-inbox .st-inbox-saved-replies { margin: 0 0 20px; }
+.st-inbox .st-inbox-saved-replies + .st-inbox-bar { margin-top: 0; }
+.st-inbox .st-inbox-saved-replies summary { width: fit-content; cursor: pointer; padding: 10px 0; }
+.st-inbox .st-inbox-saved-replies .st-form { grid-template-columns: minmax(0, 1fr); max-width: 440px; gap: 10px; padding-top: 8px; }
+.st-inbox .st-inbox-saved-replies p, .st-inbox .st-inbox-picker p { margin: 0; }
+.st-inbox .st-inbox-picker { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.st-inbox .st-inbox-picker .st-field { flex: 1 1 160px; min-width: 0; }
+.st-inbox .st-inbox-picker p { flex-basis: 100%; }
 .st-inbox .st-inbox-grid { display: grid; grid-template-columns: 360px minmax(0, 1fr); gap: 16px; align-items: start; }
 .st-inbox .st-inbox-list { list-style: none; margin: 0; padding: 0; border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); overflow: hidden; background: var(--stump-white); }
 .st-inbox .st-inbox-list li + li { border-top: 1px solid var(--stump-hairline); }
@@ -46,7 +54,7 @@ export const inboxStyles = `
   .st-inbox .st-inbox-bar { margin: -8px 0 16px; }
   .st-inbox .st-inbox-grid { grid-template-columns: minmax(0, 1fr); }
   .st-inbox .st-inbox-row { min-height: 76px; padding: 16px; }
-  .st-inbox.reading .st-inbox-list, .st-inbox.reading .st-inbox-bar, .st-inbox.reading > h1, .st-inbox.reading > .st-lead { display: none; }
+  .st-inbox.reading .st-inbox-list, .st-inbox.reading .st-inbox-bar, .st-inbox.reading .st-inbox-saved-replies, .st-inbox.reading > h1, .st-inbox.reading > .st-lead { display: none; }
   .st-inbox:not(.reading) .st-inbox-open { display: none; }
   .st-inbox .st-inbox-back { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: var(--stump-size-body); color: var(--stump-ink); background: none; border: 0; padding: 0 8px 0 0; min-height: 44px; cursor: pointer; justify-self: start; }
   .st-inbox .st-inbox-back svg { transform: rotate(180deg); }

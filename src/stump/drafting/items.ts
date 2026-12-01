@@ -26,6 +26,7 @@ export const draftOf = (row: Row, next?: { text: string | null; parts: string[] 
   id: String(row.id), format: String(row.format), network: row.network as string | null, account_id: row.account_id as string | null, venue_id: row.venue_id as string | null,
   person_id: String(row.person_id), product_id: row.product_id as string | null, master_id: row.master_id as string | null,
   text: next ? next.text : row.text as string | null, parts: next ? next.parts : parse<string[] | null>(row.parts, null),
+  inbox_template_id: !next || next.text === row.text && !next.parts ? row.inbox_template_id as string | null : null,
   reply_to: parse(row.reply_to, null), options: parse(row.options, {}),
 })
 
@@ -84,11 +85,11 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
     check, state,
     statements: [
       ctx.db.prepare(`INSERT INTO stump_items(id,format,network,account_id,venue_id,person_id,product_id,master_id,state,revision,text,parts,flags,claims_used,sources,ai,
-        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at,inbox_template_id) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
         .bind(item.id, item.format, item.network, item.account_id, item.venue_id, item.person_id, item.product_id, item.master_id, state, item.parts?.length ? null : item.text,
           item.parts?.length ? JSON.stringify(item.parts) : null, JSON.stringify(check.flags), JSON.stringify(check.claims_used), JSON.stringify(item.sources ?? []),
           item.ai ? JSON.stringify(item.ai) : null, holdOf(check, item.person_id), item.recipient ? JSON.stringify(item.recipient) : null, item.subject ?? null,
-          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now),
+          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now, item.inbox_template_id ?? null),
       ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) VALUES(?,1,?,?,?,?,?)')
         .bind(item.id, item.parts?.length ? null : item.text, item.parts?.length ? JSON.stringify(item.parts) : null, ctx.person.id, ctx.agent?.id ?? null, now),
       ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) VALUES(?,?,NULL,?,?,?,?,?)")
@@ -109,6 +110,7 @@ export async function insertItems(ctx: ActionContext, items: NewItem[], before: 
 /** What a save writes: the text, and, when the item is aimed again, its venue, product and the routes the venue allows. */
 export interface SaveNext {
   text: string | null; parts: string[] | null; differs_from_master?: 0 | 1
+  inbox_template_id?: string | null
   aim?: { venue_id: string | null; product_id: string | null; routes: string[] }
 }
 
@@ -123,6 +125,7 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const aimed = next.aim ? { ...row, venue_id: next.aim.venue_id, product_id: next.aim.product_id } : row
   const routes = next.aim ? JSON.stringify(next.aim.routes) : row.routes ?? '[]'
   const draft: Draft = draftOf(aimed, next)
+  if (next.inbox_template_id !== undefined) draft.inbox_template_id = next.inbox_template_id
   const person = await readPerson(ctx.db, draft.person_id), now = ctx.now()
   const check = await checkDraft(ctx.db, brand, draft, person, now)
   // An imported post keeps waiting for the person's release through a rewrite; its flags name what the release will meet.
@@ -134,9 +137,9 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const unscheduled = state !== current && ['scheduled', 'paused'].includes(current)
   const statements = [
     ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
-      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=? WHERE id=? AND revision=?`)
+      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?,inbox_template_id=? WHERE id=? AND revision=?`)
       .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? row.hold : holdOf(check, draft.person_id),
-        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, row.id, row.revision),
+        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, draft.inbox_template_id ?? null, row.id, row.revision),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
     ...(state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)

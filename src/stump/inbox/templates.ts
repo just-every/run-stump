@@ -1,6 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
-import { inboxItemOn } from './reply.ts'
+import type { InboxRow } from './store.ts'
 
 interface TemplateRow { id: string; name: string; text: string }
 
@@ -24,15 +24,14 @@ export async function saveTemplate(ctx: ActionContext, args: Args) {
 }
 
 /** Fill the template for one inbox item. The caller can edit the returned text before sending. */
-export async function fillTemplate(ctx: ActionContext, args: Args) {
-  const { inbox } = await inboxItemOn(ctx, args)
-  const template = await ctx.db.prepare('SELECT id, name, text FROM stump_inbox_saved_replies WHERE id=?').bind(String(args.template_id)).first<TemplateRow>()
+export async function fillTemplate(db: D1Database, inbox: InboxRow, args: Args) {
+  const template = await db.prepare('SELECT text FROM stump_inbox_saved_replies WHERE id=?').bind(String(args.template_id)).first<Pick<TemplateRow, 'text'>>()
   if (!template) refuse('not_found', { template_id: args.template_id })
 
   let productName = ''
   if (template.text.includes('{{product}}')) {
     if (typeof args.product_id !== 'string') refuse('invalid_arguments', { field: 'product_id', reason: 'Choose a product for this saved reply.' })
-    const product = await ctx.db.prepare('SELECT name FROM stump_products WHERE id=?').bind(args.product_id).first<{ name: string }>()
+    const product = await db.prepare('SELECT name FROM stump_products WHERE id=?').bind(args.product_id).first<{ name: string }>()
     if (!product) refuse('not_found', { product_id: args.product_id })
     productName = product.name
   }

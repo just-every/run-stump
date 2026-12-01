@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1429,7 +1429,7 @@ Core · target · **missing** · From new
 
 #### STUMP-INBOX-004 — Saved replies, collisions and response times
 
-Core · target · **missing** · From new · Rules D-2
+Core · target · **partial** · From new · Rules D-2
 
 **Requirement.** The team keeps saved replies with placeholders for the author's name and the product, which a person inserts and edits before sending; a saved reply passes the disclosure, claim and near-duplicate checks like any reply. When two people open the same inbox item, each sees the other, and a person who starts a reply while a colleague's is in progress is warned before sending. Stump reports response times (time to first reply and to done) by person, account, network and week, counted in the company's working hours.
 
@@ -1441,8 +1441,8 @@ Core · target · **missing** · From new · Rules D-2
 5. A reply sent by one person marks the item answered for the other at once.
 6. Time to first reply and to done match the fixture by person, account and week, counting only working hours.
 
-**Evidence.** None.
-**Gap.** Not built: no saved replies, presence or response times.
+**Evidence.** `src/routes/app.inbox.tsx`; `tests/stump/inbox.test.mjs` "teammates fill saved replies, edit and send after the usual checks, and hold an untouched repeat"
+**Gap.** Presence, collision warnings, immediate updates for colleagues and working-hours response-time reporting remain open (points 3–6).
 
 #### STUMP-INBOX-005 — Likes, reposts and quotes by a person
 
