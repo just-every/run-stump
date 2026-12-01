@@ -2,6 +2,7 @@
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
   kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; url?: string; instance?: string; hashtags?: string[]; lang?: string
+  retention: { terms: string; reviewed_on: string; terms_url: string | null }
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
 }
 export interface WatchView {
@@ -17,6 +18,7 @@ export interface WatchView {
 export interface FindingView {
   id: string; watch_id: string; source: string; kind: string | null; url: string; title: string; text: string; author: string; points: number | null
   published_at: string | null; relevance: number; reasons: string[]; answerable: boolean
+  notes: string; source_deleted_at: string | null
   /** Its terms are only deep in a thread about something else: a passing mention, not a thread worth answering. */
   passing: boolean
   /** Short passages of its text around the terms it matched (or its opening, when only the title matched). */
@@ -31,4 +33,4 @@ export interface FindingView {
 export interface BlockedAuthor { handle: string; source: WatchSourceView['kind'] | null }
 export interface WatchList { items: WatchView[]; total: number; blocked_authors: BlockedAuthor[] }
 export interface FindingList { watch: { id: string; name: string }; items: FindingView[]; total: number }
-export interface PollView { added: number; alerts_sent: number; sources: Array<{ source: string; status: string; added: number; dropped?: Partial<Record<'erased' | 'filter' | 'team' | 'blocked' | 'terms' | 'duplicate', number>>; error?: ShownError }> }
+export interface PollView { added: number; alerts_sent: number; sources: Array<{ source: string; status: string; added: number; cleared?: number; dropped?: Partial<Record<'erased' | 'filter' | 'team' | 'blocked' | 'terms' | 'duplicate', number>>; error?: ShownError }> }

@@ -23,6 +23,11 @@ const ok = async promise => { const answer = await promise; assert.equal(answer.
 const manage = args => ok(app.mcp(token, 'stump.watches.manage', args))
 const findings = id => ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: id }))
 const classesOf = answer => answer.result?._meta?.['com.runeditrun/decision']?.classes?.map(item => item.class).sort().join(',')
+const person = async (tool, args) => {
+  const answer = await app.action('owner', tool, args)
+  assert.equal(answer.status, 200, JSON.stringify(answer.body))
+  return answer.body.result
+}
 
 test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute', async () => {
   const created = await app.mcp(token, 'stump.watches.manage', { action: 'create', name: 'Orbit on Hacker News', terms: { all: ['orbit', 'crm'], none: ['orbital'] }, sources: [{ kind: 'hn' }],
@@ -141,4 +146,74 @@ test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, r
   const count = (await findings(grown.id)).total
   await manage({ action: 'update', watch_id: grown.id, terms: { all: ['orbit', 'crm', 'recommendations'] } })
   assert.equal((await findings(grown.id)).total, count, 'changing a filter leaves earlier findings in place')
+})
+
+test('Listening preserves notes and links when Bluesky confirms removal, and keeps the copy during an outage', async () => {
+  const uri = 'at://did:plc:aaa/app.bsky.feed.post/3kaaa'
+  const watch = await manage({ action: 'create', name: 'Deletion checks', terms: { any: ['crm'] }, sources: [
+    { kind: 'hn' }, { kind: 'rss', url: 'https://feeds.example.test/blog.xml' },
+    { kind: 'bluesky' }, { kind: 'mastodon', instance: 'mastodon.social', hashtags: ['crm'] },
+  ] })
+  const list = () => person('stump.findings.work', { action: 'list', watch_id: watch.id })
+  const original = (await list()).items.find(item => item.author === 'sara.bsky.example')
+  assert.match(original.text, /Looking for recommendations/)
+  assert.ok(original.excerpts.length)
+  const notes = 'Our team already discussed this request.'
+  await person('stump.findings.work', { action: 'save_notes', finding_id: original.id, notes, idempotency_key: 'source-removal-notes' })
+
+  fake.state.blueskySearchHidden.add(uri)
+  const mirror = await manage({ action: 'create', name: 'Another watch following the same post', terms: { any: ['crm'] }, sources: [{ kind: 'bluesky' }],
+    alerts: { immediate_min_relevance: 0, webhook: { url: 'https://receiver.example.test/hook', secret } } })
+  fake.state.blueskySearchHidden.delete(uri)
+  assert.equal((await manage({ action: 'poll', watch_id: mirror.id })).alerts_sent, 1)
+  const originalAlert = fake.state.webhooks.at(-1)
+  assert.match(originalAlert.body, /Looking for recommendations/)
+
+  const terms = await ok(app.mcp(token, 'stump.sources.terms', { action: 'list', watch_id: watch.id }))
+  assert.deepEqual(terms.sources.map(source => source.kind).sort(), ['bluesky', 'hn', 'mastodon', 'rss'])
+  assert.ok(terms.sources.every(source => source.retention.terms && /^\d{4}-\d{2}-\d{2}$/.test(source.retention.reviewed_on)))
+  const reviewed = { terms: 'Keep public excerpts until Bluesky reports removal.', reviewed_on: '2026-12-01', terms_url: 'https://bsky.social/about/support/tos' }
+  await ok(app.mcp(token, 'stump.sources.terms', { action: 'record', watch_id: watch.id, source_key: 'bluesky', retention_terms: reviewed.terms, reviewed_on: reviewed.reviewed_on, terms_url: reviewed.terms_url }))
+  const readWatch = await person('stump.watches.manage', { action: 'get', watch_id: mirror.id })
+  assert.deepEqual(readWatch.sources[0].retention, reviewed, 'source terms are shared by the company’s watches')
+
+  const poll = () => manage({ action: 'poll', watch_id: watch.id, source_key: 'bluesky' })
+  const current = async () => (await list()).items.find(item => item.id === original.id)
+  fake.state.blueskySearchHidden.add(uri)
+  try {
+    assert.equal((await poll()).sources[0].status, 'ok')
+    assert.equal((await current()).text, original.text, 'search omission alone leaves the copy intact')
+
+    for (const status of [503, 404]) {
+      fake.state.fail.blueskyLookup = status
+      assert.equal((await poll()).sources[0].error.status, status)
+      const duringFailure = await current()
+      assert.deepEqual([duringFailure.text, duringFailure.excerpts, duringFailure.notes, duringFailure.source_deleted_at], [original.text, original.excerpts, notes, null])
+    }
+
+    delete fake.state.fail.blueskyLookup
+    fake.state.blueskyDeleted.add(uri)
+    fake.state.blueskySearchHidden.delete(uri) // Search can still return a stale copy.
+    const cleared = await poll()
+    assert.deepEqual([cleared.sources[0].status, cleared.sources[0].cleared, cleared.added], ['ok', 1, 0])
+    const removed = await current()
+    assert.ok(removed.source_deleted_at)
+    assert.deepEqual([removed.title, removed.text, removed.excerpts, removed.routes, removed.counts], ['', '', [], ['dismiss'], {}])
+    assert.deepEqual([removed.url, removed.published_at, removed.found_at, removed.notes], [original.url, original.published_at, original.found_at, notes])
+    const otherCopy = (await findings(mirror.id)).items.find(item => item.url === original.url)
+    assert.equal(otherCopy.source_deleted_at, removed.source_deleted_at)
+    assert.equal(otherCopy.text, '')
+    const deliveries = fake.state.webhooks.length
+    const replay = await manage({ action: 'replay_delivery', event_id: originalAlert.eventId })
+    assert.equal(replay.deliveries[0].outcome, 'rejected', 'a stored alert cannot replay a cleared copy')
+    assert.equal(fake.state.webhooks.length, deliveries)
+    assert.ok((await list()).items.some(item => item.source === 'bluesky' && item.id !== original.id && item.text))
+    assert.equal((await poll()).added, 0)
+    assert.deepEqual(await current(), removed)
+    assert.equal((await app.request('owner', `/app/listening?watch=${watch.id}&finding=${original.id}`)).status, 200)
+  } finally {
+    delete fake.state.fail.blueskyLookup
+    fake.state.blueskySearchHidden.delete(uri)
+    fake.state.blueskyDeleted.delete(uri)
+  }
 })

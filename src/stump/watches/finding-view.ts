@@ -43,13 +43,16 @@ const SOURCE_NAMES: Record<string, string> = { hn: 'Hacker News', rss: 'The feed
  * matched nothing at all says the terms are matched as written, so fewer or shorter terms find more.
  */
 export function pollWords(result: PollView, watch: Pick<WatchView, 'sources'>): string {
-  if (result.added) return `${result.added} new ${result.added === 1 ? 'finding' : 'findings'}.`
   const name = (key: string) => SOURCE_NAMES[watch.sources.find(source => source.key === key)?.kind ?? ''] ?? 'A source'
   const parts: string[] = []
+  const cleared = result.sources.reduce((sum, source) => sum + (source.cleared ?? 0), 0)
+  if (cleared) parts.push(`Cleared ${cleared} cached ${cleared === 1 ? 'post' : 'posts'} removed at the source.`)
+  if (result.added) parts.unshift(`${result.added} new ${result.added === 1 ? 'finding' : 'findings'}.`)
   for (const source of result.sources) {
     if (source.status === 'error') parts.push(`${name(source.source)} could not be read${source.error?.message ? `: ${source.error.message.replace(/[.\s]+$/, '')}` : ''}.`)
     else if (source.status === 'waiting') parts.push(`${name(source.source)} asks Stump to wait before reading it again.`)
   }
+  if (result.added || cleared) return parts.join(' ')
   const count = (reason: 'duplicate' | 'terms' | 'team' | 'blocked' | 'filter') => result.sources.reduce((sum, source) => sum + (source.dropped?.[reason] ?? 0), 0)
   const listed = count('duplicate'), unmatched = count('terms'), ours = count('team') + count('blocked') + count('filter')
   if (listed) parts.push(`${listed} ${listed === 1 ? 'match is' : 'matches are'} already listed.`)

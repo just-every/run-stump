@@ -1,5 +1,5 @@
 // Provider fakes for the watches tests, in each provider's published shape: Hacker News search (Algolia), RSS and Atom
-// feeds with ETag and Last-Modified, a podcast transcript, a Google Alerts redirect, Bluesky search, Mastodon hashtag
+// feeds with ETag and Last-Modified, a podcast transcript, a Google Alerts redirect, Bluesky search and lookup, Mastodon hashtag
 // timelines, a Slack incoming webhook and a signed-webhook receiver. `edge(request)` is the network edge the instance
 // puts every outbound request through; `state` records what reached it and switches failures on.
 import { createHash, createHmac } from 'node:crypto'
@@ -8,7 +8,7 @@ export function watchEdge({ webhookSecret }) {
   const now = Date.now()
   const minutes = n => now - n * 60_000
   const days = n => now - n * 86_400_000
-  const state = { requests: [], slack: [], webhooks: [], conditional: 0, fail: {} }
+  const state = { requests: [], slack: [], webhooks: [], conditional: 0, fail: {}, blueskyDeleted: new Set(), blueskySearchHidden: new Set() }
   const seen = new Set()
   const reply = (status, body, type = 'text/plain', headers = {}) => new Response(status === 304 ? null : body, { status, headers: { 'content-type': type, ...headers } })
 
@@ -78,8 +78,15 @@ export function watchEdge({ webhookSecret }) {
   ]
   const bluesky = url => {
     if (state.fail.bluesky_retry_after) return reply(429, '{"error":"RateLimitExceeded"}', 'application/json', { 'retry-after': String(state.fail.bluesky_retry_after) })
+    if (url.pathname === '/xrpc/app.bsky.feed.getPostThread') {
+      if (state.fail.blueskyLookup) return reply(state.fail.blueskyLookup, '{"error":"UpstreamUnavailable"}', 'application/json')
+      const uri = url.searchParams.get('uri')
+      const post = posts.find(item => item.uri === uri)
+      if (!post || state.blueskyDeleted.has(uri)) return reply(400, JSON.stringify({ error: 'NotFound', message: `Post not found: ${uri}` }), 'application/json')
+      return reply(200, JSON.stringify({ thread: { $type: 'app.bsky.feed.defs#threadViewPost', post } }), 'application/json')
+    }
     const words = (url.searchParams.get('q') ?? '').replace(/"/g, '').toLowerCase().split(/\s+/).filter(Boolean)
-    return reply(200, JSON.stringify({ posts: posts.filter(p => words.every(w => p.record.text.toLowerCase().includes(w))) }), 'application/json')
+    return reply(200, JSON.stringify({ posts: posts.filter(p => !state.blueskySearchHidden.has(p.uri) && words.every(w => p.record.text.toLowerCase().includes(w))) }), 'application/json')
   }
 
   const toot = (id, o) => ({ id: String(id), uri: `https://${o.host}/users/${o.user}/statuses/${id}`, url: `https://${o.host}/@${o.user}/${id}`, created_at: new Date(o.at).toISOString(), content: `<p>${o.text}</p>`, spoiler_text: '',

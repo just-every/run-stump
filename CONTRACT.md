@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2770,7 +2770,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-018` | Web and news search | target | missing | | Not built: no web or news search. |
 | `STUMP-WATCH-008` | Mentions and share of voice | target | missing | | Not built: no mention counts, share of voice or sentiment. |
 | `STUMP-WATCH-009` | From a thread to an opportunity | target | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `src/stump/watches/routes.ts`; held-out acceptance A13 | A finding offers the reply or hand-off its venue's rules allow (points 1 to 3). X findings (point 4) and an outcome linked to its ledger entry (point 5) are not built. |
-| `STUMP-WATCH-010` | Source terms and deletions | target | missing | | Not built: deleted source posts are not re-checked, and source terms are not recorded. |
+| `STUMP-WATCH-010` | Source terms and deletions | target | partial | `tests/stump/watches.test.mjs`; `src/routes/app.listening.tsx`; `src/stump/watches/poll.ts` | Listening and MCP show dated terms and keep company notes. Bluesky lookups clear confirmed removals while preserving the finding. Large caches are checked in batches across polls. Other sources have no deletion confirmation adapter. |
 | `STUMP-WATCH-012` | Your own community's activity | target | missing | | Not built: no Discord, Slack or GitHub community reading. |
 | `STUMP-WATCH-019` | Community members, segments and timelines | target | missing | | Not built: no community member profiles or segments. |
 | `STUMP-WATCH-020` | Mentions in AI assistants' answers | target | missing | | Not built: no AI-assistant answer tracking. |

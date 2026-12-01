@@ -33,13 +33,17 @@ function messageFor(ctx: AlertContext, watch: WatchRow, subject: AlertSubject): 
   return { kind: 'immediate', watch_name: watch.name, watch_url: watchPage(ctx.env, watch.id), findings: [item], generated_at: iso(ctx.now()) }
 }
 
-interface DeliveryRow { event_id: string; channel: Channel; watch_id: string; finding_id: string | null; message: string; state: string; attempts: number }
+interface DeliveryRow { event_id: string; channel: Channel; watch_id: string; attempts: number }
+
+const removedCopy = { outcome: 'rejected', detail: 'The source post was removed and its alert copy was cleared.' } as const
 
 /** Sends one stored event on one channel, and records the outcome on its row (the failure with its time, never the address). */
 async function attempt(ctx: AlertContext, watch: WatchRow, row: DeliveryRow): Promise<DeliveryResult> {
-  const now = ctx.now(), message = JSON.parse(row.message) as AlertMessage
   // The webhook's address is the one a person named for this watch; Slack's is on Slack.
   const named = row.channel === 'webhook' && watch.alerts?.webhook ? await open(ctx.env, `${watch.id}:webhook.url`, watch.alerts.webhook.url) : null
+  const stored = await ctx.db.prepare('SELECT message FROM stump_watch_deliveries WHERE event_id=? AND channel=?').bind(row.event_id, row.channel).first<string>('message')
+  if (!stored || stored === '{}') return removedCopy
+  const now = ctx.now(), message = JSON.parse(stored) as AlertMessage
   const fetch = stumpFetch(ctx.env, undefined, { named: [named] }), send = (url: string, init?: RequestInit) => fetch(url, init)
   let result: DeliveryResult
   try {
@@ -60,7 +64,7 @@ async function attempt(ctx: AlertContext, watch: WatchRow, row: DeliveryRow): Pr
   const attempts = row.attempts + 1
   const error: RecordedError | null = result.outcome === 'delivered' ? null : { at: now, kind: result.outcome, message: result.detail, ...(result.status ? { status: result.status } : {}), ...(result.code ? { code: result.code } : {}) }
   const next = result.outcome === 'retry' && attempts < MAX_ATTEMPTS ? result.retry_at ?? now + RETRY_MS[Math.min(attempts - 1, RETRY_MS.length - 1)]! : null
-  await ctx.db.prepare('UPDATE stump_watch_deliveries SET state=?,attempts=?,last_error=?,last_attempt_at=?,next_attempt_at=?,delivered_at=? WHERE event_id=? AND channel=?')
+  await ctx.db.prepare("UPDATE stump_watch_deliveries SET state=?,attempts=?,last_error=?,last_attempt_at=?,next_attempt_at=?,delivered_at=? WHERE event_id=? AND channel=? AND message<>'{}'")
     .bind(result.outcome, attempts, error ? JSON.stringify(error) : null, now, next, result.outcome === 'delivered' ? now : null, row.event_id, row.channel).run()
   return result
 }
@@ -77,9 +81,11 @@ export async function sendImmediateAlerts(ctx: AlertContext, watch: WatchRow, su
   for (const subject of eligible) {
     const eventId = await deriveEventId(['watch.alert', watch.id, subject.id]), message = JSON.stringify(messageFor(ctx, watch, subject))
     for (const channel of channels) {
-      const created = await ctx.db.prepare("INSERT INTO stump_watch_deliveries(event_id,channel,watch_id,finding_id,message,state,attempts,created_at) VALUES(?,?,?,?,?,'pending',0,?) ON CONFLICT(event_id,channel) DO NOTHING RETURNING event_id")
-        .bind(eventId, channel, watch.id, subject.id, message, ctx.now()).first()
-      if (created) await attempt(ctx, watch, { event_id: eventId, channel, watch_id: watch.id, finding_id: subject.id, message, state: 'pending', attempts: 0 })
+      const created = await ctx.db.prepare(`INSERT INTO stump_watch_deliveries(event_id,channel,watch_id,finding_id,message,state,attempts,created_at)
+        SELECT ?,?,?,?,?,'pending',0,? WHERE EXISTS (SELECT 1 FROM stump_findings WHERE id=? AND source_deleted_at IS NULL)
+        ON CONFLICT(event_id,channel) DO NOTHING RETURNING event_id`)
+        .bind(eventId, channel, watch.id, subject.id, message, ctx.now(), subject.id).first()
+      if (created) await attempt(ctx, watch, { event_id: eventId, channel, watch_id: watch.id, attempts: 0 })
     }
   }
   return eligible.length
@@ -94,7 +100,7 @@ export interface Replayed { channel: Channel; outcome: DeliveryResult['outcome']
  * call names `channel: 'slack'`.
  */
 export async function replayEvent(ctx: AlertContext, eventId: string, channel: Channel = 'webhook'): Promise<{ event_id: string; watch_id: string; deliveries: Replayed[] }> {
-  const all = (await ctx.db.prepare('SELECT event_id,channel,watch_id,finding_id,message,state,attempts FROM stump_watch_deliveries WHERE event_id=?').bind(eventId).all<DeliveryRow>()).results
+  const all = (await ctx.db.prepare('SELECT event_id,channel,watch_id,attempts FROM stump_watch_deliveries WHERE event_id=?').bind(eventId).all<DeliveryRow>()).results
   if (!all.length) refuse('not_found', { event_id: eventId })
   const rows = all.filter(row => row.channel === channel)
   if (!rows.length) refuse('not_found', { event_id: eventId, channel, reason: channel === 'webhook' ? 'This alert went to Slack only. Name channel "slack" to post it to Slack again.' : 'This alert did not go to Slack.' })
@@ -109,7 +115,7 @@ export async function replayEvent(ctx: AlertContext, eventId: string, channel: C
 /** The scheduled event's share: alerts a receiver asked to retry, and ones a stopped poll left unsent. */
 export async function retryDueDeliveries(ctx: AlertContext): Promise<number> {
   const now = ctx.now()
-  const rows = (await ctx.db.prepare(`SELECT event_id,channel,watch_id,finding_id,message,state,attempts FROM stump_watch_deliveries
+  const rows = (await ctx.db.prepare(`SELECT event_id,channel,watch_id,attempts FROM stump_watch_deliveries
     WHERE (state='retry' AND next_attempt_at<=? AND attempts<?) OR (state='pending' AND attempts=0 AND created_at<?) ORDER BY created_at LIMIT 20`).bind(now, MAX_ATTEMPTS, now - 5 * 60_000).all<DeliveryRow>()).results
   let sent = 0
   for (const row of rows) {

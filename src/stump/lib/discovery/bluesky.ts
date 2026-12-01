@@ -55,6 +55,28 @@ const str = (v: unknown): string => (typeof v === 'string' ? v : '')
 const num = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) ? v : 0)
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {})
 
+/** Look up a previously seen post by its stable AT URI. Only Bluesky's explicit missing-post response confirms removal. */
+export async function blueskyPostGone(sourceId: string, options: CommonOptions): Promise<boolean> {
+  const uri = sourceId.slice('bsky:'.length)
+  if (!/^bsky:at:\/\/did:[a-z]+:[\w.:%-]+\/app\.bsky\.feed\.post\/[\w.~-]+$/.test(sourceId)) {
+    throw new SourceError('invalid_request', 'bluesky', 'The cached Bluesky post has no valid AT URI')
+  }
+  const query = new URLSearchParams({ uri, depth: '0', parentHeight: '0' })
+  const url = `${DEFAULT_BASE}/xrpc/app.bsky.feed.getPostThread?${query}`
+  const response = await send('bluesky', options, url, { headers: { accept: 'application/json', 'cache-control': 'no-cache' } })
+  // The XRPC NotFound error for a missing root currently comes back as HTTP 400.
+  if (response.status === 400 || response.status === 404) {
+    const body = obj(await readJson('bluesky', response, url, 64_000))
+    if (body.error === 'NotFound') return true
+  }
+  assertOk('bluesky', response, url, (options.now ?? Date.now)())
+  const thread = obj(obj(await readJson('bluesky', response, url)).thread)
+  if (thread.$type === 'app.bsky.feed.defs#notFoundPost' && thread.uri === uri && thread.notFound === true) return true
+  if (thread.$type === 'app.bsky.feed.defs#threadViewPost' && obj(thread.post).uri === uri) return false
+  if (thread.$type === 'app.bsky.feed.defs#blockedPost' && thread.uri === uri && thread.blocked === true) return false
+  throw new SourceError('bad_response', 'bluesky', 'The Bluesky lookup did not identify the requested post')
+}
+
 function toIso(v: string | number | undefined): string | undefined {
   if (v === undefined) return undefined
   const t = typeof v === 'number' ? v : Date.parse(v)

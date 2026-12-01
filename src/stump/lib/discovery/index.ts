@@ -22,7 +22,7 @@ export type { FeedFetch, FeedFetchOptions, FeedPoll, FeedPollOptions, FeedValida
 export { parseTranscript, parseSrt, parseVtt, fetchTranscript, transcriptFormat } from './transcripts.ts'
 export type { TranscriptResult } from './transcripts.ts'
 
-export { searchBluesky, bskyPostToFinding, bskyPostUrl } from './bluesky.ts'
+export { searchBluesky, blueskyPostGone, bskyPostToFinding, bskyPostUrl } from './bluesky.ts'
 export type { BlueskyResult, BlueskySearchOptions } from './bluesky.ts'
 
 export { pollMastodonTags, backfillMastodonTags, mastodonStatusToFinding, instanceOrigin, normalizeHashtag, compareIds, MASTODON_BACKFILL_REQUESTS } from './mastodon.ts'

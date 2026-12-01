@@ -6,7 +6,7 @@ import { Icon } from '../stump/ui/icons.tsx'
 import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
-import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
+import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchSourceView, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
 
 export const Route = createFileRoute('/app/listening')({
@@ -138,6 +138,10 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
       {may ? <MoreMenu items={[{ label: busy ? 'Checking…' : 'Check now', run: () => checkNow() }, { label: 'Edit watch', run: onEdit }]} /> : null}
     </div>
     <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p>
+    {watch.sources.length ? <details className="st-watch-retention">
+      <summary>Source retention terms</summary>
+      <ul>{watch.sources.map(source => <SourceRetention key={source.key} source={source} watchId={watch.id} mayEdit={may} onChange={onChange} />)}</ul>
+    </details> : null}
     <Outcome message={message} />
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
@@ -148,6 +152,34 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
         onFocus={() => onFocus(finding.id)} onChange={onChange} />)}
     </ol>
   </>
+}
+
+function SourceRetention({ source, watchId, mayEdit, onChange }: { source: WatchSourceView; watchId: string; mayEdit: boolean; onChange(): Promise<void> }) {
+  const [editing, setEditing] = useState(false)
+  const { retention } = source
+  const { busy, message, run } = useRun()
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const fields = Object.fromEntries(new FormData(event.currentTarget))
+    const result = await run(() => runAction('stump.sources.terms', { ...fields, action: 'record', watch_id: watchId, source_key: source.key, idempotency_key: key() }))
+    if (result) { await onChange(); setEditing(false) }
+  }
+  return <li>
+    <strong>{KINDS[source.kind]}{source.url || source.instance ? ` · ${source.url ?? source.instance}` : ''}</strong>
+    <p>{retention.terms}</p>
+    <p className="st-meta">Reviewed <time dateTime={retention.reviewed_on}>{retention.reviewed_on}</time>
+      {retention.terms_url ? <> · <a href={retention.terms_url} target="_blank" rel="noopener noreferrer">Source reference</a></> : null}
+    </p>
+    {mayEdit && !editing ? <button className="st-button" type="button" onClick={() => setEditing(true)}>Record terms</button> : null}
+    {mayEdit && editing ? <form className="st-form" onSubmit={save}>
+      <label className="st-field">Retention terms<textarea name="retention_terms" defaultValue={retention.terms} required maxLength={2000} rows={3} /></label>
+      <label className="st-field">Review date<input name="reviewed_on" type="date" defaultValue={retention.reviewed_on} required /></label>
+      <label className="st-field">Source reference URL<input name="terms_url" type="url" defaultValue={retention.terms_url ?? ''} maxLength={2000} /></label>
+      <div className="st-finding-actions"><button className="st-button primary" disabled={busy}>Save terms</button>
+        <button className="st-button" type="button" onClick={() => setEditing(false)}>Cancel</button></div>
+      <Outcome message={message} />
+    </form> : null}
+  </li>
 }
 
 /** "2 more in this thread", for the findings a listed thread holds beyond the one shown. */
@@ -170,7 +202,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const job = context.role === 'viewer' ? null : jobOf(finding)
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
-  const title = wordClip(finding.title || finding.text)
+  const title = finding.source_deleted_at ? 'Removed at source' : wordClip(finding.title || finding.text)
   const source = KINDS[finding.source] ?? finding.source
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
@@ -178,7 +210,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
     <span className="st-numeral" aria-hidden="true">{rank}</span>
     <div className="st-finding-body">
       <h3>{focal ? title : <button type="button" className="st-finding-title" onClick={onFocus}>{title}</button>}</h3>
-      <div className="st-meta">{focal ? <Parts parts={[source, ago(finding.published_at), finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
+      <div className="st-meta">{focal ? <Parts parts={[source, finding.source_deleted_at ? finding.published_at?.slice(0, 10) : ago(finding.published_at), finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
         : [source, ago(finding.published_at), threadMore(inThread)].filter(Boolean).join(' · ')}</div>
       {shown.length ? <ul className="st-chips" aria-label="Why it ranks here">
         {shown.map(chip => <li className="st-chip" key={chip.label} title={chip.title}>{chip.label}</li>)}
@@ -186,11 +218,12 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       </ul> : null}
       {/* Opened, a finding shows what it says where it matched, so it can be judged here before leaving for the thread. */}
       {focal && finding.excerpts.length ? <div className="st-finding-quote" aria-label="Where it matched">{finding.excerpts.map((passage, index) => <p key={index}>{passage}</p>)}</div> : null}
+      {focal && (finding.notes || may) ? <FindingNotes key={`${finding.id}:${finding.notes}`} finding={finding} mayEdit={may} onChange={onChange} /> : null}
       {focal ? <div className="st-finding-actions">
         {job && !working ? <button type="button" className="st-button primary" onClick={() => setWorking(true)}>{JOB_WORDS[job]} <Icon name="arrowRight" /></button> : null}
         {/* A hand-off goes to a member of a venue: with no venue recorded for this thread's site, the way there is to add it. */}
         {!job && context.role !== 'viewer' && !finding.venue && finding.routes.some(route => route.startsWith('handoff')) ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
-        <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">Open thread ↗</a>
+        <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">{finding.source_deleted_at ? 'Original link ↗' : 'Open thread ↗'}</a>
       </div> : null}
       {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
       {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
@@ -202,6 +235,24 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       ...(may && finding.routes.includes('dismiss') ? [{ label: 'Dismiss', run: async () => { await run(() => runAction('stump.findings.work', { action: 'dismiss', finding_id: finding.id, idempotency_key: key() })); await onChange() } }] : []),
     ]} /> : <span />}
   </li>
+}
+
+function FindingNotes({ finding, mayEdit, onChange }: { finding: FindingView; mayEdit: boolean; onChange(): Promise<void> }) {
+  const { busy, message, run } = useRun()
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const notes = new FormData(event.currentTarget).get('notes')
+    const result = await run(() => runAction('stump.findings.work', { action: 'save_notes', finding_id: finding.id, notes, idempotency_key: key() }), () => 'Notes saved.')
+    if (result) await onChange()
+  }
+  return <details className="st-finding-notes" open={!!finding.notes || undefined}>
+    <summary>Team notes</summary>
+    {mayEdit ? <form className="st-form" onSubmit={save}>
+      <label className="st-field">Notes<textarea name="notes" defaultValue={finding.notes} rows={3} maxLength={4000} /></label>
+      <div><button className="st-button" disabled={busy}>Save notes</button></div>
+      <Outcome message={message} />
+    </form> : <p>{finding.notes}</p>}
+  </details>
 }
 
 /** A reply from one of the company's accounts on the thread's network: drafted, checked, then posted (STUMP-DRAFT-001, the draft check, the publisher). */

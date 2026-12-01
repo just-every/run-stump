@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1648,7 +1648,7 @@ Core · target · **partial** · From new · Rules D-3, D-4
 
 #### STUMP-WATCH-010 — Source terms and deletions
 
-Core · target · **missing** · From new · Cites BASE-DATA-002 · Register R-15
+Core · target · **partial** · From new · Cites BASE-DATA-002 · Register R-15
 
 **Requirement.** Each source's terms for stored content are recorded with their date. Stump keeps a finding's link, time and the company's own notes as company data, and holds text and media copied from a source as a cache under that source's terms. When a source reports a post deleted, Stump clears the cached copy and keeps the record that the finding existed.
 
@@ -1657,8 +1657,8 @@ Core · target · **missing** · From new · Cites BASE-DATA-002 · Register R-1
 2. The company's notes on that finding stay.
 3. Each source shows its recorded terms and their date.
 
-**Evidence.** None.
-**Gap.** Not built: deleted source posts are not re-checked, and source terms are not recorded.
+**Evidence.** `tests/stump/watches.test.mjs`; `src/routes/app.listening.tsx`; `src/stump/watches/poll.ts`
+**Gap.** Listening and MCP show dated terms and keep company notes. Bluesky lookups clear confirmed removals while preserving the finding. Large caches are checked in batches across polls. Other sources have no deletion confirmation adapter.
 
 #### STUMP-WATCH-012 — Your own community's activity
 

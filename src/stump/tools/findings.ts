@@ -10,8 +10,8 @@ const findingOf = (db: D1Database, id: string) => db.prepare('SELECT id,watch_id
 
 export const findingsTools: StumpTool[] = [{
   name: 'stump.findings.work', title: 'Work the findings',
-  description: 'List a watch\'s findings, best first, each with its reasons, the routes its venue\'s rules allow, and the products and competitors it names; dismiss one that is not worth answering. A finding\'s own text never changes its rank, a rule or a route.',
-  scope: 'stump:findings', classes: ['standard'], clauses: ['STUMP-WATCH-001', 'STUMP-WATCH-005'],
+  description: 'List a watch\'s findings, their team notes, and whether the source removed them. Use save_notes to update the team\'s notes, or dismiss a finding. A finding\'s own text never changes its rank, a rule or a route.',
+  scope: 'stump:findings', classes: ['standard'], clauses: ['STUMP-WATCH-001', 'STUMP-WATCH-005', 'STUMP-WATCH-010'],
   actions: {
     list: {
       roles: READERS, read: true,
@@ -23,6 +23,18 @@ export const findingsTools: StumpTool[] = [{
         if (!watch) refuse('not_found', { watch_id: String(args.watch_id) })
         const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100)
         return { watch: { id: watch.id, name: watch.name }, items, total }
+      },
+    },
+    save_notes: {
+      roles: EDITORS,
+      properties: { finding_id: schemas.finding_id, notes: { type: 'string', maxLength: 4000 } }, required: ['finding_id', 'notes'],
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      target: args => ({ kind: 'finding', id: String(args.finding_id) }),
+      async run(args, ctx) {
+        const row = await ctx.db.prepare('UPDATE stump_findings SET notes=? WHERE id=? RETURNING id,watch_id,notes')
+          .bind(String(args.notes).trim(), String(args.finding_id)).first<{ id: string; watch_id: string; notes: string }>()
+        if (!row) refuse('not_found', { finding_id: String(args.finding_id) })
+        return row
       },
     },
     // A dismissed finding leaves the list and keeps its row, so the same thread never returns as new (STUMP-WATCH-001.3).

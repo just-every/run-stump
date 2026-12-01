@@ -59,6 +59,11 @@ export const listeningStyles = `
 .st-listen .st-listen-none { color: var(--stump-muted); padding: calc(var(--stump-space) * 3) 0; margin: 0; }
 .st-listen .st-listen-first { max-width: 720px; margin-top: calc(var(--stump-space) * 3); }
 .st-listen .st-listen-next { margin: 0 0 calc(var(--stump-space) * 2); }
+.st-listen .st-watch-retention { margin-bottom: calc(var(--stump-space) * 2); }
+.st-listen .st-watch-retention summary, .st-listen .st-finding-notes summary { cursor: pointer; font-weight: 600; }
+.st-listen .st-watch-retention li { margin-block: var(--stump-space); overflow-wrap: anywhere; }
+.st-listen .st-watch-retention p { margin-block: calc(var(--stump-space) * .5); }
+.st-listen .st-finding-notes p { white-space: pre-wrap; overflow-wrap: anywhere; }
 .st-listen .st-chip-more { display: inline-flex; align-items: center; }
 .st-listen .st-finding:not(.focal) .st-finding-body { gap: 4px; }
 .st-listen .st-finding:not(.focal) .st-chips { margin-top: 4px; }

@@ -79,7 +79,8 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.revise` | `get` (item_id), `list`, `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `save_master` (master_id, text) |
 | `stump.drafts.check` | `run` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
-| `stump.findings.work` | `list` (watch_id), `dismiss` (finding_id) |
+| `stump.findings.work` | `list` (watch_id), `save_notes` (finding_id, notes), `dismiss` (finding_id) |
+| `stump.sources.terms` | `list` (watch_id), `record` (watch_id, source_key, retention_terms, reviewed_on) |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
