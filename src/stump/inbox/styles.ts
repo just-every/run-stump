@@ -2,7 +2,19 @@
 // only from the app's tokens in src/stump/ui/styles.ts; it adds no colours.
 export const inboxStyles = `
 .st-inbox { max-width: 1120px; }
-.st-inbox .st-inbox-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: -16px 0 24px; }
+.st-inbox .st-inbox-bar { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 24px; }
+.st-inbox .st-inbox-views { display: flex; gap: 8px; flex-wrap: wrap; margin: 0 0 16px; }
+.st-inbox .st-inbox-notices { padding: 12px 16px; margin-bottom: 16px; border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); background: var(--stump-focus-tint); }
+.st-inbox .st-inbox-notices summary { cursor: pointer; }
+.st-inbox .st-inbox-notices ul { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 8px; }
+.st-inbox .st-inbox-notices .st-button { height: auto; text-align: left; white-space: normal; overflow-wrap: anywhere; }
+.st-inbox .st-inbox-triage { display: grid; gap: 12px; }
+.st-inbox .st-inbox-triage p { margin: 0; }
+.st-inbox .st-inbox-field { display: grid; gap: 4px; min-width: 0; }
+.st-inbox .st-inbox-triage > .st-inbox-field { justify-self: start; max-width: 100%; }
+.st-inbox .st-inbox-controls { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; }
+.st-inbox .st-inbox-controls > .st-inbox-field { flex: 0 1 auto; }
+.st-inbox form.st-inbox-controls > .st-inbox-field { flex: 1 1 180px; }
 .st-inbox .st-inbox-bar .st-meta { margin-right: auto; }
 .st-inbox .st-inbox-bar .st-button { margin-left: auto; }
 .st-inbox .st-inbox-bar .st-inbox-check-icon { display: none; }
@@ -43,10 +55,10 @@ export const inboxStyles = `
 .st-inbox .st-inbox-back { display: none; }
 .st-inbox .st-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (max-width: 900px) {
-  .st-inbox .st-inbox-bar { margin: -8px 0 16px; }
+  .st-inbox .st-inbox-bar { margin: 0 0 16px; }
   .st-inbox .st-inbox-grid { grid-template-columns: minmax(0, 1fr); }
   .st-inbox .st-inbox-row { min-height: 76px; padding: 16px; }
-  .st-inbox.reading .st-inbox-list, .st-inbox.reading .st-inbox-bar, .st-inbox.reading > h1, .st-inbox.reading > .st-lead { display: none; }
+  .st-inbox.reading .st-inbox-list, .st-inbox.reading .st-inbox-bar, .st-inbox.reading .st-inbox-views, .st-inbox.reading .st-inbox-notices, .st-inbox.reading > h1, .st-inbox.reading > .st-lead { display: none; }
   .st-inbox:not(.reading) .st-inbox-open { display: none; }
   .st-inbox .st-inbox-back { display: inline-flex; align-items: center; gap: 8px; font: inherit; font-size: var(--stump-size-body); color: var(--stump-ink); background: none; border: 0; padding: 0 8px 0 0; min-height: 44px; cursor: pointer; justify-self: start; }
   .st-inbox .st-inbox-back svg { transform: rotate(180deg); }

@@ -3,25 +3,30 @@ import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import type { Account, Flag } from '../stump/drafting/view.ts'
 import { flagLine, networkName } from '../stump/drafting/view.ts'
-import type { InboxView } from '../stump/inbox/store.ts'
+import type { InboxQueue, QueueItem, QueueResult } from '../stump/inbox/triage.ts'
 import { inboxStyles } from '../stump/inbox/styles.ts'
-import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
+import { me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Chip, Empty, Initials, Outcome, Tip, useLoaded, useRun } from '../stump/ui/kit.tsx'
 
+const queueNames: Record<InboxQueue, string> = { active: 'Active', mine: 'My Inbox', snoozed: 'Snoozed', done: 'Done' }
+const queues = Object.keys(queueNames) as InboxQueue[]
+const isQueue = (value: unknown): value is InboxQueue => typeof value === 'string' && Object.hasOwn(queueNames, value)
+const triageTool = 'stump.inbox.triage'
+
 export const Route = createFileRoute('/app/inbox')({
-  validateSearch: (search: Record<string, unknown>): { account?: string; item?: string } => ({
+  validateSearch: (search: Record<string, unknown>): { account?: string; item?: string; view?: InboxQueue } => ({
     ...(typeof search.account === 'string' ? { account: search.account } : {}), ...(typeof search.item === 'string' ? { item: search.item } : {}),
+    ...(isQueue(search.view) ? { view: search.view } : {}),
   }),
   component: InboxPage,
 })
 
-interface Inbox { items: InboxView[]; total: number; last_poll: { at: string | null; reads: number; charge_usd: number; error: { message?: string } | null } | null }
+interface Teammate { id: string; display_name: string }
 interface Checked { passed: boolean; flags: Flag[]; may_reply: boolean; charge_usd: number }
 interface Replied { state: string; posted: boolean; url: string | null; ledger_id: string | null; text: string | null; step?: string; hold: { reason?: string } | null; error: { message?: string } | null; flags: Flag[] }
 
 const key = () => crypto.randomUUID()
-const plain = (error: unknown) => error instanceof ActionError && typeof error.fields.reason === 'string' ? error.fields.reason : explain(error)
 const at = (iso: string | null) => iso ? new Date(iso) : null
 const sameDay = (a: Date, b: Date) => a.toDateString() === b.toDateString()
 
@@ -47,26 +52,69 @@ const handle = (value: string | null) => value ? `@${value}` : 'Someone'
 const usd = (value: number) => Math.round(value * 100) === value * 100 ? `$${value.toFixed(2)}` : `$${value.toFixed(3)}`
 /** The post as a person reads it: X writes a reply's leading @handles before its words. */
 const shown = (text: string) => text.replace(/^(?:@[A-Za-z0-9_]+\s+)+/, '') || text
-const did = (item: InboxView) => item.kind === 'reply' ? 'Replied' : item.kind === 'quote' ? 'Quoted you' : 'Mentioned you'
+const did = (item: QueueItem) => item.kind === 'reply' ? 'Replied' : item.kind === 'quote' ? 'Quoted you' : 'Mentioned you'
+const mayTriage = (role: string) => ['owner', 'admin', 'editor'].includes(role)
 
 function InboxPage() {
   const search = Route.useSearch(), navigate = useNavigate({ from: '/app/inbox' })
+  const view = search.view ?? 'active'
   const context = useLoaded(async () => {
     const [who, accounts] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.accounts.connect', { action: 'list' })])
-    return { who, accounts: accounts.items.filter(account => account.network === 'x' && account.state === 'connected') }
+    const teammates = mayTriage(who.person.role) ? await runAction<{ items: Teammate[] }>(triageTool, { action: 'teammates' }) : null
+    return { who, accounts: accounts.items.filter(account => account.network === 'x'), teammates: teammates?.items ?? [] }
   })
   const accounts = context.data?.accounts ?? []
-  const account = accounts.find(item => item.id === search.account) ?? accounts[0] ?? null
-  const inbox = useLoaded(async () => account ? runAction<Inbox>('stump.inbox.read', { action: 'list', account_id: account.id }) : null)
-  const accountId = account?.id, refreshInbox = inbox.refresh
-  useEffect(() => { void refreshInbox() }, [accountId, refreshInbox])
+  const accountsById = new Map(accounts.map(account => [account.id, account]))
+  const account = accounts.find(item => item.id === search.account) ?? accounts.find(item => item.state === 'connected') ?? accounts[0] ?? null
+  const scopedAccount = view === 'active' ? account?.id : undefined
+  const scope = `${view}:${scopedAccount ?? ''}`
+  const inbox = useLoaded(async () => account ? {
+    scope,
+    queue: await runAction<QueueResult>(triageTool, { action: 'list', view, account_id: scopedAccount, inbox_item_id: search.item }),
+  } : null)
+  const refreshInbox = inbox.refresh
+  const accountId = account?.id
+  useEffect(() => { void refreshInbox() }, [scope, accountId, search.item, refreshInbox])
+  const queue = inbox.data?.scope === scope ? inbox.data.queue : null
+  useEffect(() => {
+    if (!accountId) return
+    const timer = window.setInterval(() => void refreshInbox(), 30_000)
+    return () => window.clearInterval(timer)
+  }, [accountId, refreshInbox])
+  useEffect(() => {
+    if (!queue?.next_wake_at || view === 'done') return
+    const wait = Date.parse(queue.next_wake_at) - Date.parse(queue.checked_at)
+    if (wait > 30_000) return
+    const timer = window.setTimeout(() => void refreshInbox(), Math.max(50, wait))
+    return () => window.clearTimeout(timer)
+  }, [queue, view, refreshInbox])
   const { busy, message, run } = useRun()
-  const role = context.data?.who.person.role ?? 'viewer'
-  const mayAct = ['owner', 'admin', 'editor'].includes(role)
-  const items = (inbox.data?.items ?? []).filter(item => item.kind !== 'thread')
+  const mayAct = mayTriage(context.data?.who.person.role ?? 'viewer')
+  const teammates = context.data?.teammates ?? []
+  const items = queue?.items ?? []
   const open = items.find(item => item.id === search.item) ?? null
   const current = open ?? items[0] ?? null
-  const choose = (id: string | null) => void navigate({ search: { ...(account ? { account: account.id } : {}), ...(id ? { item: id } : {}) } })
+  const currentAccount = current ? accountsById.get(current.account_id) : undefined
+  const choose = (item?: string) => void navigate({ search: { account: account?.id, view: search.view, item } })
+
+  async function triage(itemId: string, action: string, fields: Record<string, unknown>, confirmation: string, movesItem = false) {
+    const result = await run(() => runAction(triageTool, { action, inbox_item_id: itemId, ...fields, idempotency_key: key() }), () => confirmation)
+    if (result) {
+      if (movesItem) choose()
+      await refreshInbox()
+    }
+    return Boolean(result)
+  }
+
+  async function openAssignment(note: QueueResult['notifications'][number]) {
+    const result = await run(() => runAction<{ state: QueueItem['state'] }>(triageTool, {
+      action: 'acknowledge_assignment', inbox_item_id: note.inbox_item_id, idempotency_key: key(),
+    }))
+    if (result) void navigate({ search: {
+      account: note.account_id, item: note.inbox_item_id, view: result.state === 'active' ? 'mine' : result.state,
+    } })
+    await refreshInbox()
+  }
 
   async function poll() {
     if (!account) return
@@ -75,7 +123,13 @@ function InboxPage() {
     await inbox.refresh()
   }
 
-  const last = inbox.data?.last_poll
+  const last = queue?.last_poll
+  const empty = {
+    active: `No active items for @${account?.handle}`,
+    mine: 'No active items assigned to you',
+    snoozed: 'No snoozed items',
+    done: 'No completed items',
+  }
   return <HydrationUnit>
     <style>{inboxStyles}</style>
     <section className={open ? 'st-page st-inbox reading' : 'st-page st-inbox'} aria-labelledby="inbox-title">
@@ -85,19 +139,34 @@ function InboxPage() {
       {context.data && !account ? <Empty title="Connect the company's X account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
         Mentions of the account and replies to its posts arrive here, and you answer the people who engaged first.</Empty> : null}
       {account ? <>
-        <div className="st-inbox-bar">
+        <nav className="st-inbox-views" aria-label="Inbox views">
+          {queues.map(name => <button className={name === view ? 'st-button primary' : 'st-button quiet'} type="button" key={name}
+            aria-current={name === view ? 'page' : undefined}
+            onClick={() => void navigate({ search: { account: account.id, view: name } })}>{queueNames[name]}</button>)}
+        </nav>
+        {queue?.notifications.length ? <details className="st-inbox-notices">
+          <summary>New assignments ({queue.notifications.length})</summary>
+          <ul>{queue.notifications.map(note => <li key={note.inbox_item_id}>
+            <button type="button" className="st-button quiet" disabled={busy} onClick={() => void openAssignment(note)}>
+              {handle(note.author)} · {shown(note.text).slice(0, 90)}
+            </button>
+          </li>)}</ul>
+        </details> : null}
+        {view === 'active' ? <div className="st-inbox-bar">
           <span className="st-meta">{accounts.length > 1
             ? <select className="st-select" aria-label="Account" value={account.id} onChange={event => void navigate({ search: { account: event.target.value } })}>
               {accounts.map(item => <option key={item.id} value={item.id}>@{item.handle} · {networkName(item.network)}</option>)}</select>
             : <>@{account.handle} · {networkName(account.network)}</>}
             {last?.at ? ` · checked ${shortTime(last.at)}` : ''}{last?.error?.message ? ` · last check stopped: ${last.error.message}` : ''}</span>
           {/* At phone width Check for new is a refresh icon at the meta line's right, with its words as the tooltip. */}
-          {mayAct ? <button className="st-button quiet st-inbox-check" type="button" disabled={busy} onClick={() => void poll()}>Check for new</button> : null}
-          {mayAct ? <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy} onClick={() => void poll()}><Icon name="refresh" /></button></Tip> : null}
-        </div>
+          {mayAct && account.state === 'connected' ? <>
+            <button className="st-button quiet st-inbox-check" type="button" disabled={busy} onClick={() => void poll()}>Check for new</button>
+            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
+          </> : null}
+        </div> : null}
         <Outcome message={message} />
         {inbox.error ? <p className="st-error">{inbox.error}</p> : null}
-        {inbox.data && !items.length ? <Empty title={`Nothing has reached @${account.handle} yet`}>Mentions and replies arrive here when you check for new ones.</Empty> : null}
+        {queue && !items.length ? <Empty title={empty[view]}>{view === 'active' ? 'Mentions and replies arrive here when you check for new ones.' : null}</Empty> : null}
         {items.length ? <div className="st-inbox-grid">
           <ul className="st-inbox-list" aria-label="Mentions and replies">{items.map(item => <li key={item.id}>
             {/* The item on the right is the selected row; with none opened, a phone shows the list alone and selects nothing. */}
@@ -106,16 +175,70 @@ function InboxPage() {
               <span className="st-inbox-handle">{handle(item.author)}{item.may_reply && !item.reply ? <span className="st-visually-hidden">, waiting for a reply</span> : null}</span>
               <span className="st-inbox-time">{shortTime(item.occurred_at)}</span>
               <span className="st-inbox-line">{shown(item.text)}</span>
+              {view !== 'active' ? <span className="st-inbox-line st-meta">{handle(accountsById.get(item.account_id)?.handle ?? null)}</span> : null}
+              {item.labels.length ? <span className="st-inbox-line st-meta">{item.labels.join(' · ')}</span> : null}
             </button>
           </li>)}</ul>
-          {current ? <Item key={current.id} item={current} account={account} mayAct={mayAct} onBack={() => choose(null)} onChange={() => inbox.refresh()} /> : null}
+          {current && currentAccount ? <Item key={current.id} item={current} account={currentAccount} mayAct={mayAct && currentAccount.state === 'connected'} onBack={() => choose()} onChange={refreshInbox}
+            triage={<Triage item={current} teammates={teammates} mayAct={mayAct} busy={busy} onChange={triage} />} /> : null}
         </div> : null}
       </> : null}
     </section>
   </HydrationUnit>
 }
 
-function Item({ item, account, mayAct, onBack, onChange }: { item: InboxView; account: Account; mayAct: boolean; onBack(): void; onChange(): Promise<void> }) {
+function Triage({ item, teammates, mayAct, busy, onChange }: {
+  item: QueueItem; teammates: Teammate[]; mayAct: boolean; busy: boolean
+  onChange(id: string, action: string, fields: Record<string, unknown>, status: string, movesItem?: boolean): Promise<boolean>
+}) {
+  const [labels, setLabels] = useState<string | null>(null)
+  const [minutes, setMinutes] = useState(30)
+  const assigned = teammates.find(person => person.id === item.assignee_id)
+  return <section className="st-inbox-triage" aria-label="Triage">
+    {item.snoozed_until ? <p className="st-meta">Snoozed until {longTime(item.snoozed_until)}</p> : null}
+    {item.state === 'done' ? <p className="st-meta">Done {longTime(item.done_at)}</p> : null}
+    {mayAct ? <>
+      <label className="st-inbox-field">Assignee
+        <select className="st-select" value={assigned?.id ?? ''} disabled={busy} onChange={event => {
+          const id = event.target.value
+          void onChange(item.id, 'assign', { assignee_id: id || null }, id ? 'Assigned.' : 'Assignment removed.')
+        }}>
+          <option value="">Unassigned</option>
+          {teammates.map(person => <option value={person.id} key={person.id}>{person.display_name}</option>)}
+        </select>
+      </label>
+      <form className="st-inbox-controls" onSubmit={async event => {
+        event.preventDefault()
+        if (await onChange(item.id, 'label', { labels: (labels ?? '').split(',').map(label => label.trim()).filter(Boolean) }, 'Labels saved.')) setLabels(null)
+      }}>
+        <label className="st-inbox-field">Labels (separated by commas)
+          <input className="st-input" value={labels ?? item.labels.join(', ')} maxLength={502} onChange={event => setLabels(event.target.value)} disabled={busy} />
+        </label>
+        <button type="submit" className="st-button quiet" disabled={busy || labels === null}>Save labels</button>
+      </form>
+      <div className="st-inbox-controls">
+        {item.state === 'active' ? <>
+          <label className="st-inbox-field">Snooze for
+            <select className="st-select" value={minutes} disabled={busy} onChange={event => setMinutes(Number(event.target.value))}>
+              <option value={30}>30 minutes</option><option value={60}>1 hour</option><option value={1440}>24 hours</option>
+            </select>
+          </label>
+          <button className="st-button quiet" type="button" disabled={busy} onClick={() => {
+            const until = new Date(Date.now() + minutes * 60_000).toISOString()
+            void onChange(item.id, 'snooze', { until }, `Snoozed until ${longTime(until)}.`, true)
+          }}>Snooze</button>
+        </> : <button className="st-button quiet" type="button" disabled={busy}
+          onClick={() => void onChange(item.id, 'reopen', {}, 'Returned to the active inbox.', true)}>{item.state === 'done' ? 'Reopen' : 'Wake now'}</button>}
+        {item.state !== 'done' ? <button className="st-button quiet" type="button" disabled={busy}
+          onClick={() => void onChange(item.id, 'done', {}, 'Marked done.', true)}>Mark done</button> : null}
+      </div>
+    </> : null}
+  </section>
+}
+
+function Item({ item, account, mayAct, onBack, onChange, triage }: {
+  item: QueueItem; account: Account; mayAct: boolean; onBack(): void; onChange(): Promise<void>; triage: React.ReactNode
+}) {
   const reply = item.reply, posted = !!reply && ['posted', 'posting', 'scheduled', 'partly_posted', 'uncertain'].includes(reply.state)
   const [text, setText] = useState(reply && !posted ? reply.text ?? '' : '')
   const [checked, setChecked] = useState<Checked | null>(null)
@@ -156,7 +279,7 @@ function Item({ item, account, mayAct, onBack, onChange }: { item: InboxView; ac
     <header className="st-inbox-who">
       <Initials name={item.author ?? '?'} />
       <div><div className="st-name" id={`inbox-${item.id}`}>{handle(item.author)}</div>
-        <div className="st-meta">{did(item)} on {networkName(item.network)} · {longTime(item.occurred_at)}</div></div>
+        <div className="st-meta">{did(item)} on {networkName(item.network)} · {handle(account.handle)} · {longTime(item.occurred_at)}</div></div>
     </header>
     {parent ? <div className="st-inbox-quote">
       <div className="st-inbox-quote-head"><span className="st-name">@{account.handle}</span>{parent.url ? <a className="st-meta" href={parent.url} target="_blank" rel="noreferrer noopener">Your post ↗</a> : null}</div>
@@ -167,6 +290,7 @@ function Item({ item, account, mayAct, onBack, onChange }: { item: InboxView; ac
     </div> : null}
     <p className="st-inbox-text">{shown(item.text)}</p>
     <div className="st-meta"><a href={item.url} target="_blank" rel="noreferrer noopener">View on {networkName(item.network)} ↗</a>{item.engagement ? ` · ${item.engagement}` : ''}</div>
+    {triage}
     <hr className="st-inbox-rule" />
     {posted && reply ? <div className="st-inbox-reply">
       <div className="st-meta">Your reply · {reply.state === 'posted' ? 'posted' : reply.state.replace(/_/g, ' ')}{reply.charge_usd ? ` · ${usd(reply.charge_usd)}` : ''}</div>

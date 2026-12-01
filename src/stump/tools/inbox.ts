@@ -4,6 +4,7 @@ import { xPrices } from '../accounts/apps.ts'
 import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
 import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
+import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, listQueue, type InboxQueue } from '../inbox/triage.ts'
 import { EDITORS, READERS } from '../people/roles.ts'
 
 // stump.inbox.read and stump.inbox.reply: the company's X mentions and replies,
@@ -14,6 +15,13 @@ import { EDITORS, READERS } from '../people/roles.ts'
 
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const text = { type: 'string', minLength: 1, maxLength: 4000 }
+const standard = () => [{ class: 'standard' as const, facts: { measure: 1 } }]
+const triageRead = { roles: READERS, read: true, classify: standard }
+const triageWrite = {
+  roles: EDITORS, classify: standard,
+  target: (args: Args) => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
+  summary: (args: Args) => ({ target: { id: String(args.inbox_item_id), name: `Inbox item (${args.action})` } }),
+}
 
 async function account(ctx: ActionContext, args: Args) {
   const row = await readAccount(ctx.db, String(args.account_id))
@@ -74,6 +82,53 @@ export const inboxTools: StumpTool[] = [{
       },
       target: args => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
       run: (args, ctx) => runReply(ctx, args),
+    },
+  },
+}, {
+  name: 'stump.inbox.triage', title: 'Triage inbox items',
+  description: 'Read the active, assigned-to-me, snoozed or done inbox, with your unread assignments. Assign an item to an active teammate who can work the inbox (or use null to unassign), replace its labels, snooze it until a time with a time zone, mark it done, or reopen it.',
+  scope: 'stump:inbox', classes: ['standard'], clauses: ['STUMP-INBOX-003'], refused: NO_MESSAGES, untrusted: true,
+  actions: {
+    list: {
+      ...triageRead,
+      properties: { view: { enum: INBOX_QUEUES }, account_id: id, inbox_item_id: id },
+      run: (args, ctx) => listQueue(ctx, (args.view ?? 'active') as InboxQueue, args.account_id as string | undefined, args.inbox_item_id as string | undefined),
+    },
+    teammates: {
+      ...triageRead,
+      roles: EDITORS,
+      run: (_args, ctx) => inboxTeammates(ctx),
+    },
+    assign: {
+      ...triageWrite,
+      properties: { inbox_item_id: id, assignee_id: { ...id, type: ['string', 'null'] } }, required: ['inbox_item_id', 'assignee_id'],
+      run: (args, ctx) => changeTriage(ctx, String(args.inbox_item_id), { action: 'assign', assigneeId: args.assignee_id as string | null }),
+    },
+    label: {
+      ...triageWrite,
+      properties: { inbox_item_id: id, labels: { type: 'array', maxItems: 12, items: { type: 'string', maxLength: 40, pattern: '^[^,]*$' } } }, required: ['inbox_item_id', 'labels'],
+      run: (args, ctx) => changeTriage(ctx, String(args.inbox_item_id), { action: 'label', labels: args.labels as string[] }),
+    },
+    snooze: {
+      ...triageWrite,
+      properties: { inbox_item_id: id, until: { type: 'string', format: 'date-time', maxLength: 40 } }, required: ['inbox_item_id', 'until'],
+      run: (args, ctx) => changeTriage(ctx, String(args.inbox_item_id), { action: 'snooze', until: String(args.until) }),
+    },
+    done: {
+      ...triageWrite,
+      properties: { inbox_item_id: id }, required: ['inbox_item_id'],
+      run: (args, ctx) => changeTriage(ctx, String(args.inbox_item_id), { action: 'done' }),
+    },
+    reopen: {
+      ...triageWrite,
+      properties: { inbox_item_id: id }, required: ['inbox_item_id'],
+      run: (args, ctx) => changeTriage(ctx, String(args.inbox_item_id), { action: 'reopen' }),
+    },
+    acknowledge_assignment: {
+      ...triageWrite,
+      roles: READERS,
+      properties: { inbox_item_id: id }, required: ['inbox_item_id'],
+      run: (args, ctx) => acknowledgeAssignment(ctx, String(args.inbox_item_id)),
     },
   },
 }]

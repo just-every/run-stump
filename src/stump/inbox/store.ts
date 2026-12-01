@@ -8,6 +8,7 @@ export interface InboxRow {
   author_id: string | null; author_handle: string | null; author_name: string | null; author_bio: string | null; author_public_email: string | null; conversation_id: string | null
   parent_network_id: string | null; parent_url: string | null; parent_own: number; engaged_first: number; engagement: string | null
   occurred_at: number | null; received_at: number; reply_item_id: string | null; offer_id: string | null
+  assignee_id: string | null; assignment_unread_at: number | null; labels: string; snoozed_until: number | null; done_at: number | null
 }
 
 /** Reply states that mean the interaction has its answer: out, on its way, waiting out a Pause, or maybe out (an unconfirmed post is never sent twice, D-5). */

@@ -86,7 +86,7 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow) {
     return !!parent && (own.has(parent) || (post.inReplyToPostId === parent && post.inReplyToUserId === userId))
   }
 
-  const rowOf = (post: XPostReadback | XMention, kind: InboxRow['kind']): InboxRow => {
+  const rowOf = (post: XPostReadback | XMention, kind: InboxRow['kind']) => {
     // What the author shows on their own profile, read with the mention: their name, bio and any email written there.
     const profile = 'author' in post ? post.author : null
     const engaged = engagedFirst(post, { userId, handle }, own), parent = kind === 'thread' ? post.inReplyToPostId : parentOf(post)

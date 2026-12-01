@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 22 | 56 | 66 | 144 |
+| Core | 22 | 57 | 65 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 27 | 75 | 78 | 180 |
+| Full target | 27 | 76 | 77 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1414,7 +1414,7 @@ Core · target · **missing** · From new · Rules D-5 · Register R-20
 
 #### STUMP-INBOX-003 — Assignment, states and hiding
 
-Core · target · **missing** · From new
+Core · target · **partial** · From new
 
 **Requirement.** Inbox items can be assigned, labelled, snoozed and marked done. Where the network allows it, a person hides or mutes a reply from Stump, and the hide is read back. Items that are support requests can go to HappyToHelp as a conversation.
 
@@ -1424,8 +1424,8 @@ Core · target · **missing** · From new
 3. Hiding an X reply is confirmed by read-back.
 4. Sending an item to HappyToHelp creates a conversation there with its link.
 
-**Evidence.** None.
-**Gap.** Not built: no assignment, snooze or hiding.
+**Evidence.** `tests/stump/inbox.test.mjs` covers assignment notices, role changes, labels, snooze, Done, cross-account My Inbox and installation isolation; `agent-surface.json` journey steps inbox-assign and inbox-mine; `src/routes/app.inbox.tsx`
+**Gap.** Network hiding and muting, X hide read-back (point 3), and HappyToHelp routing (point 4) remain outstanding.
 
 #### STUMP-INBOX-004 — Saved replies, collisions and response times
 

@@ -8,6 +8,7 @@ import { disconnectAccount } from '../accounts/connect.ts'
 import type { AccountRow } from '../accounts/store.ts'
 import { checkedSteps, companyAccount, sameSteps, savePath, signoffPath, type SignoffStep } from '../signoff/store.ts'
 import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
+import { releaseInboxAssignments } from '../inbox/triage.ts'
 
 const email = { type: 'string', format: 'email', minLength: 3, maxLength: 254 }
 const personId = { type: 'string', minLength: 1, maxLength: 64 }
@@ -152,8 +153,11 @@ export const teamTools: StumpTool[] = [{
           ctx.emit('team.role_changed', `stump://people/${target.id}`, { role })
           return { ...publicPerson((await readPerson(ctx.db, target.id))!), changed_at: new Date(now).toISOString(), sign_in_again: true }
         } else {
-          const changed = await ctx.db.prepare("UPDATE stump_people SET role=?,revision=revision+1 WHERE id=? AND role=? AND status=? AND role<>'owner'").bind(role, target.id, target.role, target.status).run()
-          if (!changed.meta.changes) refuse('conflict', { person_id: target.id })
+          const [changed] = await ctx.db.batch([
+            ctx.db.prepare("UPDATE stump_people SET role=?,revision=revision+1 WHERE id=? AND role=? AND status=? AND role<>'owner'").bind(role, target.id, target.role, target.status),
+            releaseInboxAssignments(ctx.db, target.id),
+          ])
+          if (!changed?.meta.changes) refuse('conflict', { person_id: target.id })
           await (await history(ctx, 'set_role', target, { from: target.role, to: role })).run()
         }
         ctx.emit('team.role_changed', `stump://people/${target.id}`, { role })
@@ -208,6 +212,7 @@ export const teamTools: StumpTool[] = [{
         // Nothing posts as someone who left: their items return to draft, their agents and sign-in sessions end.
         await ctx.db.batch([
           ctx.db.prepare("UPDATE stump_people SET status='removed',removed_at=?,revision=revision+1 WHERE id=? AND status=? AND role<>'owner'").bind(now, target.id, target.status),
+          releaseInboxAssignments(ctx.db, target.id),
           ctx.db.prepare('UPDATE stump_agent_credentials SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL').bind(now, target.id),
           ctx.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL').bind(now, target.id),
           ...scheduled.flatMap(item => moveItem(mover, item, 'draft', 'person removed', { scheduled_at: null, queued: 0, hold: null })),
