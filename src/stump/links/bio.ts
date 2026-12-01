@@ -88,7 +88,14 @@ export async function publishBio(ctx: ActionContext, account: BioAccount, input:
 }) {
   const now = ctx.now()
   const at = input.publish_at === undefined ? now : Date.parse(input.publish_at)
-  if (!Number.isFinite(at) || at < now) refuse('invalid_arguments', { field: 'publish_at', reason: 'Choose a future publication time.' })
+  if (input.publish_at !== undefined) {
+    const minute = input.publish_at.slice(0, 16)
+    const wallTime = new Date(`${minute}Z`)
+    if (!Number.isFinite(at) || !Number.isFinite(wallTime.getTime()) || wallTime.toISOString().slice(0, 16) !== minute) {
+      refuse('invalid_arguments', { field: 'publish_at', reason: 'Enter a valid publication date and time.' })
+    }
+    if (at <= now) refuse('invalid_arguments', { field: 'publish_at', reason: 'Choose a future publication time.' })
+  }
   const header = input.header.trim()
   if (!header) refuse('invalid_arguments', { field: 'header', reason: 'Enter a page header.' })
 

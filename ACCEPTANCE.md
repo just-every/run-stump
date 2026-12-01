@@ -1872,8 +1872,8 @@ Core · target · **partial** · From new · Cites BASE-ACCESS-003, BASE-PUBLIC-
 6. Hits from unfurlers and preview bots count apart from clicks.
 7. An unknown page path returns 404.
 
-**Evidence.** `tests/stump/bio.test.mjs`; `tests/stump/bio.browser.mjs`; `agent-surface.json` journey steps bio-get, bio-publish and bio-edit
-**Gap.** Stump serves the installation-hosted page. Rendering through a connected Pane installation (point 5) remains open.
+**Evidence.** `tests/stump/bio.test.mjs` (scheduled visibility and invalid dates); `tests/stump/bio.browser.mjs` (publishing and daylight-saving changes); `agent-surface.json` journey steps bio-get, bio-publish and bio-edit
+**Gap.** Stump serves the installation-hosted page. It has no Pane connection for rendering the page through Pane (point 5).
 
 #### STUMP-LINK-003 — Signups by post through Vane
 

@@ -102,6 +102,11 @@ test('company bio pages switch at the scheduled instant and shared redirects cou
   assert.deepEqual([stillSecond.code, stillFirst.code], [second.code, first.code])
   assert.equal(scheduled.scheduled.publish_at, new Date(release).toISOString())
   assert.equal((await call(input('studio-instagram', 2, 'A stale edit', []))).status, 409)
+  for (const impossible of ['2037-02-30T09:00:00-05:00', '2037-12-07T24:00Z']) {
+    const rejected = await call(input('studio-instagram', 3, 'Impossible schedule', [], impossible))
+    assert.deepEqual([rejected.status, rejected.body.field], [400, 'publish_at'])
+  }
+  assert.equal((await get('studio-instagram')).scheduled.publish_at, new Date(release).toISOString())
   assert.equal((await call(input('studio-instagram', 3, 'Bad URL', [{ ...featured, url: 'javascript:void(0)' }]))).status, 400)
   assert.equal((await call(input('studio-instagram', 3, 'A short-link loop', [{ ...featured, url: app.origin + pathFor(first) }]))).status, 400)
 

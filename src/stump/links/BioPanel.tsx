@@ -42,17 +42,18 @@ function BioAccountEditor({ id }: { id: string }) {
 }
 
 type FormEntry = BioEntryInput & { key: string }
-const localDateTime = (iso: string) => {
-  const date = new Date(iso)
-  return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
-}
+const localDateTime = (date: Date) =>
+  new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 16)
 
 function BioForm({ page, onSave }: { page: BioView; onSave(value: BioView): void }) {
   const snapshot = page.scheduled ?? page.live
   const [header, setHeader] = useState(snapshot?.header ?? page.account.display_name ?? page.account.handle)
   const [entries, setEntries] = useState<FormEntry[]>(() => (snapshot?.entries ?? []).map(({ code, kind, label, url }) => ({ key: code, short_code: code, kind, label, url })))
-  const [time, setTime] = useState(page.scheduled ? localDateTime(page.scheduled.publish_at) : '')
+  const scheduledAt = page.scheduled?.publish_at
+  const scheduledTime = scheduledAt ? localDateTime(new Date(scheduledAt)) : ''
+  const [time, setTime] = useState(scheduledTime)
   const [schedule, setSchedule] = useState(!!page.scheduled)
+  const [timeError, setTimeError] = useState(false)
   const { busy, message, run } = useRun()
 
   const add = (kind: BioEntryInput['kind']) => setEntries(current => [...current, { key: crypto.randomUUID(), kind, label: '', url: '' }])
@@ -65,10 +66,25 @@ function BioForm({ page, onSave }: { page: BioView; onSave(value: BioView): void
   }
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    let publishAt: string | undefined
+    if (schedule) {
+      // An unchanged field keeps its original instant, even when two instants
+      // share this wall-clock minute or the schedule includes seconds.
+      if (scheduledAt && time === scheduledTime) publishAt = scheduledAt
+      else {
+        const date = new Date(time)
+        if (!Number.isFinite(date.getTime()) || localDateTime(date) !== time) {
+          setTimeError(true)
+          return
+        }
+        publishAt = date.toISOString()
+      }
+    }
+    setTimeError(false)
     const result = await run(() => runAction<BioView>(tool, {
       action: 'publish', account_id: page.account.id, page_revision: page.revision, header,
       entries: entries.map(({ kind, label, url, short_code }) => ({ kind, label, url, short_code })),
-      ...(schedule ? { publish_at: new Date(time).toISOString() } : {}),
+      publish_at: publishAt,
     }))
     if (result) onSave(result)
   }
@@ -103,14 +119,15 @@ function BioForm({ page, onSave }: { page: BioView; onSave(value: BioView): void
       </fieldset>
     })}
     <div className="st-form">
-      <SelectField label="Publication" value={schedule ? 'schedule' : 'now'} onChange={event => setSchedule(event.target.value === 'schedule')}>
+      <SelectField label="Publication" value={schedule ? 'schedule' : 'now'} onChange={event => { setSchedule(event.target.value === 'schedule'); setTimeError(false) }}>
         <option value="now">Publish now</option><option value="schedule">Schedule publication</option>
       </SelectField>
       {schedule ? <label className="st-field">Publish at ({Intl.DateTimeFormat().resolvedOptions().timeZone})
-        <input type="datetime-local" required value={time} onChange={event => setTime(event.target.value)} />
+        <input type="datetime-local" required value={time} aria-invalid={timeError || undefined}
+          onChange={event => { setTime(event.target.value); setTimeError(false) }} />
       </label> : null}
     </div>
     <div className="st-actions"><button className="st-button primary" type="submit" disabled={busy}>{schedule ? 'Schedule page' : 'Publish page'}</button></div>
-    <Outcome message={message} />
+    <Outcome message={timeError ? { text: 'Choose a time that exists in your time zone.', error: true } : message} />
   </form>
 }

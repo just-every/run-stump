@@ -18,7 +18,7 @@ test('a Connections editor orders links and publishes a bio page with featured p
 
   const browser = await chromium.launch()
   try {
-    const context = await browser.newContext({ ignoreHTTPSErrors: true })
+    const context = await browser.newContext({ ignoreHTTPSErrors: true, timezoneId: 'America/New_York' })
     await context.addCookies([...claimed.headers.getSetCookie(), ...confirmed.headers.getSetCookie()].map(header => {
       const [pair] = header.split(';', 1)
       const separator = pair.indexOf('=')
@@ -59,6 +59,30 @@ test('a Connections editor orders links and publishes a bio page with featured p
     assert.equal((await app.request('visitor', pricePath, { headers: { 'user-agent': 'Slackbot' } })).status, 302)
     await panel.getByRole('button', { name: 'Refresh page status and totals' }).click()
     await expect(panel.getByRole('list', { name: 'Link totals' })).toContainText('Pricing · 1 click · 1 preview bot hit')
+
+    const details = () => app.action('owner', 'stump.links.bio', { action: 'get', account_id: 'studio' })
+    await panel.getByLabel('Publication').selectOption('schedule')
+    const time = panel.getByLabel('Publish at (America/New_York)')
+    await time.fill('2037-03-08T02:30')
+    await panel.getByRole('button', { name: 'Schedule page' }).click()
+    await expect(panel.getByRole('status')).toHaveText('Choose a time that exists in your time zone.')
+    assert.equal((await details()).body.result.scheduled, null)
+
+    const { revision, live } = (await details()).body.result
+    const release = '2037-11-01T01:30:27-05:00'
+    const scheduled = await app.action('owner', 'stump.links.bio', {
+      action: 'publish', account_id: 'studio', page_revision: revision, header: 'Scheduled update', publish_at: release,
+      entries: live.entries.map(({ kind, label, url, code }) => ({ kind, label, url, short_code: code })),
+    })
+    assert.equal(scheduled.status, 200)
+    await panel.getByRole('button', { name: 'Refresh page status and totals' }).click()
+    await expect(time).toHaveValue('2037-11-01T01:30')
+    await panel.getByLabel('Page header').fill('Updated before release')
+    await panel.getByRole('button', { name: 'Schedule page' }).click()
+    await expect.poll(async () => {
+      const { scheduled } = (await details()).body.result
+      return [scheduled.header, scheduled.publish_at]
+    }).toEqual(['Updated before release', '2037-11-01T06:30:27.000Z'])
   } finally {
     await browser.close()
   }

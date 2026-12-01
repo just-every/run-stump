@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "ee10bfc9a58e387f0c2cf71f9678bcb8df99f1c6fcba4d13d905151e4fda7804",
+      "sha256": "c8daeca2d3a3ce3bc35506a6dd06017e9eab36f68fe8a1cce5f8eb2d2880ff10",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "c949f47e1394cb417e4bd649c7a705708d5fd7bb3f2d3b7b2956bff5aae6bd3b",
+      "sha256": "4714aae3cadf2c605716a4a3949a232b3865b37c771fd979e142fe6dd99d07b4",
       "executable": false
     },
     "deploy-demo.json": {
@@ -4486,11 +4486,11 @@
       "executable": false
     },
     "src/stump/links/bio.ts": {
-      "sha256": "46fc0404c5f4a35a5bda216490fb73e0ddc49b6d2d58d38db16a9933dfb90a4a",
+      "sha256": "559634ad3043de2f1881cdab80a46695784af3af808292de4f0f2a251b7e6c7b",
       "executable": false
     },
     "src/stump/links/BioPanel.tsx": {
-      "sha256": "1416f32ad75fff4544eac31d5aa724f8186042d4e6d6a7fd6015ff7f3e1d5b74",
+      "sha256": "c53127dc14c860df80372ac16c08d84bc3ed0ad9ac64b418777713bd4fe5ec10",
       "executable": false
     },
     "src/stump/links/index.ts": {
@@ -4930,11 +4930,11 @@
       "executable": false
     },
     "tests/stump/bio.browser.mjs": {
-      "sha256": "d8b8a8995810545c67a61f03c02d1ba84ac23d9c3d8640a937ba322a59ed6249",
+      "sha256": "b8f8ec20480d4745530d2b25a43a4e38a9eb1355fc973bde0b029c0378615552",
       "executable": false
     },
     "tests/stump/bio.test.mjs": {
-      "sha256": "5fb9becec30d0a2eea86addef4d909e46587ca24acc098db5bc29efd9d60aa44",
+      "sha256": "761d828d9fc553d1d49cb3922062ee94eb79f01545dd6b411915dae0fd0dee16",
       "executable": false
     },
     "tests/stump/data.test.mjs": {
