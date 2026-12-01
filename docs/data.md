@@ -47,8 +47,12 @@ rer dev
 Open the local owner entry and check a few known records and exports.
 Connected accounts need to be reconnected, scheduled posts arrive paused,
 and agent credentials arrive revoked. Re-enter provider credentials and
-alert destinations as needed. The checkout's `RUN-LOCALLY.md` documents the
-path rules and additional restore flags.
+alert destinations as needed. External sign-in is off after restore. Relink
+the identity provider before enabling it again. Each export advances the
+archived sign-in generation, so re-exporting a restored installation changes
+that metadata and the archive checksum. Compare the restored records when
+checking a round trip. The checkout's `RUN-LOCALLY.md` documents the path
+rules and additional restore flags.
 
 ## Rehearse an upgrade
 
