@@ -3,10 +3,11 @@ import { parseCsv } from './csv.ts'
 import { ImportInputError, type ImportRow, type RejectedRow } from './types.ts'
 
 const METRICS = [
-  ['likes', 'likes'], ['replies', 'replies'], ['reposts', 'reposts'], ['quotes', 'quotes'],
-  ['impressions', 'impressions'], ['engagements', 'engagements'], ['engagement rate', 'engagement_rate'],
-  ['link clicks', 'link_clicks'], ['video views', 'video_views'],
-] as const
+  'likes', 'replies', 'reposts', 'quotes', 'impressions', 'engagements', 'engagement rate',
+  'link clicks', 'video views', 'app install attempts', 'app opens', 'detail expands',
+  'hashtag clicks', 'key interactions', 'media views', 'media engagements', 'permalink clicks',
+  'shared via email', 'user follows', 'user profile clicks', 'ow.ly traffic',
+]
 
 function columns(cells: string[]) {
   const names = cells.map(cell => cell.trim().toLowerCase())
@@ -21,9 +22,20 @@ function columns(cells: string[]) {
     id: find('post id'),
     date: find('date', 'post date', 'published date', 'published at'),
     text: find('message', 'post', 'post text'),
+    url: find('post url', 'post link', 'permalink', 'url'),
     network: find('social network', 'network', 'platform'),
-    metrics: METRICS.map(([label, key]) => ({ index: find(label, `post ${label}`), key })).filter(column => column.index >= 0),
+    metrics: METRICS.map(label => ({ index: find(label, `post ${label}`), key: label.replaceAll(' ', '_').replace('.', '') }))
+      .filter(column => column.index >= 0),
   }
+}
+
+function statusId(link: string): string | undefined {
+  try {
+    const url = new URL(link)
+    if (url.protocol !== 'https:' || url.username || url.password || url.port) return
+    if (!/^(?:(?:www|mobile)\.)?(?:x|twitter)\.com$/iu.test(url.hostname)) return
+    return /\/(?:status|statuses)\/([1-9]\d{0,19})(?:\/|$)/u.exec(url.pathname)?.[1]
+  } catch { return undefined }
 }
 
 /** Hootsuite reports Analytics times in GMT. A timestamp's explicit offset takes precedence. */
@@ -55,7 +67,7 @@ function metric(value: string, rate: boolean): number | undefined {
   return rate && Number.isFinite(amount) || Number.isSafeInteger(amount) ? amount : NaN
 }
 
-export function parseHootsuiteCsv(input: string, maxRows: number): { rows: ImportRow[]; rejected: RejectedRow[] } {
+export function parseHootsuiteCsv(input: string, maxRows: number) {
   const csv = parseCsv(input, maxRows + 12)
   const records = [{ line: 1, cells: csv.header }, ...csv.rows]
   // A report can start with its title and date range before the table.
@@ -66,10 +78,13 @@ export function parseHootsuiteCsv(input: string, maxRows: number): { rows: Impor
   if (header < 0) throw new ImportInputError('csv_missing_column', 'Use the X Post performance CSV with Post ID, Date and Message columns.')
   const table = records[header]!
   const fields = columns(table.cells)
-  if (fields.network < 0 && !fields.metrics.some(({ key }) => key === 'reposts' || key === 'quotes')) {
-    throw new ImportInputError('csv_missing_column', 'Include the Reposts or Quotes metric so Stump can identify the X table.')
+  const xMetrics = fields.metrics.some(({ key }) => key === 'reposts' || key === 'quotes')
+  if (fields.network < 0 && fields.url < 0 && !xMetrics) {
+    throw new ImportInputError('csv_missing_column', 'Include Social Network, Post URL, Reposts or Quotes so Stump can identify X posts.')
   }
   if (records.length - header - 1 > maxRows) throw new ImportInputError('too_many_rows', `The CSV holds more than ${maxRows} posts.`)
+  const used = new Set([fields.id, fields.date, fields.text, fields.url, fields.network, ...fields.metrics.map(field => field.index)])
+  const omittedColumns = table.cells.flatMap((label, index) => used.has(index) ? [] : [label || `Unnamed column ${index + 1}`])
 
   const rows: ImportRow[] = [], rejected: RejectedRow[] = []
   const seen = new Set<string>()
@@ -77,9 +92,12 @@ export function parseHootsuiteCsv(input: string, maxRows: number): { rows: Impor
     if (cells.every(cell => !cell.trim())) continue
     const get = (index: number) => cells[index]?.trim() ?? ''
     const id = get(fields.id), text = cells[fields.text] ?? '', at = postedAt(get(fields.date))
+    const url = get(fields.url)
     const reasons: string[] = []
     if (cells.length !== table.cells.length) reasons.push('The row has a different number of columns than the header.')
-    if (fields.network >= 0 && !/^(?:x|twitter|x \(twitter\))$/iu.test(get(fields.network))) reasons.push('This report row is not from X.')
+    const network = get(fields.network)
+    if (network ? !/^(?:x|twitter|x \(twitter\)|twitter \(x\))$/iu.test(network) : !url && !xMetrics) reasons.push('This report row could not be identified as X.')
+    if (url && statusId(url) !== id) reasons.push('Post URL must link to the same X post as Post ID.')
     if (!/^[1-9]\d{0,19}$/u.test(id)) reasons.push('Post ID must be the original numeric X post ID.')
     if (at === null) reasons.push('Date must be a valid publication date.')
     const results: Record<string, number> = {}
@@ -97,8 +115,8 @@ export function parseHootsuiteCsv(input: string, maxRows: number): { rows: Impor
     seen.add(id)
     rows.push({
       kind: 'ledger_entry', sourceId: `hootsuite-x:${id}`, line,
-      payload: { network_id: id, posted_at: at, text, results: Object.keys(results).length ? { values: results } : null },
+      payload: { network_id: id, posted_at: at, text, ...(url ? { url } : {}), results: Object.keys(results).length ? { values: results } : null },
     })
   }
-  return { rows, rejected }
+  return { rows, rejected, omittedColumns }
 }

@@ -60,6 +60,7 @@ test('Hootsuite X Post performance imports published history once, reports skipp
   const plan = await call(company, 'plan', { uploadId: file.uploadId })
   assert.equal(plan.summary.created, 10)
   assert.equal(plan.summary.sourceRecords, 14)
+  assert.deepEqual(plan.summary.skippedFiles, ['Post performance/Impressions.csv'])
   assert.deepEqual(plan.rejected.map(row => row.reason.match(/on line \d+: (\w+)/u)?.[1]), ['Duplicate', 'Post', 'Date', 'Impressions'])
   assert.equal((await ledger(company)).total, 0)
   await call(company, 'apply', { planId: plan.planId, reviewedFingerprint: '0'.repeat(64) }, 403)
@@ -87,6 +88,8 @@ test('Hootsuite X Post performance imports published history once, reports skipp
   const again = await call(company, 'plan', { uploadId: againFile.uploadId })
   assert.equal(again.planId, plan.planId)
   assert.equal(again.applied, true)
+  assert.equal(again.rejected.length, 4)
+  assert.deepEqual(again.summary.skippedFiles, plan.summary.skippedFiles)
   await finish(company, 'apply', again, 'completed')
   assert.equal((await ledger(company)).total, 10)
   assert.equal((await company.json('owner', route('status', 'buffer'), {})).body.head, null)
@@ -116,4 +119,40 @@ test('Hootsuite X Post performance imports published history once, reports skipp
   await finish(company, 'apply', afterUndo, 'completed')
   assert.equal((await ledger(company)).total, 10)
   assert.equal((await ledger(company, { action: 'get', entry_id: entry.id })).text, 'Edited in Stump.')
+})
+
+test('Hootsuite review reports excluded columns and preserves the source URL and metrics through Ledger CSV and Undo', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const url = `https://twitter.com/clinic/status/${postId}`
+  const report = [
+    'Post performance',
+    'Date,Message,Post ID,Post URL,Post detail expands,Post key interactions,Engagement rate,Author,Tags',
+    `10/13/2026 9:05 AM,Historical post,${postId},${url},9,7,3.25%,S. Kim,Launch`,
+    '10/13/2026 9:10 AM,Unrelated post,100,https://www.linkedin.com/feed/update/100,0,0,0%,S. Kim,Launch',
+  ].join('\n')
+  const plan = await call(app, 'plan', { uploadId: (await upload(app, report)).uploadId })
+  assert.equal(plan.summary.created, 1)
+  assert.deepEqual(plan.summary.omittedColumns, ['Author', 'Tags'])
+  assert.match(plan.rejected[0].reason, /Post URL must link to the same X post/u)
+  assert.equal((await ledger(app)).total, 0)
+  await finish(app, 'apply', plan, 'completed')
+  const [entry] = (await ledger(app)).items
+  assert.equal(entry.url, url)
+  assert.deepEqual(entry.results.values, { detail_expands: 9, key_interactions: 7, engagement_rate: 3.25 })
+  const { csv } = await ledger(app, { action: 'export_csv', network: 'x' })
+  assert.match(csv.split('\n')[0], /,results$/u)
+  assert.ok(csv.includes('""detail_expands"":9'))
+
+  const updatedReport = report.replace(',9,7,3.25%', ',19,7,3.25%')
+  const update = await call(app, 'plan', { uploadId: (await upload(app, updatedReport)).uploadId })
+  assert.equal(update.summary.updated, 1)
+  const results = update.changes[0].fields.find(field => field.field === 'results')
+  assert.equal(results.before.values.detail_expands, 9)
+  assert.equal(results.after.values.detail_expands, 19)
+  await finish(app, 'apply', update, 'completed')
+  assert.equal((await ledger(app)).items[0].results.values.detail_expands, 19)
+  await finish(app, 'undo', update, 'undone')
+  assert.equal((await ledger(app)).items[0].results.values.detail_expands, 9)
 })

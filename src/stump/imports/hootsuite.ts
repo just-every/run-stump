@@ -9,8 +9,9 @@ import { HOOTSUITE_IMPORT_TABLE, hootsuiteId, type Value } from './social-target
 export const HOOTSUITE_DESTINATION = 'stump-hootsuite'
 
 export function hootsuiteSource(db: D1Database) {
-  let summary: { posts: number } | null = null
+  let summary: { posts: number; omittedColumns: string[]; skippedFiles: string[] } | null = null
   let failure: string | null = null
+  let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, Value>()
   const existing: Array<{ source_id: string; id: string; name: string; reason: string }> = []
   const native = new Map<string, string>()
@@ -31,7 +32,7 @@ export function hootsuiteSource(db: D1Database) {
         }
         const value = {
           ...post, id: hootsuiteId(record.sourceId), network: 'x', account_id: null,
-          url: `https://x.com/i/web/status/${networkId}`,
+          url: post.url ?? `https://x.com/i/web/status/${networkId}`,
         }
         mapped.set(`ledger_entry|${record.sourceId}`, value)
         return { effects: [{ targetKind: 'ledger_entry', targetId: record.sourceId, value }] }
@@ -51,12 +52,15 @@ export function hootsuiteSource(db: D1Database) {
         AND NOT EXISTS(SELECT 1 FROM ${HOOTSUITE_IMPORT_TABLE} i WHERE i.native_id=n.id)
         ORDER BY n.id`).bind(JSON.stringify(read.rows.map(row => row.payload.network_id))).all<{ id: string; network_id: string }>()
       for (const row of rows.results) native.set(row.network_id, row.id)
-      summary = { posts: read.rows.length }
-      return toRecords(read)
+      summary = { posts: read.rows.length, omittedColumns: read.omittedColumns, skippedFiles: read.skippedFiles }
+      const records = toRecords(read)
+      rejected = records.filter(record => record.kind === REJECTED_KIND)
+        .map(record => ({ kind: record.kind, sourceId: record.sourceId, reason: mapRecord(record).rejection! }))
+      return records
     },
   }
   return {
-    source, summary: () => summary, failure: () => failure,
+    source, summary: () => summary, rejected: () => rejected, failure: () => failure,
     existing: () => existing, changes: (rows: PlanRow[]) => socialRowChanges(db, HOOTSUITE_IMPORT_TABLE, rows, mapped),
   }
 }
@@ -69,7 +73,7 @@ function readHootsuiteReport(bytes: Uint8Array, maxRows: number) {
   }
   const zipped = bytes[0] === 0x50 && bytes[1] === 0x4b
     && ((bytes[2] === 3 && bytes[3] === 4) || (bytes[2] === 5 && bytes[3] === 6))
-  if (!zipped) return parseHootsuiteCsv(decode(bytes), maxRows)
+  if (!zipped) return { ...parseHootsuiteCsv(decode(bytes), maxRows), skippedFiles: [] }
 
   let entries = 0, expanded = 0, files: ReturnType<typeof unzipSync>
   try {
@@ -87,17 +91,19 @@ function readHootsuiteReport(bytes: Uint8Array, maxRows: number) {
 
   let report: ReturnType<typeof parseHootsuiteCsv> | undefined
   let refusal: ImportInputError | undefined
-  for (const csv of Object.values(files)) {
+  const skippedFiles: string[] = []
+  for (const [name, csv] of Object.entries(files)) {
     let candidate: ReturnType<typeof parseHootsuiteCsv>
     try { candidate = parseHootsuiteCsv(decode(csv), maxRows) }
     catch (cause) {
       if (!(cause instanceof ImportInputError)) throw cause
       if (cause.code !== 'csv_missing_column' && cause.code !== 'not_venue_list') refusal ??= cause
+      skippedFiles.push(name)
       continue
     }
     if (report) throw new ImportInputError('bad_format', 'The ZIP contains multiple X post tables. Choose each X posts CSV separately.')
     report = candidate
   }
-  if (!report) throw refusal ?? new ImportInputError('csv_missing_column', 'The ZIP needs an X post table with Post ID, Date, Message and Reposts or Quotes.')
-  return report
+  if (!report) throw refusal ?? new ImportInputError('csv_missing_column', 'The ZIP needs an X post table with Post ID, Date and Message, plus Social Network, Post URL, Reposts or Quotes.')
+  return { ...report, skippedFiles }
 }

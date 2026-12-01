@@ -31,8 +31,8 @@ interface ImportSource {
   destination: string
   targets: D1TargetAdapter
   source: ImportDoorRawSource
-  /** Counts the reader made of this upload, shown in the plan's summary. */
-  summary(): Record<string, number> | null
+  /** Counts and omissions the reader found in this upload, shown in the plan's summary. */
+  summary(): Record<string, number | string[]> | null
   /** The rows the reader refused, with their reasons, when it read this upload. */
   rejected(): Array<{ kind: string; sourceId: string; reason: string }> | null
   /** Each replaced or conflicting row of a plan, with the fields it changes before and after. */
@@ -72,7 +72,6 @@ const buffer: SourceFactory = async (db, ownerId) => {
 
 const hootsuite: SourceFactory = async db => ({
   ...hootsuiteSource(db), destination: HOOTSUITE_DESTINATION, targets: hootsuiteTargets,
-  rejected: () => null,
   kept: jobId => socialKept(db, HOOTSUITE_IMPORT_TABLE, jobId),
   release: kept => releaseSocialKept(db, HOOTSUITE_IMPORT_TABLE, kept as never),
   settle: async () => {},

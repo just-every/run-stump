@@ -2,7 +2,7 @@ import { toEntry, type LedgerRow } from './entry.ts'
 
 // Each id that points at a venue, account or product sits beside its name, so a spreadsheet joining signups reads "Indie Hackers", not an id.
 const COLUMNS = ['id', 'url', 'network', 'network_id', 'venue_id', 'venue_name', 'account_id', 'account_handle', 'person_id', 'agent_id', 'agent_name', 'by', 'text', 'disclosure_line', 'claims',
-  'product_id', 'product_name', 'campaign', 'utm_content', 'route', 'state', 'confirmation', 'revision', 'posted_at', 'charge_usd', 'approved_by', 'hold', 'removal', 'legal_hold', 'versions'] as const
+  'product_id', 'product_name', 'campaign', 'utm_content', 'route', 'state', 'confirmation', 'revision', 'posted_at', 'charge_usd', 'approved_by', 'hold', 'removal', 'legal_hold', 'versions', 'results'] as const
 
 /**
  * One CSV field. Numbers stay numbers. Text a spreadsheet would read as a

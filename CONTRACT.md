@@ -2803,7 +2803,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-TEAM-003` | Account delegation and per-account grants | target | missing | | Not built: no account delegation or per-account grants. |
 | `STUMP-TEAM-004` | Client workspaces for agencies | target | missing | | Not built: no client workspaces. |
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
-| `STUMP-IMPORT-003` | Hootsuite | target | partial | `tests/stump/hootsuite.test.mjs` imports an X Post performance ZIP or CSV into the ledger with results, a repeat that changes nothing, and Undo. | Bulk Composer scheduled posts and Post performance exports for other networks remain missing. |
+| `STUMP-IMPORT-003` | Hootsuite | target | partial | `tests/stump/hootsuite.test.mjs` exercises owner-only review, reported omissions, X Post performance ZIP and CSV, Ledger results and export, reconciliation, repeat import, and Undo. | Bulk Composer scheduled posts and Post performance exports for other networks remain missing. |
 | `STUMP-IMPORT-004` | Postiz | target | missing | | Not built: no Postiz import. |
 | `STUMP-IMPORT-005` | Sprout Social | target | missing | | Not built: no Sprout Social import. |
 | `STUMP-IMPORT-008` | Common Room | target | missing | | Not built: no Common Room import. |

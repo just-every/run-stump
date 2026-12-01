@@ -2136,7 +2136,7 @@ Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 2. A post-performance export brings published posts and results into the ledger.
 3. Running the import again changes nothing.
 
-**Evidence.** `tests/stump/hootsuite.test.mjs` imports an X Post performance ZIP or CSV into the ledger with results, a repeat that changes nothing, and Undo.
+**Evidence.** `tests/stump/hootsuite.test.mjs` exercises owner-only review, reported omissions, X Post performance ZIP and CSV, Ledger results and export, reconciliation, repeat import, and Undo.
 **Gap.** Bulk Composer scheduled posts and Post performance exports for other networks remain missing.
 
 #### STUMP-IMPORT-004 — Postiz
