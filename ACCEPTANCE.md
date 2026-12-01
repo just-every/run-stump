@@ -642,8 +642,8 @@ Core · published · **partial** · From new
 3. A change to the source flags its unposted items with the change.
 4. A source the AI provider cannot read leaves no draft and shows why.
 
-**Evidence.** `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; held-out acceptance A06
-**Gap.** Flagging items when their source changes (point 3) is not built.
+**Evidence.** `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; `tests/stump/drafting.test.mjs` "changelog feeds replay one release, and edits flag only drafts using the old version"; held-out acceptance A06
+**Gap.** Saved feed releases flag unposted drafts based on an older version. Change details and change detection for other source types remain open (point 3).
 
 #### STUMP-DRAFT-003 — Revisions and comments
 

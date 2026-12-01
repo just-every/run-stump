@@ -96,7 +96,7 @@ function ComposePage() {
   const { busy, message, run } = useRun()
   const [text, setText] = useState('')
   const [source, setSource] = useState('')
-  const [releaseId, setReleaseId] = useState('')
+  const [release, setRelease] = useState<ReleaseSummary | null>(null)
   const [picked, setPicked] = useState<string[]>([])
   // What the new post is for, and the venue each account's variant is aimed at.
   const [product, setProduct] = useState('')
@@ -152,13 +152,23 @@ function ComposePage() {
 
   const products = data?.products ?? []
   const productId = product || (products.length === 1 ? products[0]!.id : '')
-  const release = data?.releases.find(entry => entry.id === releaseId)
   const hasSource = !!(release || source.trim())
   async function start() {
     const generate = !text.trim() && hasSource
     const venues = picked.filter(id => aimed[id]).map(id => ({ account_id: id, venue_id: aimed[id]! }))
-    const made = await run(() => runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(productId ? { product_id: productId } : {}), ...(venues.length ? { venues } : {}),
-      ...(generate ? { generate: true } : { text }), ...(release ? { release_id: release.id } : source.trim() ? { source_url: source.trim() } : {}), idempotency_key: key() }))
+    const sourceArgs = release ? { release_id: release.id, release_version: release.version } : source.trim() ? { source_url: source.trim() } : {}
+    const made = await run(async () => {
+      try {
+        return await runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(productId ? { product_id: productId } : {}), ...(venues.length ? { venues } : {}),
+          ...(generate ? { generate: true } : { text }), ...sourceArgs, idempotency_key: key() })
+      } catch (error) {
+        if (error instanceof ActionError && release && error.fields.release_id === release.id) {
+          setRelease(null)
+          await refresh()
+        }
+        throw error
+      }
+    })
     if (made) await navigate({ search: { master: made.master.id } })
   }
   async function saveMaster() {
@@ -335,14 +345,17 @@ function ComposePage() {
           {preview && followWords(variants) ? <p className="st-meta st-compose-follow" role="status">{followWords(variants)}</p> : null}
           {preview ? preview.master.sources[0] ? <ReleaseSource source={preview.master.sources[0]} changed={variants.some(variant => variant.source_changed)} /> : null
             : <>
-              {data?.releases.length ? <SelectField label="Changelog release" value={release?.id ?? ''} onChange={event => { setReleaseId(event.target.value); setSource('') }}>
+              {data?.releases.length ? <SelectField label="Changelog release" value={release?.id ?? ''} onChange={event => {
+                setRelease(data.releases.find(entry => entry.id === event.target.value) ?? null)
+                setSource('')
+              }}>
                 <option value="">Choose a release</option>
                 {data.releases.map(entry => <option key={entry.id} value={entry.id}>{entry.title || entry.url} · {entry.feed_title}</option>)}
               </SelectField> : data && ['owner', 'admin'].includes(data.who.person.role)
                 ? <p className="st-meta"><Link to="/app/settings/connections" hash="conn-changelogs">Connect a changelog feed</Link> to pick a release here.</p> : null}
               {release ? <ReleaseSource source={release} /> : <div className="st-source">
                 <label className="st-field">From a source
-                  <input type="url" value={source} placeholder="Changelog or docs link" onChange={event => { setReleaseId(''); setSource(event.target.value) }} />
+                  <input type="url" value={source} placeholder="Changelog or docs link" onChange={event => setSource(event.target.value)} />
                 </label>
                 {source ? <Tip label="Remove source"><button className="st-icon" type="button" aria-label="Remove source" onClick={() => setSource('')}>×</button></Tip> : null}
               </div>}
@@ -402,7 +415,7 @@ function ComposePage() {
 function ReleaseSource({ source, changed = false }: { source: SourceRef; changed?: boolean }) {
   return <div className="st-source-chip">
     <Disc icon={changed ? 'alert' : 'pencil'} tone={changed ? 'held' : undefined} />
-    <span><span className="st-meta">{changed ? 'Source changed since this draft was written' : 'From a source'}</span><br />
+    <span><span className="st-meta">{changed ? 'Source changed since this draft was written' : 'From a source'}{source.version ? ` · Version ${source.version}` : ''}</span><br />
       {/^(https?):\/\//i.test(source.url) ? <a href={source.url}>{source.title || source.url}</a> : source.url}</span>
   </div>
 }

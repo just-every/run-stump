@@ -47,8 +47,9 @@ async function edge(request) {
   return null
 }
 
+const bindings = { AI_ENABLED: 'true', AI_BASE_URL: `${AI}/v1`, AI_API_KEY: `synthetic-stump-${Date.now()}`, AI_MODEL: 'synthetic-stump-model' }
 let app, records
-before(async () => { app = await stump({ bindings: { AI_ENABLED: 'true', AI_BASE_URL: `${AI}/v1`, AI_API_KEY: `synthetic-stump-${Date.now()}`, AI_MODEL: 'synthetic-stump-model' }, edge }); records = await brand() })
+before(async () => { app = await stump({ bindings, edge }); records = await brand() })
 after(() => app?.stop())
 
 const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
@@ -75,6 +76,25 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
   assert.equal(feed.last_error, null)
   const [original] = (await stack('list_releases')).items
   assert.deepEqual([original.title, original.url, original.version, original.feed_title], ['Brightwell 3.3', RSS_RELEASE, 1, 'Brightwell changelog'])
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Changelog reader' })).body
+  const agentReleases = await app.mcp(agent.token, 'stump.stack.connect', { action: 'list_releases' })
+  assert.deepEqual(agentReleases.result.structuredContent.items, [original])
+  assert.equal(agentReleases.result._meta['com.runeditrun/untrusted'], true)
+
+  const contributor = app.email('changelog-contributor')
+  await act('team.manage', { action: 'invite', email: contributor, display_name: 'Changelog contributor', role: 'contributor', connection: 'employee' })
+  assert.equal(await app.signIn('contributor', contributor), 303)
+  assert.deepEqual(ok(await app.action('contributor', 'stump.stack.connect', { action: 'list_releases' })).items, [original])
+  assert.equal((await app.action('contributor', 'stump.stack.connect', { action: 'refresh_feed', feed_id: feed.id })).status, 403)
+
+  const otherCompany = await stump({ bindings, edge })
+  try {
+    await otherCompany.owner()
+    assert.deepEqual(ok(await otherCompany.action('owner', 'stump.stack.connect', { action: 'list_releases' })).items, [])
+    const foreignRelease = await otherCompany.action('owner', 'stump.drafts.write', { action: 'from_source', release_id: original.id, targets: [{ network: 'bluesky' }] })
+    assert.equal(foreignRelease.status, 404, JSON.stringify(foreignRelease.body))
+  } finally { await otherCompany.stop() }
   const repoll = () => stack('refresh_feed', { feed_id: feed.id })
   assert.equal((await repoll()).changed, 0)
   assert.equal(conditionalPolls, 1)
@@ -117,10 +137,20 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
   feedTag = '"3"'
   assert.equal((await repoll()).changed, 1)
   assert.deepEqual((await stack('list_releases')).items.filter(release => release.url === RSS_RELEASE), [{ ...original, version: 2 }])
+  const beforeStaleSave = await act('drafts.revise', { action: 'list' })
+  const staleSave = await app.action('owner', 'stump.drafts.write', {
+    action: 'master', account_ids: [account.id], text: 'I wrote this while reading the first version.', release_id: original.id, release_version: original.version,
+  })
+  assert.deepEqual([staleSave.status, staleSave.body.code, staleSave.body.current_revision], [409, 'revision_conflict', 2])
+  assert.deepEqual(await act('drafts.revise', { action: 'list' }), beforeStaleSave, 'a stale selection creates no draft')
+  const calls = sent.length
+  const staleAi = await app.mcp(agent.token, 'stump.drafts.write', { action: 'from_source', release_id: original.id, release_version: 1, targets: [{ network: 'bluesky' }] })
+  assert.equal(staleAi.error?.code, 'revision_conflict')
+  assert.equal(sent.length, calls, 'a stale selection is refused before asking the provider')
   const fresh = await draft(original.id)
   assert.equal(fresh.source.version, 2)
   assert.equal(sent.at(-1).source.text, rssBody)
-  const freshMaster = await master({ release_id: original.id })
+  const freshMaster = await master({ release_id: original.id, release_version: 2 })
   const preview = made => act('drafts.preview', { action: 'master', master_id: made.master.id })
   for (const [made, changed] of [[oldMaster, true], [freshMaster, false], [unrelated, false]]) {
     const view = await preview(made)

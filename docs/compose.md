@@ -31,7 +31,7 @@ With nothing open, Compose lists the drafts not yet scheduled, newest first, eac
 
 Point Stump at a changelog entry, a docs page or any URL, and it drafts posts for the accounts and venues you pick, through [your own AI provider](/docs/ai-provider). Each draft links its source and the claims it used. No provider yet? [A model on your own computer](/docs/ai-provider#a-model-on-your-own-computer) works too.
 
-An owner or admin can add a public RSS or Atom feed in **Settings › Connections › Changelog feeds**. Stump checks connected feeds automatically, and **Refresh feed** checks one now. In **Compose**, choose a **Changelog release** and open its source link to read it. Write your own post or leave the text blank to draft from the stored release using your AI provider. If the release's title, text or link changes, Compose marks drafts based on the earlier version with **Source changed**.
+An owner or admin can add a public RSS or Atom feed in **Settings › Connections › Changelog feeds**. Stump checks connected feeds automatically, and **Refresh feed** checks one now. In **Compose**, choose a **Changelog release** and open its source link to read it. Write your own post or leave the text blank to draft from the stored release using your AI provider. If the release's title, text or link changes, Compose marks drafts based on the earlier version with **Source changed**. If it changes before you save, Compose keeps your text and asks you to choose the release again.
 
 ## Checks before a post moves on
 

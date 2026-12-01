@@ -31,6 +31,7 @@ export const stackTools: StumpTool[] = [{
   name: 'stump.stack.connect', title: 'Connect Orbit, Vane and changelog feeds',
   description: 'Connect Orbit or Vane using a sealed secret, or connect public RSS and Atom changelog feeds for drafting from their releases.',
   scope: 'stump:stack', classes: ['security', 'external', 'standard'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-STACK-008'],
+  untrusted: true,
   actions: {
     connect_feed: {
       roles: ADMINS,

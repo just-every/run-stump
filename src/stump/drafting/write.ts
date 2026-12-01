@@ -93,6 +93,7 @@ export async function screenSource(ctx: ActionContext, action: string, person: S
  */
 export async function screen(ctx: ActionContext, args: Args, action: string) {
   if (args.release_id && args.source_url) refuse('invalid_arguments', { field: 'release_id', reason: 'Choose a changelog release or enter a source URL.' })
+  if (args.release_version !== undefined && !args.release_id) refuse('invalid_arguments', { field: 'release_id', reason: 'Choose a changelog release for this version.' })
   if (action === 'from_source' && !args.release_id && !args.source_url) refuse('invalid_arguments', { field: 'source_url', reason: 'Choose a changelog release or enter a source URL.' })
   for (const finding of typeof args.prompt === 'string' ? screenDraftRequest(args.prompt) : []) {
     const act = bannedAct(finding.act)
@@ -210,6 +211,9 @@ const sourceRef = ({ text: _text, ...source }: Source) => source
 async function selectedSource(ctx: ActionContext, args: Args): Promise<Source | null> {
   if (typeof args.release_id === 'string') {
     const { id, url, title, text, version, sha256 } = await readRelease(ctx.db, args.release_id)
+    if (args.release_version !== undefined && args.release_version !== version) {
+      refuse('revision_conflict', { release_id: id, current_revision: version, reason: 'The changelog release changed. Choose it again and review the source before saving.' })
+    }
     return { url, title, text, read_at: new Date(ctx.now()).toISOString(), sha256, release_id: id, version }
   }
   return typeof args.source_url === 'string' ? readSource(ctx.env, args.source_url, ctx.now()) : null

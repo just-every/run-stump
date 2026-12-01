@@ -19,6 +19,7 @@ const id = { type: 'string', minLength: 1, maxLength: 64 }
 const body = { type: 'string', minLength: 1, maxLength: 25_000 }
 const parts = { type: 'array', minItems: 1, maxItems: 25, items: body }
 const url = { type: 'string', minLength: 1, maxLength: 2048 }
+const releaseVersion = { type: 'integer', minimum: 1, description: 'The changelog release version you reviewed.' }
 const network = { type: 'string', minLength: 1, maxLength: 32 }
 const revisionNumber = { type: 'integer', minimum: 1 }
 const ids = (max: number) => ({ type: 'array', minItems: 1, maxItems: max, items: id })
@@ -92,7 +93,7 @@ export const draftTools: StumpTool[] = [{
     },
     from_source: {
       // The call's person, product and voice apply to every target that does not name its own.
-      roles: CONTRIBUTORS, properties: { source_url: url, release_id: id, targets: { type: 'array', minItems: 1, maxItems: 10, items: targetSchema }, person_id: id, product_id: id, voice_id: id, prompt: writeFields.prompt, campaign: writeFields.campaign },
+      roles: CONTRIBUTORS, properties: { source_url: url, release_id: id, release_version: releaseVersion, targets: { type: 'array', minItems: 1, maxItems: 10, items: targetSchema }, person_id: id, product_id: id, voice_id: id, prompt: writeFields.prompt, campaign: writeFields.campaign },
       required: ['targets'],
       async classify(args, ctx) { await screen(ctx, args, 'from_source'); return draftingClasses(ctx, (args.targets as unknown[]).length, (args.targets as unknown[]).length) },
       summary: args => ({ target: { name: `Draft ${(args.targets as unknown[]).length} items from ${args.release_id ? 'a changelog release' : String(args.source_url)}` } }),
@@ -105,7 +106,7 @@ export const draftTools: StumpTool[] = [{
     },
     master: {
       // `venues` aims an account's variant at a venue (the instance, community or channel it posts in), so its rules apply and the ledger files it there.
-      roles: CONTRIBUTORS, properties: { text: writeFields.text, account_ids: ids(12), person_id: id, product_id: id, generate: writeFields.generate, source_url: url, release_id: id, prompt: writeFields.prompt, voice_id: id,
+      roles: CONTRIBUTORS, properties: { text: writeFields.text, account_ids: ids(12), person_id: id, product_id: id, generate: writeFields.generate, source_url: url, release_id: id, release_version: releaseVersion, prompt: writeFields.prompt, voice_id: id,
         venues: { type: 'array', maxItems: 12, items: { type: 'object', required: ['account_id', 'venue_id'], additionalProperties: false, properties: { account_id: id, venue_id: id } } } },
       required: ['account_ids'],
       async classify(args, ctx) { await screen(ctx, { ...args, person_id: args.person_id ?? ctx.person.id }, 'master'); return draftingClasses(ctx, args.generate === true ? 1 : 0, (args.account_ids as unknown[]).length) },

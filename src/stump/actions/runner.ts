@@ -113,6 +113,7 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
   const governs = tool.classes.some(cls => cls === 'access' || cls === 'security')
   return {
     name: tool.name, title: tool.title, description: tool.description, scope: tool.scope, clauses: tool.clauses, classes: tool.classes,
+    ...(tool.untrusted ? { untrusted: true } : {}),
     readOnly: actions.every(action => action.read), inputSchema: toolSchema(tool), outputSchema: { type: 'object' },
     // A read action of a tool that also writes reads current records on every call, with or without a key.
     ...(actions.some(action => action.read) && !actions.every(action => action.read)
