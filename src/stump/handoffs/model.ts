@@ -46,8 +46,9 @@ export async function handoffOrRefuse(ctx: Pick<ActionContext, 'db' | 'person'>,
 }
 
 /** One history row: what happened, the states either side, who did it and the facts of it. */
-export function history(actor: Actor, handoffId: string, action: string, from: HandoffState | null, to: HandoffState | null, detail: Record<string, unknown> = {}) {
-  return actor.db.prepare('INSERT INTO stump_handoff_history(id,handoff_id,action,from_state,to_state,person_id,agent_id,detail,at) VALUES(?,?,?,?,?,?,?,?,?)')
+export function history(actor: Actor, handoffId: string, action: string, from: HandoffState | null, to: HandoffState | null, detail: Record<string, unknown> = {}, afterWrite = false) {
+  return actor.db.prepare(`INSERT INTO stump_handoff_history(id,handoff_id,action,from_state,to_state,person_id,agent_id,detail,at)
+    SELECT ?,?,?,?,?,?,?,?,? ${afterWrite ? 'WHERE changes()=1' : ''}`)
     .bind(crypto.randomUUID(), handoffId, action, from, to, actor.person?.id ?? null, actor.agent?.id ?? null, JSON.stringify(detail), actor.now())
 }
 

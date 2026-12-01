@@ -28,7 +28,11 @@ async function queued(ctx: ActionContext, args: Args) {
   if (typeof args.at === 'string' && Date.parse(args.at) !== at) {
     refuse('conflict', { item_id: row.id, reason: 'The proposed queue slot changed. Review the next open slot before approving.' })
   }
-  return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
+  const plan = await prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
+  if (args.reviewed_revision !== undefined && plan.item.revision !== args.reviewed_revision) {
+    refuse('revision_conflict', { item_id: row.id, current_revision: plan.item.revision })
+  }
+  return plan
 }
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out. */
 async function releasable(ctx: ActionContext, args: Args) {
@@ -166,7 +170,8 @@ export const calendarTools: StumpTool[] = [{
     },
     queue: {
       roles: EDITORS,
-      properties: { item_id: accountId, account_id: accountId, at: { type: 'string', format: 'date-time' } }, required: ['item_id', 'account_id'],
+      properties: { item_id: accountId, account_id: accountId, at: { type: 'string', format: 'date-time' }, reviewed_revision: { type: 'integer', minimum: 1 } },
+      required: ['item_id', 'account_id'],
       // A queued post goes out in public at its slot and X charges for it, as any schedule does.
       async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...scheduleClasses([await queued(ctx, args)])] },
       async summary(args, ctx) {

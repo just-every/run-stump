@@ -4,7 +4,7 @@ import { HydrationUnit } from '../../base/hydration/unit.tsx'
 import { runAction } from '../ui/api.ts'
 import { Outcome, SelectField, useRun, when, words } from '../ui/kit.tsx'
 import type { ReleasePlan, releaseList } from './release.ts'
-import { accountLabel, flagLine, type Account } from './view.ts'
+import { accountLabel, flagLine, networkName, type Account, type ClaimView } from './view.ts'
 
 type SavedPlan = Awaited<ReturnType<typeof releaseList>>['items'][number]
 
@@ -65,22 +65,20 @@ export function ReleaseStart({ accounts, products, plans, canCreate, noProvider,
 type Draft = ReleasePlan['drafts'][number]
 type Handoff = ReleasePlan['handoffs'][number]
 
-export function ReleaseReview({ plan, canApprove, refresh }: { plan: ReleasePlan; canApprove: boolean; refresh: () => Promise<unknown> }) {
+export function ReleaseReview({ plan, claims, canApprove, refresh }: { plan: ReleasePlan; claims: ClaimView[]; canApprove: boolean; refresh: () => Promise<unknown> }) {
   const { busy, message, run } = useRun()
   async function approvePost(draft: Draft) {
-    await run(() => runAction('stump.calendar.plan', {
+    await run(() => runAction<{ item: { state: string } }>('stump.calendar.plan', {
       action: 'queue', item_id: draft.id, account_id: draft.account_id, at: draft.proposed_at,
-      expected_revision: draft.revision, idempotency_key: crypto.randomUUID(),
-    }), () => 'Post queued.')
-    await refresh()
+      reviewed_revision: draft.revision, idempotency_key: crypto.randomUUID(),
+    }).finally(refresh), result => result.item.state === 'paused' ? 'Post approved. Publishing is paused.' : 'Post queued.')
   }
   async function approveHandoff(handoff: Handoff) {
     await run(() => runAction('stump.handoffs.prepare', {
       action: 'prepare', release_plan_id: plan.id, product_id: plan.product_id, venue_id: handoff.venue_id,
       person_id: handoff.person_id, due_at: handoff.due_at, lapse: 'expire',
       ...(handoff.thread_url ? { thread_url: handoff.thread_url } : {}), idempotency_key: crypto.randomUUID(),
-    }), () => 'Hand-off prepared.')
-    await refresh()
+    }).finally(refresh), () => 'Hand-off prepared.')
   }
 
   return <HydrationUnit>
@@ -93,11 +91,13 @@ export function ReleaseReview({ plan, canApprove, refresh }: { plan: ReleasePlan
         <h2 className="st-card-head" id="release-drafts">Account drafts</h2>
         {plan.drafts.length ? <ul className="st-list">{plan.drafts.map(draft => {
           const flags = draft.flags.filter(flag => flag.blocking)
-          const label = draft.handle ? accountLabel({ ...draft, handle: draft.handle }) : draft.network
+          const label = draft.handle ? accountLabel({ ...draft, handle: draft.handle }) : networkName(draft.network)
+          const used = claims.filter(claim => draft.claims_used.includes(claim.id)).map(claim => claim.text)
           return <li className="st-row" key={draft.id}>
             <div>
               <Link className="st-name" to="/app/compose" search={{ item: draft.id }}>{label}</Link>
               <div className="st-release-text">{draft.text}</div>
+              {used.length ? <p className="st-meta">Claims used · {used.join(' · ')}</p> : null}
               <p className="st-meta">{words(draft.state)}{draft.scheduled_at ? ` · ${when(draft.scheduled_at)}` : ''}
                 {draft.proposed_at ? ` · Proposed slot ${when(draft.proposed_at)}` : ['draft', 'ready', 'held', 'failed'].includes(draft.state) ? ' · No open queue slot' : ''}</p>
               {flags.map((flag, index) => <p className="st-error" key={index}>{flagLine(flag)}</p>)}
@@ -114,8 +114,11 @@ export function ReleaseReview({ plan, canApprove, refresh }: { plan: ReleasePlan
             {handoff.handoff_id ? <Link className="st-name" to="/app/handoffs/$handoffId" params={{ handoffId: handoff.handoff_id }}>{handoff.venue}</Link>
               : <span className="st-name">{handoff.venue}</span>}
             <p className="st-meta">{handoff.person ?? 'Member unavailable'} · {when(handoff.due_at)}{handoff.state ? ` · ${words(handoff.state)}` : ''}</p>
+            {handoff.thread_url && !handoff.blocked ? <p><a href={handoff.thread_url} target="_blank" rel="noreferrer">Promotion thread</a></p> : null}
+            {handoff.brief ? <ul>{handoff.brief.talking_points.map((point, index) => <li key={index} className="st-release-text">{point}</li>)}</ul> : null}
+            {handoff.blocked ? <p className="st-error">{handoff.blocked}</p> : null}
           </div>
-          {canApprove && plan.product_id && handoff.person && !handoff.handoff_id ? <button className="st-button quiet" type="button" disabled={busy}
+          {canApprove && plan.product_id && handoff.person && !handoff.handoff_id && !handoff.blocked ? <button className="st-button quiet" type="button" disabled={busy}
             onClick={() => void approveHandoff(handoff)} aria-label={`Prepare hand-off for ${handoff.venue}`}>Prepare hand-off</button> : null}
         </li>)}</ul> : <p className="st-meta">No hand-offs proposed.</p>}
       </section>

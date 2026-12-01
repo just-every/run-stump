@@ -25,15 +25,32 @@ const PLACED: readonly ItemState[] = ['scheduled', 'posting', 'paused', 'uncerta
 
 export interface Counted { kind: 'item' | 'handoff' | 'ledger'; id: string; at: string }
 
+const WINDOW_SQL = 'WITH period(venue, placed, starts, ends, excluded) AS (VALUES(?,?,?,?,?))'
+const COUNTED_SQL = `
+  SELECT 'item' AS kind,id,scheduled_at AS at FROM stump_items,period
+    WHERE venue_id=venue AND state IN (SELECT value FROM json_each(placed)) AND scheduled_at>=starts AND scheduled_at<ends AND id IS NOT excluded
+  UNION ALL SELECT 'handoff',id,due_at FROM stump_handoffs,period
+    WHERE venue_id=venue AND state IN ('open','join_first') AND due_at>=starts AND due_at<ends
+  UNION ALL SELECT 'ledger',id,posted_at FROM stump_ledger,period
+    WHERE venue_id=venue AND state='posted' AND route IN ('published','handed_off') AND posted_at>=starts AND posted_at<ends
+      AND (item_id IS NULL OR item_id IS NOT excluded)`
+const windowArgs = (venueId: string, window: { start: number; end: number }, except: string | null) =>
+  [venueId, JSON.stringify(PLACED), window.start, window.end, except]
+
 /** What counts against the limit in one period, apart from `except` (an item being placed). */
 export async function counted(db: D1Database, venueId: string, window: { start: number; end: number }, except: string | null = null): Promise<Counted[]> {
-  const rows = (await db.prepare(`
-    SELECT 'item' AS kind,id,scheduled_at AS at FROM stump_items WHERE venue_id=?1 AND state IN (SELECT value FROM json_each(?2)) AND scheduled_at>=?3 AND scheduled_at<?4 AND id IS NOT ?5
-    UNION ALL SELECT 'handoff',id,due_at FROM stump_handoffs WHERE venue_id=?1 AND state IN ('open','join_first') AND due_at>=?3 AND due_at<?4
-    UNION ALL SELECT 'ledger',id,posted_at FROM stump_ledger WHERE venue_id=?1 AND state='posted' AND route IN ('published','handed_off') AND posted_at>=?3 AND posted_at<?4
-      AND (item_id IS NULL OR item_id IS NOT ?5)
-    ORDER BY at,id`).bind(venueId, JSON.stringify(PLACED), window.start, window.end, except).all<{ kind: Counted['kind']; id: string; at: number }>()).results
+  const rows = (await db.prepare(`${WINDOW_SQL} ${COUNTED_SQL} ORDER BY at,id`)
+    .bind(...windowArgs(venueId, window, except)).all<{ kind: Counted['kind']; id: string; at: number }>()).results
   return rows.map(row => ({ kind: row.kind, id: row.id, at: new Date(row.at).toISOString() }))
+}
+
+/** Recheck room in the due period in the same statement that reserves it. */
+export function sharedLimitWriteGuard(venue: VenueRow, at: number) {
+  const limit = limitOf(venue)
+  return limit ? {
+    sql: `(${WINDOW_SQL} SELECT COUNT(*) FROM (${COUNTED_SQL})) < ?`,
+    args: [...windowArgs(venue.id, periodOf(at, limit.per), null), limit.posts],
+  } : { sql: '1', args: [] }
 }
 
 export interface Usage { limit: SharedLimit | null; window: { start: string; end: string } | null; used: number; counted: Counted[]; open: boolean; next_open_at: string | null }

@@ -299,7 +299,7 @@ function ComposePage() {
   </section> : null
 
   if (planId) {
-    if (data?.plan?.id === planId) return <ReleaseReview key={planId} plan={data.plan} canApprove={schedules} refresh={refresh} />
+    if (data?.plan?.id === planId) return <ReleaseReview key={planId} plan={data.plan} claims={data.claims} canApprove={schedules} refresh={refresh} />
     return <HydrationUnit><section className="st-page">
       <Link className="st-quiet-link" to="/app/compose" search={{}}>Back to Compose</Link>
       <h1>Release plan</h1>

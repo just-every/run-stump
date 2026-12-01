@@ -4,7 +4,7 @@
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { bannedAct, screenDraftRequest } from '../lib/claims/index.ts'
-import { NETWORK_LIMITS, splitThread } from '../lib/text/index.ts'
+import { extractUrls, NETWORK_LIMITS, splitThread } from '../lib/text/index.ts'
 import { notActiveReason, readPerson, type StumpPerson } from '../people/store.ts'
 import { draftWithAi, draftingHost, readSource, type Drafted, type Source } from './ai.ts'
 import { counted, loadBrand, namesCompany, readAccount, type Account } from './check.ts'
@@ -147,8 +147,9 @@ function threadParts(text: string, network: string | null): string[] {
 /** Each item drafted from a source links that source (STUMP-DRAFT-002.1). */
 function linked(drafted: { text: string | null; parts: string[] | null }, source: Source | null) {
   if (!source) return drafted
-  const bare = source.url.replace(/^https?:\/\//, '').replace(/\/$/, '')
-  const has = (text: string) => text.includes(source.url) || text.includes(bare)
+  const has = (text: string) => extractUrls(text, { bare: false }).some(link => {
+    try { return new URL(link.url).href === source.url } catch { return false }
+  })
   if (drafted.parts?.length) return drafted.parts.some(has) ? drafted : { ...drafted, parts: [...drafted.parts.slice(0, -1), `${drafted.parts.at(-1)} ${source.url}`] }
   return drafted.text === null || has(drafted.text) ? drafted : { ...drafted, text: `${drafted.text}\n\n${source.url}` }
 }

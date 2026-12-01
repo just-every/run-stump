@@ -6,7 +6,7 @@ import { libClaim, today } from '../drafting/records.ts'
 import type { Brand } from '../drafting/check.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { usage } from '../venues/limits.ts'
-import { rulesOf, type VenueRow } from '../venues/model.ts'
+import { limitOf, rulesOf, type VenueRow } from '../venues/model.ts'
 import type { Fact } from './model.ts'
 
 /** The product's facts a person may state: its current claims with proof, as the drafting request sends them, with that proof. */
@@ -57,6 +57,13 @@ export function talkingPoints(venue: VenueRow, product: { name: string; descript
   ].filter((point): point is string => !!point)
 }
 
+/** The brief reviewed in Compose and sent through the hand-off queue. */
+export function releaseBrief(venue: VenueRow, person: StumpPerson, product: Brand['products'][number], brand: Brand, now: number, source: string) {
+  const facts = factsFor(brand, product.id, now)
+  const disclosure_line = disclosureFor(venue, person, brand, product.name)
+  return { facts, disclosure_line, talking_points: [`Release notes: ${source}`, ...talkingPoints(venue, product, facts, disclosure_line)] }
+}
+
 const DAY = 86_400_000
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
@@ -92,4 +99,10 @@ export async function nextOpening(db: D1Database, venue: VenueRow, after: number
     at = Date.parse(use.window!.end)
   }
   return null
+}
+
+/** Keep a proposal's due time while it is open. An overdue proposal starts with tomorrow's UTC day. */
+export async function releaseDue(db: D1Database, venue: VenueRow, saved: number, now: number) {
+  const after = saved > now ? saved : (Math.floor(now / DAY) + 1) * DAY
+  return await nextOpening(db, venue, after) ?? (limitOf(venue) ? null : after)
 }

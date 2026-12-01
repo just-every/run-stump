@@ -1,13 +1,16 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { readAccount } from '../accounts/store.ts'
-import { nextOpening } from '../handoffs/brief.ts'
+import { releaseBrief, releaseDue } from '../handoffs/brief.ts'
 import { ruleHold } from '../handoffs/holds.ts'
+import { onVenue } from '../handoffs/link.ts'
+import { readPerson } from '../people/store.ts'
 import { nextOpen } from '../publish/slots.ts'
 import { sharedLimitHold } from '../venues/limits.ts'
-import { eligibility, type MemberRow } from '../venues/members.ts'
+import { eligibility, handoffEligibility, type MemberRow } from '../venues/members.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
+import { loadBrand } from './check.ts'
 import { insertItems } from './items.ts'
 import { parse } from './records.ts'
 import type { Flag } from './view.ts'
@@ -22,6 +25,7 @@ interface Proposal { venue_id: string; person_id: string; due_at: string; thread
 interface Skipped { venue_id: string; venue: string; reason: string; next_open_at?: string | null }
 type HandoffView = Omit<Proposal, 'person_id'> & { venue: string; person_id: string | null; person: string | null; handoff_id: string | null; state: string | null }
 const DAY = 86_400_000
+const REVIEWABLE = ['draft', 'ready', 'held', 'failed']
 
 export function releaseUrl(value: unknown) {
   let url: URL
@@ -45,7 +49,7 @@ export async function releaseView(ctx: ActionContext, id: string) {
     .first<Omit<PlanRow, 'drafts' | 'handoffs' | 'skipped'> & { drafts: string; handoffs: string; skipped: string }>()
   if (!row) refuse('not_found', { plan_id: id })
   const [drafts, handoffs] = await ctx.db.batch([
-    ctx.db.prepare(`SELECT i.id,i.account_id,i.network,i.revision,i.state,i.text,i.parts,i.flags,i.scheduled_at,
+    ctx.db.prepare(`SELECT i.id,i.account_id,i.network,i.revision,i.state,i.text,i.parts,i.flags,i.claims_used,i.scheduled_at,
       a.handle,a.display_name,a.state AS account_state
       FROM json_each(?) j JOIN stump_items i ON i.id=j.value LEFT JOIN stump_accounts a ON a.id=i.account_id ORDER BY j.key`).bind(row.drafts),
     ctx.db.prepare(`SELECT v.id AS venue_id,v.name AS venue,p.id AS person_id,p.display_name AS person,
@@ -58,20 +62,35 @@ export async function releaseView(ctx: ActionContext, id: string) {
       ORDER BY j.key`).bind(row.handoffs, row.id),
   ])
   const items = drafts!.results as Array<{ id: string; account_id: string | null; network: string; handle: string | null; display_name: string | null; account_state: string | null
-    revision: number; state: string; text: string | null; parts: string | null; flags: string; scheduled_at: number | null }>
+    revision: number; state: string; text: string | null; parts: string | null; flags: string; claims_used: string; scheduled_at: number | null }>
+  const proposals = handoffs!.results as HandoffView[]
+  const brand = proposals.some(handoff => !handoff.handoff_id) ? await loadBrand(ctx.db) : null
+  const product = brand?.products.find(entry => entry.id === row.product_id)
+  const now = ctx.now()
   return {
     id, source_url: row.source_url, source_title: row.source_title, product_id: row.product_id,
-    drafts: await Promise.all(items.map(async ({ parts, text, flags, scheduled_at, account_state, ...item }) => {
-      const at = item.account_id && account_state === 'connected' && ['draft', 'ready', 'held', 'failed'].includes(item.state)
-        ? await nextOpen(ctx.db, item.account_id, ctx.now() + 60_000, item.id) : null
+    drafts: await Promise.all(items.map(async ({ parts, text, flags, claims_used, scheduled_at, account_state, ...item }) => {
+      const at = item.account_id && account_state === 'connected' && REVIEWABLE.includes(item.state)
+        ? await nextOpen(ctx.db, item.account_id, now + 60_000, item.id) : null
       return { ...item, text: parse<string[] | null>(parts, null)?.join('\n\n') ?? text ?? '', flags: parse<Flag[]>(flags, []),
+        claims_used: parse<string[]>(claims_used, []),
         proposed_at: at === null ? null : new Date(at).toISOString(), scheduled_at: scheduled_at === null ? null : new Date(scheduled_at).toISOString() }
     })),
-    handoffs: await Promise.all((handoffs!.results as HandoffView[]).map(async handoff => {
-      if (handoff.handoff_id || Date.parse(handoff.due_at) > ctx.now()) return handoff
+    handoffs: await Promise.all(proposals.map(async handoff => {
+      if (handoff.handoff_id) return { ...handoff, brief: null, blocked: null }
       const venue = await readVenue(ctx.db, handoff.venue_id)
-      const due = ctx.now() + DAY
-      return { ...handoff, due_at: new Date((venue && await nextOpening(ctx.db, venue, due)) ?? due).toISOString() }
+      const person = handoff.person_id ? await readPerson(ctx.db, handoff.person_id) : null
+      if (!venue || !brand || !product) return { ...handoff, brief: null, blocked: 'The venue or release product is unavailable.' }
+      if (!person || person.role === 'viewer' || !(await handoffEligibility(ctx.db, venue, person.id, now)).eligible) {
+        return { ...handoff, brief: null, blocked: 'The named member no longer meets this venue’s gates.' }
+      }
+      const brief = releaseBrief(venue, person, product, brand, now, row.source_url)
+      const rule = releaseVenueReason(venue, handoff.thread_url)
+      const full = rule ? null : await sharedLimitHold(ctx.db, venue, now, null)
+      if (rule || full) return { ...handoff, brief, blocked: rule ?? full!.reason }
+      const due = await releaseDue(ctx.db, venue, Date.parse(handoff.due_at), now)
+      if (due === null) return { ...handoff, brief, blocked: 'No opening was found for this venue.' }
+      return { ...handoff, due_at: new Date(due).toISOString(), brief, blocked: null }
     })),
     skipped: JSON.parse(row.skipped) as Skipped[],
   }
@@ -94,6 +113,23 @@ export async function releaseTargets(ctx: ActionContext, args: Args) {
   return request
 }
 
+function releaseVenueReason(venue: VenueRow, thread: string | null) {
+  const routes = routesFor(venue)
+  if (!routes.routes.length) return routes.reasons[0]!.because
+  if (venue.status === 'hold') return 'This venue is on hold.'
+  if (routes.routes.includes('publish')) return 'This venue takes direct posts from a connected account.'
+  if (rulesOf(venue).posting?.value !== 'members_only') return 'There is no recorded rule for member posting.'
+  if (thread) {
+    let valid = false
+    try {
+      const url = new URL(thread)
+      valid = ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && onVenue(venue, url)
+    } catch { /* The plan shows why the malformed thread cannot be used. */ }
+    if (!valid) return 'The recorded promotion thread is outside this venue.'
+  }
+  return ruleHold(venue, { draft_text: null, thread_url: thread })?.reason ?? null
+}
+
 async function releaseVenues(ctx: ActionContext, productId: string) {
   const now = ctx.now(), due = now + DAY
   const venues = (await ctx.db.prepare(`SELECT v.* FROM stump_venue_products vp JOIN stump_venues v ON v.id=vp.venue_id
@@ -103,26 +139,20 @@ async function releaseVenues(ctx: ActionContext, productId: string) {
     const skip = (reason: string, next_open_at?: string | null) => skipped.push({
       venue_id: venue.id, venue: venue.name, reason, ...(next_open_at === undefined ? {} : { next_open_at }),
     })
-    const routes = routesFor(venue)
-    if (!routes.routes.length) { skip(routes.reasons[0]!.because); continue }
-    if (venue.status === 'hold') { skip('This venue is on hold.'); continue }
+    const thread = rulesOf(venue).self_promotion?.thread_url ?? null
+    const rule = releaseVenueReason(venue, thread)
+    if (rule) { skip(rule); continue }
     const full = await sharedLimitHold(ctx.db, venue, now, null)
     if (full) { skip(full.reason, full.next_open_at); continue }
-    if (routes.routes.includes('publish')) { skip('This venue takes direct posts from a connected account.'); continue }
-    const rules = rulesOf(venue)
-    if (rules.posting?.value !== 'members_only') { skip('There is no recorded rule for member posting.'); continue }
-    const thread = rules.self_promotion?.thread_url ?? null
-    const rule = ruleHold(venue, { draft_text: null, thread_url: thread })
-    if (rule) { skip(rule.reason); continue }
     const members = (await ctx.db.prepare(`SELECT m.* FROM stump_venue_members m JOIN stump_people p ON p.id=m.person_id
       WHERE m.venue_id=? AND p.status='active' AND p.role<>'viewer'
       ORDER BY (SELECT MAX(h.created_at) FROM stump_handoffs h WHERE h.person_id=m.person_id AND h.venue_id=m.venue_id),m.person_id`)
       .bind(venue.id).all<MemberRow>()).results
     const member = members.find(candidate => eligibility(venue, candidate.person_id, candidate, now).eligible)
-    if (members.length && !member) { skip('No active member meets this venue’s gates.'); continue }
-    const person = member?.person_id ?? ctx.person.id
-    const opening = await nextOpening(ctx.db, venue, due)
-    handoffs.push({ venue_id: venue.id, person_id: person, due_at: new Date(opening ?? due).toISOString(), thread_url: thread })
+    if (!member) { skip('No active member meets this venue’s gates.'); continue }
+    const opening = await releaseDue(ctx.db, venue, due, now)
+    if (opening === null) { skip('No opening was found for this venue.'); continue }
+    handoffs.push({ venue_id: venue.id, person_id: member.person_id, due_at: new Date(opening).toISOString(), thread_url: thread })
   }
   return { handoffs, skipped }
 }

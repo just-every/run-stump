@@ -215,7 +215,12 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
 export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string } = {}) {
-  const { item: row, account } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id), guard = { revision: row.revision }
+  const { item: row, account } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
+  const openSlot = options.queued ? {
+    sql: "NOT EXISTS(SELECT 1 FROM stump_items WHERE account_id=? AND scheduled_at=? AND state IN ('scheduled','paused') AND id<>?)",
+    args: [account.id, plan.at, row.id],
+  } : undefined
+  const guard = { revision: row.revision, condition: openSlot }
   const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
@@ -230,7 +235,8 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     // Rescheduling keeps the state; the history still records the new time.
     const columns = Object.keys(set)
     written = await ctx.db.batch([
-      ctx.db.prepare(`UPDATE stump_items SET ${columns.map(column => `${column}=?`).join(',')},updated_at=? WHERE id=? AND state=? AND revision=?`).bind(...Object.values(set), now, row.id, row.state, row.revision),
+      ctx.db.prepare(`UPDATE stump_items SET ${columns.map(column => `${column}=?`).join(',')},updated_at=? WHERE id=? AND state=? AND revision=?${openSlot ? ` AND ${openSlot.sql}` : ''}`)
+        .bind(...Object.values(set), now, row.id, row.state, row.revision, ...openSlot?.args ?? []),
       ctx.db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1')
         .bind(crypto.randomUUID(), row.id, row.state, to, ctx.person.id, ctx.agent?.id ?? null, options.reason ?? 'rescheduled', now),
     ])
@@ -240,11 +246,16 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     // It joins the schedule, and a Pause covering its account holds it at once.
     written = await ctx.db.batch([
       ...moveItem(mover(ctx), row, 'scheduled', options.reason ?? 'scheduled', set, guard),
-      ...(pause ? moveItem(mover(ctx), { id: row.id, state: 'scheduled' }, 'paused', 'publishing paused') : []),
+      ...(pause ? moveItem(mover(ctx), { id: row.id, state: 'scheduled' }, 'paused', 'publishing paused', {}, {
+        revision: row.revision, condition: { sql: 'changes()=1', args: [] },
+      }) : []),
     ])
   }
   if (!written[0]!.meta.changes) {
     const current = await readItem(ctx.db, row.id)
+    if (openSlot && current?.revision === row.revision && current.state === row.state) {
+      refuse('conflict', { item_id: row.id, reason: 'The proposed queue slot changed. Review the next open slot before approving.' })
+    }
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })
   }
   ctx.emit('item.scheduled', `stump://items/${row.id}`, { account_id: account.id })

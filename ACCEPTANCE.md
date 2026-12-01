@@ -2314,8 +2314,8 @@ Core · push-further · **partial** · From new · Cites BASE-AGENT-002, BASE-AG
 5. A Penny correction before publishing flags the plan's items.
 6. A GitHub release fixture with the same notes produces the same plan as the Penny release.
 
-**Evidence.** `tests/stump/release.test.mjs` and the release-plan and release-review journey steps in `agent-surface.json`
-**Gap.** Compose saves one plan from a changelog URL with cited company-account drafts, next slots, named member briefs and skip reasons. Editors approve through the queue and hand-off actions. Release intake from Penny, GitHub and feeds, corrections, automated execution and recording a decline remain open.
+**Evidence.** `tests/stump/release.test.mjs` covers three company-account drafts, a subreddit hand-off and a Hacker News brief, retry, venue limits and native approval checks. `agent-surface.json` covers plan creation and review through MCP.
+**Gap.** Compose takes a changelog URL and selected accounts. It shows cited drafts, next queue slots, briefs for eligible members and reasons for skipping venues. Editors approve through the queue and hand-off actions. Automatic intake and account selection, source corrections, autonomous execution and recording a decline remain open.
 
 #### STUMP-LOOP-002 — From an engager to an Orbit contact
 
