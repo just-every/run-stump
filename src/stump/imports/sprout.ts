@@ -49,8 +49,10 @@ export function sproutSource(db: D1Database) {
         const { results } = await db.prepare(`SELECT entry_id,value_json,released FROM stump_sprout_imports
           WHERE entry_id IN (SELECT value FROM json_each(?))`).bind(chunk).all<{ entry_id: string; value_json: string; released: number }>()
         for (const row of results) {
-          if (row.released) released.add(row.entry_id)
-          else imported.set(row.entry_id, JSON.parse(row.value_json) as SproutPost)
+          // For an erased record the kit rejects the mapped target and
+          // discards the upload, even though the Ledger entry was retained.
+          if (row.released && row.value_json !== '{}') released.add(row.entry_id)
+          if (!row.released) imported.set(row.entry_id, JSON.parse(row.value_json) as SproutPost)
         }
       }
       omittedColumns = report.omittedColumns

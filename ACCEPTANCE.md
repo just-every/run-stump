@@ -2258,7 +2258,7 @@ Core · target · **done** · From new · Cites BASE-DATA-003, BASE-DATA-006
 3. Posts that name the person are listed with a delete request and outcome for each.
 4. A ledger entry under legal hold keeps its data and shows the hold.
 
-**Evidence.** `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20
+**Evidence.** `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20
 **Gap.** None.
 
 ### Mobile apps

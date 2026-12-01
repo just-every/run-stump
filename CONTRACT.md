@@ -2811,7 +2811,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
 | `STUMP-IMPORT-007` | Your own post history | target | missing | | Not built: no import of a person's own post archives. |
 | `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19 | |
-| `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
+| `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
 | `STUMP-MOBILE-001` | Native iOS and Android apps | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-MOBILE-002` | Compose, schedule and sign off on the phone | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-BOOST-001` | Boosting the company's posts | target | missing | | Not built: no paid boosting. |

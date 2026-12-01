@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "8f17b904e56a16acb603219d08f1ae1563370b3afd3e35b6a7489686902941c4",
+      "sha256": "45585a135587ed9f1fa91371392aa0473bf65cd616fd9b8358f9f07ae235d439",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "1cb1b7214ddfca86e72f5dce99a1bd2ea552127f94d072fb88ee9e1914e27eff",
+      "sha256": "71f7124fa2f89d5736049b8fe2133b4d9fe1689608eb6cedc899a6542ba0e21a",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3770,7 +3770,7 @@
       "executable": false
     },
     "src/stump/data/erase.ts": {
-      "sha256": "7e6a17d023d016578ba01268060de46ff4025f39fd0761db3be6418279eb6b4d",
+      "sha256": "143e025350fedfb232c98594654378100e912e3ddbcda23ead3df6989cfda827",
       "executable": false
     },
     "src/stump/data/erased-uploads.ts": {
@@ -3989,12 +3989,16 @@
       "sha256": "ddcf37581a238e4a83bd389e460d7838c60b71a0f4991b1bbddc0b7f17ddc260",
       "executable": false
     },
+    "src/stump/imports/sprout-erasure.ts": {
+      "sha256": "9ee710cfc4151c3d075cfb700fd7feed72574d64139e592ec9b487abb17fc7fc",
+      "executable": false
+    },
     "src/stump/imports/sprout-targets.ts": {
       "sha256": "bd536e434092efa0e7107586d96a860c7985823d2f1cc6d175f7f4aacfc7f9bc",
       "executable": false
     },
     "src/stump/imports/sprout.ts": {
-      "sha256": "20f9ccc099bb82c218ee009ffa63fdc27ff88cbac00ed86d73d105382ad44003",
+      "sha256": "4c646226a29c3c0cb1c56ca55eb00beae4df48d6de3d8a499836417e7bce1558",
       "executable": false
     },
     "src/stump/inbox/engagement.ts": {
@@ -4966,7 +4970,7 @@
       "executable": false
     },
     "tests/stump/sprout-import.test.mjs": {
-      "sha256": "7a29b7145e7b1c90be6c3f26615dd277b5ee4a929e1fa45d395138a0ccb13d29",
+      "sha256": "cf99ce69a26ed0a076799ca07a8af3430641457fe89ce1280992afd58d397574",
       "executable": false
     },
     "tests/stump/team.test.mjs": {

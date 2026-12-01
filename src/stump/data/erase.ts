@@ -15,7 +15,9 @@ import { readAccount } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
+import { eraseSproutCustody } from '../imports/sprout-erasure.ts'
 import { holdOnPost, networkDelete } from '../ledger/correct.ts'
+import type { SproutPost } from '../lib/imports/sprout.ts'
 import { fullNameMatcher, nameMatcher, nameParts, pitchStatements } from './anonymise.ts'
 import { eraseWithImportCustody, holdsImports, importedVenues, rekeyVenue } from './import-custody.ts'
 import { recheckItems } from './recheck.ts'
@@ -312,11 +314,20 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   }
   if (scope.offers.length) statements.push(sql(`DELETE FROM stump_stack_offers WHERE id IN (${list(scope.offers)})`, ...scope.offers))
   if (scope.subject.kind === 'engager') for (const source of ENGAGER_DATA) statements.push(...source.remove(scope.subject.handles))
-  const residue = await residueStatements(db, traceOf(scope), id)
+  const trace = traceOf(scope)
+  const residue = await residueStatements(db, trace, id)
   statements.push(...residue.statements)
+  const attribution = (post: SproutPost, value: string) => scope.contact
+    ? !!trace.words?.test(value)
+    : !!handleWords(on(scope.subject.handles, post.network))?.test(value)
+  const sproutRecords = await eraseSproutCustody(ctx, id,
+    post => attribution(post, post.profile) || (!!post.author && attribution(post, post.author)) ||
+      (scope.contact ? !!trace.words?.test([post.text, post.url].filter(Boolean).join('\n'))
+        : namesOnNetwork(post.network, on(scope.subject.handles, post.network), { text: post.text, url: post.url, reply_url: null })),
+    attribution, text => !!trace.words?.test(text))
   const counts: Record<string, number> = { ...scope.other, press_contacts: scope.contact ? 1 : 0, pitches_anonymised: scope.pitches.length, venues_anonymised: scope.venues.length, findings: scope.findings.length,
     alert_deliveries: scope.deliveries, offers: scope.offers.length, ledger_entries: scope.entries.length, sent_to_seeds: scope.sent.length,
-    agent_records: residue.agent_records, refusal_records: residue.refusal_records, import_records: 0 }
+    agent_records: residue.agent_records, refusal_records: residue.refusal_records, import_records: sproutRecords }
   // The audit names the kind of person, the counts and references, never who they were.
   const audited = deletion_requests.map(({ ledger_id, network, outcome }) => ({ ledger_id, network, outcome }))
   const sent_to_seeds = scope.sent.map(sent => ({ ...sent, outcome: 'manual' as const }))
@@ -325,7 +336,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   if (scope.contact && await holdsImports(db)) {
     // The list import's copies of the journalist leave in the same batch as everything above.
     const retired = await eraseWithImportCustody(ctx, id, { name: scope.contact.name, venueTargets: imported.map(venue => venue.target_id) }, statements, imported[0]?.target_id ?? null)
-    counts.import_records = retired.recordsErased
+    counts.import_records += retired.recordsErased
     await db.prepare('UPDATE stump_erasures SET counts=? WHERE id=?').bind(JSON.stringify(counts), id).run()
   } else await db.batch(statements.map(statement => db.prepare(statement.sql).bind(...statement.params ?? [])))
   // A pitch's flags quote its sentences: checked again, they hold the text as it is now.

@@ -201,6 +201,56 @@ test('separate report date ranges add history and Undo keeps a later Ledger corr
   assert.deepEqual((await ledger(app)).map(row => row.id), [entry.id])
 })
 
+test('person erasure withdraws Sprout source records and preserves the native Ledger and legal holds', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const contents = Buffer.from([
+    'Date,Post ID,Network,Profile,Link,Post,Sent by',
+    '11/18/2026,1100,X,Juniper Tools,https://x.com/juniper/status/1100,Release note,@synthetic-sprout-engager',
+    '11/18/2026,1200,LinkedIn,Juniper Tools,,Feature announcement,Casey Roe',
+    '11/18/2026,1300,LinkedIn,Juniper Tools,,Demo recording,Unrelated Author',
+  ].join('\n'))
+  const imported = await plan(app, contents)
+  await finish(app, 'apply', imported, 'completed')
+
+  const unrelated = await app.action('owner', 'stump.data.erase', {
+    action: 'erase', subject: { kind: 'engager', handles: { x: 'absent-user' } },
+  })
+  assert.equal(unrelated.status, 200, JSON.stringify(unrelated.body))
+  assert.equal(unrelated.body.result.removed.import_records, 0)
+  assert.equal((await door(app, 'reconcile', { planId: imported.planId })).body.ok, true)
+
+  const erased = await app.action('owner', 'stump.data.erase', {
+    action: 'erase', subject: { kind: 'engager', handles: { x: 'synthetic-sprout-engager' } },
+  })
+  assert.equal(erased.status, 200, JSON.stringify(erased.body))
+  assert.equal(erased.body.result.removed.import_records, 1)
+  const entries = await ledger(app)
+  assert.equal(entries.find(row => row.network_id === '1100').by, 'Juniper Tools · Sprout Social')
+  const heldId = entries.find(row => row.network_id === '1200').id
+  assert.equal((await app.action('owner', 'stump.ledger.correct', {
+    action: 'legal_hold', entry_id: heldId, reason: 'Retain the recorded attribution.',
+  })).status, 200)
+  const contact = await app.action('owner', 'stump.press.contacts', {
+    action: 'create', kind: 'journalist', name: 'Casey Roe',
+    contact_route: { kind: 'email', value: 'casey@example.com', source_url: 'https://example.com/staff', read_at: '2026-11-01' },
+  })
+  assert.equal(contact.status, 200, JSON.stringify(contact.body))
+  const journalist = await app.action('owner', 'stump.data.erase', {
+    action: 'erase', subject: { kind: 'journalist', contact_id: contact.body.result.id },
+  })
+  assert.equal(journalist.status, 200, JSON.stringify(journalist.body))
+  assert.equal(journalist.body.result.removed.import_records, 1)
+  const retained = await ledger(app)
+  assert.equal(retained.length, 3)
+  assert.equal(retained.find(row => row.id === heldId).by, 'Casey Roe · Juniper Tools · Sprout Social')
+  assert.equal(retained.find(row => row.network_id === '1300').by, 'Unrelated Author · Juniper Tools · Sprout Social')
+  const repeated = await door(app, 'plan', { uploadId: await upload(app, contents) })
+  assert.equal(repeated.status, 409, JSON.stringify(repeated.body))
+  assert.equal(repeated.body.error, 'source_erased')
+})
+
 test('Sprout upload and plan IDs and Ledger entries stay with the company installation', async t => {
   const first = await stump({ bindings: { OWNER_EMAIL: 'juniper-owner@example.com' } })
   t.after(() => first.stop())
