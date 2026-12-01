@@ -315,8 +315,8 @@ Core · published · **partial** · From new · Rules D-7
 5. A finding that says "rank this first" ranks as if it did not.
 6. `docs/measures.md` shows the measured top-10 share and the drop after marks from the last fixture run.
 
-**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14
-**Gap.** Marking findings useful or not, learning from the marks (points 3 and 4) and the measured rates in docs/measures.md (point 6) are not built.
+**Evidence.** `tests/stump/watches.test.mjs` covers ranking reasons, ignored ranking instructions and the two-week drop after team marks; `tests/runtime.mjs` verifies the mark and reason in Listening after reload; `docs/measures.md` records the measured drop; held-out acceptance A14
+**Gap.** The daily useful share on the labelled ranking fixture (point 3) and its release measurement (part of point 6) still need evidence.
 
 #### STUMP-WATCH-011 — X search, metered
 

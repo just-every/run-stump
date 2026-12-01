@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2147b3c9f2aed8e206a9ecfffb470a3fb5236944e314170edd0ab1d7f7d4e352",
+      "sha256": "1156efabd332768ca372dd3b349ff7790321c1310e6eb681ee4f41b752a25c9b",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "122441ac8a98c8d714cc76bab79f2f27814eed7a501ad74f791233b0fbb21f71",
+      "sha256": "8ad7422973df408106008e311eaf98c25730591b9d76b0cc817b424fae3ef399",
       "executable": false
     },
     "deploy-demo.json": {
@@ -506,7 +506,7 @@
       "executable": false
     },
     "docs/measures.md": {
-      "sha256": "37f011caa5f1594463d0ef45abe012e188d1fc4b5890d0f5259f3dc18604d038",
+      "sha256": "6dfb62dab6a37c16df467c5354c2ec7880fe4a3f1d1e14b29dbec5fc77ffe6be",
       "executable": false
     },
     "docs/networks.md": {
@@ -4898,7 +4898,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "d2677486fe4ffd928fae4322bb1e4687b8765904314ac089a6b0149e9499bca8",
+      "sha256": "1be9847e33e6ab33539142cd3a87b5e937f9a538fe516dd098fe0e0c39d10933",
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
@@ -4922,7 +4922,7 @@
       "executable": false
     },
     "tests/stump/instance.mjs": {
-      "sha256": "49253f1e79e7828eee3bd4a307debcd74eb472173e507bbd11012ef1011c00f0",
+      "sha256": "58c73748497932a3a96021bcf78a07497dcc391aae8ed1a494695c24ff472124",
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {
@@ -4954,7 +4954,7 @@
       "executable": false
     },
     "tests/stump/watches.test.mjs": {
-      "sha256": "76cc108bca5ab80217b147665b46736afb0b2410790f25df147b47d64dc86775",
+      "sha256": "4ec14a82ed7ee95597283b9456c9e897e61a5b04dc3bfb54acc07eb98222b0b0",
       "executable": false
     },
     "tsconfig.json": {

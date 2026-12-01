@@ -6,7 +6,7 @@ Each statistical check in `CONTRACT.md` has a labelled fixture with a pass/fail 
 | --- | --- | --- | --- | --- | --- |
 | Venue fit | STUMP-VENUE-003 | Fit fixture | Every venue's computed fit equals its expected score | not run | |
 | Finding ranking | STUMP-WATCH-005 | Labelled ranking fixture | At least 7 of each day's top 10 labelled useful | not run | |
-| Learning from marks | STUMP-WATCH-005 | Two-week marked fixture | Kinds marked not useful in the top 10 fall to at most half | not run | |
+| Learning from marks | STUMP-WATCH-005 | Two-week marked fixture in `tests/stump/watches.test.mjs` | Kinds marked not useful in the top 10 fall to at most half | 6 of 10 without feedback, 0 of 10 with feedback (100% drop) | 2026-12-01 |
 | Claim extraction | STUMP-BRAND-004 | Labelled claims fixture | Recall at least 90%, false flags at most 5% | not run | |
 | Near-duplicate hold | STUMP-TRUTH-004 | Labelled pair fixture | At least 95% of near-duplicate pairs held, at most 5% of distinct pairs | not run | |
 | Sentiment | STUMP-WATCH-008 | Labelled sentiment fixture | At least 85% correct, at most 3% opposite | not run | |
