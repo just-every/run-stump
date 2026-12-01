@@ -1,10 +1,11 @@
 import { useState, type FormEvent } from 'react'
 import { FilePick, PanelTitle, useLoaded } from '../../ui/kit.tsx'
-import { applyPlan, importStatus, ImportError, planFile, undoPlan, type Plan } from '../../venues/ui/importer.ts'
+import { applyPlan, importStatus, ImportError, planFile, undoPlan, type ImportSourceId, type Plan } from '../../venues/ui/importer.ts'
 
-const SOURCE = 'brand24'
+const SOURCE = 'brand24' as ImportSourceId
 const count = (n: number, noun: string) => `${n} ${noun}${n === 1 ? '' : 's'}`
 const FIELD_LABELS: Record<string, string> = { url: 'Link', published_at: 'Published', title: 'Title', text: 'Text', author: 'Author' }
+type Brand24Plan = Plan & { summary: { omittedColumns?: string[]; ignoredSheets?: number; shortenedFields?: number; linksOnly?: number } }
 
 function explain(error: unknown): string {
   if (error instanceof ImportError) {
@@ -17,7 +18,7 @@ function explain(error: unknown): string {
 export function Brand24Import() {
   const { data, error: statusError, refresh } = useLoaded(() => importStatus(SOURCE))
   const [file, setFile] = useState<string | null>(null)
-  const [plan, setPlan] = useState<Plan | null>(null)
+  const [plan, setPlan] = useState<Brand24Plan | null>(null)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [message, setMessage] = useState<string | null>(null)
@@ -39,6 +40,7 @@ export function Brand24Import() {
     event.preventDefault()
     const chosen = new FormData(event.currentTarget).get('file')
     if (chosen instanceof File && chosen.size) await run(async () => {
+      if (chosen.size > 8_388_608) throw new Error('Choose an Excel report up to 8 MiB. Export a shorter date range in Brand24.')
       setPlan(await planFile(SOURCE, chosen))
       setFile(null)
     })

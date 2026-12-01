@@ -56,6 +56,10 @@ export function brand24Source(db: D1Database, ownerId: string) {
         failure = 'This report contains a mention Stump erased. Exclude the erased mentions in Brand24 and download the report again.'
         throw new Error('BRAND24_ERASED_MENTION')
       }
+      if (report.protectedReddit) {
+        failure = 'The report contains Reddit text or other metadata. Exclude Reddit in Brand24, or clear all fields except the link, date and category on Reddit rows before uploading.'
+        throw new Brand24ReportError(failure)
+      }
       // Once erasure withdraws a lineage's baseline, surviving findings are kept in
       // Stump. They cannot be replaced by a new baseline that lacks their review history.
       const known = await db.prepare(`WITH RECURSIVE active(id,previous_id,job_id) AS (

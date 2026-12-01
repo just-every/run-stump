@@ -27,19 +27,16 @@ const PREFIX = '/api/operator/import/'
 /** The largest call the kit accepts: one 64 KiB chunk, base64-encoded, with its fields. */
 const CALL_BYTES = 100_000
 
-type ImportSummary = Record<string, number | string[]>
-
 interface ImportSource {
   destination: string
   targets: D1TargetAdapter
   source: ImportDoorRawSource
-  /** Counts the reader made of this upload, shown in the plan's summary. */
-  summary(): ImportSummary | null
+  /** Counts and omissions the reader found in this upload, shown in the plan's summary. */
+  summary(): Record<string, number | string[]> | null
   /** The rows the reader refused, with their reasons, when it read this upload. */
   rejected(): Array<{ kind: string; sourceId: string; reason: string }> | null
   /** Each replaced or conflicting row of a plan, with the fields it changes before and after. */
   changes(rows: PlanRow[]): Promise<unknown[]>
-  includeAdditions?: boolean
   /** Rows the file names that are already the seed's own records, kept as they are. */
   existing(): unknown[]
   /** What a finished Undo kept, because a person edited it since or something else uses it. */
@@ -51,6 +48,7 @@ interface ImportSource {
   /** Why the reader could not read the upload at all, when it says, so the refusal names what it expected. */
   failure(): string | null
   erased?(): boolean
+  includeAdditions?: boolean
 }
 type SourceFactory = (db: D1Database, ownerId: string) => Promise<ImportSource>
 
@@ -91,7 +89,7 @@ const SOURCES: Record<string, SourceFactory> = {
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
 const refused = (error: string, status: number, details?: Record<string, unknown>) => Response.json({ error, ...(details ? { details } : {}) }, { status, headers })
 const parsed = (text: string | null): Record<string, unknown> | null => { try { const value = text ? JSON.parse(text) as unknown : null; return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null } catch { return null } }
-interface Preview { planId: string; fingerprint: string; bundleSha256: string; created: boolean; summary: ImportSummary; rejected: Array<{ kind: string; sourceId: string; reason: string }>; differences: Record<'additions' | 'replacements' | 'unchanged' | 'gone' | 'conflicts', string[]> }
+interface Preview { planId: string; fingerprint: string; bundleSha256: string; created: boolean; summary: Record<string, number | string[]>; rejected: Array<{ kind: string; sourceId: string; reason: string }>; differences: Record<'additions' | 'replacements' | 'unchanged' | 'gone' | 'conflicts', string[]> }
 
 /** The signed-in owner's current session, checked again inside every import batch. */
 const ownerSession = (sessionId: string): D1Sql => ({

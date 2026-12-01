@@ -188,14 +188,15 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const chips = chipsFor(finding, watch, context.products)
   const title = wordClip(finding.title || finding.text) || siteOf(finding.url)
   const source = KINDS[finding.source] ?? finding.source
+  const date = finding.source === 'brand24' ? finding.published_at?.slice(0, 10) : ago(finding.published_at)
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
   return <li className={focal ? 'st-finding focal' : 'st-finding'} id={`finding-${finding.id}`}>
     <span className="st-numeral" aria-hidden="true">{rank}</span>
     <div className="st-finding-body">
       <h3>{focal ? title : <button type="button" className="st-finding-title" onClick={onFocus}>{title}</button>}</h3>
-      <div className="st-meta">{focal ? <Parts parts={[source, ago(finding.published_at), finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
-        : [source, ago(finding.published_at), threadMore(inThread)].filter(Boolean).join(' · ')}</div>
+      <div className="st-meta">{focal ? <Parts parts={[source, date, finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
+        : [source, date, threadMore(inThread)].filter(Boolean).join(' · ')}</div>
       {shown.length ? <ul className="st-chips" aria-label="Why it ranks here">
         {shown.map(chip => <li className="st-chip" key={chip.label} title={chip.title}>{chip.label}</li>)}
         {more > 0 ? <li className="st-meta st-chip-more" title={chips.slice(1).map(chip => chip.label).join(', ')}>+{more} more {more === 1 ? 'reason' : 'reasons'}</li> : null}

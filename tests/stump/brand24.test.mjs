@@ -145,11 +145,13 @@ test('Brand24 Excel mentions arrive in Listening after review, stay in their ins
   assert.equal(restored.total, 10)
   assert.equal(restored.items.find(item => item.id === byHost('news.example').id).title, byHost('news.example').title)
 
+  await act(company, 'stump.watches.manage', { action: 'update', watch_id: watch.id, expected_revision: watch.revision, terms: { any: ['Northshore'] } })
   await act(company, 'stump.findings.work', { action: 'dismiss', finding_id: byHost('clinic.example').id })
   const result = await step(company, 'undo', plan, 'undone')
   assert.deepEqual(result.kept.map(row => row.kind).sort(), ['finding', 'watch'])
   const [retained] = (await watches(company)).items
   assert.equal(retained.id, watch.id)
+  assert.deepEqual(retained.terms, { any: ['Northshore'] })
   assert.equal((await findings(company, retained)).total, 0)
 
   const again = await door(company, 'plan', { uploadId: await upload(company, fixture) })

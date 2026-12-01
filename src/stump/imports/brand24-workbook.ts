@@ -73,6 +73,10 @@ export function* readMentionSheets(bytes: Uint8Array): Generator<MentionSheet> {
   for (const [index, sheet] of sheets.entries()) {
     const ref = refs.get(relationshipId(sheet) ?? '')
     const target = ref?.Target?.replace(/^\/?xl\//, '') ?? ''
+    if (ref?.TargetMode !== 'External' && ref?.Type?.endsWith('/chartsheet') && /^chartsheets\/[\w.-]+\.xml$/.test(target)) {
+      yield { number: index + 1, rows: [], date1904 }
+      continue
+    }
     if (ref?.TargetMode === 'External' || !/^worksheets\/[\w.-]+\.xml$/.test(target)) throw new Brand24ReportError('The workbook has an invalid worksheet reference.')
     const page = part(`xl/${target}`)
     const sheetRows = children(child(page, 'sheetData'), 'row')

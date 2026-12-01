@@ -59,10 +59,10 @@ export function readBrand24(bytes: Uint8Array) {
   let rowsRead = 0
   let linksOnly = 0
   let shortenedFields = 0
-  const plain = (text: string, limit: number) => {
-    const sanitized = htmlToText(text)
-    const result = truncateGraphemes(sanitized, limit)
-    if (result !== sanitized) shortenedFields++
+  let protectedReddit = false
+  const clip = (text: string, limit: number) => {
+    const result = truncateGraphemes(text, limit)
+    if (result !== text) shortenedFields++
     return result || null
   }
 
@@ -86,7 +86,7 @@ export function readBrand24(bytes: Uint8Array) {
       if (author) authors.add(author)
       if (url_key) urls.add(url_key)
       if (reddit && [...cells].some(([column, item]) => column !== fields.url && column !== fields.date && column !== fields.category && (item.value.trim() || item.link))) {
-        throw new Brand24ReportError('The report contains Reddit text or other metadata. Exclude Reddit in Brand24, or clear all fields except the link, date and category on Reddit rows before uploading.')
+        protectedReddit = true
       }
       const reason = !url || url.username || url.password || url.href.length > 2_000
         ? 'No usable mention URL. Brand24 may withhold links for some social sources.'
@@ -100,14 +100,19 @@ export function readBrand24(bytes: Uint8Array) {
       }
       seen.add(url_key)
       if (reddit) linksOnly++
+      // Erasure accepts author names up to 300 characters, including any ellipsis.
+      const authorPoints = [...author]
+      const importedAuthor = reddit ? null : authorPoints.length > 300 ? `${authorPoints.slice(0, 299).join('')}…` : author || null
+      if (importedAuthor && importedAuthor !== author) shortenedFields++
+      if (importedAuthor) authors.add(importedAuthor)
       mentions.push({
         url: reddit ? url_key : url!.href, url_key, published_at: published_at!,
-        title: reddit ? null : plain(cells.get(fields.title)?.value ?? '', 500),
-        text: reddit ? null : plain(cells.get(fields.text)?.value ?? '', 4_000),
-        author: reddit ? null : plain(author, 300),
+        title: reddit ? null : clip(htmlToText(cells.get(fields.title)?.value ?? ''), 500),
+        text: reddit ? null : clip(htmlToText(cells.get(fields.text)?.value ?? ''), 4_000),
+        author: importedAuthor,
       })
     }
   }
   if (!mentionSheets) throw new Brand24ReportError('No mention worksheet was found. Download the Excel report from the Brand24 project’s Mentions dashboard.')
-  return { mentions, rejected, linksOnly, ignoredSheets, shortenedFields, omittedColumns: [...omittedColumns].sort(), authors: [...authors], urls: [...urls] }
+  return { mentions, rejected, linksOnly, ignoredSheets, shortenedFields, omittedColumns: [...omittedColumns].sort(), authors: [...authors], urls: [...urls], protectedReddit }
 }

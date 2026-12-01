@@ -3586,7 +3586,7 @@
       "executable": false
     },
     "src/routes/app.listening.tsx": {
-      "sha256": "4b77f0d346249847a1dfd869b10dd15852eed32395db7911cdbb5899f8b7fe5a",
+      "sha256": "6ef343526b0791b4b54013bbbc190f61644a743ec5e814a79edeee29199af075",
       "executable": false
     },
     "src/routes/app.pause.tsx": {
@@ -3802,7 +3802,7 @@
       "executable": false
     },
     "src/stump/data/ui/Brand24Import.tsx": {
-      "sha256": "dbebcbc885f2d261321ff13f6fbb3000ae35b787867ff33b1f036259a816035b",
+      "sha256": "f281d13b904ebc7ff3af9bc6c292b251eb452cd68bda78f5739d0cf7b9dda403",
       "executable": false
     },
     "src/stump/data/ui/BufferImport.tsx": {
@@ -3978,7 +3978,7 @@
       "executable": false
     },
     "src/stump/imports/brand24-reader.ts": {
-      "sha256": "144d3daccf0d75ec307f897bb3ce58401229f785b59a88ec30356ac2b5a8c0d6",
+      "sha256": "bedeed21e749359815bcf279cc893cff14ec8a9542246f1f016993e459ff83e3",
       "executable": false
     },
     "src/stump/imports/brand24-targets.ts": {
@@ -3986,11 +3986,11 @@
       "executable": false
     },
     "src/stump/imports/brand24-workbook.ts": {
-      "sha256": "c03bc8b870426022c5fe4807b335edbfa847bf78e5d7e5e53bf77b45dfe3f461",
+      "sha256": "be551c50656d68bfc36d0f887547170371f89c4ffaf6ce5ab309a0a306bb9676",
       "executable": false
     },
     "src/stump/imports/brand24.ts": {
-      "sha256": "68ec1d943b451e70129b9d217fded8b76860c5ba1193ffc1a5d023737ff44441",
+      "sha256": "5e73d96725062965a5716546124231a18b136057ee3769c26c50f0c5ef1eb466",
       "executable": false
     },
     "src/stump/imports/buffer-ledger.ts": {
@@ -4006,7 +4006,7 @@
       "executable": false
     },
     "src/stump/imports/door.ts": {
-      "sha256": "b4adcc5940ce99c4da35f8d7df881439861360cb75736efd7a5fcc838d93c799",
+      "sha256": "c6f5d7a13243f579bfc04e383cc5df346ef774881152be0bbb5480c6218c5cd9",
       "executable": false
     },
     "src/stump/inbox/engagement.ts": {
@@ -4802,7 +4802,7 @@
       "executable": false
     },
     "src/stump/venues/ui/importer.ts": {
-      "sha256": "9e4f31927f50243e01feb9ae1fea56617ca184e1b8c5be1b809d54ab060c1b03",
+      "sha256": "3e4b482c0a3b5dd84e0ce7a8687ee33a881fa51fa05433ea35280517d3765582",
       "executable": false
     },
     "src/stump/venues/ui/ImportPanel.tsx": {
@@ -4934,7 +4934,7 @@
       "executable": false
     },
     "tests/stump/brand24.test.mjs": {
-      "sha256": "5e0ea5274caf749bf9156f60fdc486ca28e5c94ef42529ff17691b79b8be2ee6",
+      "sha256": "88f280b13503991b92f28dfc41aa9dbc17d3927629699207bcf92a14e405b276",
       "executable": false
     },
     "tests/stump/data.test.mjs": {
