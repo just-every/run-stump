@@ -77,14 +77,13 @@ sign-in uses the checkout’s private key; keep `RER_OPEN` private. Private
 settings are kept in `.dev.vars` with mode 0600 and are not copied into build output.
 
 Local export creates a private archive with an integrity receipt and explicit
-exclusions. The foundation has no product-domain tables or background jobs; an
-edition's archive contains the supported domain tables and resources that its
-adapter declares. Owner/auth, outbox, bookkeeping, private settings and
-transient runtime state are excluded. Archive restore validates and restores atomically
-into an empty destination; confirmed reset preserves export archives. Run setup
-after restore to establish a fresh owner. Each first-party seed verifies local
-export/import/export equivalence across its supported resources. Remote transfer
-is available only when the adapter declares complete resource coverage.
+exclusions. Stump's [archive policy](scripts/stump/archive-policy.mjs) defines
+which records travel and which values are removed or reset. Archive import
+validates and restores atomically into an empty destination. Use the original
+owner email during setup after restore. Keep the adaptation's source revision
+and private runtime configuration with your recovery plan. Follow the
+[Stump recovery drill](docs/data.md) to test restore and a forward migration
+in a separate checkout.
 
 Preserve ambiguous state and applied migration history. Never place a remote
 credential, owner secret or local resource ID in source. A schema change needs

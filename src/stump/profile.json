@@ -1,6 +1,4 @@
 {
-  "lobbyPurpose": "{deployment} finds where your customers gather, shows up in your own voice and records what it brings in.",
-  "lobbyTagline": "Find where your customers gather, show up in your own voice, and see what it brings in.",
   "listeningDescription": "Watches and findings",
   "watchCategoryLabel": "Category",
   "watchIntervalMinutes": 15

@@ -12,6 +12,10 @@ Reddit feeds are not a source. Feeds, transcripts and instances are read from pu
 
 A watch holds its terms (all of, any of, none of, and exact phrases), its sources and its products. A new match arrives once as a finding, linked to where it was found. Posts by your own team never become findings, and you keep a list of blocked authors.
 
+Set an optional category to group watches by topic or team. Search **Your
+watches** by name or category, then use **Export CSV** for the matching
+watch list. Set the watch's polling interval under **Alerts (optional)**.
+
 **All of** and **any of** terms match whole words as written, whatever their capitals: "rota" matches "Rota" and "rota", never "rotation". A term with spaces is an exact phrase. A one-word **never include** term also keeps out the word's other forms, since it names a topic to leave out: "hiring" keeps out "hire", "hires", "hired" and "hirer" too, so it keeps out an "Ask HN: Who wants to be hired?" thread.
 
 When a source fails, the watch shows the error and its time, and keeps what it found before.

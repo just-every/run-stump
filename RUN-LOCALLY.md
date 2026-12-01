@@ -265,6 +265,10 @@ needed when you set your own provider as above.
 
 ## Back up and restore this installation
 
+For Stump's record exports and a separate-checkout recovery drill, see
+[Stump data and upgrades](docs/data.md). Keep an adapted installation's Git
+revision and source configuration with its archive.
+
 Use `/app/import` above for owner move-in. The low-level `rer export` and
 `rer import` commands below back up and restore this installation. They do not
 use the shared door's reviewed plan, reconciliation or Undo, and their `.rer` archive cannot be uploaded to that screen.
@@ -278,22 +282,27 @@ refuses other paths in the checkout, `..` segments, unsafe symlinks and any
 path served by the app. Archive restore requires an empty destination and `--yes`
 confirms the restore.
 
-To back up and restore this installation locally, run these in order from the same checkout:
+Back up the current checkout before changing it:
 
 ```sh
 rer dev --stop
 rer export --output exports/x.rer
-rer reset --yes
-rer import --input exports/x.rer --yes
+```
+
+Keep the archive with the corresponding Git revision. In a separate empty
+checkout of that revision, restore using the archive's absolute path:
+
+```sh
+rer install
+rer import --input /absolute/path/to/exports/x.rer --yes
 rer setup --owner-email you@example.com
 rer dev
 ```
 
-Stop the running app so no operation can write during the backup. Export saves
-its domain data before reset removes the local installation. Reset makes the
-destination empty, as import requires. Import restores the saved domain data;
-setup then establishes the owner and private local configuration excluded from
-the archive. Start development to use the restored installation.
+Use the original owner email. Setup prepares local access and private settings
+after import. Keep the original checkout available while verifying the
+restored data. To reuse a populated checkout for restore, export its data
+first and review the removal inventory before confirming a reset.
 
 Other supported operations are `rer verify`, `rer deploy` and `rer describe`.
 
@@ -316,9 +325,9 @@ writes any, because the archive opens with a manifest that holds the final part 
 stops part-way (the machine slept, or the process was killed), run the same command again: it removes
 the unfinished import's staged data, says so, and starts over. An unexpected failure names its error
 class and code, never row data, and says to run the same command again.
-After import, run setup to establish the owner and local configuration. Auth,
-private settings and transient runtime state are excluded. Remote
-transfer is unsupported by the maintained references and fails visibly.
+Stump's archive includes supported team and operator records. Local sign-in
+configuration, private runtime settings and transient state are prepared
+separately. Stump's complete transfer commands support local installations.
 
 Import defaults to the local copy. If you supply `--origin URL`, a local import
 accepts only HTTP on exactly `localhost`, `127.0.0.1` or `[::1]` at this

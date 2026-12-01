@@ -100,7 +100,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.venues.rules` | `set` (venue_id, rules), `routes` (venue_id) |
 | `stump.venues.fit` | `set_limit` (venue_id, limit), `usage` (venue_id) |
 | `stump.venues.members` | `add` (venue_id, person_id, handle), `list`, `eligibility` (venue_id, person_id), `apply` (venue_id, handle), `approve_application` (application_id) |
-| `stump.watches.manage` | `create` (name), `get` (watch_id), `list`, `poll` (watch_id), `update` (watch_id), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |
+| `stump.watches.manage` | `create` (name; optional category, interval_minutes), `get` (watch_id), `list` (optional q), `export_csv` (optional q), `poll` (watch_id), `update` (watch_id; optional category, interval_minutes), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |
 
 A first draft, for example: `stump.drafts.write` with `{"action": "create", "format": "post", "text": "…", "idempotency_key": "…"}`. Its answer carries the draft's id and its `check`: `passed` is true only when every claim in it is matched and nothing stops it, and each flag says whether it is `blocking`. The draft is listed in **Compose** under **Drafts**, as "<agent> for <person>", for a person to open and review. `stump.team.manage` `list` gives the team's person ids, for a draft that speaks for someone else.
 

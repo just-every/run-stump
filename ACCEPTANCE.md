@@ -280,7 +280,7 @@ Core · published · **partial** · From new · Cites BASE-MAIL-001, BASE-OPS-00
 4. Muting a watch stops its alerts and keeps collecting findings.
 5. A webhook alert is signed, and a replay has no duplicate effect.
 
-**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14
+**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `tests/stump/watches.test.mjs` "a watch category survives edits and filters both the list and the CSV through both doors"; held-out acceptance A14
 **Gap.** Email alerts (part of point 2) and the daily or weekly digest (point 3) are not built.
 
 #### STUMP-WATCH-013 — Watch filters, exclusions and backfill
@@ -2243,7 +2243,7 @@ Core · target · **done** · From new · Cites BASE-DATA-001, BASE-BACKUP-001
 3. Restored accounts read as waiting for their owners to reconnect.
 4. Scheduled items restore paused.
 
-**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19
+**Evidence.** `scripts/stump/archive-policy.mjs`; `docs/data.md` "Rehearse an upgrade"; held-out acceptance A19
 **Gap.** None.
 
 #### STUMP-DATA-002 — Erasure of a person

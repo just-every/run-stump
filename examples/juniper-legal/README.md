@@ -15,10 +15,12 @@ cp examples/juniper-legal/profile.json src/stump/profile.json
 rer dev
 ```
 
-The Lobby and app show Juniper Legal with a slate-blue accent. In **Listening**,
-create a watch named **Ontario hours and leave** with **Employment Standards**
-as its **Practice area**. Clear Hacker News if you are trying this with no
-external sources. Open **Alerts (optional)** to see the hourly polling default.
+Open the local owner entry and confirm the owner if prompted. The Lobby and
+workspace show Juniper Legal, and the signed-in workspace uses a slate-blue
+accent. In **Listening**, create a watch named **Ontario hours and leave**
+with **Employment Standards** as its **Practice area**. Clear Hacker News
+if you are trying this with no external sources. Open **Alerts (optional)**
+to see the hourly polling default.
 Search for `employment standards` under **Your watches**, then select **Export
 CSV** to download the matches. The stable CSV and action field name is
 `category`. Teams can edit the frequency on an individual watch.
