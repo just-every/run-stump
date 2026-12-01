@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1567,7 +1567,7 @@ Core · target · **missing** · From new · Rules D-7
 
 #### STUMP-WATCH-016 — Stack Overflow and Stack Exchange
 
-Core · target · **missing** · From new · Rules D-3, D-7
+Core · target · **partial** · From new · Rules D-3, D-7
 
 **Requirement.** A watch searches questions and answers on Stack Overflow and any other Stack Exchange site through the Stack Exchange API, by site, tags and terms, with the company's key for its higher quota. Findings carry the question, score, tags, author and link, and route by the site's venue rules.
 
@@ -1578,8 +1578,8 @@ Core · target · **missing** · From new · Rules D-3, D-7
 4. The API's backoff field is honoured, and the watch shows when it will poll next.
 5. A Stack Overflow finding routes by its venue's rules, and a site that bans AI-written answers gets a hand-off with a brief and no generated text.
 
-**Evidence.** None.
-**Gap.** Not built: no Stack Overflow watch.
+**Evidence.** `src/stump/lib/discovery/stackexchange.ts`, `src/routes/app.listening.tsx`, `tests/stump/watches.test.mjs`
+**Gap.** Public watches use the anonymous API. Company keys and the higher quota are still open.
 
 #### STUMP-WATCH-017 — Public Discourse forums
 

@@ -72,10 +72,18 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
   const fresh: Stored[] = []
   let error: RecordedError | null = null
   const nextStates: SourceState[] = []
+  // Stack Exchange shares API backoff and anonymous quota across watches in this installation.
+  let stackExchangeBackoff = watch.sources.some(source => source.kind === 'stackexchange' && (!options.only || options.only === source.key))
+    ? (await db.prepare("SELECT MAX(blocked_until) AS until FROM stump_watch_sources WHERE source_key GLOB 'stackexchange:*' AND blocked_until>?")
+      .bind(now).first<{ until: number | null }>())?.until ?? null
+    : null
 
   for (const source of watch.sources) {
     if (options.only && options.only !== source.key) continue
     const previous = states.get(source.key) ?? blankState(watch.id, source.key)
+    if (source.kind === 'stackexchange' && stackExchangeBackoff !== null) {
+      previous.blocked_until = Math.max(previous.blocked_until ?? 0, stackExchangeBackoff)
+    }
     const backfill = options.backfill === true || previous.backfilled_at === null
     const mode = backfill ? 'backfill' as const : 'poll' as const
     const waitUntil = options.manual ? previous.blocked_until : dueAt(previous)
@@ -98,6 +106,7 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
       next.last_error = recorded
       // A source that says when to come back (a rate limit, Retry-After) is polled then; any other failure backs off from the watch's own interval.
       next.blocked_until = described.retry_at ?? null
+      if (source.kind === 'stackexchange' && next.blocked_until !== null) stackExchangeBackoff = next.blocked_until
       next.next_poll_at = described.retry_at ?? now + Math.min(MAX_BACKOFF_MS, interval * 2 ** Math.min(next.failures - 1, 6))
       error = recorded
       outcome.sources.push({ source: source.key, status: 'error', mode, added: 0, dropped: {}, next_poll_at: dueAt(next), error: recorded })
@@ -113,8 +122,9 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     const added = await store(ctx, watch, source.key, screened.kept, { products, rank, backfill }, fresh)
     outcome.added += added
     next.state = run.state
-    next.failures = 0; next.last_error = null; next.blocked_until = null
-    next.next_poll_at = Math.max(now + interval, run.next_poll_at ?? 0)
+    next.failures = 0; next.last_error = null; next.blocked_until = run.blocked_until ?? null
+    if (source.kind === 'stackexchange' && next.blocked_until !== null) stackExchangeBackoff = next.blocked_until
+    next.next_poll_at = Math.max(now + interval, run.next_poll_at ?? 0, next.blocked_until ?? 0)
     if (backfill) next.backfilled_at = now
     const notes = [...run.warnings.map(item => item.message), ...(run.truncated ? ['The source held more matches than one run reads; the oldest were left out.'] : [])]
     outcome.sources.push({ source: source.key, status: run.unchanged ? 'unchanged' : 'ok', mode, added, dropped, next_poll_at: next.next_poll_at, ...(notes.length ? { warnings: notes } : {}) })
@@ -122,7 +132,11 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
   }
 
   await db.batch(nextStates.map(state => writeSourceState(db, state)))
-  const due = nextStates.map(dueAt).filter((value): value is number => value !== null)
+  for (const state of nextStates) states.set(state.source_key, state)
+  const due = watch.sources.map(source => states.get(source.key)).flatMap(state => {
+    const at = state ? dueAt(state) : null
+    return at === null ? [] : [at]
+  })
   outcome.next_poll_at = due.length ? Math.min(...due) : null
   // A watch shows its newest source error with the time; a poll with no error clears it. A source skipped
   // while it waits keeps showing the error that made it wait.

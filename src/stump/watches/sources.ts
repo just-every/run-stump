@@ -1,5 +1,5 @@
 import {
-  backfillHackerNews, backfillMastodonTags, hnNextSince, pollFeed, pollMastodonTags, searchBluesky, searchHackerNews, BACKFILL_DAYS,
+  backfillHackerNews, backfillMastodonTags, hnNextSince, pollFeed, pollMastodonTags, pollStackExchange, searchBluesky, searchHackerNews, BACKFILL_DAYS,
   type FetchFn, type Finding, type SourceFilters, type SourceWarning, type TermLogic,
 } from '../lib/discovery/index.ts'
 import type { WatchSource } from './model.ts'
@@ -12,6 +12,8 @@ export interface SourceRun {
   state: Record<string, unknown>
   /** When the source asks to be polled again, where it says (feeds' own interval). */
   next_poll_at?: number
+  /** A provider backoff that applies to manual polls too. */
+  blocked_until?: number
   warnings: SourceWarning[]
   /** The source cut its history short (more matches than one run reads). */
   truncated: boolean
@@ -36,7 +38,7 @@ export function filtersFor(source: WatchSource): SourceFilters {
   if (source.kind === 'hn') return source.story_types?.length ? { hn: { story_types: source.story_types } } : {}
   if (source.kind === 'rss') return { rss: { feeds: [source.url!] } }
   if (source.kind === 'mastodon') return { mastodon: { instances: [source.instance!], hashtags: source.hashtags } }
-  return source.lang ? { bluesky: { langs: [source.lang] } } : {}
+  return source.kind === 'bluesky' && source.lang ? { bluesky: { langs: [source.lang] } } : {}
 }
 
 /** One poll of one source: from its cursors, or its whole 30-day history when `backfill` is set. */
@@ -61,6 +63,15 @@ export async function runSource(source: WatchSource, previous: SourceState, back
       ? await backfillMastodonTags(options)
       : await pollMastodonTags({ ...options, cursors: (state.cursors as Record<string, string> | undefined) ?? {} })
     return { findings: result.findings, state: { cursors: result.cursors }, warnings: [], truncated: result.truncated, unchanged: false }
+  }
+  if (source.kind === 'stackexchange') {
+    const started = nowSeconds(now)
+    const since = typeof state.since === 'number' ? state.since : started - BACKFILL_DAYS * 86_400
+    const result = await pollStackExchange({ fetch, now, terms, site: source.site!, tags: source.tags ?? [], since })
+    return {
+      findings: result.findings, state: result.quota_exhausted ? { since } : { since: started - OVERLAP_SECONDS },
+      blocked_until: result.blocked_until, truncated: result.truncated, unchanged: false, warnings: [],
+    }
   }
   const poll = await pollFeed({
     fetch, now, terms, url: source.url!, min_interval_ms: input.interval_ms,

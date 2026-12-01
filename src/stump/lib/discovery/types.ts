@@ -10,7 +10,7 @@
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>
 
 /** Source kinds a watch can use in this library (V1 interface names). */
-export type SourceKind = 'hn' | 'rss' | 'bluesky' | 'mastodon'
+export type SourceKind = 'hn' | 'rss' | 'bluesky' | 'mastodon' | 'stackexchange'
 
 /** A normalised finding. The first seven fields are the contract's shape; the rest carry provenance. */
 export interface Finding {
@@ -42,6 +42,8 @@ export interface Finding {
   /** Followers where the source returns them (Mastodon). Used by ranking. */
   author_followers?: number
   hashtags?: string[]
+  /** Tags of a Stack Exchange question, inherited by its answers. */
+  tags?: string[]
   language?: string
   /** Set when the match came from a podcast transcript: the transcript's URL. */
   transcript_url?: string

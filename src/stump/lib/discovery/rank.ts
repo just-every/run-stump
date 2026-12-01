@@ -72,7 +72,7 @@ const WEIGHTS = { matched_terms: 30, question: 30, venue_fit: 15, author_standin
 /** The share of venue fit, standing and freshness a finding keeps when its match is only deep in a thread about something else. */
 const DEEP_SHARE = 0.4
 const round1 = (n: number) => Math.round(n * 10) / 10
-const DEFAULT_HALF_LIFE: Record<SourceKind, number> = { hn: 24, bluesky: 24, mastodon: 24, rss: 72 }
+const DEFAULT_HALF_LIFE: Record<SourceKind, number> = { hn: 24, bluesky: 24, mastodon: 24, rss: 72, stackexchange: 24 }
 
 function defaultStanding(f: Finding): number | null {
   if (typeof f.author_followers !== 'number') return null

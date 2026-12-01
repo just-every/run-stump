@@ -1,11 +1,11 @@
 import { refuse } from '../actions/refusals.ts'
 import {
   assertFeedUrlAllowed, canonicalUrl, compileTerms, hasPositiveTerms, instanceOrigin, normalizeHashtag, REDDIT_REFUSAL, SourceError, TermError,
-  type HnStoryType, type TermLogic,
+  type HnStoryType, type SourceKind, type TermLogic,
 } from '../lib/discovery/index.ts'
 
-export type SourceKind = 'hn' | 'rss' | 'bluesky' | 'mastodon'
-export const SOURCE_KINDS: readonly SourceKind[] = ['hn', 'rss', 'bluesky', 'mastodon']
+export type { SourceKind }
+export const SOURCE_KINDS: readonly SourceKind[] = ['hn', 'rss', 'bluesky', 'mastodon', 'stackexchange']
 export const HN_TYPES: readonly HnStoryType[] = ['story', 'show_hn', 'ask_hn', 'comment', 'poll']
 
 /** A source as the person configured it, normalised. `key` names it for its state rows. */
@@ -17,6 +17,8 @@ export interface WatchSource {
   instance?: string
   hashtags?: string[]
   lang?: string
+  site?: string
+  tags?: string[]
 }
 
 export interface AlertsInput {
@@ -40,6 +42,8 @@ const sourceItem = {
     instance: { type: 'string', minLength: 1, maxLength: 253 },
     hashtags: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 100 } },
     lang: { type: 'string', minLength: 2, maxLength: 12 },
+    site: { type: 'string', minLength: 1, maxLength: 100 },
+    tags: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 50 } },
   },
 } as const
 
@@ -48,7 +52,7 @@ export const schemas = {
   name: { type: 'string', minLength: 1, maxLength: 120 },
   product_ids: { type: 'array', maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 64 } },
   terms: { type: 'object', additionalProperties: false, properties: { all: termList, any: termList, none: termList } },
-  /** One source: its kind alone (hn, rss, bluesky, mastodon) or the object add_source and create take. */
+  /** One source named by kind or by the object add_source and create take. */
   source: { anyOf: [{ enum: [...SOURCE_KINDS] }, sourceItem] },
   sources: { type: 'array', maxItems: 20, items: sourceItem },
   alerts: {
@@ -112,6 +116,14 @@ export function normaliseSource(input: unknown, terms: TermLogic, index = 0): Wa
     if (!positive) refuse('invalid_arguments', { field: 'terms', reason: 'A Bluesky watch needs at least one all-of or any-of term.' })
     return { kind, key: 'bluesky', ...(typeof raw.lang === 'string' ? { lang: raw.lang.trim().toLowerCase() } : {}) }
   }
+  if (kind === 'stackexchange') {
+    const site = typeof raw.site === 'string' ? raw.site.trim().toLowerCase() : ''
+    if (!/^[a-z0-9]+(?:[.-][a-z0-9]+)*$/.test(site)) refuse('invalid_arguments', { field: `${field}.site`, reason: 'Enter a Stack Exchange API site name, such as stackoverflow or superuser.' })
+    const tags = Array.isArray(raw.tags) ? [...new Set(raw.tags.map(tag => String(tag).trim().toLowerCase()))].sort() : []
+    if (tags.some(tag => !tag || /[;\s]/u.test(tag))) refuse('invalid_arguments', { field: `${field}.tags`, reason: 'Enter tags without spaces or semicolons.' })
+    if (!positive && !tags.length) refuse('invalid_arguments', { field: 'terms', reason: 'A Stack Exchange watch needs at least one tag, all-of term or any-of term.' })
+    return { kind, key: `stackexchange:${site}`, site, tags }
+  }
   if (kind === 'rss') {
     if (typeof raw.url !== 'string') refuse('invalid_arguments', { field: `${field}.url`, reason: 'A feed source needs its url.' })
     let parsed: URL
@@ -153,4 +165,4 @@ export function normaliseSources(input: unknown, terms: TermLogic): WatchSource[
 /** The handle form blocks and comparisons use (the library's own). */
 export const handleKey = (value: string) => value.trim().replace(/^@+/, '').replace(/\s+/g, ' ').toLowerCase().normalize('NFKC')
 
-export const sourceLabel = (source: WatchSource): string => source.kind === 'hn' ? 'Hacker News' : source.kind === 'rss' ? 'RSS' : source.kind === 'bluesky' ? 'Bluesky' : 'Mastodon'
+export const sourceLabel = (source: WatchSource): string => source.kind === 'hn' ? 'Hacker News' : source.kind === 'rss' ? 'RSS' : source.kind === 'bluesky' ? 'Bluesky' : source.kind === 'stackexchange' ? 'Stack Exchange' : 'Mastodon'

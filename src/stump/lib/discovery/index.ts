@@ -28,6 +28,8 @@ export type { BlueskyResult, BlueskySearchOptions } from './bluesky.ts'
 export { pollMastodonTags, backfillMastodonTags, mastodonStatusToFinding, instanceOrigin, normalizeHashtag, compareIds, MASTODON_BACKFILL_REQUESTS } from './mastodon.ts'
 export type { MastodonResult, MastodonTagOptions } from './mastodon.ts'
 
+export { pollStackExchange } from './stackexchange.ts'
+
 export { screenFindings, isListedAuthor, normalizeHandle } from './screen.ts'
 export type { DropReason, Dropped, ScreenResult, ScreenSpec, SourceFilters } from './screen.ts'
 

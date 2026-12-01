@@ -142,3 +142,61 @@ test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, r
   await manage({ action: 'update', watch_id: grown.id, terms: { all: ['orbit', 'crm', 'recommendations'] } })
   assert.equal((await findings(grown.id)).total, count, 'changing a filter leaves earlier findings in place')
 })
+
+test('public Stack Exchange watches match site, tag and terms, honour API backoff, and offer a facts-only hand-off', async () => {
+  const person = async (tool, args) => {
+    const answer = await app.action('owner', tool, args)
+    assert.equal(answer.status, 200, JSON.stringify(answer.body))
+    return answer.body.result
+  }
+  const owner = await app.owner()
+  const product = await person('stump.brand.manage', { action: 'product_create', name: 'Orbit' })
+  const claim = await person('stump.brand.manage', { action: 'claim_create', product_id: product.id, owner_id: owner.id, text: 'Orbit imports CSV records',
+    kind: 'allowed', proof: { url: 'https://orbit.example/docs/import' }, review_on: '2099-01-01' })
+  const venue = await person('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Stack Overflow', status: 'ready', url: 'https://stackoverflow.com/' })
+  await person('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: { value: 'members_only' }, ai_text: { value: 'banned', source_url: 'https://stackoverflow.com/help/gen-ai-policy', read_at: '2026-11-01' } } })
+  await person('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: owner.id, handle: 'orbit_staff', joined_on: '2024-01-15' })
+
+  const sources = ['stackoverflow', 'superuser'].map(site => ({ kind: 'stackexchange', site, tags: ['crm'] }))
+  const watch = await person('stump.watches.manage', { action: 'create', name: 'Orbit in public Q&A', terms: { all: ['orbit'] },
+    sources, product_ids: [product.id], interval_minutes: 5 })
+  assert.deepEqual(watch.sources.map(({ site, tags }) => ({ site, tags })), sources.map(({ site, tags }) => ({ site, tags })))
+  const listed = (await findings(watch.id)).items
+  assert.deepEqual(listed.map(item => item.url).sort(), ['https://stackoverflow.com/a/21', 'https://stackoverflow.com/a/22', 'https://stackoverflow.com/q/10', 'https://superuser.com/q/10'])
+  assert.deepEqual(new Set(fake.state.stackExchange.map(request => request.site)), new Set(['stackoverflow', 'superuser']))
+  assert.ok(fake.state.stackExchange.every(request => !request.key && !request.authorized))
+  assert.ok(fake.state.stackExchange.filter(request => !request.path.endsWith('/answers')).every(request => request.tags === 'crm'))
+  const question = listed.find(item => item.url === 'https://stackoverflow.com/q/10')
+  assert.deepEqual([question.kind, question.author, question.points, question.tags], ['question', 'Ada & Co', 7, ['crm', 'csv']])
+  const answer = listed.find(item => item.url === 'https://stackoverflow.com/a/22')
+  assert.deepEqual([answer.kind, answer.thread_url, answer.title, answer.text, answer.author, answer.points, answer.tags],
+    ['answer', 'https://stackoverflow.com/q/11', 'What is a reliable export format?', 'We export Orbit data as CSV.', 'Lin', 4, ['crm']])
+  assert.deepEqual(answer.venue, { id: venue.id, name: venue.name })
+  assert.deepEqual(answer.routes, ['handoff_brief', 'dismiss'])
+  const brief = await person('stump.handoffs.prepare', { action: 'prepare', venue_id: answer.venue.id, person_id: owner.id, product_id: product.id,
+    thread_url: answer.url, due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', generate: true })
+  assert.deepEqual([brief.route, brief.thread_url, brief.draft_text, brief.own_words_required], ['handoff_brief', answer.url, null, true])
+  assert.deepEqual(brief.facts.map(fact => fact.claim_id), [claim.id])
+  assert.ok(brief.talking_points.includes(claim.text))
+  assert.equal(brief.history[0].detail.text_not_used.rule, 'D-3')
+  assert.equal((await manage({ action: 'poll', watch_id: watch.id })).added, 0)
+  assert.deepEqual(new Set((await findings(watch.id)).items.map(item => item.id)), new Set(listed.map(item => item.id)))
+
+  // A success envelope may say to wait and still carry a newly matching post.
+  fake.addStackAnswer(11, 23, 'Orbit also exports archived contacts.')
+  fake.state.fail.stackexchange_backoff = 600
+  const now = Date.now(), before = fake.state.stackExchange.length
+  const poll = await manage({ action: 'poll', watch_id: watch.id })
+  assert.deepEqual(poll.sources.map(source => [source.status, source.added]), [['ok', 1], ['waiting', 0]])
+  assert.equal(fake.state.stackExchange.slice(before).filter(request => request.path.endsWith('/answers')).length, 1, 'backoff stops the next answers page')
+  const next = Date.parse((await manage({ action: 'get', watch_id: watch.id })).next_poll_at)
+  assert.ok(next >= now + 600_000 && next < Date.now() + 601_000, 'next check shows the provider delay beyond the five-minute interval')
+  const afterBackoff = fake.state.stackExchange.length
+  const waiting = await manage({ action: 'poll', watch_id: watch.id })
+  assert.ok(waiting.sources.every(source => source.status === 'waiting'))
+  assert.equal(Date.parse(waiting.next_poll_at), next)
+  const another = await manage({ action: 'create', name: 'Another watch', terms: { any: ['orbit'] }, sources: [sources[0]] })
+  assert.equal(another.poll.sources[0].status, 'waiting', 'a second watch shares the installation backoff')
+  assert.equal(fake.state.stackExchange.length, afterBackoff, 'manual check and new watch backfill make no requests during backoff')
+  assert.equal((await findings(watch.id)).total, listed.length + 1)
+})

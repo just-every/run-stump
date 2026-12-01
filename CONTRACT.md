@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2765,7 +2765,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-006` | Developer and launch sources | target | partial | `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; `src/stump/lib/discovery/feeds.ts` | Lobsters and DEV come in through their feeds (point 2). GitHub and Product Hunt watches (points 1 and 3) are not built. |
 | `STUMP-WATCH-007` | Reddit through a licensed supplier | target | missing | | Not built: no licensed Reddit supplier; Reddit feeds are refused. |
 | `STUMP-WATCH-015` | YouTube videos and comments | target | missing | | Not built: no YouTube watch. |
-| `STUMP-WATCH-016` | Stack Overflow and Stack Exchange | target | missing | | Not built: no Stack Overflow watch. |
+| `STUMP-WATCH-016` | Stack Overflow and Stack Exchange | target | partial | `src/stump/lib/discovery/stackexchange.ts`, `src/routes/app.listening.tsx`, `tests/stump/watches.test.mjs` | Public watches use the anonymous API. Company keys and the higher quota are still open. |
 | `STUMP-WATCH-017` | Public Discourse forums | target | missing | | Not built: no Discourse watch. |
 | `STUMP-WATCH-018` | Web and news search | target | missing | | Not built: no web or news search. |
 | `STUMP-WATCH-008` | Mentions and share of voice | target | missing | | Not built: no mention counts, share of voice or sentiment. |

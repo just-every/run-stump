@@ -8,7 +8,7 @@ export function watchEdge({ webhookSecret }) {
   const now = Date.now()
   const minutes = n => now - n * 60_000
   const days = n => now - n * 86_400_000
-  const state = { requests: [], slack: [], webhooks: [], conditional: 0, fail: {} }
+  const state = { requests: [], stackExchange: [], slack: [], webhooks: [], conditional: 0, fail: {} }
   const seen = new Set()
   const reply = (status, body, type = 'text/plain', headers = {}) => new Response(status === 304 ? null : body, { status, headers: { 'content-type': type, ...headers } })
 
@@ -96,12 +96,55 @@ export function watchEdge({ webhookSecret }) {
     return reply(200, JSON.stringify(instances[host].filter(s => s.tags.some(t => t.name === tag.toLowerCase()) && (!minId || BigInt(s.id) > BigInt(minId))).sort((a, b) => Number(BigInt(b.id) - BigInt(a.id)))), 'application/json')
   }
 
+  const question = (host, question_id, title, tags, answer_count = 0) => ({
+    question_id, title, tags, answer_count, score: 7, body: '<p>Has anyone tried this?</p>',
+    link: `https://${host}/questions/${question_id}/a-question`,
+    creation_date: Math.floor(minutes(12) / 1000), last_activity_date: Math.floor(minutes(2) / 1000),
+    owner: { user_id: 12, display_name: 'Ada &amp; Co' },
+  })
+  const answer = (question_id, answer_id, text) => ({
+    question_id, answer_id, score: 4, body: `<p>${text}</p><script>injected()</script>`,
+    creation_date: Math.floor(minutes(2) / 1000), last_activity_date: Math.floor(minutes(2) / 1000),
+    owner: { user_id: 37, display_name: 'Lin' },
+  })
+  const stackSites = new Map([
+    ['stackoverflow', [
+      question('stackoverflow.com', 10, 'How do I import Orbit records?', ['crm', 'csv'], 1),
+      question('stackoverflow.com', 11, 'What is a reliable export format?', ['crm'], 1),
+      question('stackoverflow.com', 12, 'How do I deploy Orbit?', ['devops']),
+      question('stackoverflow.com', 13, 'How do I export contacts?', ['crm']),
+    ]],
+    ['superuser', [question('superuser.com', 10, 'Where does Orbit store exports?', ['crm'])]],
+    ['serverfault', [question('serverfault.com', 10, 'Where are Orbit backups?', ['crm'])]],
+  ])
+  const answers = [answer(10, 21, 'Orbit can import a CSV.'), answer(11, 22, 'We export Orbit data as CSV.')]
+  function stackExchange(request, url) {
+    const params = url.searchParams
+    const site = params.get('site'), q = params.get('q')?.toLowerCase()
+    state.stackExchange.push({ site, path: url.pathname, tags: params.get('tagged'), key: params.has('key'), authorized: request.headers.has('authorization') || params.has('access_token') })
+    const questions = stackSites.get(site)
+    if (!questions || params.get('filter') !== 'withbody') return reply(400, '{}', 'application/json')
+    const tags = params.get('tagged')?.split(';') ?? []
+    const answerIds = /^\/2\.3\/questions\/([0-9;]+)\/answers$/.exec(url.pathname)?.[1]
+    let items
+    if (answerIds) {
+      const ids = answerIds.split(';').map(Number)
+      items = site === 'stackoverflow' ? answers.filter(post => ids.includes(post.question_id)) : []
+    } else if (['/2.3/questions', '/2.3/search/advanced'].includes(url.pathname)) {
+      items = questions.filter(post => tags.every(tag => post.tags.includes(tag)) && (!q || post.title.toLowerCase().includes(q)))
+    } else return reply(404, '{}', 'application/json')
+    items = items.filter(post => post.last_activity_date >= Number(params.get('min')))
+    const backoff = answerIds && state.fail.stackexchange_backoff
+    return reply(200, JSON.stringify({ items, has_more: Boolean(backoff), quota_max: 300, quota_remaining: 275, ...(backoff ? { backoff } : {}) }), 'application/json')
+  }
+
   async function edge(request) {
     const url = new URL(request.url)
     state.requests.push(`${url.origin}${url.pathname}`)
     if (url.origin === 'https://hn.algolia.com') return state.fail.hn ? reply(500, 'boom') : reply(200, JSON.stringify(hackerNews(url)), 'application/json')
     if (url.origin === 'https://feeds.example.test') return feed(request, url)
     if (url.origin === 'https://api.bsky.app') return bluesky(url)
+    if (url.origin === 'https://api.stackexchange.com') return stackExchange(request, url)
     if (instances[url.hostname]) return mastodon(url.hostname, url)
     if (url.origin === 'https://hooks.slack.com') { state.slack.push(await request.text()); return state.fail.slack ? reply(404, 'no_service') : reply(200, 'ok') }
     if (url.origin === 'https://receiver.example.test') {
@@ -115,5 +158,6 @@ export function watchEdge({ webhookSecret }) {
     return null
   }
   const addHn = o => hn.push(hit(o.id, { at: Date.now(), tags: ['story', 'ask_hn'], ...o }))
-  return { edge, state, addHn, minutes }
+  const addStackAnswer = (questionId, id, text) => answers.push(answer(questionId, id, text))
+  return { edge, state, addHn, addStackAnswer, minutes }
 }

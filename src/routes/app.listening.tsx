@@ -19,7 +19,7 @@ export const Route = createFileRoute('/app/listening')({
 })
 
 const key = () => crypto.randomUUID()
-const KINDS: Record<string, string> = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon' }
+const KINDS: Record<string, string> = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon', stackexchange: 'Stack Exchange' }
 const NEW_WATCH = '+new'
 const kindsOf = (watch: WatchView) => [...new Set(watch.sources.map(source => KINDS[source.kind]))].join(', ') || 'No sources yet'
 
@@ -125,7 +125,8 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
   const threads: Array<{ finding: FindingView; more: number }> = []
   const listed = new Map<string, { finding: FindingView; more: number }>()
   for (const finding of data?.items ?? []) {
-    const thread = finding.thread_url ?? finding.url, first = listed.get(thread)
+    const thread = finding.source === 'stackexchange' ? finding.url : finding.thread_url ?? finding.url
+    const first = listed.get(thread)
     if (first && finding.id !== focus) { first.more += 1; continue }
     const row = { finding, more: 0 }
     if (!first) listed.set(thread, row)
@@ -171,14 +172,15 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
   const title = wordClip(finding.title || finding.text)
-  const source = KINDS[finding.source] ?? finding.source
+  const stackExchange = finding.source === 'stackexchange'
+  const source = stackExchange ? `${siteOf(finding.url)} · ${finding.kind === 'answer' ? 'Answer' : 'Question'}` : KINDS[finding.source] ?? finding.source
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
   return <li className={focal ? 'st-finding focal' : 'st-finding'} id={`finding-${finding.id}`}>
     <span className="st-numeral" aria-hidden="true">{rank}</span>
     <div className="st-finding-body">
       <h3>{focal ? title : <button type="button" className="st-finding-title" onClick={onFocus}>{title}</button>}</h3>
-      <div className="st-meta">{focal ? <Parts parts={[source, ago(finding.published_at), finding.author, finding.points !== null && finding.source === 'hn' ? `${finding.points}\u00a0points` : null, threadMore(inThread)]} />
+      <div className="st-meta">{focal ? <Parts parts={[source, ago(finding.published_at), finding.author, finding.points !== null && (finding.source === 'hn' || stackExchange) ? `${finding.points}\u00a0points` : null, stackExchange ? finding.tags.join(', ') : null, threadMore(inThread)]} />
         : [source, ago(finding.published_at), threadMore(inThread)].filter(Boolean).join(' · ')}</div>
       {shown.length ? <ul className="st-chips" aria-label="Why it ranks here">
         {shown.map(chip => <li className="st-chip" key={chip.label} title={chip.title}>{chip.label}</li>)}
@@ -276,6 +278,7 @@ type HnTypes = 'both' | 'ask_show' | 'stories' | 'keep'
 interface Draft {
   name: string; all: string; any: string; none: string
   hn: boolean; hnTypes: HnTypes; feeds: string; bluesky: boolean; mastodon: Array<{ instance: string; hashtags: string }>
+  stackExchange: Array<{ site: string; tags: string }>
   interval: number; minRelevance: number; slack: string; webhookUrl: string; webhookSecret: string
 }
 const list = (text: string) => text.split(/[,\n]/).map(item => item.trim()).filter(Boolean)
@@ -287,6 +290,7 @@ function draftOf(watch?: WatchView): Draft {
     hn: watch ? !!hn : true, hnTypes: !types ? 'both' : same(types, ['ask_hn', 'show_hn']) ? 'ask_show' : same(types, ['story']) ? 'stories' : same(types, ['story', 'comment']) ? 'both' : 'keep',
     feeds: (watch?.sources.filter(source => source.kind === 'rss').map(source => source.url) ?? []).join('\n'), bluesky: watch ? watch.sources.some(source => source.kind === 'bluesky') : false,
     mastodon: watch?.sources.filter(source => source.kind === 'mastodon').map(source => ({ instance: source.instance ?? '', hashtags: (source.hashtags ?? []).join(', ') })) ?? [],
+    stackExchange: watch?.sources.filter(source => source.kind === 'stackexchange').map(source => ({ site: source.site ?? '', tags: (source.tags ?? []).join(', ') })) ?? [],
     interval: watch?.interval_minutes ?? 15, minRelevance: watch?.alerts?.immediate_min_relevance ?? 60, slack: '', webhookUrl: '', webhookSecret: '',
   }
 }
@@ -307,6 +311,7 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
       ...list(draft.feeds).map(url => ({ kind: 'rss', url })),
       ...(draft.bluesky ? [{ kind: 'bluesky', ...(watch?.sources.find(source => source.kind === 'bluesky')?.lang ? { lang: watch.sources.find(source => source.kind === 'bluesky')!.lang } : {}) }] : []),
       ...draft.mastodon.filter(row => row.instance.trim()).map(row => ({ kind: 'mastodon', instance: row.instance.trim(), hashtags: list(row.hashtags) })),
+      ...draft.stackExchange.map(row => ({ kind: 'stackexchange', site: row.site.trim(), tags: list(row.tags) })),
     ]
     const terms = { all: list(draft.all), any: list(draft.any), none: list(draft.none) }
     const alerts = { immediate_min_relevance: draft.minRelevance,
@@ -357,6 +362,15 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
           <button className="st-button" type="button" onClick={() => set('mastodon', draft.mastodon.filter((_, at) => at !== index))}>Remove instance</button>
         </div>)}
         <div><button className="st-button" type="button" onClick={() => set('mastodon', [...draft.mastodon, { instance: '', hashtags: '' }])}>Add an instance</button></div>
+      </div>
+      <div className="st-source-box">
+        <strong>Stack Exchange questions and answers</strong>
+        {draft.stackExchange.map((row, index) => <div className="st-form" key={index}>
+          <label className="st-field">API site name<input value={row.site} placeholder="stackoverflow" required maxLength={100} onChange={event => set('stackExchange', draft.stackExchange.map((item, at) => at === index ? { ...item, site: event.target.value } : item))} autoComplete="off" /></label>
+          <label className="st-field">Tags, comma separated<input value={row.tags} placeholder="crm" onChange={event => set('stackExchange', draft.stackExchange.map((item, at) => at === index ? { ...item, tags: event.target.value } : item))} autoComplete="off" /></label>
+          <button className="st-button" type="button" onClick={() => set('stackExchange', draft.stackExchange.filter((_, at) => at !== index))}>Remove site</button>
+        </div>)}
+        <div><button className="st-button" type="button" onClick={() => set('stackExchange', [...draft.stackExchange, { site: '', tags: '' }])}>Add a Stack Exchange site</button></div>
       </div>
     </fieldset>
     <button className="st-editor-more" type="button" aria-expanded={alertsOpen} aria-controls={alertsId} onClick={() => setAlertsOpen(!alertsOpen)}>
