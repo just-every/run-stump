@@ -5,7 +5,8 @@ import { canonicalUrl, describeError, scoreFinding, screenFindings, type Finding
 import { erasedAmong } from '../data/tombstones.ts'
 import { sendImmediateAlerts } from './alerts.ts'
 import { blockedAuthors, blockRefs } from './blocks.ts'
-import { loadProducts, mentionsOf, rankContext, teamHandles } from './context.ts'
+import { loadProducts, loadVenueFit, mentionsOf, rankContext, teamHandles } from './context.ts'
+import { loadVenues } from './routes.ts'
 import { filtersFor, runSource } from './sources.ts'
 import {
   blankState, dueAt, isMuted, readSourceStates, readWatch, writeSourceState, type RecordedError, type SourceState, type WatchRow,
@@ -62,10 +63,10 @@ interface Stored { id: string; finding: Finding; relevance: number; reasons: str
 export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { manual: boolean; only?: string; backfill?: boolean }): Promise<PollOutcome> {
   const { db } = ctx, now = ctx.now()
   const states = await readSourceStates(db, watch.id)
-  const products = await loadProducts(db)
+  const [products, venues] = await Promise.all([loadProducts(db), loadVenues(db)])
   const team = await teamHandles(db)
   const blocked = blockRefs(await blockedAuthors(db))
-  const rank = rankContext(watch, products, now)
+  const rank = { ...rankContext(watch, products, now), venue_fit: await loadVenueFit(db, watch.product_ids, venues) }
   // Sources, and the transcripts a feed names, are read from the public web only.
   const fetch = publicFetch(ctx.env)
   const outcome: PollOutcome = { watch_id: watch.id, added: 0, alerts: 0, sources: [], next_poll_at: null }

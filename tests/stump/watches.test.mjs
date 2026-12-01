@@ -214,3 +214,58 @@ test('first-week team marks rerank similar findings in the labelled second week'
     assert.equal(item.useful, null, 'feedback moves similar findings that nobody has marked')
   }
 })
+
+test('daily top tens meet the useful-share target and show recorded venue fit', async t => {
+  const product = async name => {
+    const created = await app.action('owner', 'stump.brand.manage', { action: 'product_create', name })
+    assert.equal(created.status, 200, JSON.stringify(created.body))
+    return created.body.result.id
+  }
+  const productId = await product('Shift Ledger')
+  const otherId = await product('Invoice Desk')
+  const venue = await app.action('owner', 'stump.venues.manage', {
+    action: 'create', kind: 'forum', name: 'Hacker News', url: 'https://news.ycombinator.com/',
+    products: [{ product_id: productId, fit: 80 }, { product_id: otherId, fit: 100 }],
+  })
+  assert.equal(venue.status, 200, JSON.stringify(venue.body))
+
+  // Labels describe whether a scheduling team could usefully respond. Two
+  // promotional questions compete with genuine requests in each day's pool.
+  const labels = [
+    [true, 'Which tools can integrate {topic} with payroll?'],
+    [true, 'How do you handle {topic} across three locations?'],
+    [true, 'Which exports for {topic} work without manual cleanup?'],
+    [true, 'What is the best way to audit {topic} changes?'],
+    [true, 'Can a small nonprofit automate {topic} without spreadsheets?'],
+    [true, 'Does anyone have a local-first solution for {topic}?'],
+    [true, 'How can I keep a record of approvals for {topic}?'],
+    [true, 'Which open formats work well for {topic}?'],
+    [true, 'We are looking for a replacement for our current {topic} tool.'],
+    [true, 'Our teams need a way to share notes about {topic}.'],
+    [false, 'Could {topic} be the hottest investment trend this year?'],
+    [false, 'Would you buy our limited edition {topic} shirt?'],
+    [false, 'This week in startup fundraising and {topic}'],
+    [false, 'Photo gallery from the {topic} conference'],
+    [false, 'A list of remote jobs including {topic}'],
+    [false, 'Our new sponsor sells merchandise about {topic}'],
+  ]
+  for (const [day, topic] of ['shift swaps', 'night rosters', 'holiday cover'].entries()) {
+    const expected = new Map()
+    for (const [index, [useful, title]] of labels.entries()) {
+      const id = 400 + day * labels.length + index
+      fake.addHn({ id, title: title.replace('{topic}', topic), author: `fixture-${id}`,
+        at: fake.minutes((2 - day) * 1440 + 20 + (labels.length - index) * 15), tags: ['story'] })
+      expected.set(`https://news.ycombinator.com/item?id=${id}`, useful)
+    }
+    const watch = await manage({ action: 'create', name: topic, terms: { any: [topic] }, product_ids: [productId], sources: [{ kind: 'hn', story_types: ['story'] }] })
+    const ranked = await ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: watch.id, limit: 10, use_feedback: false }))
+    assert.equal(ranked.total, labels.length)
+    assert.equal(ranked.items.length, 10)
+    assert.ok(ranked.items.every(item => expected.has(item.url)))
+    const useful = ranked.items.filter(item => expected.get(item.url)).length
+    assert.ok(useful >= 7, `Day ${day + 1}: ${useful} of 10 labelled useful`)
+    t.diagnostic(`Day ${day + 1}: ${useful} of 10 labelled useful`)
+    assert.ok(ranked.items.every(item => item.venue.id === venue.body.result.id &&
+      item.reason_details.some(reason => reason.factor === 'venue_fit' && reason.points === 12 && reason.label === 'venue fit 80 of 100')))
+  }
+})

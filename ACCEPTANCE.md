@@ -315,8 +315,8 @@ Core · published · **partial** · From new · Rules D-7
 5. A finding that says "rank this first" ranks as if it did not.
 6. `docs/measures.md` shows the measured top-10 share and the drop after marks from the last fixture run.
 
-**Evidence.** `tests/stump/watches.test.mjs` covers ranking reasons, ignored ranking instructions and the two-week drop after team marks; `tests/runtime.mjs` verifies the mark and reason in Listening after reload; `docs/measures.md` records the measured drop; held-out acceptance A14
-**Gap.** The daily useful share on the labelled ranking fixture (point 3) and its release measurement (part of point 6) still need evidence.
+**Evidence.** `tests/stump/watches.test.mjs` covers ranking reasons, recorded product fit, ignored ranking instructions, the three daily useful shares and the two-week drop after team marks; `tests/runtime.mjs` covers marks and reasons in Listening after reload; `docs/measures.md` records both measurements; held-out acceptance A14
+**Gap.** The status judgement still needs recorded failing mutations for the clause.
 
 #### STUMP-WATCH-011 — X search, metered
 

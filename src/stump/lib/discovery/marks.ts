@@ -23,6 +23,7 @@ export interface MarksModel {
 
 export const MARKS_MAX_POINTS = 10
 const HN_KINDS: Record<string, string> = { ask_hn: 'Ask HN stories', show_hn: 'Show HN stories', story: 'Hacker News stories', comment: 'Hacker News comments', poll: 'Hacker News polls' }
+const SOURCE_ITEMS = { hn: 'Hacker News items', rss: 'feed items', bluesky: 'Bluesky posts', mastodon: 'Mastodon posts' }
 
 export function emptyModel(): MarksModel {
   return { version: 1, counts: {} }
@@ -31,11 +32,15 @@ export function emptyModel(): MarksModel {
 export function featuresOf(f: Mark['finding']): { key: string; label: string; weight: number }[] {
   const out: { key: string; label: string; weight: number }[] = []
   if (f.kind) {
-    const label = Object.hasOwn(HN_KINDS, f.kind) ? HN_KINDS[f.kind]! : `${f.source} ${f.kind}s`
+    const label = f.source === 'hn' && Object.hasOwn(HN_KINDS, f.kind) ? HN_KINDS[f.kind]! : SOURCE_ITEMS[f.source]
     out.push({ key: `kind:${f.source}:${f.kind}`, label, weight: 1 })
   }
   // HN already uses its item kind as its source reference.
-  if (f.source_ref && f.source !== 'hn') out.push({ key: `ref:${f.source}:${f.source_ref}`, label: `items from ${f.source_ref}`, weight: 1.2 })
+  if (f.source_ref && f.source === 'rss') {
+    const host = hostOf(f.source_ref)
+    if (host) out.push({ key: `ref:rss:${f.source_ref}`, label: `items from the feed at ${host}`, weight: 1.2 })
+  }
+  if (f.source_ref && f.source === 'mastodon') out.push({ key: `ref:mastodon:${f.source_ref}`, label: `posts from ${f.source_ref}`, weight: 1.2 })
   const author = normalizeHandle(f.author)
   if (author) out.push({ key: `author:${f.source}:${author}`, label: `posts by ${f.author}`, weight: 1.5 })
   const link = f.source === 'hn' ? (f.links[0] ?? f.url) : undefined

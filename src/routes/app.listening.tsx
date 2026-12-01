@@ -132,6 +132,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     if (!first) listed.set(thread, row)
     threads.push(row)
   }
+  const focalId = threads.find(row => row.finding.id === focus)?.finding.id ?? threads[0]?.finding.id
   return <>
     <div className="st-card-head">
       <h2>Top findings</h2>
@@ -145,7 +146,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     {data && !data.items.length ? <p className="st-listen-none">No findings yet. Matches from the last 30 days and anything new will show here.</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
     <ol className="st-findings">
-      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={index + 1} more={more} watch={watch} focal={focus ? finding.id === focus : index === 0} act={act} may={may} context={context}
+      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={index + 1} more={more} watch={watch} focal={finding.id === focalId} act={act && finding.id === focus} may={may} context={context}
         onFocus={() => onFocus(finding.id)} onChange={onChange} />)}
     </ol>
   </>
@@ -199,6 +200,10 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         {hidden.length ? <li className="st-meta st-chip-more" title={hidden.map(chip => chip.label).join(', ')}>+{hidden.length} more {hidden.length === 1 ? 'reason' : 'reasons'}</li> : null}
       </ul> : null}
       {focal && adjustment ? <p className="st-meta st-finding-feedback-reason">{adjustment.label}</p> : null}
+      {focal && finding.reason_details.length ? <details className="st-meta">
+        <summary>Ranking details</summary>
+        <ul>{finding.reason_details.filter(reason => reason.factor !== 'marks').map(reason => <li key={reason.factor}>{reason.label}</li>)}</ul>
+      </details> : null}
       {/* Opened, a finding shows what it says where it matched, so it can be judged here before leaving for the thread. */}
       {focal && finding.excerpts.length ? <div className="st-finding-quote" aria-label="Where it matched">{finding.excerpts.map((passage, index) => <p key={index}>{passage}</p>)}</div> : null}
       {focal ? <div className="st-finding-actions">

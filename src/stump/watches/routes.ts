@@ -43,10 +43,14 @@ export function venueRoutes(rulesJson: string): Route[] {
  * only the hand-off with a brief, whatever its venue records (STUMP-WATCH-001.3).
  * Every finding can also be dismissed.
  */
-export function routesFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): FindingRoutes {
+export function venueFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): VenueRow | undefined {
   const place = homes(finding)
-  const venue = venues.find(row => place.exact.includes(canonicalUrl(row.url ?? '')) || (row.url_key !== null && place.exact.includes(row.url_key)))
+  return venues.find(row => place.exact.includes(canonicalUrl(row.url ?? '')) || (row.url_key !== null && place.exact.includes(row.url_key)))
     ?? venues.find(row => { const host = hostOf(row.url); return host !== null && place.hosts.includes(host) })
+}
+
+export function routesFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): FindingRoutes {
+  const venue = venueFor(venues, finding)
   const open: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
   const routes: Route[] = [...open, 'dismiss']
   return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }

@@ -1,6 +1,6 @@
 import { compileTerms, isListedAuthor, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
 import { blockedAuthors, blockRefs } from './blocks.ts'
-import { loadProducts, mentionsOf, rankContext } from './context.ts'
+import { loadProducts, loadVenueFit, mentionsOf, rankContext } from './context.ts'
 import { readFeedback } from './feedback.ts'
 import { loadVenues, routesFor } from './routes.ts'
 import type { WatchRow } from './store.ts'
@@ -40,7 +40,8 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
     .all<{ source: SourceKind; author: string | null; source_ref: string | null; author_id: string | null }>()).results
   const total = blocked.length ? authors.filter(row => !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: row.source_ref ?? '', ...(row.author_id ? { author_id: row.author_id } : {}) } as Finding, blocked)).length : authors.length
   const [products, venues, feedback] = await Promise.all([loadProducts(db), loadVenues(db), readFeedback(db, watch.id, personId, useFeedback)])
-  const context = { ...rankContext(watch, products, now), model: feedback.model }, terms = compileTerms(watch.terms)
+  const venueFit = await loadVenueFit(db, watch.product_ids, venues)
+  const context = { ...rankContext(watch, products, now), venue_fit: venueFit, model: feedback.model }, terms = compileTerms(watch.terms)
   const read = rows.map(row => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null
     return { row, finding, ranked: finding ? scoreFinding(finding, context) : null }

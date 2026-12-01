@@ -108,6 +108,15 @@ try {
     await expect(useful).toHaveAttribute('aria-pressed', 'true')
     await expect(notUseful).toHaveAttribute('aria-pressed', 'false')
     await expect(page.getByText('raised by team feedback', { exact: true })).toBeVisible()
+    await page.getByText('Ranking details', { exact: true }).click()
+    await expect(page.getByText('author standing unknown', { exact: true })).toBeVisible()
+
+    const listed = await listening.action('owner', 'stump.findings.work', { action: 'list', watch_id: created.body.result.id })
+    const focused = listed.body.result.items.find(item => item.useful === true)
+    assert.equal((await listening.action('owner', 'stump.findings.work', { action: 'dismiss', finding_id: focused.id })).status, 200)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: /small teams/ })).toBeVisible()
+    await expect(useful).toHaveAttribute('aria-pressed', 'false')
   } finally {
     await browser.close()
   }
