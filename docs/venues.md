@@ -10,6 +10,23 @@ A venue is any place the company could show up: a subreddit, a forum, a Slack or
 
 A second venue with the same address is refused, naming the first. An excluded venue keeps its reason and an alternative, so nobody proposes it again.
 
+## Product fit
+
+Choose the products a venue serves when you add or edit it. The register sorts by priority, then by fit for the product in the filter. With the filter set to **Any product**, it uses the highest fit among each venue's linked products. Equal scores keep venues in name order.
+
+Open a venue's **Products** section for the four scores and their weighted contributions.
+
+| Factor | How Stump scores it |
+| --- | --- |
+| Audience match | The percentage of distinct words in the product's audience that also occur in the venue's audience. Common connecting words are skipped. A missing audience scores zero. |
+| Allowed posting route | 100 for publishing, 70 for handing off with a draft, 40 for handing off with a brief, and zero when the rules close every posting route. |
+| Past reception | The percentage of this product's posted or removed ledger entries at the venue that remain posted. With no such entries the score is 50. |
+| Recent findings | 20 points per distinct finding at the venue from the last 30 days, up to 100. The finding must match a watch linked to the product or match the product's or a competitor's name on an unlinked watch. Dismissed findings and findings by blocked authors are excluded. |
+
+The factors start at equal weight. Editors can use **Fit weights** on the register to adjust the company's weights for all products. A factor's contribution is its score times its share of the total weight. An editor can also override one product's score at a venue with a reason. The breakdown continues to show the current computed fit, and clearing the override restores that score and order.
+
+The person API and MCP expose the same ranking under `products[].ranking` on `stump.venues.manage` list and get. `stump.venues.fit` exposes `weights`, `set_weights`, `set_override` and `clear_override`.
+
 ## Rules, each with its source
 
 Every rule is a field with the URL it came from and the date it was read:

@@ -4,10 +4,12 @@ import { HydrationUnit } from '../../../base/hydration/unit'
 import { me, runAction } from '../../ui/api.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Empty, useLoaded, SelectField } from '../../ui/kit.tsx'
+import type { FitSettings } from '../fit.ts'
 import { KIND_FIELDS, STATUS_LABELS } from '../kinds.ts'
+import { FitWeightsForm } from './Fit.tsx'
 import { ImportPanel } from './ImportPanel.tsx'
 import { kindLabel, nextOpenWords, primaryRoute, statusLabel, statusTone } from './labels.ts'
-import type { Venue, VenueList } from './types.ts'
+import type { ProductOption, Venue, VenueList } from './types.ts'
 import { VenueForm } from './VenueForm.tsx'
 
 interface Filters { kind?: string; status?: string; priority?: string; product_id?: string; include_excluded?: boolean; include_archived?: boolean }
@@ -26,14 +28,18 @@ export function VenuesPage() {
   const navigate = useNavigate()
   const [query, setQuery] = useState(''), [search, setSearch] = useState('')
   const [filters, setFilters] = useState<Filters>({})
-  const [panel, setPanel] = useState<'none' | 'filters' | 'add' | 'import'>('none')
+  const [panel, setPanel] = useState<'none' | 'filters' | 'add' | 'import' | 'weights'>('none')
   // Excluded venues stay out of the list until asked for; the count under the table says how many the same view leaves out.
   const { data, error, refresh } = useLoaded(async () => {
     const view = { ...filters, ...(search ? { q: search } : {}) }
     const counted = !filters.include_excluded && !filters.status
-    const [who, list, excluded] = await Promise.all([me(), runAction<VenueList>('stump.venues.manage', { action: 'list', ...view }),
-      counted ? runAction<VenueList>('stump.venues.manage', { action: 'list', ...view, status: 'excluded' }).then(found => found.total) : Promise.resolve(0)])
-    return { me: who, list, excluded }
+    const [who, list, excluded, productList, settings] = await Promise.all([
+      me(), runAction<VenueList>('stump.venues.manage', { action: 'list', ...view }),
+      counted ? runAction<VenueList>('stump.venues.manage', { action: 'list', ...view, status: 'excluded' }).then(found => found.total) : Promise.resolve(0),
+      runAction<{ items: ProductOption[] }>('stump.brand.manage', { action: 'product_list' }),
+      runAction<FitSettings>('stump.venues.fit', { action: 'weights' }),
+    ])
+    return { me: who, list, excluded, products: productList.items, settings }
   })
   useEffect(() => { const timer = setTimeout(() => setSearch(query.trim()), 250); return () => clearTimeout(timer) }, [query])
   // ?import=1 (from first-run setup) opens the import panel; ?add=1 (from an empty Today) opens the add form.
@@ -41,7 +47,7 @@ export function VenuesPage() {
   useEffect(() => { void refresh() }, [filters, search, refresh])
   const editor = data ? ['owner', 'admin', 'editor'].includes(data.me.person.role) : false
   const owner = data?.me.person.role === 'owner'
-  const products = useMemo(() => new Map((data?.list.items ?? []).flatMap(venue => venue.products.map(item => [item.product_id, item.name ?? 'Product'] as const))), [data])
+  const products = useMemo(() => new Map(data?.products.map(product => [product.id, product.name])), [data?.products])
   const applied = Object.entries(filters).filter(([, value]) => value !== undefined && value !== false) as Array<[keyof Filters, string | boolean]>
   const empty = data && data.list.total === 0 && !data.excluded && !applied.length && !search
   const set = (name: keyof Filters, value: string | boolean | undefined) => setFilters(current => ({ ...current, [name]: value === '' ? undefined : value }))
@@ -61,6 +67,7 @@ export function VenuesPage() {
         <div className="st-toolbar" role="search">
           <div className="st-grow st-search-field"><Icon name="search" /><input className="st-search" type="search" aria-label="Search venues" placeholder="Search venues…" value={query} onChange={event => setQuery(event.target.value)} /></div>
           <button className="st-button pill outline" type="button" aria-expanded={panel === 'filters'} onClick={() => setPanel(panel === 'filters' ? 'none' : 'filters')}>Filters{applied.length ? ` (${applied.length})` : ''}</button>
+          {editor && products.size ? <button className="st-button pill outline" type="button" aria-expanded={panel === 'weights'} onClick={() => setPanel(panel === 'weights' ? 'none' : 'weights')}>Fit weights</button> : null}
           {editor ? <button className="st-button primary pill st-end" type="button" onClick={() => setPanel('add')}>+ Add venue</button> : null}
         </div>
         {applied.length ? <div className="st-chips st-applied" aria-label="Applied filters">{applied.map(([name, value]) =>
@@ -78,11 +85,12 @@ export function VenuesPage() {
           </div>
         </div> : null}
       </>}
-      {panel === 'add' ? <VenueForm onDone={venue => { setPanel('none'); void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id } }) }} onCancel={() => setPanel('none')} onImport={owner ? () => setPanel('import') : undefined} /> : null}
+      {panel === 'add' && data ? <VenueForm products={data.products} onDone={venue => { setPanel('none'); void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id } }) }} onCancel={() => setPanel('none')} onImport={owner ? () => setPanel('import') : undefined} /> : null}
       {panel === 'import' ? <ImportPanel onChanged={changed} onClose={() => setPanel('none')} /> : null}
+      {panel === 'weights' && data ? <FitWeightsForm settings={data.settings} onSaved={() => { setPanel('none'); changed() }} onCancel={() => setPanel('none')} /> : null}
       {data && !empty ? data.list.items.length ? <div className="st-table-panel"><table className="st-table st-linked">
         <thead><tr><th>Venue</th><th className="st-cell">Kind</th><th className="st-cell">Status</th><th className="st-cell">Route</th><th className="st-cell">Next open</th></tr></thead>
-        <tbody>{data.list.items.map(venue => <Row key={venue.id} venue={venue} open={() => void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id } })} />)}</tbody>
+        <tbody>{data.list.items.map(venue => <Row key={venue.id} venue={venue} productId={filters.product_id} open={() => void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id } })} />)}</tbody>
       </table></div> : <p className="st-note">No venues match.</p> : null}
       {data && !empty ? <p className="st-note">{data.list.total} {data.list.total === 1 ? 'venue' : 'venues'}
         {data.excluded ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => set('include_excluded', true)}>Show {data.excluded} excluded</button></> : null}
@@ -91,13 +99,20 @@ export function VenuesPage() {
   </HydrationUnit>
 }
 
-function Row({ venue, open }: { venue: Venue; open(): void }) {
+function Row({ venue, productId, open }: { venue: Venue; productId?: string; open(): void }) {
   const route = primaryRoute(venue), kind = kindLabel(venue.kind, venue.platform, venue.name)
+  const fit = productId ? venue.products.find(product => product.product_id === productId) :
+    venue.products.reduce<Venue['products'][number] | undefined>((best, product) => (product.ranking?.score ?? -1) > (best?.ranking?.score ?? -1) ? product : best, undefined)
   return <tr onClick={open}>
     <td>
       <Link to="/app/venues/$venueId" params={{ venueId: venue.id }} onClick={event => event.stopPropagation()}>{venue.name}</Link>
       {venue.archived ? <span className="st-chip" style={{ marginLeft: 8 }}>Archived</span> : null}
       <div className="st-rowline">{[kind, statusLabel(venue.status), route].filter(Boolean).join(' · ')}</div>
+      {venue.priority || fit?.ranking ? <div className="st-meta">
+        {venue.priority ? `${venue.priority[0]!.toUpperCase()}${venue.priority.slice(1)} priority` : null}
+        {venue.priority && fit?.ranking ? ' · ' : null}
+        {fit?.ranking ? `Fit ${fit.ranking.score}/100${!productId && fit.name ? ` for ${fit.name}` : ''}${fit.ranking.override ? ' (override)' : ''}` : null}
+      </div> : null}
     </td>
     <td className="st-cell">{kind}</td>
     <td className="st-cell"><StatusChip status={venue.status} /></td>

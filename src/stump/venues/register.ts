@@ -5,6 +5,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction } from '../actions/types.ts'
 import { inferKind } from '../lib/imports/index.ts'
 import { CONTRIBUTORS, EDITORS, READERS } from '../people/roles.ts'
+import { rankVenueProducts, type FitOverride } from './fit.ts'
 import { usage } from './limits.ts'
 import {
   KIND_FIELDS, KINDS, PRIORITIES, STATUSES, kindDetails, placeKey, priorityRank, productLinks, publicVenue, readVenue, venueHistory, venueOrRefuse,
@@ -15,8 +16,9 @@ import { refreshItems, routesFor } from './rules.ts'
 const text = (max: number) => ({ type: 'string', minLength: 1, maxLength: max })
 const optionalText = (max: number) => ({ type: ['string', 'null'], maxLength: max })
 export const venueId = { type: 'string', minLength: 1, maxLength: 80 }
+export const productId = text(80)
 // A product link reads product_id and fit; any other key a caller sends with it is ignored.
-const product = { type: 'object', required: ['product_id'], properties: { product_id: text(80), fit: { type: ['integer', 'null'], minimum: 0, maximum: 100 } } }
+const product = { type: 'object', required: ['product_id'], properties: { product_id: productId, fit: { type: ['integer', 'null'], minimum: 0, maximum: 100 } } }
 const DETAIL_TYPES = { text: optionalText(300), url: optionalText(2048), list: { type: ['array', 'null'], maxItems: 20, items: text(80) }, integer: { type: ['integer', 'null'], minimum: 0 }, number: { type: ['number', 'null'], minimum: 0 }, date: { type: ['string', 'null'], pattern: '^\\d{4}-\\d{2}-\\d{2}$' } }
 /** Every kind's own fields, also accepted at the top level of a create or update (a Slack venue's channel, a journalist's publication). */
 const DETAIL_FIELDS: Record<string, unknown> = {}
@@ -38,13 +40,22 @@ const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measur
 const clean = (value: unknown) => typeof value === 'string' ? value.trim() || null : null
 const mover = (ctx: ActionContext) => ({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now })
 
+const routeMap = (rows: VenueRow[]) => new Map(rows.map(row => [row.id, routesFor(row).routes]))
+
 /** The venue as both doors answer it, with its routes, products and next open date now. */
-export async function answer(ctx: Pick<ActionContext, 'db' | 'now'>, rows: VenueRow[]): Promise<PublicVenue[]> {
-  const links = await productLinks(ctx.db, rows.map(row => row.id))
-  const imported = new Set((await ctx.db.prepare('SELECT venue_id FROM stump_venue_imports WHERE venue_id IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(rows.map(row => row.id))).all<{ venue_id: string }>()).results.map(row => row.venue_id))
-  return Promise.all(rows.map(async row => publicVenue(row, links.get(row.id) ?? [], {
-    routes: routesFor(row).routes, next_open_at: row.shared_limit ? (await usage(ctx.db, row, ctx.now())).next_open_at : null, imported: imported.has(row.id),
+export async function answer(ctx: Pick<ActionContext, 'db' | 'now'>, rows: VenueRow[], routes = routeMap(rows), fit = rankVenueProducts(ctx.db, rows, routes, ctx.now())): Promise<PublicVenue[]> {
+  if (!rows.length) return []
+  const ids = rows.map(row => row.id)
+  const [links, rankings, imports] = await Promise.all([
+    productLinks(ctx.db, ids), fit,
+    ctx.db.prepare('SELECT venue_id FROM stump_venue_imports WHERE venue_id IN (SELECT value FROM json_each(?))')
+      .bind(JSON.stringify(ids)).all<{ venue_id: string }>(),
+  ])
+  const imported = new Set(imports.results.map(row => row.venue_id))
+  return Promise.all(rows.map(async row => publicVenue(row, (links.get(row.id) ?? []).map(link => ({
+    ...link, ranking: rankings.get(row.id)?.get(link.product_id) ?? null,
+  })), {
+    routes: routes.get(row.id) ?? [], next_open_at: row.shared_limit ? (await usage(ctx.db, row, ctx.now())).next_open_at : null, imported: imported.has(row.id),
   })))
 }
 export const one = async (ctx: ActionContext, id: string) => (await answer(ctx, [(await readVenue(ctx.db, id))!]))[0]!
@@ -90,8 +101,11 @@ async function checkProducts(ctx: ActionContext, products: Array<{ product_id: s
   if (missing) refuse('not_found', { product_id: missing })
 }
 const productStatements = (ctx: ActionContext, venueId: string, products: Array<{ product_id: string; fit?: number | null }>) => [
-  ctx.db.prepare('DELETE FROM stump_venue_products WHERE venue_id=?').bind(venueId),
-  ...products.map(item => ctx.db.prepare('INSERT INTO stump_venue_products(venue_id,product_id,fit) VALUES(?,?,?)').bind(venueId, item.product_id, item.fit ?? null)),
+  ctx.db.prepare('DELETE FROM stump_venue_products WHERE venue_id=? AND product_id NOT IN (SELECT value FROM json_each(?))')
+    .bind(venueId, JSON.stringify(products.map(item => item.product_id))),
+  ctx.db.prepare(`INSERT INTO stump_venue_products(venue_id,product_id,fit)
+    SELECT ?,json_extract(value,'$.product_id'),json_extract(value,'$.fit') FROM json_each(?) WHERE 1
+    ON CONFLICT(venue_id,product_id) DO UPDATE SET fit=excluded.fit`).bind(venueId, JSON.stringify(products)),
 ]
 
 interface Fields { kind: VenueKind; name: string; url: string | null; url_key: string; details: Record<string, unknown> }
@@ -128,7 +142,7 @@ async function insertVenue(ctx: ActionContext, args: Args, status: string) {
   return one(ctx, id)
 }
 
-const LIST_FILTERS = { kind: FIELDS.kind, status: FIELDS.status, product_id: text(80), priority: FIELDS.priority, include_excluded: { type: 'boolean' }, include_archived: { type: 'boolean' }, q: text(200) }
+const LIST_FILTERS = { kind: FIELDS.kind, status: FIELDS.status, product_id: productId, priority: FIELDS.priority, include_excluded: { type: 'boolean' }, include_archived: { type: 'boolean' }, q: text(200) }
 
 export async function listVenues(ctx: ActionContext, args: Args) {
   const where: string[] = [], values: unknown[] = []
@@ -142,9 +156,42 @@ export async function listVenues(ctx: ActionContext, args: Args) {
   // instr, not LIKE: D1 refuses a LIKE pattern over 50 bytes, and a search may be any length.
   if (typeof args.q === 'string') { where.push('(instr(lower(v.name),lower(?))>0 OR instr(lower(COALESCE(v.url,\'\')),lower(?))>0)'); values.push(args.q, args.q) }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
-  const rows = (await ctx.db.prepare(`SELECT v.* FROM stump_venues v ${clause} ORDER BY COALESCE(v.priority,0) DESC,v.name COLLATE NOCASE,v.id LIMIT 1000`).bind(...values).all<VenueRow>()).results
-  const total = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_venues v ${clause}`).bind(...values).first<{ n: number }>()
-  return { items: await answer(ctx, rows), total: total?.n ?? 0 }
+  const rows = (await ctx.db.prepare(`SELECT v.* FROM stump_venues v ${clause} ORDER BY v.name COLLATE NOCASE,v.id`).bind(...values).all<VenueRow>()).results
+  const routes = routeMap(rows)
+  const rankings = await rankVenueProducts(ctx.db, rows, routes, ctx.now())
+  const scores = new Map(rows.map(venue => {
+    const products = rankings.get(venue.id)
+    const score = typeof args.product_id === 'string' ? products?.get(args.product_id)?.score ?? -1
+      : Math.max(-1, ...[...products?.values() ?? []].map(fit => fit.score))
+    return [venue.id, score]
+  }))
+  // Stable sort keeps the name and id order for equal priority and fit.
+  rows.sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0) || scores.get(b.id)! - scores.get(a.id)!)
+  return { items: await answer(ctx, rows.slice(0, 1000), routes, Promise.resolve(rankings)), total: rows.length }
+}
+
+/** An override belongs to one linked product and carries its real actor at either door. */
+export async function changeFitOverride(ctx: ActionContext, venueId: string, productId: string, value: { score: number; reason: string } | null) {
+  const venue = await venueOrRefuse(ctx.db, venueId)
+  const link = await ctx.db.prepare('SELECT fit_override FROM stump_venue_products WHERE venue_id=? AND product_id=?')
+    .bind(venue.id, productId).first<{ fit_override: string | null }>()
+  if (!link) refuse('not_found', { venue_id: venue.id, product_id: productId })
+  if (value && !value.reason) refuse('invalid_arguments', { field: 'reason', reason: 'Give a reason for the override.' })
+  if (!value && !link.fit_override) return one(ctx, venue.id)
+  const now = ctx.now()
+  const override: FitOverride | null = value && { ...value, person_id: ctx.person.id, agent_id: ctx.agent?.id ?? null, at: new Date(now).toISOString() }
+  const action = value ? 'set_fit_override' : 'clear_fit_override'
+  const [changed] = await ctx.db.batch([
+    ctx.db.prepare(`UPDATE stump_venues SET revision=revision+1,updated_at=? WHERE id=? AND revision=?
+      AND EXISTS(SELECT 1 FROM stump_venue_products WHERE venue_id=? AND product_id=?)`)
+      .bind(now, venue.id, venue.revision, venue.id, productId),
+    ctx.db.prepare('UPDATE stump_venue_products SET fit_override=? WHERE venue_id=? AND product_id=? AND changes()=1')
+      .bind(override ? JSON.stringify(override) : null, venue.id, productId),
+    venueHistory(ctx.db, venue.id, action, mover(ctx), { product_id: productId, ...value }, true),
+  ])
+  if (!changed!.meta.changes) refuse('revision_conflict', { current_revision: (await readVenue(ctx.db, venue.id))?.revision ?? null })
+  ctx.emit(`venue.${action}`, `stump://venues/${venue.id}`, { product_id: productId })
+  return one(ctx, venue.id)
 }
 
 const target = (args: Args) => ({ kind: 'venue', id: String(args.venue_id) })

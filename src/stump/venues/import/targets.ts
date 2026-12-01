@@ -46,8 +46,8 @@ function writeVenue(row: TargetRow, value: Value): D1Sql[] {
       [value.notes, value.limit_text ? `Shared limit as the list states it: ${String(value.limit_text)}` : null].filter(Boolean).join('\n') || null, value.created_by,
       JSON.stringify(value.details ?? {}), value.audience, JSON.stringify(value.how_to_post ?? {}), JSON.stringify(value.requirements ?? {}), value.reception,
       value.why ?? null, value.reader_value ?? null),
-    sql('DELETE FROM stump_venue_products WHERE venue_id=?', id),
-    ...products.map(item => sql('INSERT INTO stump_venue_products(venue_id,product_id,fit) VALUES(?,?,NULL)', id, item.product_id)),
+    sql('DELETE FROM stump_venue_products WHERE venue_id=? AND product_id NOT IN (SELECT value FROM json_each(?))', id, JSON.stringify(products.map(item => item.product_id))),
+    ...products.map(item => sql('INSERT INTO stump_venue_products(venue_id,product_id,fit) VALUES(?,?,NULL) ON CONFLICT(venue_id,product_id) DO UPDATE SET fit=NULL', id, item.product_id)),
     sql(`INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at) VALUES(lower(hex(randomblob(16))),?,'import',?,NULL,?,${NOW})`, id, value.created_by, JSON.stringify({ source: value.namespace })),
   ]
 }

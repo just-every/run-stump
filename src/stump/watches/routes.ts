@@ -44,12 +44,31 @@ export function venueRoutes(rulesJson: string): Route[] {
  * Every finding can also be dismissed.
  */
 export function routesFor(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>): FindingRoutes {
-  const place = homes(finding)
-  const venue = venues.find(row => place.exact.includes(canonicalUrl(row.url ?? '')) || (row.url_key !== null && place.exact.includes(row.url_key)))
-    ?? venues.find(row => { const host = hostOf(row.url); return host !== null && place.hosts.includes(host) })
+  const venue = findingVenue(venues, finding)
   const open: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
   const routes: Route[] = [...open, 'dismiss']
   return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }
+}
+
+/** Attribute a finding to the most specific recorded place, even on a shared host. */
+export function findingVenue(venues: readonly VenueRow[], finding: Pick<Finding, 'source' | 'source_ref' | 'url'>) {
+  const place = homes(finding)
+  const exact = venues.find(row => row.url && place.exact.includes(canonicalUrl(row.url)))
+  if (exact) return exact
+  const address = parseHttpUrl(finding.url)
+  const addressHost = hostOf(finding.url)
+  let closest: VenueRow | undefined, length = -1
+  for (const venue of venues) {
+    const url = venue.url ? parseHttpUrl(venue.url) : null
+    const host = hostOf(venue.url)
+    if (!url || !host || !place.hosts.includes(host)) continue
+    const path = url.pathname.replace(/\/+$/, '')
+    if (path.length <= length) continue
+    if (path && (addressHost !== host || !address || (address.pathname !== path && !address.pathname.startsWith(`${path}/`)))) continue
+    closest = venue
+    length = path.length
+  }
+  return closest
 }
 
 /** The venues a finding can live in: every one not archived or excluded, in priority order. */

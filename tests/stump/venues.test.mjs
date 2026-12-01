@@ -4,7 +4,21 @@ import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
 
 let app
-before(async () => { app = await stump() })
+const fitHost = 'https://fit-venues.example.test'
+const fitFeeds = 'https://fit-feeds.example.test'
+function fitEdge(request) {
+  if (![fitFeeds + '/clinics.xml', fitFeeds + '/scheduling.xml'].includes(request.url)) return null
+  const now = Date.now()
+  const clinics = request.url.endsWith('/clinics.xml')
+  const rows = clinics
+    ? [['alpha/one', 1], ['alpha/two', 2], ['alpha/three', 3], ['alpha/four', 4], ['alpha/old', 45], ['alphabet/wrong-place', 1]]
+    : [['beta/scheduling', 1]]
+  const items = rows.map(([path, age]) => `<item><title>Clinic operations at ${path}</title><link>${fitHost}/${path}</link>
+    <guid>${path}</guid><pubDate>${new Date(now - age * 86_400_000).toUTCString()}</pubDate><description>A practical question about clinic operations.</description></item>`)
+  return new Response(`<rss version="2.0"><channel><title>Clinic board</title><link>${fitHost}</link><description>Clinic board</description>${items.join('')}</channel></rss>`,
+    { headers: { 'content-type': 'application/rss+xml' } })
+}
+before(async () => { app = await stump({ edge: fitEdge }) })
 after(() => app?.stop())
 
 const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
@@ -226,4 +240,87 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   assert.deepEqual([fromCsv.body.summary.venues, fromCsv.body.summary.entries, fromCsv.body.summary.excluded], [2, 1, 1])
   await apply('venues-csv', fromCsv.body)
   assert.deepEqual((await ours()).map(venue => [venue.name, venue.kind, venue.status]).sort(), venues.map(venue => [venue.name, venue.kind, venue.status]).sort())
+})
+
+test('venue fit ranks by priority and product, explains the scores, and clears an override against live weights', async () => {
+  const owner = await app.owner()
+  const ok = async promise => { const answer = await promise; assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
+  const act = (tool, args, who = 'owner') => app.action(who, `stump.${tool}`, args)
+  const fit = (args, who) => act('venues.fit', args, who)
+  const makeProduct = (name, audience) => ok(act('brand.manage', { action: 'product_create', name, audience }))
+  const clinics = await makeProduct('Clinic Desktop', 'Clinics, nurses and managers')
+  const scheduling = await makeProduct('Scheduling Desk', 'Scheduling')
+  const products = [{ product_id: clinics.id }, { product_id: scheduling.id }]
+  const makeVenue = (path, name, audience, priority, linked = products) =>
+    ok(manage('owner', { action: 'create', kind: 'forum', name: `Venue fit ${name}`, url: `${fitHost}/${path}`, audience, priority, products: linked }))
+  const a = await makeVenue('alpha', 'Zebra', 'Clinics nurses managers', 'high')
+  const b = await makeVenue('beta', 'Atlas', 'Clinics scheduling', 'high')
+  const top = await makeVenue('top', 'Top', 'Designers', 'top', [products[0]])
+  const setRules = (venue, rules) => ok(act('venues.rules', { action: 'set', venue_id: venue.id, rules }))
+  await setRules(top, { ai_text: { value: 'banned' } })
+  await ok(act('team.manage', { action: 'update', person_id: owner.id, connection: 'founder' }))
+  async function post(venue, text) {
+    await ok(act('venues.members', { action: 'add', venue_id: venue.id, person_id: owner.id, handle: 'clinic-owner' }))
+    const handoff = await ok(act('handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: owner.id,
+      product_id: clinics.id, due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire' }))
+    return ok(act('handoffs.check_link', { action: 'record', handoff_id: handoff.id, url: `${venue.url}/post`, own_words: text }))
+  }
+  const removed = await post(a, 'Here are three ways to organise the waiting room.')
+  await ok(act('ledger.correct', { action: 'mark_removed', entry_id: removed.ledger_id, reason: 'Moderators took the post down.' }))
+  await post(b, 'This is how we keep the phone line free during the afternoon.')
+  await setRules(b, { posting: { value: 'company_account' } })
+  const watch = (name, product, feed) => ok(act('watches.manage', { action: 'create', name, product_ids: [product.id],
+    terms: { any: ['clinic operations'] }, sources: [{ kind: 'rss', url: `${fitFeeds}/${feed}.xml` }] }))
+  await watch('Clinic discussions', clinics, 'clinics')
+  await watch('Clinic discussions mirror', clinics, 'clinics')
+  await watch('Scheduling discussions', scheduling, 'scheduling')
+  const list = product => ok(manage('owner', { action: 'list', product_id: product.id, q: 'Venue fit' }))
+  const rank = (venue, product = clinics) => venue.products.find(link => link.product_id === product.id).ranking
+  const scores = (result, product = clinics) => result.items.map(venue => [venue.id, rank(venue, product).score])
+
+  const initial = await list(clinics)
+  assert.deepEqual(scores(initial), [[top.id, 22.5], [a.id, 62.5], [b.id, 58.33]])
+  assert.deepEqual(scores(await list(scheduling), scheduling), [[b.id, 67.5], [a.id, 30]])
+  assert.deepEqual(rank(initial.items[1]).factors.map(({ factor, score, weight, contribution }) => [factor, score, weight, contribution]), [
+    ['audience_match', 100, 1, 25], ['allowed_route', 70, 1, 17.5], ['past_reception', 0, 1, 0], ['recent_findings', 80, 1, 20],
+  ])
+
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Venue ranking agent' })).body
+  const mcp = async (tool, args) => {
+    const answer = await app.mcp(token, `stump.${tool}`, args)
+    assert.equal(answer.error, null, JSON.stringify(answer.error))
+    return answer.result.structuredContent
+  }
+  const target = { venue_id: a.id, product_id: clinics.id }
+  const override = { action: 'set_override', ...target, score: 95, reason: 'The forum invited us to its next discussion.' }
+  assert.equal((await fit({ ...override, reason: '  ' })).body.field, 'reason')
+  assert.equal((await fit({ ...override, product_id: 'unlinked-product' })).body.code, 'not_found')
+  const edited = await mcp('venues.fit', override)
+  assert.deepEqual(rank(edited).override, { score: 95, reason: override.reason, person_id: owner.id,
+    agent_id: rank(edited).override.agent_id, display_name: owner.display_name, at: rank(edited).override.at })
+  assert.ok(rank(edited).override.agent_id && Number.isFinite(Date.parse(rank(edited).override.at)))
+  assert.equal(rank(edited).computed_score, 62.5)
+  assert.equal(rank(await ok(manage('owner', { action: 'update', venue_id: a.id, products }))).override.score, 95)
+
+  const settings = await ok(fit({ action: 'weights' }))
+  const weights = { ...settings.weights, allowed_route: 3 }
+  assert.equal((await fit({ action: 'set_weights', weights: Object.fromEntries(Object.keys(weights).map(key => [key, 0])) })).body.field, 'weights')
+  const viewer = app.email('fit-viewer')
+  await ok(act('team.manage', { action: 'invite', email: viewer, display_name: 'Fit viewer', connection: 'employee', role: 'viewer' }))
+  assert.equal(await app.signIn('fit-viewer', viewer), 303)
+  assert.equal((await fit({ action: 'clear_override', ...target }, 'fit-viewer')).body.code, 'forbidden')
+  assert.equal((await fit({ action: 'set_weights', weights }, 'fit-viewer')).body.code, 'forbidden')
+  await ok(fit({ action: 'set_weights', weights, expected_revision: settings.revision }))
+  assert.deepEqual(await mcp('venues.fit', { action: 'weights' }), { weights, revision: settings.revision + 1 })
+
+  const overridden = await mcp('venues.manage', { action: 'list', product_id: clinics.id, q: 'Venue fit' })
+  assert.deepEqual(scores(overridden), [[top.id, 28.33], [a.id, 95], [b.id, 72.22]])
+  assert.equal(rank(overridden.items[1]).computed_score, 65)
+  assert.equal(rank(overridden.items[1]).factors.find(factor => factor.factor === 'allowed_route').contribution, 35)
+  const cleared = await ok(fit({ action: 'clear_override', ...target }))
+  assert.deepEqual([rank(cleared).score, rank(cleared).override], [65, null])
+  assert.deepEqual(scores(await list(clinics)), [[top.id, 28.33], [b.id, 72.22], [a.id, 65]])
+  assert.deepEqual(scores(await list(scheduling), scheduling), [[b.id, 78.33], [a.id, 43.33]])
+  await ok(fit({ action: 'set_weights', weights: settings.weights }))
 })

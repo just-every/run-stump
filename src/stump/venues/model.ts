@@ -3,6 +3,7 @@
 import { foldName, normalizeVenueUrl, VENUE_KINDS, VENUE_STATUSES } from '../lib/imports/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import { KIND_FIELDS } from './kinds.ts'
+import type { FitRanking } from './fit.ts'
 
 export const KINDS = VENUE_KINDS
 export type VenueKind = typeof KINDS[number]
@@ -98,7 +99,7 @@ export async function venueOrRefuse(db: D1Database, id: unknown): Promise<VenueR
   return venue
 }
 
-export interface ProductLink { product_id: string; name: string | null; fit: number | null; items: number }
+interface ProductLink { product_id: string; name: string | null; fit: number | null; items: number }
 
 /** Each venue's products with their fit and the items aimed at the venue for that product, in three reads for any number of venues. */
 export async function productLinks(db: D1Database, ids: string[]): Promise<Map<string, ProductLink[]>> {
@@ -115,7 +116,7 @@ export async function productLinks(db: D1Database, ids: string[]): Promise<Map<s
 }
 
 /** The venue as both doors answer it. Routes and the next open date are computed by the caller. */
-export function publicVenue(row: VenueRow, products: ProductLink[], computed: { routes: string[]; next_open_at: string | null; imported: boolean }) {
+export function publicVenue(row: VenueRow, products: Array<ProductLink & { ranking: FitRanking | null }>, computed: { routes: string[]; next_open_at: string | null; imported: boolean }) {
   const details = json<Record<string, unknown>>(row.details, {})
   return {
     // The kind's own fields read back under the names a create takes (a podcast's topics and guest_intake), and under details.
@@ -132,7 +133,8 @@ export function publicVenue(row: VenueRow, products: ProductLink[], computed: { 
 export type PublicVenue = ReturnType<typeof publicVenue>
 
 /** One history row for a venue change, with who made it. */
-export function venueHistory(db: D1Database, venueId: string, action: string, actor: { person: { id: string } | null; agent: { id: string } | null; now(): number }, detail: Record<string, unknown> = {}) {
-  return db.prepare('INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at) VALUES(?,?,?,?,?,?,?)')
+export function venueHistory(db: D1Database, venueId: string, action: string, actor: { person: { id: string } | null; agent: { id: string } | null; now(): number }, detail: Record<string, unknown> = {}, afterChange = false) {
+  return db.prepare(`INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at)
+    ${afterChange ? 'SELECT ?,?,?,?,?,?,? WHERE changes()=1' : 'VALUES(?,?,?,?,?,?,?)'}`)
     .bind(crypto.randomUUID(), venueId, action, actor.person?.id ?? null, actor.agent?.id ?? null, JSON.stringify(detail), actor.now())
 }

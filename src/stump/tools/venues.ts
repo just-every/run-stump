@@ -2,10 +2,11 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
+import { FIT_FACTORS, fitSettings, setFitWeights, type FitWeights } from '../venues/fit.ts'
 import { holdOverLimit, usage } from '../venues/limits.ts'
 import { eligibility, memberOf, type MemberRow } from '../venues/members.ts'
 import { PERIODS, readVenue, rulesOf, venueHistory, venueOrRefuse, type VenueRow } from '../venues/model.ts'
-import { answer, manageActions, venueId } from '../venues/register.ts'
+import { answer, changeFitOverride, manageActions, productId, venueId } from '../venues/register.ts'
 import { mergeRules, refreshItems, routesFor, ruleChanges, RULES_SCHEMA } from '../venues/rules.ts'
 
 // The venue register (STUMP-VENUE-001 to -006): records, rules and routes,
@@ -88,10 +89,37 @@ export const venueTools: StumpTool[] = [{
     },
   },
 }, {
-  name: 'stump.venues.fit', title: 'Set a venue\'s shared limit',
-  description: 'Set how often the company as a whole may post at a venue, across every person and product (one post a week, say), and read how much of it is used and when the next post is allowed.',
+  name: 'stump.venues.fit', title: 'Manage venue fit and shared limits',
+  description: 'Read or change the company\'s fit weights, set or clear a reasoned fit override for a venue and product, and manage how often the company may post at a venue. Use stump.venues.manage list or get to read ranked fit and its weighted breakdown.',
   scope: 'stump:venues', classes: ['standard'], clauses: ['STUMP-VENUE-003'],
   actions: {
+    weights: {
+      roles: READERS, read: true,
+      classify: () => standard(0),
+      run: (_args, ctx) => fitSettings(ctx.db),
+    },
+    set_weights: {
+      roles: EDITORS, required: ['weights'],
+      properties: { weights: { type: 'object', additionalProperties: false, required: [...FIT_FACTORS],
+        properties: Object.fromEntries(FIT_FACTORS.map(factor => [factor, { type: 'integer', minimum: 0, maximum: 100 }])) } },
+      classify: () => standard(),
+      revision: async (_args, ctx) => (await fitSettings(ctx.db)).revision,
+      run: (args, ctx) => setFitWeights(ctx, args.weights as FitWeights),
+    },
+    set_override: {
+      roles: EDITORS, required: ['venue_id', 'product_id', 'score', 'reason'],
+      properties: { venue_id: venueId, product_id: productId, score: { type: 'number', minimum: 0, maximum: 100 },
+        reason: { type: 'string', minLength: 1, maxLength: 1000 } },
+      classify: () => standard(), summary, target, revision,
+      run: (args, ctx) => changeFitOverride(ctx, String(args.venue_id), String(args.product_id), {
+        score: Number(args.score), reason: String(args.reason).trim(),
+      }),
+    },
+    clear_override: {
+      roles: EDITORS, required: ['venue_id', 'product_id'], properties: { venue_id: venueId, product_id: productId },
+      classify: () => standard(), summary, target, revision,
+      run: (args, ctx) => changeFitOverride(ctx, String(args.venue_id), String(args.product_id), null),
+    },
     set_limit: {
       roles: EDITORS, required: ['venue_id', 'limit'],
       properties: { venue_id: venueId, limit: { type: ['object', 'null'], additionalProperties: false, required: ['posts', 'per'], properties: { posts: { type: 'integer', minimum: 1, maximum: 1000 }, per: { enum: [...PERIODS] }, text: { type: ['string', 'null'], maxLength: 300 } } } },

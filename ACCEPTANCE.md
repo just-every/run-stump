@@ -68,8 +68,8 @@ Core · published · **partial** · From new · Rules D-3
 6. Cancelling a scheduled item frees its place in the limit at once.
 7. Counts read back the same after a reload and after a restore.
 
-**Evidence.** `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A07
-**Gap.** Fit scores from weighted factors, overrides and the fit fixture (points 1 to 3) are not built. Hand-offs sharing the limit (5) and counts after a restore (7) are built and not proven.
+**Evidence.** `tests/stump/venues.test.mjs` "venue fit ranks by priority and product, explains the scores, and clears an override against live weights" (1–3, person API and MCP) and "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A07
+**Gap.** Hand-offs sharing the limit (5) and counts after a restore (7) are built and not proven.
 
 #### STUMP-VENUE-004 — Venue list import
 
