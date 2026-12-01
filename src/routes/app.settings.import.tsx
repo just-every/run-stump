@@ -8,7 +8,7 @@ import { useLoaded } from '../stump/ui/kit.tsx'
 export const Route = createFileRoute('/app/settings/import')({ component: ImportPage })
 
 /** Settings · Import: bring the company's history from the tool it used before. The owner imports. */
-function ImportPage() {
+export function ImportPage() {
   const { data, error } = useLoaded(async () => (await me()).person.role === 'owner')
   return <HydrationUnit>
     <section className="st-page" aria-labelledby="import-title">

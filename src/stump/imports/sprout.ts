@@ -12,6 +12,7 @@ const nameOf = (post: SproutPost) => post.text.trim().slice(0, 80) || `${post.pr
 export function sproutSource(db: D1Database) {
   let failure: string | null = null
   let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
+  let omittedColumns: string[] = []
   const released = new Set<string>()
   const mapped = new Map<string, SproutPost>()
   const existing: Array<{ kind: 'entry'; source_id: string; id: string; name: string; reason: string }> = []
@@ -44,6 +45,7 @@ export function sproutSource(db: D1Database) {
       }
       const { results } = await db.prepare('SELECT entry_id FROM stump_sprout_imports WHERE released=1').all<{ entry_id: string }>()
       for (const row of results) released.add(row.entry_id)
+      omittedColumns = report.omittedColumns
       rejected = report.rejected.map(row => ({ kind: REJECTED_KIND, sourceId: `line-${row.line}`, reason: row.reason }))
       return [
         ...report.posts.map(post => ({ kind: SPROUT_KIND, sourceId: postId(post), payload: { ...post } })),
@@ -76,5 +78,15 @@ export function sproutSource(db: D1Database) {
     })
   }
 
-  return { source, failure: () => failure, rejected: () => rejected, existing: () => existing, changes, summary: () => null }
+  function preview(additions: Array<{ sourceId: string }>) {
+    return {
+      omittedColumns,
+      newPosts: additions.slice(0, 25).flatMap(({ sourceId }) => {
+        const post = mapped.get(sourceId)
+        return post ? [{ id: sourceId, name: nameOf(post), by: sproutBy(post), date: new Date(post.posted_at).toISOString(), metrics: post.metrics }] : []
+      }),
+    }
+  }
+
+  return { source, preview, failure: () => failure, rejected: () => rejected, existing: () => existing, changes, summary: () => null }
 }

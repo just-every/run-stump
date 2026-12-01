@@ -2,6 +2,7 @@ import { parseCsv } from './csv.ts'
 import { parseHttpUrl } from './url.ts'
 
 const REQUIRED = ['Date', 'Post ID', 'Network', 'Profile', 'Link', 'Post']
+const STATUS_COLUMNS = ['Published Status', 'Post Status', 'Status']
 const NETWORKS = new Map([
   ['x', 'x'], ['twitter', 'x'], ['x (twitter)', 'x'], ['linkedin', 'linkedin'],
   ['facebook', 'facebook'], ['instagram', 'instagram'], ['pinterest', 'pinterest'],
@@ -11,10 +12,27 @@ const COUNTS = new Map([
   ['Impressions', 'impressions'], ['Organic Impressions', 'organic_impressions'], ['Paid Impressions', 'paid_impressions'],
   ['Reach', 'reach'], ['Organic Reach', 'organic_reach'], ['Paid Reach', 'paid_reach'], ['Potential Reach', 'potential_reach'],
   ['Engagements', 'engagements'], ['Reactions', 'reactions'], ['Likes', 'likes'], ['Comments', 'comments'],
+  ['Dislikes', 'dislikes'], ['Love Reactions', 'love_reactions'], ['Haha Reactions', 'haha_reactions'],
+  ['Wow Reactions', 'wow_reactions'], ['Sad Reactions', 'sad_reactions'], ['Angry Reactions', 'angry_reactions'],
   ['Shares', 'shares'], ['Saves', 'saves'], ['Post Link Clicks', 'link_clicks'], ['Other Post Clicks', 'other_post_clicks'],
   ['Post Clicks (All)', 'post_clicks'], ['Other Engagements', 'other_engagements'], ['Video Views', 'video_views'],
   ['Organic Video Views', 'organic_video_views'], ['Paid Video Views', 'paid_video_views'],
+  ['Negative Feedback', 'negative_feedback'], ['Subscribers Gained from Video', 'subscribers_gained_from_video'],
+  ['Card Clicks', 'card_clicks'], ['Partial Video Views', 'partial_video_views'],
+  ['Organic Partial Video Views', 'organic_partial_video_views'], ['Paid Partial Video Views', 'paid_partial_video_views'],
+  ['Full Video Views', 'full_video_views'], ['Organic Full Video Views', 'organic_full_video_views'],
+  ['Paid Full Video Views', 'paid_full_video_views'], ['Story Taps Back', 'story_taps_back'],
+  ['Story Taps Forward', 'story_taps_forward'], ['Story Exits', 'story_exits'],
+  ['Video Added to Playlists', 'video_added_to_playlists'], ['Subscribers Lost from Video', 'subscribers_lost_from_video'],
+  ['Video Removed from Playlists', 'video_removed_from_playlists'], ['SproutLink Clicks', 'sproutlink_clicks'],
+  ['Advocacy Shares', 'advocacy_shares'], ['Advocacy Potential Reach', 'advocacy_potential_reach'],
+  ['Advocacy Engagements', 'advocacy_engagements'], ['Advocacy Story Views', 'advocacy_story_views'], ['Advocacy Likes', 'advocacy_likes'],
 ])
+const RATE = 'Engagement Rate (per impression)'
+const RATE_KEY = 'engagement_rate_per_impression'
+const SAVED_COLUMNS = new Set([...REQUIRED, 'Sent by', RATE, ...COUNTS.keys()].map(name => name.toLowerCase()))
+const NON_PUBLIC = /\b(?:unpublished|dark|scheduled|queued|draft|failed|deleted)\b/i
+const NOT_A_POST = /\bstory\b|\bad\b/i
 
 export interface SproutPost {
   network: string
@@ -56,22 +74,36 @@ function count(value: string): number | null {
   return Number.isSafeInteger(number) ? number : null
 }
 
+function percentage(value: string): number | null {
+  if (!/^(?:\d+|\d{1,3}(?:,\d{3})+)(?:\.\d+)?\s*%?$/.test(value)) return null
+  const number = Number(value.replace(/[,\s%]/g, ''))
+  return Number.isFinite(number) ? number : null
+}
+
 export function readSproutReport(text: string, maxRows: number) {
   const table = parseCsv(text, maxRows)
   // Sprout can include the report date range and active filters above the table.
   const records = [{ line: 1, cells: table.header }, ...table.rows]
-  const headerIndex = records.findIndex(row => REQUIRED.every(name => row.cells.some(cell => cell.trim() === name)))
+  const headerIndex = records.findIndex(row => {
+    const names = new Set(row.cells.map(cell => cell.trim().toLowerCase()))
+    return REQUIRED.every(name => names.has(name.toLowerCase()))
+  })
   if (headerIndex < 0) throw new Error('Choose the Post Performance CSV with Date, Post ID, Network, Profile, Link and Post columns.')
+  const filter = records.slice(0, headerIndex).find(row => row.cells[0]?.trim().toLowerCase() === 'published status')
+  if (filter?.cells.slice(1).some(value => NON_PUBLIC.test(value))) {
+    throw new Error('Export the report with Published Status set to Published. This file includes unpublished posts.')
+  }
   const header = records[headerIndex]!.cells.map(cell => cell.trim())
-  const columns = new Map(header.map((name, index) => [name, index]))
+  const columns = new Map(header.map((name, index) => [name.toLowerCase(), index]))
   if (columns.size !== header.length) throw new Error('The report repeats a column name.')
-  const metricColumns = Array.from(COUNTS).filter(([name]) => columns.has(name))
+  const column = (name: string) => columns.get(name.toLowerCase()) ?? -1
+  const metricColumns = Array.from(COUNTS).filter(([name]) => column(name) >= 0)
   const posts: SproutPost[] = []
   const rejected: Array<{ line: number; reason: string }> = []
   const seen = new Set<string>()
   for (const { line, cells } of records.slice(headerIndex + 1)) {
     if (cells.every(cell => !cell.trim())) continue
-    const get = (name: string) => cells[columns.get(name) ?? -1]?.trim() ?? ''
+    const get = (name: string) => cells[column(name)]?.trim() ?? ''
     const reject = (reason: string) => rejected.push({ line, reason: `Line ${line}: ${reason}` })
     const network = NETWORKS.get(get('Network').toLowerCase())
     const network_id = get('Post ID'), profile = get('Profile')
@@ -80,9 +112,13 @@ export function readSproutReport(text: string, maxRows: number) {
     if (cells.length !== header.length) { reject('Wrong number of CSV columns.'); continue }
     if (!network_id || !profile) { reject('Post ID and Profile are required.'); continue }
     if (!network) { reject('Unknown or unsupported Network.'); continue }
+    const postType = get('Post Type')
+    if (NON_PUBLIC.test(postType) || STATUS_COLUMNS.some(name => NON_PUBLIC.test(get(name)))) {
+      reject('Only published posts can be brought into Ledger.'); continue
+    }
     if (posted_at === null) { reject('Missing or invalid publication Date.'); continue }
     if (link && (!url || url.username || url.password)) { reject('Link must be a web URL without a username or password.'); continue }
-    if (/story|(?:^|\s)ad(?:\s|$)|unpublished/i.test(get('Post Type'))) { reject('Stories, ad posts and unpublished posts are outside published post history.'); continue }
+    if (NOT_A_POST.test(postType)) { reject('Stories and ad posts are outside this import.'); continue }
     const key = JSON.stringify([network, network_id])
     if (seen.has(key)) { reject('Duplicate Post ID on this network. The first valid row is used.'); continue }
     const metrics: Record<string, number> = {}
@@ -95,9 +131,18 @@ export function readSproutReport(text: string, maxRows: number) {
       else metrics[field] = number
     }
     if (invalid.length) { reject(`Invalid count in ${invalid.join(', ')}. Correct the row and export it again.`); continue }
+    const rate = get(RATE)
+    if (rate && !/^(?:N\/A|[-–—])$/i.test(rate)) {
+      const number = percentage(rate)
+      if (number === null) { reject(`Invalid percentage in ${RATE}. Correct the row and export it again.`); continue }
+      metrics[RATE_KEY] = number
+    }
     seen.add(key)
     posts.push({ network, network_id, profile, author: get('Sent by') || null, url: url?.href ?? null,
-      text: cells[columns.get('Post')!]!, posted_at, metrics })
+      text: cells[column('Post')]!, posted_at, metrics })
   }
-  return { posts, rejected }
+  // Post type and status classify rows. Other metadata and unknown columns
+  // have no Ledger field. Report their names without keeping a second copy.
+  const omittedColumns = header.flatMap((name, index) => SAVED_COLUMNS.has(name.toLowerCase()) ? [] : [name || `Unnamed column ${index + 1}`])
+  return { posts, rejected, omittedColumns }
 }

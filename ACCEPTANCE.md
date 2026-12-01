@@ -2165,7 +2165,7 @@ Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 3. Running the import again changes nothing.
 
 **Evidence.** `tests/stump/sprout-import.test.mjs`
-**Gap.** Post Performance CSV brings published posts and metrics into Ledger through review, apply and Undo. Scheduled posts and other export types remain pending.
+**Gap.** Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending.
 
 #### STUMP-IMPORT-008 — Common Room
 

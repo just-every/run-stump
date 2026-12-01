@@ -46,6 +46,11 @@ test('a Sprout Post Performance report is reviewed, applied, reconciled, re-impo
   await app.owner()
 
   assert.equal((await door(app, 'status', {}, 'signed-out')).status, 401)
+  assert.equal((await app.request('owner', '/app/import')).status, 200)
+  const wrongOrigin = await app.request('owner', `/api/operator/import/status?source=${source}`, {
+    method: 'POST', body: '{}', headers: { origin: 'https://other-company.example' },
+  })
+  assert.equal(wrongOrigin.status, 403)
   const email = app.email('sprout-editor')
   const invite = await app.action('owner', 'stump.team.manage', {
     action: 'invite', email, display_name: 'Juniper Editor', role: 'editor', connection: 'employee',
@@ -61,6 +66,8 @@ test('a Sprout Post Performance report is reviewed, applied, reconciled, re-impo
   const first = await plan(app, fixture)
   assert.equal(first.summary.created, 9)
   assert.equal(first.rejected.length, 6)
+  assert.deepEqual(first.omittedColumns, ['Post Type', 'Content Type', 'Linked Content', 'Tags'])
+  assert.ok(first.newPosts.some(row => row.by === 'Maya Chen · Juniper Tools · Sprout Social' && row.metrics.impressions === 1204))
   for (const reason of [/Duplicate Post ID/, /invalid publication Date/, /Post ID and Profile/, /web URL/, /Invalid count/, /Stories/]) {
     assert.ok(first.rejected.some(row => reason.test(row.reason) && /^Line \d+:/.test(row.reason)), String(reason))
   }
@@ -91,6 +98,9 @@ test('a Sprout Post Performance report is reviewed, applied, reconciled, re-impo
 
   const report = await door(app, 'reconcile', { planId: first.planId })
   assert.equal(report.status, 200, JSON.stringify(report.body))
+  assert.equal(report.body.ok, true)
+  assert.equal(report.body.counts.nativeTargets, 9)
+  assert.equal(report.body.counts.explained, 6)
   const again = await plan(app, fixture)
   assert.equal(again.applied, true)
   assert.equal(again.planId, first.planId)
@@ -117,6 +127,35 @@ test('a Sprout Post Performance report is reviewed, applied, reconciled, re-impo
   assert.deepEqual(afterUndo.existing.map(row => row.id), [launch.id])
   await finish(app, 'apply', afterUndo, 'completed')
   assert.equal((await ledger(app)).find(row => row.id === launch.id).versions.at(-1).note, 'Verified against the original.')
+})
+
+test('an All Metrics CSV keeps documented metrics and explains unsaved fields and nonpublished rows', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+
+  const header = 'Date,Post ID,Network,Profile,Link,Post,Published Status,Engagement Rate (Per Impression),Dislikes,Full Video Views,Advocacy Story Views,Collaboration Type,Custom Column'
+  const published = '11/18/2026,abc123,YouTube,Juniper Tools,https://www.youtube.com/watch?v=abc123,Release video,Published,2.75%,5,900,0,Standard,example'
+  const scheduled = '11/18/2026,def456,YouTube,Juniper Tools,,Queued video,Scheduled,,,,,Standard,'
+  const report = await plan(app, Buffer.from([header, published, scheduled].join('\r\n')))
+  const metrics = { engagement_rate_per_impression: 2.75, dislikes: 5, full_video_views: 900, advocacy_story_views: 0 }
+  assert.equal(report.summary.created, 1)
+  assert.deepEqual(report.omittedColumns, ['Published Status', 'Collaboration Type', 'Custom Column'])
+  assert.match(report.rejected[0].reason, /Line 3: Only published posts/)
+  assert.deepEqual(report.newPosts[0].metrics, metrics)
+  await finish(app, 'apply', report, 'completed')
+  assert.deepEqual((await ledger(app)).map(row => row.results.values), [metrics])
+  const exported = await app.action('owner', 'stump.ledger.search', { action: 'export_csv', network: 'youtube' })
+  assert.equal(exported.status, 200)
+  assert.match(exported.body.result.csv, /versions,results\n/)
+  assert.match(exported.body.result.csv, /""engagement_rate_per_impression"":2\.75/)
+
+  const dark = await door(app, 'plan', { uploadId: await upload(app, Buffer.from(
+    ['Published Status,Unpublished', header, published.replace(',Published,', ',,,')].join('\n'),
+  )) })
+  assert.equal(dark.body.error, 'source_raw_reader_failed')
+  assert.match(dark.body.details.reason, /Published Status set to Published/)
+  assert.equal((await ledger(app)).length, 1)
 })
 
 test('Sprout upload and plan IDs and Ledger entries stay with the company installation', async t => {

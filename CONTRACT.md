@@ -2805,7 +2805,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
 | `STUMP-IMPORT-003` | Hootsuite | target | missing | | Not built: no Hootsuite import. |
 | `STUMP-IMPORT-004` | Postiz | target | missing | | Not built: no Postiz import. |
-| `STUMP-IMPORT-005` | Sprout Social | target | partial | `tests/stump/sprout-import.test.mjs` | Post Performance CSV brings published posts and metrics into Ledger through review, apply and Undo. Scheduled posts and other export types remain pending. |
+| `STUMP-IMPORT-005` | Sprout Social | target | partial | `tests/stump/sprout-import.test.mjs` | Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending. |
 | `STUMP-IMPORT-008` | Common Room | target | missing | | Not built: no Common Room import. |
 | `STUMP-IMPORT-009` | Blotato | target | missing | | Not built: no Blotato import. |
 | `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
