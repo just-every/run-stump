@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
+import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
@@ -423,6 +424,9 @@ function VariantCard({ variant, claims, select, onSelected, onSave }: { variant:
         <Marked text={text} network={variant.network} limit={over ? variant.count!.limit : null} claims={text === variant.text ? claims : []} />
         <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={!!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
+    </div>
+    <div className="st-variant-review">
+      <HydrationUnit><ReviewLinks itemId={variant.item_id} revision={variant.revision} /></HydrationUnit>
     </div>
   </article>
 }

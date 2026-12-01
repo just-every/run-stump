@@ -11,6 +11,7 @@ import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
 import { itemRecord, parse, type Row } from './records.ts'
+import { reviewEvents, reviewEventViews } from './review-links.ts'
 
 export const NOT_EDITABLE: readonly ItemState[] = ['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled']
 
@@ -46,10 +47,12 @@ export async function storeCheck(ctx: Pick<ActionContext, 'db' | 'now'>, row: Ro
 }
 
 /** Contributors write their own items; editors and above write anyone's. */
+export function canWriteItem(ctx: Pick<ActionContext, 'person'>, personId: unknown) {
+  return ['owner', 'admin', 'editor'].includes(ctx.person.role) || ctx.person.role === 'contributor' && personId === ctx.person.id
+}
+
 export function mayWrite(ctx: Pick<ActionContext, 'person'>, personId: unknown) {
-  if (['owner', 'admin', 'editor'].includes(ctx.person.role)) return
-  if (ctx.person.role === 'contributor' && personId === ctx.person.id) return
-  refuse('forbidden', { role: ctx.person.role, person_id: String(personId) })
+  if (!canWriteItem(ctx, personId)) refuse('forbidden', { role: ctx.person.role, person_id: String(personId) })
 }
 
 /** The state an item moves to after a check: held while it nearly repeats something or its venue's rules hold it, back to draft once rewritten. */
@@ -161,17 +164,21 @@ export async function saveItem(ctx: ActionContext, row: Row, next: SaveNext, rea
 
 /** An item with its history and media, as get answers it. */
 export async function itemView(db: D1Database, id: string) {
-  const [items, history, media, revisions] = await db.batch([
+  const [items, history, media, revisions, reviews] = await db.batch([
     db.prepare('SELECT * FROM stump_items WHERE id=?').bind(id),
     db.prepare('SELECT from_state,to_state,person_id,agent_id,reason,at FROM stump_item_history WHERE item_id=? ORDER BY at,id').bind(id),
     db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
     db.prepare('SELECT revision,saved_by,agent_id,at FROM stump_item_revisions WHERE item_id=? ORDER BY revision').bind(id),
+    reviewEvents(db, id),
   ])
   const row = (items!.results as Row[])[0]
   if (!row) refuse('not_found', { item_id: id })
   return {
     ...itemRecord(row),
-    history: (history!.results as Row[]).map(entry => ({ from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id, reason: entry.reason, at: new Date(Number(entry.at)).toISOString() })),
+    history: [
+      ...(history!.results as Row[]).map(entry => ({ from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id, reason: entry.reason, at: new Date(Number(entry.at)).toISOString() })),
+      ...reviewEventViews(reviews!.results as Parameters<typeof reviewEventViews>[0]),
+    ].sort((left, right) => left.at.localeCompare(right.at)),
     media: media!.results,
     revisions: (revisions!.results as Row[]).map(entry => ({ revision: Number(entry.revision), saved_by: entry.saved_by, agent_id: entry.agent_id, at: new Date(Number(entry.at)).toISOString() })),
   }

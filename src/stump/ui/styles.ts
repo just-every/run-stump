@@ -498,6 +498,11 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-variant.flagged .st-variant-head strong { color: var(--stump-danger); }
 .st-drafting .st-variant-head { font: inherit; display: flex; align-items: center; gap: var(--stump-space); width: 100%; background: none; border: 0; padding: 0 0 var(--stump-space); color: var(--stump-text); cursor: default; text-align: left; }
 .st-drafting .st-variant textarea { font: inherit; font-size: var(--stump-size-body); color: var(--stump-text); width: 100%; border: 0; padding: 0; background: transparent; resize: none; field-sizing: content; min-height: 96px; outline: none; }
+.st-drafting .st-variant-review { border-top: 1px solid var(--stump-hairline); margin-top: var(--stump-space); padding-top: var(--stump-space); }
+.st-drafting .st-variant-review summary { cursor: pointer; width: fit-content; }
+.st-drafting .st-variant-review .st-form, .st-drafting .st-variant-review .st-actions { margin-top: calc(var(--stump-space) * 2); }
+.st-drafting .st-variant-review .st-actions .st-field { flex: 1 1 250px; min-width: 0; }
+.st-drafting .st-review-comment { white-space: pre-wrap; overflow-wrap: anywhere; }
 .st-drafting .st-flag-list { list-style: none; margin: var(--stump-space) 0 0; padding: 0; color: var(--stump-danger); font-size: var(--stump-size-small); }
 .st-drafting .st-pill { display: inline-flex; align-items: center; font-size: var(--stump-size-small); border-radius: var(--stump-pill); padding: 3px 10px; margin: 0 8px 0 0; background: var(--stump-emerald-tint); color: var(--stump-emerald-text); text-decoration: none; white-space: nowrap; }
 .st-drafting .st-pill.danger { background: var(--stump-danger-tint); color: var(--stump-danger); }

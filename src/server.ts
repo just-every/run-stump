@@ -15,6 +15,8 @@ import { appDocumentGate } from './stump/http/app-gate.ts'
 import { importDoorResponse } from './stump/imports/door.ts'
 import { personDoorResponse } from './stump/http/routes.ts'
 import { readCapped } from './stump/http/body.ts'
+import { REVIEW_PATH } from './stump/drafting/review-links.ts'
+import { reviewPage } from './stump/drafting/review-page.tsx'
 import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
@@ -55,9 +57,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     }
   },
   async fetch(request, env, execution) {
+    const url = new URL(request.url), path = url.pathname
+    if (path === '/review' || path.startsWith(REVIEW_PATH)) return rejectedResponse(request, await reviewPage(request, runtimeBindings(env), url))
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
-    const path = new URL(request.url).pathname
     // The one MCP door and the Agents pages, before app sign-in redirects (Base modules/agent-door/ADOPTING.md).
     if (AGENT_PATHS(path)) {
       const moved = agentsPageRedirect(request)
