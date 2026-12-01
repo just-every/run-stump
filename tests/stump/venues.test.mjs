@@ -207,8 +207,14 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   const under = await door('undo', 'outreach-md', { planId: first.body.planId })
   assert.deepEqual([under.status, under.body.error, under.body.details?.planId], [409, 'import_superseded', changed.body.planId])
   assert.equal((await door('undo', 'outreach-md', { planId: changed.body.planId })).status, 200)
+  const campaignProduct = reddit.products[0].product_id
+  const campaign = await app.action('owner', 'stump.calendar.plan', { action: 'campaign_create', name: 'Venue outreach',
+    product_id: campaignProduct, goal: 'Review community interest', starts_on: '2026-12-01', ends_on: '2026-12-31', utm_campaign: 'venue-outreach' })
+  assert.equal(campaign.status, 200)
   const undone = await door('undo', 'outreach-md', { planId: first.body.planId })
   assert.equal(undone.body.job.state, 'undone')
+  assert.ok(undone.body.kept.some(item => item.kind === 'product' && item.id === campaignProduct))
+  assert.equal((await app.action('owner', 'stump.calendar.plan', { action: 'campaign_get', campaign_id: campaign.body.result.id })).status, 200)
   const kept = undone.body.kept.filter(item => item.kind === 'venue').map(item => item.id).sort()
   assert.deepEqual((await ours()).map(venue => venue.id).sort(), kept)
   assert.ok(kept.includes(forum.id) && kept.includes(reddit.id) && !kept.includes(spam.id))

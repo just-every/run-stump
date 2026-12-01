@@ -80,30 +80,24 @@ const sideWrite = (kind: Kind, row: TargetRow, value: Value): D1Sql => {
 }
 
 /** Native rows outside this import that use an imported venue or product: Undo keeps what they need. */
-async function outsideUse(db: D1Database, kind: Kind, id: string): Promise<{ table: string; recordId: string; count: number } | null> {
+function outsideRecords(kind: 'venue' | 'product', id: string) {
   const checks = kind === 'venue' ? [
-    ['stump_items', 'SELECT id FROM stump_items WHERE venue_id=?1 AND id NOT IN (SELECT item_id FROM stump_item_imports)'],
-    ['stump_handoffs', 'SELECT id FROM stump_handoffs WHERE venue_id=?1'],
-    ['stump_ledger', 'SELECT id FROM stump_ledger WHERE venue_id=?1'],
-    ['stump_venue_members', 'SELECT person_id AS id FROM stump_venue_members WHERE venue_id=?1'],
-    ['stump_venue_applications', 'SELECT id FROM stump_venue_applications WHERE venue_id=?1'],
-  ] : kind === 'product' ? [
-    ['stump_items', 'SELECT id FROM stump_items WHERE product_id=?1 AND id NOT IN (SELECT item_id FROM stump_item_imports)'],
-    ['stump_claims', 'SELECT id FROM stump_claims WHERE product_id=?1'],
-    ['stump_venue_products', 'SELECT venue_id AS id FROM stump_venue_products WHERE product_id=?1 AND venue_id NOT IN (SELECT venue_id FROM stump_venue_imports)'],
-  ] : []
-  for (const [table, query] of checks) {
-    const rows = (await db.prepare(query!).bind(id).all<{ id: string }>()).results
-    if (rows.length) return { table: table!, recordId: rows[0]!.id, count: rows.length }
+    ['stump_items', 'id', 'venue_id=? AND id NOT IN (SELECT item_id FROM stump_item_imports)'],
+    ['stump_handoffs', 'id', 'venue_id=?'],
+    ['stump_ledger', 'id', 'venue_id=?'],
+    ['stump_venue_members', 'person_id', 'venue_id=?'],
+    ['stump_venue_applications', 'id', 'venue_id=?'],
+  ] : [
+    ['stump_items', 'id', 'product_id=? AND id NOT IN (SELECT item_id FROM stump_item_imports)'],
+    ['stump_claims', 'id', 'product_id=?'],
+    ['stump_venue_products', 'venue_id', 'product_id=? AND venue_id NOT IN (SELECT venue_id FROM stump_venue_imports)'],
+    ['stump_campaigns', 'id', 'product_id=?'],
+  ]
+  return {
+    query: checks.map(([table, column, where]) => `SELECT '${table}' AS table_name,${column} AS recordId FROM ${table} WHERE ${where}`).join(' UNION ALL '),
+    params: checks.map(() => id),
   }
-  return null
 }
-// Plain placeholders only: the kit joins guard fragments into one statement, so numbered ones would bind the wrong values.
-const outsideCount = (kind: Kind, id: string): D1Sql => kind === 'venue'
-  ? sql(`(SELECT COUNT(*) FROM stump_items WHERE venue_id=? AND id NOT IN (SELECT item_id FROM stump_item_imports))+(SELECT COUNT(*) FROM stump_handoffs WHERE venue_id=?)
-    +(SELECT COUNT(*) FROM stump_ledger WHERE venue_id=?)+(SELECT COUNT(*) FROM stump_venue_members WHERE venue_id=?)+(SELECT COUNT(*) FROM stump_venue_applications WHERE venue_id=?)`, id, id, id, id, id)
-  : sql(`(SELECT COUNT(*) FROM stump_items WHERE product_id=? AND id NOT IN (SELECT item_id FROM stump_item_imports))+(SELECT COUNT(*) FROM stump_claims WHERE product_id=?)
-    +(SELECT COUNT(*) FROM stump_venue_products WHERE product_id=? AND venue_id NOT IN (SELECT venue_id FROM stump_venue_imports))`, id, id, id)
 
 export const venueListTargets: D1TargetAdapter = {
   async read(db, destination, kind, id) {
@@ -165,9 +159,11 @@ export const venueListTargets: D1TargetAdapter = {
         if (required) dependencies.push({ requiredEffectId: required, dependentEffectId: effect.provenance.id, cause: { table: SHAPES[kind].table, recordId: id }, evidence: { needs: `${needKind} ${String(target)}` } })
       }
       if (kind !== 'item') {
-        const used = await outsideUse(db, kind, id)
-        if (used) dependencies.push({ requiredEffectId: effect.provenance.id, cause: { table: used.table, recordId: used.recordId }, evidence: { used_by: used.count } })
-        guards.push(sql(`(${outsideCount(kind, id).sql})=?`, ...outsideCount(kind, id).params!, used?.count ?? 0))
+        const { query, params } = outsideRecords(kind, id)
+        const used = await db.prepare(`SELECT table_name,recordId,COUNT(*) OVER () AS count FROM (${query}) LIMIT 1`)
+          .bind(...params).first<{ table_name: string; recordId: string; count: number }>()
+        if (used) dependencies.push({ requiredEffectId: effect.provenance.id, cause: { table: used.table_name, recordId: used.recordId }, evidence: { used_by: used.count } })
+        guards.push(sql(`(SELECT COUNT(*) FROM (${query}))=?`, ...params, used?.count ?? 0))
       }
     }
     return {

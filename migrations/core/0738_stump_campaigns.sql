@@ -12,6 +12,7 @@ CREATE TABLE stump_campaigns (
 );
 
 CREATE INDEX stump_items_campaign ON stump_items(product_id, campaign);
+CREATE INDEX stump_campaigns_product ON stump_campaigns(product_id);
 CREATE INDEX stump_handoffs_campaign ON stump_handoffs(product_id, campaign);
 CREATE INDEX stump_handoffs_item ON stump_handoffs(item_id);
 
