@@ -123,7 +123,9 @@ test('link tags go on the company\'s own links only, and engagers and annotation
 
 test('the ledger reads Vane signups for a published post and a hand-off and totals the venue across pages', async () => {
   const owner = await app.owner()
-  const venue = (await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Synthetic builders' })).body.result
+  const created = await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Synthetic builders', url: 'https://builders.example.test/' })
+  assert.equal(created.status, 200)
+  const venue = created.body.result
   const fields = { network: 'bluesky', venue_id: venue.id, person_id: owner.id, by: owner.display_name, text: 'A tagged launch post' }
   await insertEntry('signup-post', { ...fields, route: 'published', item_id: 'publish-one', confirmation: 'network' })
   await insertEntry('signup-handoff', { ...fields, route: 'handed_off', item_id: 'handoff-draft', handoff_id: '2ba9-99aa-1234', confirmation: 'person', posted_at: now - day })

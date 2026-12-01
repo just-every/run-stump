@@ -4930,7 +4930,7 @@
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {
-      "sha256": "b1cd57c14c7afbab4273977928109e5f988ee66c2fa87e01808092eb679a342f",
+      "sha256": "0179af04ecf38ce874554068acfdf34933eb406218d57bc309926ea1611d22d0",
       "executable": false
     },
     "tests/stump/mail-off.test.mjs": {
