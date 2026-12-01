@@ -47,8 +47,9 @@ produce an empty selection and skip matrix expansion safely.
 
 ## Stump test budget
 
-The `stump` shard runs the Node tests in `tests/**/*.test.mjs` and checks the
-runner's aggregate test count against `test-budget.json`. Update `count` when
+The `stump` shard runs the Node tests in `tests/**/*.test.mjs` and
+`tests/**/*.browser.mjs` and checks the runner's aggregate test count against
+`test-budget.json`. Update `count` when
 the suite changes and keep it within the 200-test cap. The hosted runtime shard
 checks the Worker runtime and runs MCP conformance through `rer verify`.
 

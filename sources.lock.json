@@ -5246,7 +5246,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "6f584353f71d04e584a489817bfe20381e40a9ecf8b568c0475dc77c24de329d",
+      "sha256": "0a363218d8d79c5210fce94dc15c908bbab330bc962c981a722f1cc503e71260",
       "executable": false
     },
     "tests/agent/ai-base-url.mjs": {
@@ -5410,11 +5410,11 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "479719fd5efe421f29f934a30b8fbc5445d398700efd5952ae1da8d8652c4bb5",
+      "sha256": "b2f8e315212ff9565f6c5902014fbfe269a7735c3b213a5e832ecdf362e62557",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
-      "sha256": "8d48d8065dbc9137eefaee7b84450f34b3c485ce083748e0b8107677e52e585f",
+      "sha256": "43e45861e961f89f6e048e5199838eb9d534e50c12de0ad6b91fa7b4faf4d03e",
       "executable": false
     },
     "vite.config.ts": {

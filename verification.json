@@ -22,9 +22,7 @@
       "hosted": true,
       "commands": [
         "pnpm run build",
-        "pnpm run test:runtime",
-        "node --test tests/stump/signoff.browser.mjs",
-        "node --test tests/stump/short-links.browser.mjs"
+        "pnpm run test:runtime"
       ]
     },
     {
@@ -33,7 +31,7 @@
       "hosted": false,
       "commands": [
         "pnpm run build",
-        "node --test --test-concurrency=2 --test-reporter=spec --test-reporter=./scripts/test-budget-reporter.mjs --test-reporter-destination=stdout --test-reporter-destination=stderr 'tests/**/*.test.mjs'"
+        "node --test --test-concurrency=2 --test-reporter=spec --test-reporter=./scripts/test-budget-reporter.mjs --test-reporter-destination=stdout --test-reporter-destination=stderr 'tests/**/*.test.mjs' 'tests/**/*.browser.mjs'"
       ]
     }
   ],
