@@ -316,7 +316,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-WATCH-004 — Watches and alerts
 
-**Requirement.** A watch holds its terms (all of, any of, none of, exact phrase), its sources and products, and its alerts: an immediate alert for findings above a relevance the person sets, and a daily or weekly digest at a local time, delivered in the app, by email, in Slack, by push and by signed webhook. Every alert links to its finding. Source filters, team exclusions, block lists and backfill are STUMP-WATCH-013.
+**Requirement.** A watch holds its terms (all of, any of, none of, exact phrase), its sources and products, its optional category and saved polling interval, and its alerts: an immediate alert for findings above a relevance the person sets, and a daily or weekly digest at a local time, delivered in the app, by email, in Slack, by push and by signed webhook. Every alert links to its finding. The watch list can be searched by name or category and exported as CSV. Source filters, team exclusions, block lists and backfill are STUMP-WATCH-013.
 
 **Acceptance.** Through the app, email, Slack and a webhook receiver:
 1. Terms requiring "orbit" and "crm" but not "orbital" match exactly the fixture's expected findings.
@@ -324,6 +324,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 3. A daily digest arrives at the person's chosen local time across a US daylight-saving change and lists each finding once.
 4. Muting a watch stops its alerts and keeps collecting findings.
 5. A webhook alert is signed, and a replay has no duplicate effect.
+6. Through the app, API and MCP, set or clear a category, search watches by name or category, and export just the matches with their saved intervals.
 
 #### STUMP-WATCH-013 — Watch filters, exclusions and backfill
 
@@ -2238,7 +2239,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.handoffs.manage` | Read the hand-off queue; hold, reassign, skip or expire hand-offs | STUMP-HANDOFF-001, STUMP-HANDOFF-003 | standard | planned |
 | `stump.ledger.search` | Search the ledger and venue and person histories | STUMP-LEDGER-001, STUMP-LEDGER-002 | standard | planned |
 | `stump.ledger.correct` | Add a corrected version or mark a removal (the company's own post is deleted at its network, unless the entry is under legal hold) | STUMP-LEDGER-001 | standard (+ destructive · external) | planned |
-| `stump.watches.manage` | Keep watches, terms, sources, filters, alert inputs and alerts | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-004, STUMP-WATCH-013, STUMP-WATCH-011, STUMP-WATCH-014, STUMP-WATCH-006, STUMP-WATCH-015, STUMP-WATCH-016, STUMP-WATCH-017, STUMP-WATCH-018, STUMP-WATCH-012 | standard (+ money · external · security) | planned |
+| `stump.watches.manage` | Keep and export watches, terms, sources, filters, alert inputs and alerts | STUMP-WATCH-001, STUMP-WATCH-002, STUMP-WATCH-003, STUMP-WATCH-004, STUMP-WATCH-013, STUMP-WATCH-011, STUMP-WATCH-014, STUMP-WATCH-006, STUMP-WATCH-015, STUMP-WATCH-016, STUMP-WATCH-017, STUMP-WATCH-018, STUMP-WATCH-012 | standard (+ money · external · security) | planned |
 | `stump.findings.work` | List, rank, mark and dismiss findings, and open opportunities | STUMP-WATCH-001, STUMP-WATCH-005, STUMP-WATCH-009 | standard | planned |
 | `stump.watches.supplier` | Connect and query a licensed Reddit supplier | STUMP-WATCH-007 | security or money · external | planned |
 | `stump.mentions.report` | Report mentions and share of voice | STUMP-WATCH-008 | standard | planned |

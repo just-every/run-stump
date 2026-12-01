@@ -9,13 +9,10 @@ screen. First step: open this path on the destination app:
 
 Upload a supported source export, review the plan and its differences, then
 approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
-
-This technical foundation has no product import screen or product data yet.
-When adding data move-in, mount the shared door and build `/app/import` before
-publishing that workflow; do not add a separate importer. Follow Base's
+use Undo from the same history when needed. Stump opens its Buffer importer at
+Settings › Import and its venue-list importer under Venues. Both use the
+shared import door. Follow [the recovery guide](docs/data.md) for installation
+`.rer` archives. When adding a source, extend the shared door using Base's
 [door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
 ## Stump's source
@@ -70,8 +67,10 @@ or acquisition fails, the command reports a repair invocation in this form:
 Help, check, describe, doctor and stop do not select or acquire Node.
 
 After `RER_READY`, `dev` prints `RER_SIGNED_IN EMAIL` and `RER_OPEN URL`.
-Open that URL on this computer: the app opens signed in as the owner and
-finishes first-run setup at `/setup`. Treat the line as a credential.
+The runner warms the browser before printing that URL. Open it on this
+computer and confirm the owner at `/setup`. Stump then opens its own setup
+at `/app/setup`, where **Open Today** enters the workspace. Treat the line
+as a credential.
 `dev --as PERSONA` starts as a persona or signed out. Legacy `dev --login`
 uses the same automatic sign-in. Until first-run completion is stored durably, app routes send the signed-in owner to `/setup`;
 signed-out visitors sign in and return there. Once complete, `/setup` opens the
@@ -137,9 +136,9 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner and operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Choose and verify the edition UX before adding product functionality. Stump's
+product actions, data and scheduled watch polling are under `src/stump/`.
+The app uses Base owner and operator auth, D1 and silent development mail.
 
 A change that ships or alters a contract clause updates that clause's row in
 `CONTRACT.md`'s Status table in the same PR. Follow the contract standard in

@@ -51,6 +51,7 @@ Every action is declared once, in a `StumpTool`, and runs through one path:
 ## Tests
 
 Through public doors only, under the seed's 200-test cap, aiming far lower.
-`tests/stump/instance.mjs` attaches to `STUMP_URL` (with `STUMP_DEV_KEY_FILE`)
-or starts `rer dev` itself; add a test only for a flow a person would notice
-breaking.
+Run `rer build` before `node --test tests/stump/<area>.test.mjs`.
+`tests/stump/instance.mjs` serves the emitted Worker in Miniflare and
+applies the migrations to an isolated database. Add a test only for a flow
+a person would notice breaking.

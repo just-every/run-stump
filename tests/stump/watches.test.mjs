@@ -43,12 +43,22 @@ test('a watch category survives edits and filters both the list and the CSV thro
   assert.deepEqual(exported, { rows: 1, csv: `id,name,category,interval_minutes\n${added.id},Ontario hours and leave,Employment Standards,${defaultInterval}\n` })
   const edited = await manage({ action: 'update', watch_id: added.id, category: '=Review, "Labour"' })
   assert.equal(edited.interval_minutes, defaultInterval)
-  await manage({ action: 'update', watch_id: added.id, name: 'Public labour updates' })
-  assert.ok((await manage({ action: 'export_csv', q: 'review' })).csv.endsWith(`,"'=Review, ""Labour""",${defaultInterval}\n`))
+  await manage({ action: 'update', watch_id: added.id, name: 'Public labour updates', interval_minutes: 35 })
+  assert.deepEqual(await manage({ action: 'export_csv', q: 'review' }), {
+    rows: 1, csv: `id,name,category,interval_minutes\n${added.id},Public labour updates,"'=Review, ""Labour""",35\n`,
+  })
   assert.equal((await person({ action: 'update', watch_id: added.id, category: '' })).category, null)
+  assert.equal((await manage({ action: 'get', watch_id: added.id })).interval_minutes, 35)
   assert.equal((await manage({ action: 'list', q: 'review' })).total, 0)
   const tooLong = await app.action('owner', 'stump.watches.manage', { action: 'update', watch_id: added.id, category: 'x'.repeat(81) })
   assert.equal(tooLong.body.code, 'invalid_arguments')
+
+  const poster = app.email('watch-poster')
+  const invitation = await app.action('owner', 'stump.team.manage', { action: 'invite', email: poster, display_name: 'Watch Poster', role: 'poster', connection: 'employee' })
+  assert.equal(invitation.status, 200)
+  assert.equal(await app.signIn('poster', poster), 303)
+  const denied = await app.action('poster', 'stump.watches.manage', { action: 'export_csv' })
+  assert.deepEqual([denied.status, denied.body.code], [403, 'forbidden'])
 })
 
 test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute', async () => {

@@ -13,9 +13,8 @@ use Undo from the same history when needed. Base's reference accepts people JSON
 here, not installation `.rer` archives. Editions adopt this same door
 with their own supported readers and native adapters.
 
-This technical foundation has no product import screen or product data yet.
-When adding data move-in, mount the shared door and build `/app/import` before
-publishing that workflow; do not add a separate importer. Follow Base's
+Stump opens its Buffer importer at Settings › Import and its venue-list
+importer under Venues. Both use the shared door. To add a source, follow Base's
 [door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
 
 First-party setup runs through `rer setup`. To set up a fresh clone in one line,

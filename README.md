@@ -20,6 +20,14 @@ What works today:
 
 ## Run locally
 
+From your current Stump checkout, start that revision:
+
+```sh
+rer dev
+```
+
+For a fresh clone of the published seed:
+
 ```sh
 curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump
 ```
@@ -37,7 +45,12 @@ rer dev
 
 `rer dev` installs the dependencies that version locks and keeps your local data. A fresh folder for it works too: `git clone --branch <branch or tag> https://github.com/just-every/run-stump run-stump-rc && cd run-stump-rc && rer dev`.
 
-Open the private sign-in link printed by `rer`, on this computer. The installed `/` is Base's shared Lobby; finish first-run setup at `/setup`. `RER_SITE` names the separate static site (its homepage, `/run` and `/contract`), which `rer dev` serves beside the app; `rer build --site` writes it to its folder, and `rer deploy --site` publishes it on your Cloudflare account.
+Once browser warm-up completes, open the private sign-in link on this
+computer. Confirm the owner at `/setup`, then complete or skip Stump's
+workspace steps at `/app/setup` with **Open Today**. The installed `/` is
+Base's shared Lobby. `RER_SITE` names the separate static site, which
+`rer dev` serves beside the app. `rer build --site` writes it to its folder,
+and `rer deploy --site` publishes it on your Cloudflare account.
 
 This checkout pins `@runeditrun/rer` **0.2.141**, Node **22.20.0** and pnpm **10.12.4**. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
 

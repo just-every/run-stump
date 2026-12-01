@@ -191,9 +191,9 @@ export const watchesTools: StumpTool[] = [{
         const gone = watch.sources.filter(old => !sources.some(source => source.key === old.key))
         const filtersChanged = JSON.stringify(terms) !== JSON.stringify(watch.terms) || kept.some(source => before.get(source.key) !== JSON.stringify(source))
         await ctx.db.batch([
-          ctx.db.prepare('UPDATE stump_watches SET name=?,category=?,product_ids=?,terms=?,sources=?,alerts=?,interval_minutes=?,revision=revision+1,updated_at=? WHERE id=?')
-            .bind(args.name === undefined ? watch.name : String(args.name).trim(), args.category === undefined ? watch.category : categoryOf(args.category),
-              JSON.stringify(products), JSON.stringify(terms), JSON.stringify(sources), alerts ? JSON.stringify(alerts) : null, args.interval_minutes ?? watch.interval_minutes, now, watch.id),
+          ctx.db.prepare('UPDATE stump_watches SET name=?,category=CASE WHEN ? THEN ? ELSE category END,product_ids=?,terms=?,sources=?,alerts=?,interval_minutes=COALESCE(?,interval_minutes),revision=revision+1,updated_at=? WHERE id=?')
+            .bind(args.name === undefined ? watch.name : String(args.name).trim(), args.category !== undefined, categoryOf(args.category),
+              JSON.stringify(products), JSON.stringify(terms), JSON.stringify(sources), alerts ? JSON.stringify(alerts) : null, args.interval_minutes ?? null, now, watch.id),
           ...gone.map(old => ctx.db.prepare('DELETE FROM stump_watch_sources WHERE watch_id=? AND source_key=?').bind(watch.id, old.key)),
           ...(filtersChanged ? [reread(ctx, watch.id, kept.map(source => source.key))] : []),
         ])

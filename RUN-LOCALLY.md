@@ -12,8 +12,8 @@ curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev <owner/repo>
 
 Git is required; rer brings Node and pnpm. Already have Node 22 or later? `npx -y @runeditrun/rer dev <owner/repo>` does the same.
 
-For example, use
-`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-inkwell`.
+For Stump, use
+`curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump`.
 It clones the seed into `./<repo>`, installs its dependencies, sets up a local
 owner and starts the app. The clone has every commit and release tag (file
 contents arrive as a checkout needs them), so `git checkout <tag>` adopts an
@@ -33,6 +33,14 @@ off PATH, so where a project's docs say `pnpm run X -- ARGS`, run
 `rer run X -- ARGS`: the same script, with the pnpm and Node the project pins.
 `rer run` alone lists the scripts.
 Package-mode seeds pin an exact `@runeditrun/rer` devDependency. The checkout's `OPERATIONS.json` argv and `package.json` aliases select the version that `rer VERB` runs.
+
+If the runner cannot download Node or pnpm and your machine can reach the
+npm registry, use the exact versions in this checkout's `package.json`.
+For the current pin, run this from the checkout root:
+
+```sh
+npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 --package=@runeditrun/rer@0.2.141 -- rer dev
+```
 
 To bring existing data into a seed, sign in as the owner and use its import
 screen. First step: open this path on the destination app:
@@ -79,7 +87,9 @@ with exit 3 and a message naming the field.
 - **Idle timeout.** A server stops after 12 hours (43200 seconds) without
   activity. Set `--idle-timeout SECONDS` or `RER_SERVER_IDLE_SECONDS=N` to change
   it.
-- **Stopping.** `rer dev --stop` stops the server, and any launch still preparing.
+- **Stopping.** Press Ctrl-C for a foreground launch or run `rer dev --stop`
+  for the checkout. If the pinned runner reports `SyntaxError` after stopping
+  the app, repeat `rer dev --stop` to confirm that the server is gone.
 - **The run site.** A seed that declares a run site also prints `RER_SITE URL`
   after the ready lines: its static marketing homepage, `/run` and docs, built
   from edition identity and served on the first free port above the app's. The

@@ -99,7 +99,7 @@ function Listening() {
         <div className="st-card" aria-label="Your watches">
           <h2>Your watches</h2>
           <label className="st-field">Search watches<input type="search" value={query} maxLength={WATCH_QUERY_MAX_LENGTH}
-            onChange={event => { setQuery(event.target.value); setEditing(null) }} /></label>
+            disabled={editing !== null} onChange={event => setQuery(event.target.value)} /></label>
           <button className="st-button" type="button" disabled={exporting || !items.length} onClick={() => void exportCsv()}>Export CSV</button>
           <Outcome message={exportMessage} />
           {!items.length ? <p className="st-meta" role="status">No watches match.</p> : null}
@@ -338,7 +338,9 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
       ...(admin && draft.slack.trim() ? { slack: { webhook_url: draft.slack.trim() } } : {}),
       ...(admin && (draft.webhookUrl.trim() || draft.webhookSecret) ? { webhook: { ...(draft.webhookUrl.trim() ? { url: draft.webhookUrl.trim() } : {}), ...(draft.webhookSecret ? { secret: draft.webhookSecret } : {}) } } : {}) }
     const saved = await run(() => runAction<WatchView>('stump.watches.manage', { action: watch ? 'update' : 'create', ...(watch ? { watch_id: watch.id } : {}),
-      idempotency_key: key(), name: draft.name, category: draft.category, terms, sources, alerts, interval_minutes: draft.interval }))
+      idempotency_key: key(), name: draft.name, terms, sources, alerts,
+      ...(draft.category !== (watch?.category ?? '') ? { category: draft.category } : {}),
+      ...(!watch || draft.interval !== watch.interval_minutes ? { interval_minutes: draft.interval } : {}) }))
     if (saved) await onDone(saved.id)
   }
   async function remove(channel: 'slack' | 'webhook') {

@@ -15,9 +15,12 @@ cp examples/juniper-legal/profile.json src/stump/profile.json
 rer dev
 ```
 
-Open the local owner entry and confirm the owner if prompted. The Lobby and
-workspace show Juniper Legal, and the signed-in workspace uses a slate-blue
-accent. In **Listening**, create a watch named **Ontario hours and leave**
+Wait for browser warm-up, then open the private owner entry. Confirm the
+owner at `/setup` if prompted. On Stump's workspace setup page, enter
+**Juniper Legal** as the company name if you plan to use its Brand tools.
+Select **Open Today** to start using the workspace. The Lobby and workspace
+show Juniper Legal, and the signed-in navigation uses a slate-blue accent.
+In **Listening**, create a watch named **Ontario hours and leave**
 with **Employment Standards** as its **Practice area**. Clear Hacker News
 if you are trying this with no external sources. Open **Alerts (optional)**
 to see the hourly polling default.
