@@ -61,7 +61,9 @@ function refParts(ref: HandleRef): { source?: SourceKind; handle: string } {
  * it on their home instance (`@acme`), so a bare handle also matches the local part of an author
  * whose instance is the one the finding came from.
  */
-function localMastodonAccount(finding: Finding, author: string): string | null {
+type FindingAuthor = Pick<Finding, 'source' | 'source_ref' | 'author' | 'author_id'>
+
+function localMastodonAccount(finding: FindingAuthor, author: string): string | null {
   if (finding.source !== 'mastodon') return null
   const at = author.lastIndexOf('@')
   if (at <= 0) return null
@@ -69,7 +71,7 @@ function localMastodonAccount(finding: Finding, author: string): string | null {
 }
 
 /** True when the finding's author matches any handle: by handle or name, or by the source's stable author id. */
-export function isListedAuthor(finding: Finding, refs: HandleRef[] | undefined): boolean {
+export function isListedAuthor(finding: FindingAuthor, refs: HandleRef[] | undefined): boolean {
   if (!refs?.length) return false
   const author = normalizeHandle(finding.author)
   const id = finding.author_id?.toLowerCase()

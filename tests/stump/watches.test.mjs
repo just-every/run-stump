@@ -142,3 +142,79 @@ test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, r
   await manage({ action: 'update', watch_id: grown.id, terms: { all: ['orbit', 'crm', 'recommendations'] } })
   assert.equal((await findings(grown.id)).total, count, 'changing a filter leaves earlier findings in place')
 })
+
+test('weekly mention trends count each finding once per name, break down share of voice, and link back from a peak', async () => {
+  const tool = 'stump.mentions.report'
+  const person = async (name, args) => {
+    const response = await app.action('owner', name, args)
+    assert.equal(response.status, 200, JSON.stringify(response.body))
+    return response.body.result
+  }
+  const report = filters => person(tool, { action: 'report', ...filters })
+  const summarize = week => week.names.map(({ name, count, share }) => [name, count, share])
+  const day = 86_400_000, today = new Date()
+  const monday = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate() - (today.getUTCDay() + 6) % 7)
+  const peakAt = monday - 7 * day, earlierAt = peakAt - 7 * day
+  const date = at => new Date(at).toISOString().slice(0, 10)
+  const peak = date(peakAt), earlier = date(earlierAt)
+
+  assert.equal((await app.action('signed-out', tool, { action: 'report' })).status, 401)
+  assert.equal((await report()).peak_week, null)
+  assert.equal((await report()).configured, false)
+  await person('stump.brand.manage', { action: 'company_update', company_names: ['Boreal Labs', 'Boreal'] })
+  const pine = await person('stump.brand.manage', { action: 'product_create', name: 'Pine Scheduler', other_names: ['PineDesk'], competitors: ['Apex Desk', 'Cedar Suite'], match_case: true })
+  const birch = await person('stump.brand.manage', { action: 'product_create', name: 'Birch Calendar', competitors: ['cedar suite'] })
+  const venue = await person('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Hacker News', url: 'https://news.ycombinator.com/', status: 'ready' })
+  const feedVenue = await person('stump.venues.manage', { action: 'create', kind: 'newsletter', name: 'Synthetic Review', url: 'https://synthetic-review.example/', status: 'ready' })
+  const watch = await manage({ action: 'create', name: 'Trend fixture', terms: { any: ['trend-fixture'] }, sources: [{ kind: 'hn' }], product_ids: [pine.id] })
+  const overlap = await manage({ action: 'create', name: 'Overlapping trend fixture', terms: { any: ['trend-fixture'] }, sources: [{ kind: 'hn' }], product_ids: [birch.id] })
+
+  // These are the stored findings a poll would produce, including older rows without a raw payload.
+  const insert = app.db.prepare('INSERT INTO stump_findings(id,watch_id,source,url,url_key,title,text,author,published_at,relevance,created_at) VALUES(?,?,?,?,?,?,?,?,?,?,?)')
+  const hn = n => `https://news.ycombinator.com/item?id=${n}`
+  const rss = n => `https://synthetic-review.example/${n}`
+  await app.db.batch([
+    insert.bind('trend-one', watch.id, 'hn', hn(111), hn(111), 'Boreal Labs, Apex Desk, and Cedar Suite', 'Boreal and Apex Desk again.', 'reviewer', peakAt, 1, peakAt),
+    insert.bind('trend-overlap', overlap.id, 'hn', hn(111) + '&utm_source=mirror', hn(111), 'Boreal Labs, Apex Desk, and Cedar Suite', '', 'reviewer', peakAt, 1, peakAt),
+    insert.bind('trend-two', watch.id, 'hn', hn(112), hn(112), 'A look at PineDesk', '', 'reviewer', peakAt + day, 99, peakAt + day),
+    insert.bind('trend-three', watch.id, 'rss', rss(1), rss(1), 'Apex Desk', '', 'another', peakAt + day, 10, peakAt + day),
+    insert.bind('trend-earlier', overlap.id, 'rss', rss(2), rss(2), 'Boreal and Birch Calendar vs Apex Desk and Cedar Suite', '', 'another', null, 10, earlierAt + day),
+    insert.bind('trend-no-match', watch.id, 'hn', hn(115), hn(115), 'Borealis and pinedesk', '', 'reviewer', peakAt + day, 10, peakAt + day),
+    insert.bind('trend-dismiss', watch.id, 'hn', hn(113), hn(113), 'Cedar Suite', '', 'reviewer', peakAt + day, 10, peakAt + day),
+    insert.bind('trend-block', overlap.id, 'hn', hn(114), hn(114), 'Boreal Labs', '', 'trendblock', peakAt + day, 10, peakAt + day),
+  ])
+  await person('stump.findings.work', { action: 'dismiss', finding_id: 'trend-dismiss' })
+  await person('stump.watches.manage', { action: 'block_author', handle: 'trendblock' })
+
+  const all = await report()
+  assert.equal(all.weeks.length, 8)
+  assert.equal(all.peak_week, peak)
+  assert.deepEqual(all.weeks.map(row => row.total), [0, 5, 3, 0, 0, 0, 0, 0])
+  assert.deepEqual(summarize(all.weeks.find(row => row.week_start === peak)), [['Boreal Labs', 2, 40], ['Apex Desk', 2, 40], ['cedar suite', 1, 20]])
+  assert.deepEqual(summarize(all.weeks.find(row => row.week_start === earlier)).map(row => row.slice(1)), [[1, 34], [1, 33], [1, 33]])
+  for (const row of all.weeks.filter(week => week.total)) assert.equal(row.names.reduce((sum, name) => sum + name.share, 0), 100)
+  assert.deepEqual(await ok(app.mcp(token, tool, { action: 'report' })), all)
+
+  const breakdowns = [
+    [{ source: 'hn' }, [[2, 50], [1, 25], [1, 25]]],
+    [{ venue_id: feedVenue.id }, [[0, 0], [1, 100], [0, 0]]],
+    [{ product_id: birch.id }, [[1, 50], [1, 50]]],
+    [{ source: 'hn', venue_id: venue.id, product_id: pine.id }, [[2, 50], [1, 25], [1, 25]]],
+  ]
+  for (const [filters, expected] of breakdowns) {
+    const view = await report(filters)
+    assert.deepEqual(summarize(view.weeks.find(row => row.week_start === peak)).map(row => row.slice(1)), expected)
+  }
+
+  const args = { action: 'findings', week_start: all.peak_week }
+  const behind = await person(tool, args)
+  assert.equal(behind.total, 3)
+  assert.deepEqual(behind.items.map(item => item.title).sort(), ['A look at PineDesk', 'Apex Desk', 'Boreal Labs, Apex Desk, and Cedar Suite'])
+  assert.deepEqual(await ok(app.mcp(token, tool, args)), behind)
+  const link = behind.items.find(item => item.title.includes('Cedar Suite'))
+  assert.equal((await app.request('owner', `/app/listening?watch=${link.watch_id}&finding=${link.id}`)).status, 200)
+  const list = { action: 'list', watch_id: watch.id, limit: 1 }
+  assert.equal((await person('stump.findings.work', list)).items[0].id, 'trend-two')
+  assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-one' })).items[0].id, 'trend-one')
+  assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-overlap' })).items[0].id, 'trend-two', 'a deep link cannot fetch a finding from the wrong watch')
+})

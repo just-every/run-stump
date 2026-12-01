@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1615,7 +1615,7 @@ Core · target · **missing** · From new · Cites BASE-DATA-004 · Rules D-7 ·
 
 #### STUMP-WATCH-008 — Mentions and share of voice
 
-Core · target · **missing** · From new
+Core · target · **partial** · From new
 
 **Requirement.** Stump reports mentions of the company and its competitors over time by source, venue and product, with the share of voice among them, the sentiment of each mention (positive, neutral or negative, with its reason, which a person can correct), and the threads that drove each peak. A spike above a watch's usual range alerts its people.
 
@@ -1627,8 +1627,8 @@ Core · target · **missing** · From new
 5. A fixture spike three times the usual daily volume alerts the watch's people within 15 minutes.
 6. On the labelled sentiment fixture, at least 85% of mentions get their labelled sentiment and at most 3% read as the opposite of their label, and the measured rates are published in `docs/measures.md`.
 
-**Evidence.** None.
-**Gap.** Not built: no mention counts, share of voice or sentiment.
+**Evidence.** `tests/stump/watches.test.mjs` "weekly mention trends count each finding once per name, break down share of voice, and link back from a peak"; `src/routes/app.listening.tsx`
+**Gap.** Listening and MCP report weekly mentions, share of voice by source, venue and product, and the findings behind peaks (points 1 to 3). Sentiment, corrections, spike alerts and sentiment accuracy measurements remain open (points 4 to 6).
 
 #### STUMP-WATCH-009 — From a thread to an opportunity
 

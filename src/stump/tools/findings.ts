@@ -2,11 +2,18 @@ import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
 import { EDITORS, READERS } from '../people/roles.ts'
 import { rankedFindings } from '../watches/findings.ts'
-import { schemas } from '../watches/model.ts'
+import { findingsBehindWeek, weeklyMentions } from '../watches/mentions.ts'
+import { schemas, SOURCE_KINDS } from '../watches/model.ts'
 import { readWatch } from '../watches/store.ts'
+import type { MentionFilters } from '../watches/ui-types.ts'
 
 interface FindingRow { id: string; watch_id: string; title: string | null; url: string; state: string }
 const findingOf = (db: D1Database, id: string) => db.prepare('SELECT id,watch_id,title,url,state FROM stump_findings WHERE id=?').bind(id).first<FindingRow>()
+const filterFields = {
+  source: { enum: [...SOURCE_KINDS] },
+  venue_id: { type: 'string', minLength: 1, maxLength: 64 },
+  product_id: { type: 'string', minLength: 1, maxLength: 64 },
+}
 
 export const findingsTools: StumpTool[] = [{
   name: 'stump.findings.work', title: 'Work the findings',
@@ -15,13 +22,13 @@ export const findingsTools: StumpTool[] = [{
   actions: {
     list: {
       roles: READERS, read: true,
-      properties: { watch_id: schemas.watch_id, limit: { type: 'integer', minimum: 1, maximum: 200 } }, required: ['watch_id'],
+      properties: { watch_id: schemas.watch_id, finding_id: schemas.finding_id, limit: { type: 'integer', minimum: 1, maximum: 200 } }, required: ['watch_id'],
       classify: () => [{ class: 'standard', facts: { measure: 0 } }],
       target: args => ({ kind: 'watch', id: String(args.watch_id) }),
       async run(args, ctx) {
         const watch = await readWatch(ctx.db, String(args.watch_id))
         if (!watch) refuse('not_found', { watch_id: String(args.watch_id) })
-        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100)
+        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100, args.finding_id as string | undefined)
         return { watch: { id: watch.id, name: watch.name }, items, total }
       },
     },
@@ -41,6 +48,24 @@ export const findingsTools: StumpTool[] = [{
         }
         return { id: row.id, watch_id: row.watch_id, state: 'dismissed' }
       },
+    },
+  },
+}, {
+  name: 'stump.mentions.report', title: 'Report mentions and share of voice',
+  description: 'Read weekly company and competitor mentions and share of voice, optionally filtered by source, venue and product. List the findings behind any week in the report.',
+  scope: 'stump:mentions', classes: ['standard'], clauses: ['STUMP-WATCH-008'],
+  actions: {
+    report: {
+      roles: READERS, read: true, properties: filterFields,
+      classify: () => [{ class: 'standard', facts: { measure: 0 } }],
+      run: (args, ctx) => weeklyMentions(ctx.db, ctx.now(), args as MentionFilters),
+    },
+    findings: {
+      roles: READERS, read: true,
+      properties: { ...filterFields, week_start: { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }, offset: { type: 'integer', minimum: 0, maximum: 1000000 } },
+      required: ['week_start'],
+      classify: () => [{ class: 'standard', facts: { measure: 0 } }],
+      run: (args, ctx) => findingsBehindWeek(ctx.db, ctx.now(), args as MentionFilters, String(args.week_start), (args.offset as number | undefined) ?? 0),
     },
   },
 }]

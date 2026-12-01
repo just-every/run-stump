@@ -10,6 +10,7 @@ interface Row {
 }
 
 const CANDIDATES = 500
+const FIELDS = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
 
 /**
  * What a finding says where it matched: a short passage around each watch term its text holds, so a person can judge
@@ -31,10 +32,14 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * text never changes its rank by instruction (D-7, STUMP-WATCH-005.5). Routes come from the venue's rules.
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
-export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number) {
+export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, focus?: string) {
   const blocked = blockRefs(await blockedAuthors(db))
   const listed = (finding: Finding | null) => !finding || !isListedAuthor(finding, blocked)
-  const rows = (await db.prepare("SELECT id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key FROM stump_findings WHERE watch_id=? AND state<>'dismissed' ORDER BY relevance DESC,published_at DESC,id LIMIT ?").bind(watch.id, CANDIDATES).all<Row>()).results
+  const rows = (await db.prepare(`SELECT ${FIELDS} FROM stump_findings WHERE watch_id=? AND state<>'dismissed' ORDER BY relevance DESC,published_at DESC,id LIMIT ?`).bind(watch.id, CANDIDATES).all<Row>()).results
+  if (focus && !rows.some(row => row.id === focus)) {
+    const linked = await db.prepare(`SELECT ${FIELDS} FROM stump_findings WHERE watch_id=? AND id=? AND state<>'dismissed'`).bind(watch.id, focus).first<Row>()
+    if (linked) rows.push(linked)
+  }
   const authors = (await db.prepare("SELECT source,author,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id FROM stump_findings WHERE watch_id=? AND state<>'dismissed'").bind(watch.id)
     .all<{ source: SourceKind; author: string | null; source_ref: string | null; author_id: string | null }>()).results
   const total = blocked.length ? authors.filter(row => !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: row.source_ref ?? '', ...(row.author_id ? { author_id: row.author_id } : {}) } as Finding, blocked)).length : authors.length
@@ -46,8 +51,13 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   // Each thread is listed once at its rank; a further finding in it (another comment under the same story) counts half.
   const spread = new Map(spreadThreads(read.flatMap(item => item.ranked ? [item.ranked] : [])).map(ranked => [ranked.finding, ranked]))
   const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
+  const selected = scored.slice(0, limit)
+  if (focus && !selected.some(item => item.row.id === focus)) {
+    const linked = scored.find(item => item.row.id === focus)
+    if (linked) selected.splice(limit - 1, 1, linked)
+  }
   const items = []
-  for (const { row, finding, ranked } of scored.slice(0, limit)) {
+  for (const { row, finding, ranked } of selected) {
     const where = finding ? routesFor(venues, finding) : { routes: [], venue: null }
     const details = ranked?.reasons ?? []
     items.push({

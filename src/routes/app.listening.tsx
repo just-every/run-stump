@@ -8,6 +8,7 @@ import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
+import { MentionTrends, SOURCE_NAMES } from '../stump/watches/MentionTrends.tsx'
 
 export const Route = createFileRoute('/app/listening')({
   // `act` opens the focal finding's job at once (Today's "Draft a reply" lands here).
@@ -19,7 +20,7 @@ export const Route = createFileRoute('/app/listening')({
 })
 
 const key = () => crypto.randomUUID()
-const KINDS: Record<string, string> = { hn: 'Hacker News', rss: 'RSS', bluesky: 'Bluesky', mastodon: 'Mastodon' }
+const KINDS: Record<string, string> = SOURCE_NAMES
 const NEW_WATCH = '+new'
 const kindsOf = (watch: WatchView) => [...new Set(watch.sources.map(source => KINDS[source.kind]))].join(', ') || 'No sources yet'
 
@@ -51,16 +52,16 @@ function Listening() {
     return { me: who, list, products: products.items, accounts: targets.items }
   })
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
+  const [mentionsRevision, setMentionsRevision] = useState(0)
+  const focused = search.finding
   const items = watches.data?.list.items ?? []
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
-  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selected.id }) : null)
   const selectedId = selected?.id
-  const refreshFindings = findings.refresh
-  useEffect(() => { void refreshFindings() }, [selectedId, refreshFindings])
-  const focused = search.finding, loaded = findings.data?.items.length ?? 0
-  useEffect(() => { if (focused && loaded) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' }) }, [focused, loaded])
+  const findings = useLoaded(async () => selectedId ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selectedId, finding_id: focused }) : null, JSON.stringify([selectedId, focused]))
+  const focusedFinding = findings.data?.watch.id === selectedId ? findings.data?.items.find(item => item.id === focused) : undefined
+  useEffect(() => { if (focusedFinding) document.getElementById(`finding-${focusedFinding.id}`)?.scrollIntoView({ block: 'center' }) }, [focusedFinding])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
-  const reload = async () => { await watches.refresh(); await findings.refresh() }
+  const reload = async () => { await watches.refresh(); await findings.refresh(); setMentionsRevision(value => value + 1) }
   const role = watches.data?.me.person.role ?? 'viewer'
   const mayEdit = ['owner', 'admin', 'editor'].includes(role)
   // With no watches yet the screen is the new-watch form itself (U5); Cancel leaves the empty state with its one action.
@@ -71,6 +72,7 @@ function Listening() {
     <section className="st-page st-listen" aria-labelledby="listening-title">
       <h1 id="listening-title">Listening</h1>
       <p className="st-lead">Watches and findings</p>
+      {watches.data?.me.actions.includes('stump.mentions.report') ? <MentionTrends revision={mentionsRevision} /> : null}
       {watches.error ? <p className="st-error">{watches.error}</p> : null}
       {none ? mayEdit && !setAside
         ? <div className="st-card st-listen-first"><Editor role={role} onDone={async id => { await reload(); choose(id) }} onCancel={() => setSetAside(true)} /></div>

@@ -1,4 +1,17 @@
 // The watches doors' answers, as the Listening screen reads them (src/stump/tools/watches.ts, findings.ts).
+import type { SourceKind } from './model.ts'
+
+export interface MentionFilters { source?: SourceKind; venue_id?: string; product_id?: string }
+export interface MentionWeek { week_start: string; total: number; names: Array<{ name: string; count: number; share: number }> }
+export interface MentionReport {
+  weeks: MentionWeek[]
+  peak_week: string | null
+  options: Record<'products' | 'venues', Array<{ id: string; name: string }>>
+  configured: boolean
+}
+export interface MentionFinding { id: string; watch_id: string; title: string; source: SourceKind }
+export interface MentionFindingPage { items: MentionFinding[]; total: number; offset: number; limit: number }
+
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
   kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; url?: string; instance?: string; hashtags?: string[]; lang?: string

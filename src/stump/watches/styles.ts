@@ -5,6 +5,17 @@ export const listeningStyles = `
 .st-listen-grid { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: calc(var(--stump-space) * 3); align-items: start; margin-top: calc(var(--stump-space) * 3); }
 .st-listen .st-card { border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); padding: calc(var(--stump-space) * 3); background: var(--stump-white); min-width: 0; margin: 0; }
 .st-listen .st-card h2 { margin: 0 0 calc(var(--stump-space) * 2); }
+.st-listen .st-mention-trends { margin-top: calc(var(--stump-space) * 3); }
+.st-listen .st-mention-trends summary { cursor: pointer; }
+.st-listen .st-mention-trends summary h2 { display: inline; margin: 0; }
+.st-listen .st-mention-filters, .st-listen .st-mention-names { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr)); gap: var(--stump-space); }
+.st-listen .st-mention-weeks { list-style: none; padding: 0; margin-bottom: 0; }
+.st-listen .st-mention-weeks > li { padding: calc(var(--stump-space) * 1.5) 0; border-top: 1px solid var(--stump-hairline); }
+.st-listen .st-mention-week-head { align-items: center; }
+.st-listen .st-mention-week-head h3, .st-listen .st-mention-findings h4 { margin: 0; font-size: var(--stump-size-body); }
+.st-listen .st-mention-names { margin: var(--stump-space) 0 0; overflow-wrap: anywhere; }
+.st-listen .st-mention-names dd { margin: 0; color: var(--stump-muted); }
+.st-listen .st-mention-findings { margin-top: calc(var(--stump-space) * 2); overflow-wrap: anywhere; }
 /* The findings heading sits level with Your watches: the row top-aligns, and the ··· button's extra height hangs below it, so the next-check line sits just under the heading. */
 .st-listen .st-card-head { display: flex; align-items: flex-start; justify-content: space-between; gap: calc(var(--stump-space) * 2); flex-wrap: wrap; margin-bottom: 6px; }
 .st-listen .st-card-head .st-more-menu { margin-bottom: -18px; }
