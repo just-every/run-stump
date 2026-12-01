@@ -1902,8 +1902,8 @@ Core · target · **partial** · From new · Cites BASE-MAIL-001
 4. The PDF export holds the same figures and charts as the screen.
 5. A scheduled report posts to a Slack channel at its local time with the same figures and a link to the full report.
 
-**Evidence.** `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries" and "the report uses the ledger’s access scope through the person and agent doors"
-**Gap.** The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign (parts of points 1 and 2). Results, clicks and Vane signups, best posts, PDF and scheduled email and Slack delivery are pending.
+**Evidence.** `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries", "the report uses the ledger’s access scope through the person and agent doors" and "a report reads only its own installation"
+**Gap.** The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign, including current inactive venues for readers with company-wide access (parts of points 1 and 2). Results, clicks and Vane signups, best posts, PDF and scheduled email and Slack delivery are pending.
 
 ### Stack integrations
 

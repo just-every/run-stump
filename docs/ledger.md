@@ -24,7 +24,7 @@ Search every entry by text or by the `utm_content` its links carry, and filter b
 
 ## Reports
 
-Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Current venues with no activity appear with zero counts. **Export report CSV** downloads the totals and all five breakdowns for the period on screen.
+Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. To restore the records that these figures come from, use the installation archive.
 
 ## Signups
 

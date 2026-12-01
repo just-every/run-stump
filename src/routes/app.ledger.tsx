@@ -29,8 +29,8 @@ function LedgerPage() {
     <section className="st-page st-ledger-screen" aria-labelledby="ledger-title">
       <h1 id="ledger-title">Ledger</h1>
       <nav className="st-tabs st-ledger-views" aria-label="Ledger views">
-        <Link to="/app/ledger" search={{}} aria-current={view ? undefined : 'page'}>Entries</Link>
-        <Link to="/app/ledger" search={{ view: 'reports' }} aria-current={view === 'reports' ? 'page' : undefined}>Reports</Link>
+        <Link to="/app/ledger" search={{}} activeOptions={{ exact: true }} aria-current={view ? undefined : 'page'}>Entries</Link>
+        <Link to="/app/ledger" search={{ view: 'reports' }} activeOptions={{ exact: true }} aria-current={view === 'reports' ? 'page' : undefined}>Reports</Link>
       </nav>
       {view === 'reports' ? <Reports /> : <LedgerEntries />}
     </section>

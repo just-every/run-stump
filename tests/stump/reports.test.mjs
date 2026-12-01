@@ -49,9 +49,15 @@ async function report(who, query = week) {
 }
 
 test('weekly and monthly ledger reports match the ledger and CSV across period boundaries', async () => {
-  const page = await app.request('owner', '/app/ledger?view=reports')
-  assert.equal(page.status, 200)
-  assert.match(await page.text(), /Group by/)
+  for (const [path, current] of [['/app/ledger', 'Entries'], ['/app/ledger?view=reports', 'Reports']]) {
+    const page = await app.request('owner', path)
+    assert.equal(page.status, 200)
+    const html = await page.text()
+    const tabs = html.match(/<nav[^>]*aria-label="Ledger views"[^>]*>(.*?)<\/nav>/s)?.[1]
+    assert.ok(tabs, 'Ledger tabs are rendered')
+    assert.deepEqual(Array.from(tabs.matchAll(/<a\b[^>]*aria-current="page"[^>]*>([^<]+)<\/a>/g), match => match[1]), [current])
+    if (current === 'Reports') assert.match(html, /Group by/)
+  }
   const weekly = await report('owner')
   assert.deepEqual([weekly.from, weekly.through, weekly.totals], ['2024-03-25', '2024-03-31', counts(1, 1, 1)])
   assert.deepEqual(weekly.groups, {
@@ -101,4 +107,19 @@ test('the report uses the ledger’s access scope through the person and agent d
   const throughAgent = await app.mcp(issued.body.token, tool, week)
   assert.equal(throughAgent.error, null)
   assert.deepEqual(throughAgent.result.structuredContent, own)
+})
+
+test('a report reads only its own installation', async () => {
+  const other = await stump()
+  try {
+    await other.owner()
+    const answer = await other.action('owner', tool, week)
+    assert.equal(answer.status, 200)
+    const isolated = answer.body.result
+    assert.deepEqual(isolated.totals, counts(0, 0, 0))
+    assert.ok(Object.values(isolated.groups).every(rows => rows.length === 0))
+    assert.equal(isolated.csv.split('\n').length, 3)
+  } finally {
+    await other.stop()
+  }
 })

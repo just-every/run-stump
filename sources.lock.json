@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "21856b1c4451c7ec12de456b0b767932cd63d833d5427b7817dea390c48ec59d",
+      "sha256": "e31823ad70fcbbd965b6057e8772b68013d8fadefd3d3c71520d1b405656f08d",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "a5d1f7ef55b507c936837bec28601ded25e20cf078f1ced3901e46923efe7a35",
+      "sha256": "b3f1f9acd1864c76f7da23f2181bd1dac8cde1da53c9c28a40dde4a20c27313e",
       "executable": false
     },
     "deploy-demo.json": {
@@ -494,7 +494,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "e9f6afdd432a0ae3ca59ee1631ac6cf0d299de23d96ae8596e9882ff6080582d",
+      "sha256": "059fff1a072b143019fa4206366e7117fdcb675bf6c22423fefebba5c234092a",
       "executable": false
     },
     "docs/links.md": {
@@ -3570,7 +3570,7 @@
       "executable": false
     },
     "src/routes/app.ledger.tsx": {
-      "sha256": "d440f4ef741d4e028e436f0d4dad3fd84bdc389ba88c8590c9e5ac11cde2d7df",
+      "sha256": "c461432db3dfa934e093ddf92823529e59a661aaafd41efc32335d836507182b",
       "executable": false
     },
     "src/routes/app.listening.tsx": {
@@ -4946,7 +4946,7 @@
       "executable": false
     },
     "tests/stump/reports.test.mjs": {
-      "sha256": "924c12544b794355f604a685f827e5d5cc97c7d250ac142a6fe36bb6cb08586d",
+      "sha256": "8277a20ce3448d81fe9a68d17ffc3dfca6dff2fa677ca1371ecc78d3671dbe2d",
       "executable": false
     },
     "tests/stump/setup.test.mjs": {
