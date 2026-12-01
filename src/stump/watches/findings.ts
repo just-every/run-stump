@@ -31,13 +31,23 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * text never changes its rank by instruction (D-7, STUMP-WATCH-005.5). Routes come from the venue's rules.
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
-export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number) {
+export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, historyOffset?: number) {
   const blocked = blockRefs(await blockedAuthors(db))
   const listed = (finding: Finding | null) => !finding || !isListedAuthor(finding, blocked)
-  const rows = (await db.prepare("SELECT id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key FROM stump_findings WHERE watch_id=? AND state<>'dismissed' ORDER BY relevance DESC,published_at DESC,id LIMIT ?").bind(watch.id, CANDIDATES).all<Row>()).results
-  const authors = (await db.prepare("SELECT source,author,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id FROM stump_findings WHERE watch_id=? AND state<>'dismissed'").bind(watch.id)
-    .all<{ source: SourceKind; author: string | null; source_ref: string | null; author_id: string | null }>()).results
-  const total = blocked.length ? authors.filter(row => !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: row.source_ref ?? '', ...(row.author_id ? { author_id: row.author_id } : {}) } as Finding, blocked)).length : authors.length
+  const columns = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
+  const scope = "FROM stump_findings WHERE watch_id=? AND state<>'dismissed'"
+  const history = `${scope} AND source='brand24'`
+  const rows = (await (historyOffset === undefined
+    ? db.prepare(`SELECT ${columns} ${scope} ORDER BY relevance DESC,published_at DESC,id LIMIT ?`).bind(watch.id, CANDIDATES)
+    : db.prepare(`SELECT ${columns} ${history} ORDER BY published_at DESC,id LIMIT ? OFFSET ?`).bind(watch.id, limit, historyOffset)).all<Row>()).results
+  let total: number
+  if (historyOffset === undefined) {
+    const authors = (await db.prepare(`SELECT source,author,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id ${scope}`).bind(watch.id)
+      .all<{ source: SourceKind; author: string | null; source_ref: string | null; author_id: string | null }>()).results
+    total = blocked.length ? authors.filter(row => !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: row.source_ref ?? '', ...(row.author_id ? { author_id: row.author_id } : {}) } as Finding, blocked)).length : authors.length
+  } else {
+    total = (await db.prepare(`SELECT COUNT(*) AS total ${history}`).bind(watch.id).first<{ total: number }>())?.total ?? 0
+  }
   const products = await loadProducts(db), venues = await loadVenues(db), context = rankContext(watch, products, now), terms = compileTerms(watch.terms)
   const read = rows.map(row => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null

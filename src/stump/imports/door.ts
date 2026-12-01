@@ -3,6 +3,8 @@
 // with its 64 KiB chunk protocol, exact Origin and the signed-in owner. Each
 // source is its own namespace; the allow-list below is the only place a source
 // is added (one line each).
+import { brand24Source } from './brand24.ts'
+import { BRAND24_DESTINATION, brand24Kept, brand24Targets, releaseBrand24Kept } from './brand24-targets.ts'
 import { createImportOperatorHandler } from '../../modules/import-kit/src/door/operator.ts'
 import type { D1Sql, D1TargetAdapter } from '../../modules/import-kit/src/d1/index.ts'
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
@@ -51,8 +53,16 @@ interface ImportSource {
   settle(): Promise<void>
   /** Why the reader could not read the upload at all, when it says, so the refusal names what it expected. */
   failure(): string | null
+  erased?(): boolean
+  includeAdditions?: boolean
 }
 type SourceFactory = (db: D1Database, ownerId: string) => Promise<ImportSource>
+
+const brand24: SourceFactory = async (db, ownerId) => ({
+  ...brand24Source(db, ownerId), destination: BRAND24_DESTINATION, targets: brand24Targets,
+  kept: jobId => brand24Kept(db, jobId), release: kept => releaseBrand24Kept(db, kept as never),
+  settle: async () => {},
+})
 
 const venueList = (namespace: 'outreach-md' | 'venues-csv'): SourceFactory => async (db, ownerId) => {
   const { source, summary, rejected, mapped, existing, failure } = await venueListSource(db, namespace, ownerId)
@@ -83,6 +93,7 @@ const hootsuite: SourceFactory = async db => ({
 
 /** The server-owned allow-list of import sources. */
 const SOURCES: Record<string, SourceFactory> = {
+  brand24,
   'outreach-md': venueList('outreach-md'),
   'venues-csv': venueList('venues-csv'),
   buffer,
@@ -97,7 +108,7 @@ const SOURCES: Record<string, SourceFactory> = {
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
 const refused = (error: string, status: number, details?: Record<string, unknown>) => Response.json({ error, ...(details ? { details } : {}) }, { status, headers })
 const parsed = (text: string | null): Record<string, unknown> | null => { try { const value = text ? JSON.parse(text) as unknown : null; return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null } catch { return null } }
-interface Preview { planId: string; fingerprint: string; bundleSha256: string; created: boolean; summary: Record<string, number>; rejected: Array<{ kind: string; sourceId: string; reason: string }>; differences: Record<'additions' | 'replacements' | 'unchanged' | 'gone' | 'conflicts', string[]> }
+interface Preview { planId: string; fingerprint: string; bundleSha256: string; created: boolean; summary: Record<string, number | string[]>; rejected: Array<{ kind: string; sourceId: string; reason: string }>; differences: Record<'additions' | 'replacements' | 'unchanged' | 'gone' | 'conflicts', string[]> }
 
 /** The signed-in owner's current session, checked again inside every import batch. */
 const ownerSession = (sessionId: string): D1Sql => ({
@@ -196,7 +207,21 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
       if (entry.destination === VENUE_DESTINATION && typeof given.uploadId === 'string' && await dropUploadNamingErased(env.DB, IMPORT_DOOR_KEY, name, given.uploadId)) return refused('source_erased', 409)
       // The kit names only that the reader failed; the reader's own words say what the file should hold.
       const reason = entry.failure()
-      if (reason && await errorOf(response) === 'source_raw_reader_failed') return refused('source_raw_reader_failed', response.status, { reason })
+      const erased = entry.erased?.()
+      const code = await errorOf(response)
+      if (reason && (erased || code === 'source_raw_reader_failed')) {
+        if (entry.destination === BRAND24_DESTINATION && typeof given.uploadId === 'string') {
+          // A refused workbook may contain protected material. Forget it under the same owner fence.
+          const guard = ownerSession(session!.id)
+          const where = `id=? AND installation_id=? AND namespace=? AND ${guard.sql}`
+          const scope = [given.uploadId, IMPORT_DOOR_KEY, name, ...guard.params ?? []]
+          await env.DB.batch([
+            env.DB.prepare(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${where})`).bind(...scope),
+            env.DB.prepare(`DELETE FROM ik_door_uploads WHERE ${where}`).bind(...scope),
+          ])
+        }
+        return refused(erased ? 'source_erased' : 'source_raw_reader_failed', erased ? 409 : response.status, { reason })
+      }
       return response
     }
     const result = await response.json() as Preview & Record<string, unknown>, d = result.differences
@@ -210,7 +235,8 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
     result.rejected = entry.rejected() ?? result.rejected.filter(row => row.kind === REJECTED_KIND)
     const rows: PlanRow[] = [...d.replacements.map(key => ({ ...keyed(key), conflict: false })), ...d.conflicts.map(key => ({ ...keyed(key), conflict: true }))]
       .filter(row => row.kind !== REJECTED_KIND).map(row => ({ ...row, reason: reasons.get(`${row.kind}|${row.sourceId}`) ?? null }))
-    result.changes = await entry.changes(rows)
+    const additions = entry.includeAdditions ? d.additions.map(key => ({ ...keyed(key), conflict: false, reason: null })) : []
+    result.changes = await entry.changes([...rows, ...additions])
     result.existing = entry.existing()
     if (entry.preview) Object.assign(result, entry.preview(d.additions.map(keyed)))
     const nothing = !d.additions.length && !d.replacements.length && !rows.some(row => row.conflict)

@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "bc6e8fc62aa71bcf8e9780f1051ef06e5f3972774615de1d9599e184df162601",
+      "sha256": "36bc06cb6f5b698c907f1f0f4d2d4e3e9b21080c62e4945b90a0ecd3506f716f",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "09f5d9e0079b15c30e6ed0bca81daf8019a8c2bb2bf0bf2e723ec68609371d5d",
+      "sha256": "91dca52374be2b2eabfcc6223fef71843d56f7b2408b704e1873346e2995785e",
       "executable": false
     },
     "deploy-demo.json": {
@@ -526,11 +526,15 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "5d509373860f847d92e2d97a905db1cb4c9befe3d404406f3160d25e49151bbc",
+      "sha256": "d9d4827ae18005b81817526b5da619a523d53365930e94730cad8a180177b0b4",
       "executable": false
     },
     "docs/stack.md": {
       "sha256": "140ca5eacecf27f13d493be60daa84bd6401e0bba4c41a5ed8b3b939a7c2de0d",
+      "executable": false
+    },
+    "docs/switch-from-brand24.md": {
+      "sha256": "446daa7a64b166e7e356b18ce63f92ade31f9d1872cb4c552f82e601c94416d2",
       "executable": false
     },
     "docs/switch-from-buffer.md": {
@@ -803,6 +807,10 @@
     },
     "migrations/core/0739_stump_hootsuite_import.sql": {
       "sha256": "8b3ae64357152efebde603e86435e80db0802cb0fe3a343130f6dd577ff1a7c6",
+      "executable": false
+    },
+    "migrations/core/0740_stump_brand24_import.sql": {
+      "sha256": "477181dfef2a48dc2a3d6214ee37d16174d113ca531b217f1e899e228384bfa9",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -3598,7 +3606,7 @@
       "executable": false
     },
     "src/routes/app.listening.tsx": {
-      "sha256": "8cd82627af6c7f569e4475af09283c4380c986b31bd30cc7aadea4e4633926ce",
+      "sha256": "6ef343526b0791b4b54013bbbc190f61644a743ec5e814a79edeee29199af075",
       "executable": false
     },
     "src/routes/app.pause.tsx": {
@@ -3622,7 +3630,7 @@
       "executable": false
     },
     "src/routes/app.settings.import.tsx": {
-      "sha256": "8bc9476491ca14794f8f191532e85e2fb7a3562fe714fae9a534e586e1636afe",
+      "sha256": "d82dd03a0ed88a79ad3ed69825288e5cf20d2dc28d9aced68899c0b727f74c77",
       "executable": false
     },
     "src/routes/app.settings.publishing.tsx": {
@@ -3782,7 +3790,7 @@
       "executable": false
     },
     "src/stump/data/erase.ts": {
-      "sha256": "143e025350fedfb232c98594654378100e912e3ddbcda23ead3df6989cfda827",
+      "sha256": "1a0126cc8ff73a7efe21ab1ebae46d555a121ff1c6a508394b4ca8df70451f98",
       "executable": false
     },
     "src/stump/data/erased-uploads.ts": {
@@ -3810,7 +3818,11 @@
       "executable": false
     },
     "src/stump/data/tombstones.ts": {
-      "sha256": "63b3db3ded4487e37754a18378b34566c97ed061d94c1fe9acf9783298cb7440",
+      "sha256": "9d820cb0d7bdaca9835da35101bd6bf7a0ddf9cd949e7cc5f42a2353e46ef88e",
+      "executable": false
+    },
+    "src/stump/data/ui/Brand24Import.tsx": {
+      "sha256": "b8ca5b80108a4724ca8474523a08dbc4877abc5c10d46726ccfae324e662d617",
       "executable": false
     },
     "src/stump/data/ui/BufferImport.tsx": {
@@ -3989,12 +4001,32 @@
       "sha256": "4b3e6742fdf6dc1bc73dda693a0f42a88acefeb33a028530199b47181607c37a",
       "executable": false
     },
+    "src/stump/imports/brand24-custody.ts": {
+      "sha256": "ebb2fcbf5cb9e2dfa021f0a3aa0ac3b868fcbc3183a0f2624ac759be7a3d6208",
+      "executable": false
+    },
+    "src/stump/imports/brand24-reader.ts": {
+      "sha256": "4362e700b2159ac33159629c48dbaa3559dd263f6ad6898d4bd15a5e24220dc7",
+      "executable": false
+    },
+    "src/stump/imports/brand24-targets.ts": {
+      "sha256": "6f190fbf0718ec9e2d045e9399c3c5ce5e29b29edfcbc6746a3d341dca56c911",
+      "executable": false
+    },
+    "src/stump/imports/brand24-workbook.ts": {
+      "sha256": "be551c50656d68bfc36d0f887547170371f89c4ffaf6ce5ab309a0a306bb9676",
+      "executable": false
+    },
+    "src/stump/imports/brand24.ts": {
+      "sha256": "3d023cbad1b416fade1df51e9c3cab399bfd423d89a4d5ccd43fb4ca759a87f6",
+      "executable": false
+    },
     "src/stump/imports/buffer.ts": {
       "sha256": "6cd94e6b83f55c9b7c71de733f338a5a0cf635452a3e9a332ea6b23ce43330a1",
       "executable": false
     },
     "src/stump/imports/door.ts": {
-      "sha256": "82e9cfbbacb40e0298521efb934ddad8983e31e538a0ff1c62938b9200f69d5f",
+      "sha256": "d36b08571bda118e686ed033fd70e61df69b2e9c486ceed1e24643f75454324c",
       "executable": false
     },
     "src/stump/imports/hootsuite.ts": {
@@ -4702,7 +4734,7 @@
       "executable": false
     },
     "src/stump/tools/findings.ts": {
-      "sha256": "ab6024b386695d9d24aa520ce7404d6e47cd3b3a24eac34482ce88b3771115dd",
+      "sha256": "2743180268e78bc2316900c80ff2868aee21ff19492647581608479220053324",
       "executable": false
     },
     "src/stump/tools/handoffs.ts": {
@@ -4826,7 +4858,7 @@
       "executable": false
     },
     "src/stump/venues/ui/importer.ts": {
-      "sha256": "e79305c4a56d2954946f1d5ee1149e1085d6b6a9b3b94af6c9d80bbb70121220",
+      "sha256": "42e68acc93db816df78556093afdc9186353e7d074f707e6735b8d2949c9795f",
       "executable": false
     },
     "src/stump/venues/ui/ImportPanel.tsx": {
@@ -4878,7 +4910,7 @@
       "executable": false
     },
     "src/stump/watches/findings.ts": {
-      "sha256": "cdafe9cb1bee47a76a86458042ce1087e475fabb759da691dbf01b6f8cd6eb9a",
+      "sha256": "d767c9ab65353acbdf660bf4a43d2d12a4126e58776be7d5e3594b61e9f0e992",
       "executable": false
     },
     "src/stump/watches/model.ts": {
@@ -4890,7 +4922,7 @@
       "executable": false
     },
     "src/stump/watches/present.ts": {
-      "sha256": "19f60fd663a447430c6d6b977ff1ab97fd7df8b6a91d80dc25d6ef2bf902e4e9",
+      "sha256": "d83bc0f292b54d0fedcfd46c867611061ac5777066da54f0ccf3c9516b4d51f4",
       "executable": false
     },
     "src/stump/watches/routes.ts": {
@@ -4918,7 +4950,7 @@
       "executable": false
     },
     "src/stump/watches/ui-types.ts": {
-      "sha256": "578291644fa20025092881b0460070cae575302f6a2173badbebd0a954d83dde",
+      "sha256": "ea27b216ae1092741eea6712c3387a0d35e7d46d4801d6c3c8b1b7e05ef8b170",
       "executable": false
     },
     "test-budget.json": {
@@ -4961,12 +4993,20 @@
       "sha256": "29eb204a4ff1631492e825e7c2f921a2e639a59cb420efa64d2b77c9a5ec576d",
       "executable": false
     },
+    "tests/stump/brand24.test.mjs": {
+      "sha256": "534b581aedb7d2785ee26a942c12e458787cf2447aab501d270b12608a039dc9",
+      "executable": false
+    },
     "tests/stump/data.test.mjs": {
       "sha256": "3ea8848c2e27a02fd9d88c1c46cb6cf1eeec1260b2087c62d497cd7848283e59",
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {
       "sha256": "17f22dbd885f30924ceb1a7662bb2c097be5401a4a00af20e254fd674f8403c8",
+      "executable": false
+    },
+    "tests/stump/fixtures/brand24-mentions.xlsx": {
+      "sha256": "c6c4af77cdccce6b4d8788ec5f007494021feaac5876a16a0213dc1365acbaaf",
       "executable": false
     },
     "tests/stump/fixtures/hootsuite-x-post-performance.csv": {

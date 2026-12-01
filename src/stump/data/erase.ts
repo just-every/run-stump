@@ -16,6 +16,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 import { eraseSproutCustody } from '../imports/sprout-erasure.ts'
+import { brand24FindingsByAuthor, eraseBrand24Custody } from '../imports/brand24-custody.ts'
 import { holdOnPost, networkDelete } from '../ledger/correct.ts'
 import type { SproutPost } from '../lib/imports/sprout.ts'
 import { fullNameMatcher, nameMatcher, nameParts, pitchStatements } from './anonymise.ts'
@@ -31,7 +32,7 @@ const sql = (text: string, ...params: unknown[]): D1Sql => ({ sql: text, params 
 
 export type SubjectKind = 'journalist' | 'engager'
 /** Where a handle names a person: the networks Stump publishes to and the sources findings come from. */
-export const HANDLE_KEYS = ['x', 'bluesky', 'mastodon', 'linkedin', 'hn', 'rss'] as const
+export const HANDLE_KEYS = ['x', 'bluesky', 'mastodon', 'linkedin', 'hn', 'rss', 'brand24'] as const
 export type HandleKey = typeof HANDLE_KEYS[number]
 /** An engager's handles, each on its own network or source: erasing X's @alice never touches a different HN alice. */
 export type Handles = Partial<Record<HandleKey, string[]>>
@@ -60,7 +61,7 @@ export interface EngagerData {
 
 /** The inbox rows an engager wrote, each matched on its own network by the author's handle without '@' or case. */
 const inboxMatch = (handles: Handles) => {
-  const pairs = Object.entries(handles).filter(([network]) => network !== 'hn' && network !== 'rss').flatMap(([network, list]) => (list ?? []).map(handle => [network, handle] as const))
+  const pairs = Object.entries(handles).filter(([network]) => network !== 'hn' && network !== 'rss' && network !== 'brand24').flatMap(([network, list]) => (list ?? []).map(handle => [network, handle] as const))
   return { where: pairs.length ? pairs.map(() => "(network=? AND lower(ltrim(trim(author_handle),'@'))=?)").join(' OR ') : '0', binds: pairs.flat() }
 }
 const ENGAGER_DATA: readonly EngagerData[] = [{
@@ -189,6 +190,10 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
     // Each source's findings by their author on that source, each network's offers by the handle on that network.
     for (const [source, list] of Object.entries(handles)) {
       if (source === 'x' || source === 'linkedin') continue
+      if (source === 'brand24') {
+        scope.findings.push(...await brand24FindingsByAuthor(db, list))
+        continue
+      }
       const marks = list.map(() => '?').join(',')
       scope.findings.push(...(await db.prepare(`SELECT id FROM stump_findings WHERE source=? AND lower(ltrim(trim(author),'@')) IN (${marks}) ORDER BY id`).bind(source, ...list).all<{ id: string }>()).results.map(row => row.id))
     }
@@ -197,7 +202,7 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
       scope.deliveries = (await db.prepare(`SELECT COUNT(*) AS n FROM stump_watch_deliveries WHERE finding_id IN (${ids})`).bind(...scope.findings).first<{ n: number }>())?.n ?? 0
     }
     for (const [network, list] of Object.entries(handles)) {
-      if (network === 'hn' || network === 'rss') continue
+      if (network === 'hn' || network === 'rss' || network === 'brand24') continue
       const marks = list.map(() => '?').join(',')
       scope.offers.push(...(await db.prepare(`SELECT id FROM stump_stack_offers WHERE kind='engager' AND network=? AND lower(ltrim(trim(handle),'@')) IN (${marks}) ORDER BY id`).bind(network, ...list).all<{ id: string }>()).results.map(row => row.id))
     }
@@ -336,6 +341,10 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   if (scope.contact && await holdsImports(db)) {
     // The list import's copies of the journalist leave in the same batch as everything above.
     const retired = await eraseWithImportCustody(ctx, id, { name: scope.contact.name, venueTargets: imported.map(venue => venue.target_id) }, statements, imported[0]?.target_id ?? null)
+    counts.import_records += retired.recordsErased
+    await db.prepare('UPDATE stump_erasures SET counts=? WHERE id=?').bind(JSON.stringify(counts), id).run()
+  } else if (scope.subject.kind === 'engager' && scope.subject.handles.brand24?.length) {
+    const retired = await eraseBrand24Custody(ctx, id, scope.subject.handles.brand24, scope.findings, statements)
     counts.import_records += retired.recordsErased
     await db.prepare('UPDATE stump_erasures SET counts=? WHERE id=?').bind(JSON.stringify(counts), id).run()
   } else await db.batch(statements.map(statement => db.prepare(statement.sql).bind(...statement.params ?? [])))

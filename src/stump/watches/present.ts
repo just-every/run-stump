@@ -1,5 +1,6 @@
 import { isMuted, readSourceStates, dueAt, type RecordedError, type WatchRow } from './store.ts'
 import type { Channel } from './alerts.ts'
+import { WATCH_ID } from '../imports/brand24-targets.ts'
 
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 const shownError = (error: RecordedError | null) => error ? { ...error, at: iso(error.at), ...(error.retry_at ? { retry_at: iso(error.retry_at) } : {}) } : null
@@ -17,6 +18,7 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number)
   const alerts = watch.alerts
   return {
     id: watch.id, name: watch.name, product_ids: watch.product_ids, terms: watch.terms,
+    ...(watch.id === WATCH_ID ? { history_source: 'brand24' as const } : {}),
     sources: watch.sources.map(source => {
       const state = states.get(source.key)
       return { ...source, backfilled_at: iso(state?.backfilled_at ?? null), last_polled_at: iso(state?.last_polled_at ?? null), next_poll_at: iso(state ? dueAt(state) : null), last_error: shownError(state?.last_error ?? null) }
