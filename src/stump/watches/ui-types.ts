@@ -1,4 +1,15 @@
 // The watches doors' answers, as the Listening screen reads them (src/stump/tools/watches.ts, findings.ts).
+import type { DigestSchedule } from './model.ts'
+
+export interface DigestView {
+  delivered_at: string
+  findings: Array<{ id: string; title: string; url: string }>
+}
+export interface DigestList {
+  schedule: DigestSchedule | null
+  next_at: string | null
+  items: DigestView[]
+}
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
   kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; url?: string; instance?: string; hashtags?: string[]; lang?: string

@@ -20,7 +20,7 @@ const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
 
 /** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write. */
-export async function stump({ bindings = {}, edge = null, signedOwner = false } = {}) {
+export async function stump({ bindings = {}, edge = null, signedOwner = false, scheduled = false } = {}) {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
   const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
@@ -38,6 +38,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false } 
   })
   let db
   const worker = new Miniflare(convertV4MiniflareOptions({
+    unsafeTriggerHandlers: scheduled,
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
     modules: [{ type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
     modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },

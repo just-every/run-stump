@@ -1,12 +1,14 @@
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
+import { WEEKDAYS } from '../stump/publish/time.ts'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
-import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
+import type { DigestSchedule } from '../stump/watches/model.ts'
+import type { BlockedAuthor, DigestList, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
 
 export const Route = createFileRoute('/app/listening')({
@@ -140,6 +142,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p>
     <Outcome message={message} />
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
+    <WatchDigests key={watch.id} watch={watch} mayEdit={may} />
     {error ? <p className="st-error">{error}</p> : null}
     {data && !data.items.length ? <p className="st-listen-none">No findings yet. Matches from the last 30 days and anything new will show here.</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
@@ -148,6 +151,62 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
         onFocus={() => onFocus(finding.id)} onChange={onChange} />)}
     </ol>
   </>
+}
+
+function WatchDigests({ watch, mayEdit }: { watch: WatchView; mayEdit: boolean }) {
+  const { data, error, refresh } = useLoaded(() => runAction<DigestList>('stump.watches.manage', { action: 'list_digests', watch_id: watch.id }))
+  if (!data && !error) return null
+  if (!mayEdit && !error && !data?.schedule && !data?.items.length) return null
+  const format = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short', timeZone: data?.schedule?.time_zone })
+  return <section className="st-digests" aria-labelledby="listening-digests">
+    <h3 id="listening-digests">Listening digests</h3>
+    {error ? <p className="st-error">{error}</p> : null}
+    {data?.next_at && !watch.muted ? <p className="st-meta">Next digest <time dateTime={data.next_at}>{format.format(new Date(data.next_at))}</time> ({data.schedule?.time_zone})</p> : null}
+    {data?.schedule && watch.muted ? <p className="st-meta">Digests paused while this watch is muted.</p> : null}
+    {mayEdit && data ? <DigestSettings watchId={watch.id} schedule={data.schedule} onSave={refresh} /> : null}
+    {data?.schedule && !data.items.length ? <p className="st-meta">New findings will appear here after the first delivery.</p> : null}
+    {data?.items.map(digest => <details key={digest.delivered_at} open={digest === data.items[0]}>
+      <summary><time dateTime={digest.delivered_at}>{format.format(new Date(digest.delivered_at))}</time> · {digest.findings.length} {digest.findings.length === 1 ? 'finding' : 'findings'}</summary>
+      <ul>{digest.findings.map(finding => <li key={finding.id}><a href={finding.url} target="_blank" rel="noopener noreferrer">{finding.title}</a></li>)}</ul>
+    </details>)}
+  </section>
+}
+
+function DigestSettings({ watchId, schedule, onSave }: { watchId: string; schedule: DigestSchedule | null; onSave(): Promise<void> }) {
+  const [frequency, setFrequency] = useState<DigestSchedule['frequency'] | 'off'>(schedule?.frequency ?? 'off')
+  const { busy, message, run } = useRun()
+  async function save(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const form = new FormData(event.currentTarget)
+    const digest = frequency === 'off' ? { frequency } : {
+      frequency, time: String(form.get('digestTime')), time_zone: String(form.get('digestZone')).trim(),
+      ...(frequency === 'weekly' ? { weekday: String(form.get('digestDay')) } : {}),
+    }
+    await run(async () => {
+      await runAction('stump.watches.manage', { action: 'set_digest', watch_id: watchId, digest, idempotency_key: key() })
+      await onSave()
+    }, () => 'Digest settings saved.')
+  }
+  return <details>
+    <summary>Digest settings</summary>
+    <form className="st-editor" aria-label="Digest settings" onSubmit={save}>
+      <div className="st-form">
+        <SelectField label="In-app digest" value={frequency} onChange={event => setFrequency(event.target.value as typeof frequency)}>
+          <option value="off">Off</option><option value="daily">Daily</option><option value="weekly">Weekly</option>
+        </SelectField>
+        {frequency !== 'off' ? <>
+          {frequency === 'weekly' ? <SelectField label="Day of week" name="digestDay" defaultValue={schedule?.frequency === 'weekly' ? schedule.weekday : 'mon'}>
+            {WEEKDAYS.map((day, index) => <option key={day} value={day}>{['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][index]}</option>)}
+          </SelectField> : null}
+          <label className="st-field">Local delivery time<input type="time" name="digestTime" required defaultValue={schedule?.time ?? '09:00'} /></label>
+          <label className="st-field">Time zone<input name="digestZone" list="digest-zones" required maxLength={100} defaultValue={schedule?.time_zone ?? Intl.DateTimeFormat().resolvedOptions().timeZone} /></label>
+          <datalist id="digest-zones"><option value="UTC" />{Intl.supportedValuesOf('timeZone').map(zone => <option key={zone} value={zone} />)}</datalist>
+        </> : null}
+      </div>
+      <Outcome message={message} />
+      <div className="st-actions"><button className="st-button" type="submit" disabled={busy}>Save digest settings</button></div>
+    </form>
+  </details>
 }
 
 /** "2 more in this thread", for the findings a listed thread holds beyond the one shown. */

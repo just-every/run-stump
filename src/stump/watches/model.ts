@@ -1,4 +1,5 @@
 import { refuse } from '../actions/refusals.ts'
+import type { Weekday } from '../publish/time.ts'
 import {
   assertFeedUrlAllowed, canonicalUrl, compileTerms, hasPositiveTerms, instanceOrigin, normalizeHashtag, REDDIT_REFUSAL, SourceError, TermError,
   type HnStoryType, type TermLogic,
@@ -24,6 +25,10 @@ export interface AlertsInput {
   slack?: { webhook_url?: string }
   webhook?: { url?: string; secret?: string }
 }
+
+export type DigestSchedule = {
+  time: string; time_zone: string
+} & ({ frequency: 'daily' } | { frequency: 'weekly'; weekday: Weekday })
 
 export const DEFAULT_INTERVAL_MINUTES = 15
 export const DEFAULT_IMMEDIATE_MIN_RELEVANCE = 60

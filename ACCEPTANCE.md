@@ -280,8 +280,8 @@ Core · published · **partial** · From new · Cites BASE-MAIL-001, BASE-OPS-00
 4. Muting a watch stops its alerts and keeps collecting findings.
 5. A webhook alert is signed, and a replay has no duplicate effect.
 
-**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute"; held-out acceptance A14
-**Gap.** Email alerts (part of point 2) and the daily or weekly digest (point 3) are not built.
+**Evidence.** `tests/stump/watches.test.mjs` "watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute" and "Listening delivers local-time digests across daylight saving, lists each finding once, and keeps polling while muted"; held-out acceptance A14
+**Gap.** Listening delivers daily and weekly digests in the app. Immediate email and push alerts and digest delivery by email, Slack, push and signed webhook are still missing.
 
 #### STUMP-WATCH-013 — Watch filters, exclusions and backfill
 

@@ -24,6 +24,90 @@ const manage = args => ok(app.mcp(token, 'stump.watches.manage', args))
 const findings = id => ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: id }))
 const classesOf = answer => answer.result?._meta?.['com.runeditrun/decision']?.classes?.map(item => item.class).sort().join(',')
 
+test('Listening delivers local-time digests across daylight saving, lists each finding once, and keeps polling while muted', async t => {
+  const feed = watchEdge({})
+  const listening = await stump({ edge: feed.edge, scheduled: true })
+  t.after(() => listening.stop())
+  await listening.owner()
+  const action = async (input, tool = 'stump.watches.manage') => {
+    const answer = await listening.action('owner', tool, input)
+    assert.equal(answer.status, 200, JSON.stringify(answer.body))
+    return answer.body.result
+  }
+  const watch = await action({ action: 'create', name: 'CRM digest', terms: { all: ['orbit', 'crm'] }, sources: [{ kind: 'hn' }] })
+  const other = await action({ action: 'create', name: 'Other watch', terms: { all: ['orbit', 'crm'] }, sources: [{ kind: 'hn' }] })
+  const setDigest = digest => action({ action: 'set_digest', watch_id: watch.id, digest })
+  const digests = (id = watch.id) => action({ action: 'list_digests', watch_id: id })
+  const tick = async time => {
+    const response = await listening.request('owner', `/cdn-cgi/local/scheduled?time=${time}&cron=*+*+*+*+*`)
+    assert.equal(response.status, 200, `Scheduled tick at ${new Date(time).toISOString()} failed`)
+  }
+  const add = (id, at) => feed.addHn({ id, at, author: `reader${id}`, title: `Ask HN: Which orbit crm for team ${id}?` })
+  const minute = 60_000, day = 24 * 60 * minute
+  const year = new Date().getUTCFullYear() + 1
+  const marchFirst = new Date(Date.UTC(year, 2, 1)).getUTCDay()
+  const sunday = 8 + (7 - marchFirst) % 7
+  const saturdayAtNine = Date.UTC(year, 2, sunday - 1, 14)
+  const sundayAtNine = Date.UTC(year, 2, sunday, 13)
+  const zone = 'America/New_York'
+  const stamp = time => new Date(time).toISOString()
+  const shown = async () => (await digests()).items.map(digest => [digest.delivered_at, digest.findings.map(finding => finding.url)])
+  const link = id => `https://news.ycombinator.com/item?id=${id}`
+
+  assert.equal((await listening.action('signed-out', 'stump.watches.manage', { action: 'list_digests', watch_id: watch.id })).status, 401)
+  const invalid = await listening.action('owner', 'stump.watches.manage', { action: 'set_digest', watch_id: watch.id,
+    digest: { frequency: 'daily', time: '09:00', time_zone: 'America/Nowhere' } })
+  assert.equal(invalid.body.field, 'digest.time_zone')
+  const schedule = { frequency: 'daily', time: '09:00', time_zone: zone }
+  assert.deepEqual((await setDigest(schedule)).schedule, schedule)
+  // Advance to the day before the first finding. The initial watch backfill
+  // must not appear in this or any later digest.
+  await tick(saturdayAtNine - day + minute)
+  assert.equal((await digests()).next_at, stamp(saturdayAtNine))
+  add(120, saturdayAtNine - 6 * minute)
+  await tick(saturdayAtNine - minute)
+  assert.deepEqual(await shown(), [])
+  await tick(saturdayAtNine)
+  assert.deepEqual(await shown(), [[stamp(saturdayAtNine), [link(120)]]])
+  assert.equal((await digests()).next_at, stamp(sundayAtNine), '09:00 moves an hour earlier in UTC')
+
+  add(121, sundayAtNine - 6 * minute)
+  await tick(sundayAtNine - minute)
+  assert.deepEqual(await shown(), [[stamp(saturdayAtNine), [link(120)]]])
+  await Promise.all([tick(sundayAtNine), tick(sundayAtNine)])
+  const delivered = [[stamp(sundayAtNine), [link(121)]], [stamp(saturdayAtNine), [link(120)]]]
+  assert.deepEqual(await shown(), delivered)
+  assert.deepEqual((await digests(other.id)).items, [], 'another watch has no digest deliveries')
+
+  await action({ action: 'mute', watch_id: watch.id })
+  const mondayAtNine = sundayAtNine + day
+  add(122, mondayAtNine - 6 * minute)
+  await tick(mondayAtNine)
+  const findings = await action({ action: 'list', watch_id: watch.id }, 'stump.findings.work')
+  assert.ok(findings.items.some(item => item.url === link(122)), 'the scheduled poll still collects while muted')
+  assert.deepEqual(await shown(), delivered, 'the muted watch sends no digest')
+  await action({ action: 'mute', watch_id: watch.id, muted: false })
+  await tick(mondayAtNine + minute)
+  assert.deepEqual(await shown(), delivered, 'unmuting does not send outside the schedule')
+  const tuesdayAtNine = mondayAtNine + day
+  await tick(tuesdayAtNine)
+  assert.deepEqual(await shown(), [[stamp(tuesdayAtNine), [link(122)]], ...delivered])
+
+  const weekly = { frequency: 'weekly', weekday: 'fri', time: '09:00', time_zone: zone }
+  assert.deepEqual((await setDigest(weekly)).schedule, weekly)
+  // A new schedule starts from the real settings clock. Catch it up, then
+  // advance to Thursday and Friday on the controlled cron clock.
+  await tick(tuesdayAtNine + minute)
+  const fridayAtNine = tuesdayAtNine + 3 * day
+  assert.equal((await digests()).next_at, stamp(fridayAtNine))
+  add(123, fridayAtNine - day - minute)
+  await tick(fridayAtNine - day)
+  assert.deepEqual(await shown(), [[stamp(tuesdayAtNine), [link(122)]], ...delivered])
+  await tick(fridayAtNine)
+  assert.deepEqual(await shown(), [[stamp(fridayAtNine), [link(123)]], [stamp(tuesdayAtNine), [link(122)]], ...delivered])
+  assert.equal((await setDigest({ frequency: 'off' })).next_at, null)
+})
+
 test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, rank them with reasons, alert Slack and a signed webhook, replay the event, and mute', async () => {
   const created = await app.mcp(token, 'stump.watches.manage', { action: 'create', name: 'Orbit on Hacker News', terms: { all: ['orbit', 'crm'], none: ['orbital'] }, sources: [{ kind: 'hn' }],
     alerts: { immediate_min_relevance: 40, slack: { webhook_url: slackAddress }, webhook: { url: 'https://receiver.example.test/hook', secret } } })
