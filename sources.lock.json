@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2147b3c9f2aed8e206a9ecfffb470a3fb5236944e314170edd0ab1d7f7d4e352",
+      "sha256": "dbf85a8d1faa74af8b88cc238956c66f264b976eb01f64292f39ea7801885712",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "122441ac8a98c8d714cc76bab79f2f27814eed7a501ad74f791233b0fbb21f71",
+      "sha256": "a239e4d8d083564e466c1a2e0573636892961a593132936ef9af5fffc5ec7bf1",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1097,8 +1097,12 @@
       "sha256": "0626661f0ddc4b92e70138bf28c1645f89e371e9e4f170cf5c2ca6d7ce48f26d",
       "executable": false
     },
+    "scripts/stump/archive-inspect.mjs": {
+      "sha256": "268d927a854289574cf5beb630cbb5c3e92227dcabb6d9f79f8901b7b68f18bf",
+      "executable": false
+    },
     "scripts/stump/archive-policy.mjs": {
-      "sha256": "54134cef69969462196c3505416b00ac8cd6593b76cf329ed7582be94b564592",
+      "sha256": "f736e641a508d430d3ec32445e203d32d1275fda4edd5eacadcf5de1fa785783",
       "executable": false
     },
     "scripts/stump/local-only.d.mts": {
@@ -3606,7 +3610,7 @@
       "executable": false
     },
     "src/routes/app.settings.team.tsx": {
-      "sha256": "162a1076386c37e86e1b343b263f876d9d2c904107be4ea9defb0f15c208324b",
+      "sha256": "63f9736aa8cd3bf9dfd70dca65d4d110aabcdd308ba68d0706ddab522df03cd0",
       "executable": false
     },
     "src/routes/app.setup.tsx": {
@@ -4494,7 +4498,7 @@
       "executable": false
     },
     "src/stump/people/invite.ts": {
-      "sha256": "fe6473ca9c7e04efa1fb15658e7831000821f596470bb52729c90f8bcd51a932",
+      "sha256": "e2f4dca6c863f5ec72f3cb384e095457bbab7d7c9d741ba7d9d81ab469a8c254",
       "executable": false
     },
     "src/stump/people/policy.ts": {
@@ -4934,7 +4938,7 @@
       "executable": false
     },
     "tests/stump/team.test.mjs": {
-      "sha256": "ada0186fac4887391862dedeb82a7e7d5b981e38ae049e801823311f97151448",
+      "sha256": "2098c65f06e492a10d20969a62b07561261cf19740344dab15542f5660c22292",
       "executable": false
     },
     "tests/stump/venues.test.mjs": {

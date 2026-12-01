@@ -2085,7 +2085,7 @@ Core · target · **done** · From new · Cites BASE-ROLE-001, BASE-ACCESS-004
 3. An owner cannot be removed or demoted until ownership is transferred to another person, and the transfer is recorded.
 4. Changing a person's role changes their next request.
 
-**Evidence.** `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `tests/stump/team.test.mjs` "the owner cannot be removed or demoted until ownership is transferred, and the transfer is recorded"; `tests/stump/team.test.mjs` "a contributor drafts but cannot schedule or publish, and a poster sees only their own accounts and drafts"; `tests/stump/team.test.mjs` "an agent credential acts for its person with exactly their role, follows role changes and ends when revoked"; held-out acceptance A01, A07
+**Evidence.** `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `tests/stump/team.test.mjs` "the owner cannot be removed or demoted until ownership is transferred, and the transfer is recorded"; `tests/stump/team.test.mjs` "a contributor drafts but cannot schedule or publish, and a poster sees only their own accounts and drafts"; `tests/stump/team.test.mjs` "an agent credential acts for its person with exactly their role, follows role changes and ends when revoked"; `tests/stump/team.test.mjs` "renewing a waiting invitation keeps the person and sends a fresh link"; held-out acceptance A01, A07
 **Gap.** None.
 
 #### STUMP-TEAM-002 — Company-defined sign-off
@@ -2243,7 +2243,7 @@ Core · target · **done** · From new · Cites BASE-DATA-001, BASE-BACKUP-001
 3. Restored accounts read as waiting for their owners to reconnect.
 4. Scheduled items restore paused.
 
-**Evidence.** `scripts/stump/archive-policy.mjs`; held-out acceptance A19
+**Evidence.** `scripts/stump/archive-policy.mjs`; [backup and recovery drill](docs/data.md); held-out acceptance A19
 **Gap.** None.
 
 #### STUMP-DATA-002 — Erasure of a person

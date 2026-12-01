@@ -145,6 +145,14 @@ function Pending({ person, manage, onChange, label }: { person: TeamPerson; mana
     <td><span className="st-team-role"><span className="st-dot muted" aria-hidden="true" />{label(person.role)}</span></td>
     <td className="st-meta">{person.invited_at ? when(person.invited_at) : ''}</td>
     {manage ? <td className="st-team-more"><MoreMenu label={`More actions for ${person.display_name}`} items={[
+      { label: 'Renew invitation', run: () => void run(() => runAction<TeamPerson>('stump.team.manage', {
+        action: 'invite', idempotency_key: key(), email: person.email, display_name: person.display_name, role: person.role,
+        ...(person.connection ? { connection: person.connection } : {}), disclosure_lines: person.disclosure_lines,
+      }).then(renewed => {
+        if (renewed) onChange(renewed.invitation?.by === 'this_computer'
+          ? `${renewed.display_name} can now choose their name at /signin on this computer.`
+          : `New invitation sent to ${renewed.email}.`)
+      })) },
       { label: 'Cancel invitation', danger: true, run: () => void run(() => runAction<RemovedPerson>('stump.team.manage', { action: 'remove', idempotency_key: key(), person_id: person.id }))
         .then(removed => { if (removed) onChange(`Invitation to ${removed.email} cancelled.`) }) },
     ]} /></td> : null}

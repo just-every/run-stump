@@ -13,7 +13,9 @@ export function baseInvite(env: StumpEnv, sender: Sender): TeamAdmin {
   return {
     async invite({ email, displayName }) {
       const existing = await operator(email)
-      if (existing && existing.status !== 'inactive') return existing.id
+      // Active operators already have a sign-in. Waiting operators need a
+      // fresh link when the owner reissues an expired or restored invitation.
+      if (existing?.status === 'active') return existing.id
       await sender.invite({ email, displayName, role: 'member', returnTo: '/app' })
       const invited = await operator(email)
       if (!invited) throw new Error('Base recorded no operator for the invitation')

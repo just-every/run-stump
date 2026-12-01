@@ -17,6 +17,11 @@ const reconnectPath = id => `/app/settings/accounts?reconnect=${encodeURICompone
 const RESTORED = 'Restored from an archive. Reconnect its account, then schedule it again.'
 
 const rows = {
+  oa_tokens(row) {
+    // Keep admission history while making its sign-in and invitation links
+    // unusable. Match the import fence, including imports of older archives.
+    return { ...row, token_hash: `revoked:${row.id}`, revoked_at: row.revoked_at ?? 0 }
+  },
   stump_accounts(row) {
     if (row.state === 'disconnected') return row
     return { ...row, state: 'expired', reconnect_url: reconnectPath(row.id), token_expires_at: null }
@@ -55,6 +60,8 @@ export default {
     'agent_door_relay', 'agent_door_replay_aliases', 'agent_door_retired_refs', 'bs_retired',
   ],
   secretColumns: { stump_accounts: ['credentials'], stump_network_apps: ['client_id', 'client_secret'] },
+  importSafety: { oa_tokens: { revoked_at: [0] } },
+  importRow: (_table, row) => ({ ...row, revoked_at: row.revoked_at ?? 0 }),
   exportRow: (table, row) => Object.hasOwn(rows, table) ? rows[table](row) : row,
   requiredConfiguration: ['OWNER_EMAIL', 'SESSION_SECRET', 'SETUP_TOKEN', 'AUTH_ORIGIN', 'MAIL_PROVIDER', 'MAIL_FROM'],
 }

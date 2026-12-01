@@ -42,6 +42,25 @@ test('people join only by invitation, with the invited role, through the person 
   assert.equal(crossSite.status, 403)
 })
 
+test('renewing a waiting invitation keeps the person and sends a fresh link', async () => {
+  const email = app.email('renew')
+  const invite = { action: 'invite', email, display_name: 'Waiting contributor', role: 'contributor', connection: 'employee' }
+  const first = await app.action('owner', 'stump.team.manage', invite)
+  assert.equal(first.status, 200)
+  const delivery = app.sentTo(email).at(-1)
+  const previousLink = delivery.content.map(part => part.value).join('\n').match(/\/auth\/confirm\?token=([A-Za-z0-9_-]+)/)?.[1]
+  assert.ok(previousLink)
+
+  const renewed = await app.action('owner', 'stump.team.manage', invite)
+  assert.equal(renewed.status, 200)
+  assert.equal(renewed.body.result.id, first.body.result.id)
+  assert.equal(app.sentTo(email).length, 2)
+  const stale = await app.request('waiting', '/auth/confirm', { method: 'POST', body: JSON.stringify({ token: previousLink }) })
+  assert.notEqual(stale.status, 303)
+  assert.equal(await app.signIn('waiting', email), 303)
+  assert.equal((await app.json('waiting', '/app/api/me')).body.person.role, 'contributor')
+})
+
 test('the owner cannot be removed or demoted until ownership is transferred, and the transfer is recorded', async () => {
   const owner = await app.owner()
   const email = app.email('admin')
