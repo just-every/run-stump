@@ -7,6 +7,7 @@ import { countText, nearDuplicates, type Network, type TextCount } from '../lib/
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
+import type { ImageSummary } from './media.ts'
 import { claimRecord, itemText, libClaim, parse, productProfile, productRecord, today, type ClaimRecord, type Flag, type ProductRecord, type Row } from './records.ts'
 
 /** The networks whose counting rule Stump knows (lib/text). */
@@ -41,6 +42,7 @@ export interface Draft {
   person_id: string; product_id: string | null; master_id: string | null; text: string | null; parts: string[] | null
   /** Where the item is aimed inside its venue: the post it answers, or options.thread_url / options.post_url. */
   reply_to?: unknown; options?: Record<string, unknown> | null
+  media?: ImageSummary[]
 }
 export interface Account { id: string; network: string; handle: string; display_name: string | null; owner_kind: 'person' | 'company'; owner_person_id: string | null }
 
@@ -132,7 +134,7 @@ export function countDraft(draft: Pick<Draft, 'network' | 'text' | 'parts'>): { 
 export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, person: StumpPerson | null, now: number): Promise<CheckResult> {
   const text = itemText(draft)
   const [account, venue, unlabelled] = await Promise.all([draft.account_id ? readAccount(db, draft.account_id) : null, draft.venue_id ? readVenue(db, draft.venue_id) : null,
-    mediaWithoutAlt(db, draft.id)])
+    draft.media?.filter(media => !media.alt?.trim()) ?? mediaWithoutAlt(db, draft.id)])
   const network = draft.network ?? account?.network ?? null
   const flags: Flag[] = []
 

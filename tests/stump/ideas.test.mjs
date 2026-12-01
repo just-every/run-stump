@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict'
+import { after, before, test } from 'node:test'
+import { stump } from './instance.mjs'
+import { watchEdge } from './watch-edge.mjs'
+
+const TOOL = 'stump.ideas.manage'
+const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+const image = { name: 'screen.png', type: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }
+const ok = async request => {
+  const { status, body } = await request
+  assert.equal(status, 200, JSON.stringify(body))
+  return body.result
+}
+
+let app, owner
+before(async () => {
+  app = await stump({ edge: watchEdge({}).edge })
+  owner = await app.owner()
+})
+after(() => app?.stop())
+
+const ideas = (action, args = {}) => ok(app.action('owner', TOOL, { action, ...args }))
+const product = name => ok(app.action('owner', 'stump.brand.manage', { action: 'product_create', name }))
+async function teammate(who, role) {
+  const email = app.email(role)
+  const member = await ok(app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: who, role, connection: 'employee' }))
+  assert.equal(await app.signIn(who, email), 303)
+  return member
+}
+async function finding() {
+  const watch = await ok(app.action('owner', 'stump.watches.manage', { action: 'create', name: 'Orbit CRM', terms: { all: ['orbit', 'crm'] }, sources: [{ kind: 'hn' }] }))
+  const found = await ok(app.action('owner', 'stump.findings.work', { action: 'list', watch_id: watch.id }))
+  const source = found.items.find(item => item.author === 'devfounder')
+  assert.ok(source)
+  return source
+}
+
+test('an idea saved from Listening retains its source and metadata, filters exactly, and always returns the same Compose item', async () => {
+  const source = await finding()
+  const launchProduct = await product('Launch product')
+  const otherProduct = await product('Other product')
+  const editor = await teammate('Synthetic Ideas editor', 'editor')
+  const notes = 'Start with a question about onboarding for a five-person team.'
+  const link = 'https://docs.example.test/onboarding'
+  const fields = { tags: ['ideas-launch'], product_id: launchProduct.id, campaign: 'Ideas launch', owner_id: owner.id }
+  const saved = await ideas('create', { finding_id: source.id, notes, links: [link], ...fields })
+  assert.deepEqual(saved.finding, { id: source.id, watch_id: source.watch_id, url: source.url })
+  assert.equal(saved.title, source.title)
+  assert.equal(saved.state, 'new')
+  const read = await ideas('get', { idea_id: saved.id })
+  assert.deepEqual(read, saved)
+  const otherFields = [{ tags: ['ideas-other'] }, { product_id: otherProduct.id }, { campaign: 'Ideas other' }, { owner_id: editor.id }]
+  for (const [index, different] of otherFields.entries()) {
+    await ideas('create', { title: `Scratch idea ${index}`, ...fields, ...different })
+  }
+
+  await ideas('move', { idea_id: saved.id, state: 'shaping' })
+  await ideas('move', { idea_id: saved.id, state: 'ready' })
+  for (const filter of [{ tag: 'ideas-launch' }, { product_id: launchProduct.id }, { campaign: 'Ideas launch' }, { owner_id: owner.id }]) {
+    const list = await ideas('list', filter)
+    assert.equal(list.total, 4)
+    assert.ok(list.items.some(idea => idea.id === saved.id))
+  }
+  const filters = { tag: 'ideas-launch', product_id: launchProduct.id, campaign: 'Ideas launch', owner_id: owner.id }
+  assert.deepEqual((await ideas('list', { ...filters, state: 'ready' })).items.map(idea => idea.id), [saved.id])
+  assert.deepEqual((await ideas('list', filters)).items.map(idea => idea.id), [saved.id])
+  assert.equal((await ideas('list', { ...filters, state: 'new' })).total, 0)
+
+  const attached = await ideas('attach', { idea_id: saved.id, file: image, alt: 'The onboarding screen' })
+  assert.deepEqual(attached.media.map(({ name, alt }) => [name, alt]), [[image.name, 'The onboarding screen']])
+  const [first, second] = await Promise.all([ideas('convert', { idea_id: saved.id }), ideas('convert', { idea_id: saved.id })])
+  assert.equal(first.draft.kind, 'item')
+  assert.deepEqual(second.draft, first.draft)
+  assert.deepEqual((await ideas('convert', { idea_id: saved.id })).draft, first.draft)
+  assert.deepEqual((await ideas('list', { ...filters, state: 'drafted' })).items.map(idea => idea.draft), [first.draft])
+
+  const item = await ok(app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: first.draft.id }))
+  assert.equal(item.text, notes)
+  assert.deepEqual(item.sources.map(source => source.url), [source.url, link])
+  assert.deepEqual(item.media.map(({ name, alt }) => [name, alt]), [[image.name, 'The onboarding screen']])
+  assert.deepEqual([item.product_id, item.campaign], [launchProduct.id, 'Ideas launch'])
+  const all = await ok(app.action('owner', 'stump.drafts.revise', { action: 'list', product_id: launchProduct.id, q: notes }))
+  assert.deepEqual(all.items.map(item => item.id), [first.draft.id])
+  const history = await ideas('history', { idea_id: saved.id })
+  assert.deepEqual(history.items.map(entry => [entry.from_state, entry.to_state]), [[null, 'new'], ['new', 'shaping'], ['shaping', 'ready'], ['ready', 'drafted']])
+})
+
+test('MCP and the person door share the backlog, drop reasons, and draft rights', async () => {
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic Ideas agent' })).body
+  const mcp = async (action, args) => {
+    const reply = await app.mcp(agent.token, TOOL, { action, ...args })
+    assert.equal(reply.error, null, JSON.stringify(reply.error))
+    return reply.result.structuredContent
+  }
+  const idea = await mcp('create', { title: 'A scratch idea from MCP', tags: ['mcp'] })
+  assert.equal(idea.owner_id, owner.id)
+  const drop = await mcp('move', { idea_id: idea.id, state: 'dropped', reason: 'The event was cancelled.' })
+  assert.equal(drop.drop_reason, 'The event was cancelled.')
+  assert.equal((await ideas('list', { state: 'dropped', tag: 'mcp' })).items[0].id, idea.id)
+  assert.equal((await ideas('list', { state: 'new', tag: 'mcp' })).total, 0)
+  assert.equal((await app.action('owner', TOOL, { action: 'convert', idea_id: idea.id })).body.code, 'invalid_state')
+  assert.equal((await ideas('history', { idea_id: idea.id })).items.at(-1).reason, drop.drop_reason)
+
+  const contributor = await teammate('Synthetic Ideas contributor', 'contributor')
+  const own = await ok(app.action(contributor.display_name, TOOL, { action: 'create', title: 'My idea' }))
+  assert.equal(own.owner_id, contributor.id)
+  assert.equal((await app.action(contributor.display_name, TOOL, { action: 'edit', idea_id: idea.id, title: 'No' })).body.code, 'forbidden')
+  const viewer = await teammate('Synthetic Ideas viewer', 'viewer')
+  assert.equal((await app.action(viewer.display_name, TOOL, { action: 'create', title: 'No' })).body.code, 'forbidden')
+  assert.equal((await app.action('signed-out', TOOL, { action: 'list' })).status, 401)
+})

@@ -5,6 +5,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
 import { loadBrand } from '../drafting/check.ts'
 import { prepareSave, readItem as readDraft, storeCheck } from '../drafting/items.ts'
+import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
 import { parse } from '../drafting/records.ts'
 import { moveItem, pauseFor } from '../items/state.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
@@ -22,9 +23,6 @@ import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, m
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const at = { type: 'string', minLength: 10, maxLength: 40 }
 const TOOL = 'stump.items.schedule'
-const MEDIA_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
-/** A D1 row holds about 2 MB; an image stays under it. */
-const MEDIA_MAX_BYTES = 1_900_000
 
 /** What an approver sees and approves: each post's words, revision and content, so an edit before the approval runs asks again. */
 const summary = async (plans: Plan[], verb: string) => ({
@@ -221,29 +219,22 @@ export const itemTools: StumpTool[] = [{
   actions: {
     attach: {
       roles: CONTRIBUTORS,
-      properties: { item_id: id, file: { type: 'object', additionalProperties: false, required: ['name', 'type', 'base64'],
-        properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: MEDIA_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 2_600_000 } } },
-        alt: { type: 'string', maxLength: 2000 } },
+      properties: { item_id: id, file: imageFile, alt: imageAlt },
       required: ['item_id', 'file'],
       classify: () => [{ class: 'standard', facts: { measure: 1 } }],
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
-        const file = args.file as { name: string; type: string; base64: string }
-        let bytes: Uint8Array
-        try { bytes = Uint8Array.from(atob(file.base64), char => char.charCodeAt(0)) } catch { refuse('invalid_arguments', { field: 'file.base64' }) }
-        if (!bytes.byteLength) refuse('invalid_arguments', { field: 'file.base64' })
-        if (bytes.byteLength > MEDIA_MAX_BYTES) refuse('media_too_large', { size: bytes.byteLength, limit: MEDIA_MAX_BYTES })
-        const sha = [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].map(byte => byte.toString(16).padStart(2, '0')).join('')
-        const mediaId = crypto.randomUUID(), alt = typeof args.alt === 'string' && args.alt.trim() ? args.alt.trim() : null
+        const { name, type, size, bytes, sha256, alt } = await readImage(args.file, args.alt)
+        const mediaId = crypto.randomUUID()
         const row = await mediaEdit(ctx, String(args.item_id), revision => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
           SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=?)`)
-          .bind(mediaId, String(args.item_id), file.name, file.type, bytes.byteLength, sha, bytes, alt, ctx.person.id, ctx.now(), String(args.item_id), revision), 'image attached')
-        return { media: { id: mediaId, item_id: row.id, name: file.name, type: file.type, size: bytes.byteLength, sha256: sha, alt }, item: await itemView(ctx.db, row) }
+          .bind(mediaId, String(args.item_id), name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), String(args.item_id), revision), 'image attached')
+        return { media: { id: mediaId, item_id: row.id, name, type, size, sha256, alt }, item: await itemView(ctx.db, row) }
       },
     },
     set_alt: {
       roles: CONTRIBUTORS,
-      properties: { media_id: id, alt: { type: 'string', maxLength: 2000 } }, required: ['media_id', 'alt'],
+      properties: { media_id: id, alt: imageAlt }, required: ['media_id', 'alt'],
       classify: () => [{ class: 'standard', facts: { measure: 1 } }],
       target: args => ({ kind: 'media', id: String(args.media_id) }),
       async run(args, ctx) {

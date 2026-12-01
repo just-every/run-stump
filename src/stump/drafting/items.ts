@@ -97,11 +97,11 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
   }
 }
 
-/** Inserts items in one batch, after any statements they depend on (a master row). */
-export async function insertItems(ctx: ActionContext, items: NewItem[], before: D1PreparedStatement[] = []) {
+/** Inserts items and their dependent records in one batch. */
+export async function insertItems(ctx: ActionContext, items: NewItem[], before: D1PreparedStatement[] = [], after: D1PreparedStatement[] = []) {
   const brand = await loadBrand(ctx.db), statements: D1PreparedStatement[] = [...before], checks: CheckResult[] = []
   for (const item of items) { const prepared = await prepareInsert(ctx, brand, item); statements.push(...prepared.statements); checks.push(prepared.check) }
-  await ctx.db.batch(statements)
+  await ctx.db.batch([...statements, ...after])
   for (const item of items) ctx.emit('item.drafted', `stump://items/${item.id}`)
   return checks
 }
