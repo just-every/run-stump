@@ -223,6 +223,10 @@ test('public Discourse watches match topics and posts, deduplicate by post ID, w
     assert.ok(wait > 100_000 && wait <= 120_000, 'the source reports the forum’s retry time')
     assert.equal(status.next_poll_at, next)
     const start = forum.state.requests.length
+    const deferredStatus = await viaApp('stump.watches.manage', { action: 'get', watch_id: empty.id })
+    assert.equal(deferredStatus.sources[0].forum_retry_at, next, 'another watch sees the forum’s backoff before it checks again')
+    assert.ok(Date.parse(deferredStatus.sources[0].next_poll_at) >= Date.parse(next))
+    assert.equal(deferredStatus.next_poll_at, deferredStatus.sources[0].next_poll_at)
     const retry = await manage({ action: 'poll', watch_id: watch.id })
     const sibling = await manage({ action: 'poll', watch_id: browse.id })
     assert.equal(retry.sources[0].status, 'waiting')
@@ -234,6 +238,17 @@ test('public Discourse watches match topics and posts, deduplicate by post ID, w
     assert.equal(deferred.sources[0].next_poll_at, next)
     assert.equal(forum.state.requests.length, start, 'no watch calls the forum again during Retry-After')
     assert.equal((await findings(watch.id)).total, 2, 'earlier findings stay visible')
+
+    const otherForum = discourseEdge()
+    const other = await stump({ edge: otherForum.edge })
+    try {
+      await other.owner()
+      const foreign = await other.action('owner', 'stump.watches.manage', { action: 'get', watch_id: watch.id })
+      assert.equal(foreign.status, 404, 'another installation cannot read the watch')
+      const own = await other.action('owner', 'stump.watches.manage', { action: 'create', name: 'Other company forum watch', sources: [source] })
+      assert.equal(own.status, 200)
+      assert.equal(own.body.result.poll.sources[0].status, 'ok', 'another installation has its own backoff state')
+    } finally { await other.stop() }
   } finally { forum.state.retryAfter = null }
   assert.ok(forum.state.requests.every(request => request.method === 'GET' && !request.authenticated))
 })

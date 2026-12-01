@@ -3,6 +3,7 @@ export interface ShownError { at: string; kind: string; message: string; source?
 export interface WatchSourceView {
   kind: 'hn' | 'rss' | 'bluesky' | 'mastodon' | 'discourse'; key: string; story_types?: string[]; url?: string; instance?: string; hashtags?: string[]; lang?: string; category?: string; tag?: string
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
+  forum_retry_at?: string
 }
 export interface WatchView {
   id: string; name: string; product_ids: string[]

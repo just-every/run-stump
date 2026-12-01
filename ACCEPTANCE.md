@@ -1594,7 +1594,7 @@ Core · target · **done** · From new · Rules D-7
 4. A rate-limit response is honoured, and the watch shows when it will poll next.
 5. A category that needs sign-in is never read, and the watch says so.
 
-**Evidence.** `tests/stump/watches.test.mjs` "public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required". The fixture covers empty searches, clipped search blurbs, tag slugs and nested public categories.
+**Evidence.** `tests/stump/watches.test.mjs` "public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required". The fixture also covers empty searches, clipped search blurbs, tag slugs, nested public categories and forum backoffs shared only within an installation.
 **Gap.** None.
 
 #### STUMP-WATCH-018 — Web and news search

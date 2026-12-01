@@ -119,7 +119,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
       result => pollWords(result, watch!))
     await onChange()
   }
-  const discourseIssues = watch.sources.filter(source => source.kind === 'discourse' && source.last_error)
+  const discourseIssues = watch.sources.filter(source => source.kind === 'discourse' && (source.last_error || source.forum_retry_at))
   const failing = discourseIssues.some(source => source.key === watch.last_error?.source) ? null : watch.last_error
   // Each thread is listed once, at its best finding's rank, saying how many more findings it holds; a finding opened by its
   // own link (an alert's) is always listed.
@@ -142,7 +142,8 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     <Outcome message={message} />
     {discourseIssues.map(source => <div key={source.key} className="st-banner error" role="status">
       <strong>{source.url}{source.category ? ` · ${source.category}` : ''}</strong>
-      <p>{source.last_error?.message}.</p>
+      <p>{source.forum_retry_at && source.last_error?.retry_at !== source.forum_retry_at
+        ? 'The forum has asked Stump to wait' : source.last_error?.message}.</p>
       {source.next_poll_at ? <span>Next check <time dateTime={source.next_poll_at}>{until(source.next_poll_at)}</time>.</span> : null}
     </div>)}
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
