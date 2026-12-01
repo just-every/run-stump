@@ -1,26 +1,17 @@
 # Agent instructions
 
-For a product that offers data move-in, sign in as the owner and use its import
-screen. First step: open this path on the destination app:
-
-```text
-/app/import
-```
-
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
-
-This technical foundation has no product import screen or product data yet.
-When adding data move-in, mount the shared door and build `/app/import` before
-publishing that workflow; do not add a separate importer. Follow Base's
-[door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
+Stump's owner imports venue lists from **Venues → Import a venue list** and
+Buffer history from **Settings → Import** (`/app/settings/import`). Both screens
+use the shared reviewed import door. Review the plan and its differences,
+approve that plan, reconcile the changes and use Undo from its history as needed.
+Installation `.rer` archives use the CLI portability workflow below.
 
 ## Stump's source
 
 Stump's own code is under `src/stump/`. Read [src/stump/README.md](src/stump/README.md) before adding a tool, an action, a screen, a nav entry, a migration or an agent-surface entry: every action is declared once and runs through the person door (`/app/api/actions/<tool>`) and the MCP door (`/mcp`) alike.
+
+For a business adaptation, start with [docs/adapt-stump.md](docs/adapt-stump.md).
+It identifies the edition-owned files and links to the Fernleaf example.
 
 ## Launch for review
 
@@ -37,6 +28,8 @@ rer dev
   email, port, password or answers file.
 - If the runner cannot fetch the pinned tools, follow the npm registry fallback
   in [README.md](README.md#run-locally) and retry the same command.
+- In a Linux container without a child-reaping init, use the child-reaper
+  command in the same guide.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.

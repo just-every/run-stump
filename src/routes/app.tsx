@@ -21,7 +21,7 @@ const isSettings = (path: string) => settings.some(entry => path === entry.to ||
 /** The sidebar (SPEC §4.1): daily work, then Settings pinned at the bottom. Settings screens show as tabs, not rows. */
 function Sidebar({ path, onNavigate }: { path: string; onNavigate(): void }) {
   const inSettings = isSettings(path)
-  return <nav className="st-side" id="st-side" aria-label="Stump">
+  return <nav className="st-side" id="st-side" aria-label={branding.name}>
     <a className="st-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
     <div className="st-nav">
       {work.map(entry => <Link key={entry.to} to={entry.to} onClick={onNavigate} activeOptions={{ exact: entry.to === '/app' }} activeProps={{ 'aria-current': 'page' }}>

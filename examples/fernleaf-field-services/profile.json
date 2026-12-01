@@ -1,0 +1,11 @@
+{
+  "venues": {
+    "intro": "Track Portland neighborhood groups and property managers’ newsletters by crew territory.",
+    "empty": "Add a neighborhood group, business district newsletter or property managers’ directory your crews serve.",
+    "category": {
+      "label": "Crew territory",
+      "options": ["North & Northeast", "East & Southeast", "Westside"]
+    }
+  },
+  "handoffLapse": "reassign"
+}

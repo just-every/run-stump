@@ -1,3 +1,9 @@
+import branding from '../../branding.json'
+
+const standardAccent = '#0B8A60'
+const accent = /^#[\da-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor.toUpperCase() : standardAccent
+const customAccent = accent !== standardAccent
+
 // The signed-in app's look, all in tokens (final design SPEC §3). Screens use
 // these st-* classes and --stump-* tokens and never their own colours. Every
 // class and token name here is a public contract other screens build on:
@@ -13,10 +19,10 @@ export const appStyles = `
   --stump-body: #3B3933;
   --stump-hairline: #E6EAEE;
   --stump-paper-line: #E8E3D6;
-  --stump-emerald: #0B8A60;
-  --stump-emerald-text: #08724F;
-  --stump-emerald-tint: #E7F0E8;
-  --stump-focus-tint: #F1F7F3;
+  --stump-emerald: ${accent};
+  --stump-emerald-text: ${customAccent ? `color-mix(in srgb, ${accent} 62%, black)` : '#08724F'};
+  --stump-emerald-tint: ${customAccent ? `color-mix(in srgb, ${accent} 12%, white)` : '#E7F0E8'};
+  --stump-focus-tint: ${customAccent ? `color-mix(in srgb, ${accent} 6%, white)` : '#F1F7F3'};
   --stump-danger-tint: #FDECEA;
   --stump-held: #8A4A1C;
   --stump-held-tint: #F6EADF;

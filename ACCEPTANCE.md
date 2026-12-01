@@ -32,8 +32,9 @@ Core · published · **done** · From new · Cites BASE-INPUT-001
 4. A second venue with the same normalised URL is refused, naming the first.
 5. Archive and restore a venue; its items, hand-offs and ledger entries keep their links throughout.
 6. A venue shared by two products shows each product's fit and items, and an edit to the venue reads the same from both.
+7. When the edition configures a venue category, create and edit a venue with one of its options. The value reads back on the venue and register, matches venue search and appears in the CSV export of the shown venues. A venue created before categories were configured can stay unassigned.
 
-**Evidence.** `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A02
+**Evidence.** `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A02; Fernleaf venue category trial
 **Gap.** None.
 
 #### STUMP-VENUE-002 — Venue rules and allowed routes
@@ -156,8 +157,9 @@ Core · published · **partial** · From new
 3. A held hand-off shows its holder, reason and review date, and its lapse action runs and is logged at that date.
 4. A venue rule change that forbids the post moves the hand-off to held with the rule named.
 5. Removing a person from the team lists their open hand-offs for reassignment, and none is lost.
+6. The edition can select the initial lapse action on the venue form and the action used by the Listening shortcut. A person starting from the venue can choose another action.
 
-**Evidence.** `tests/stump/handoffs.test.mjs` "a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on"; held-out acceptance A08
+**Evidence.** `tests/stump/handoffs.test.mjs` "a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on"; held-out acceptance A08; Fernleaf hand-off default trial
 **Gap.** A reassigned hand-off keeps its history, but no notice reaches the new member (point 2).
 
 ### Ledger

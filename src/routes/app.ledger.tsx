@@ -5,6 +5,7 @@ import type { LedgerEntry } from '../stump/ledger/entry.ts'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
 import { NETWORK_OPTIONS, ROUTE_WORDS, STATE_WORDS, networkName } from '../stump/ledger/words.ts'
 import { me, runAction } from '../stump/ui/api.ts'
+import { downloadCsv } from '../stump/ui/download.ts'
 import { Chip, Empty, Outcome, useLoaded, useRun, when, SelectField } from '../stump/ui/kit.tsx'
 import type { Team } from '../stump/ui/types.ts'
 import { Icon } from '../stump/ui/icons.tsx'
@@ -50,11 +51,9 @@ function LedgerPage() {
     const result = await run(() => runAction<{ csv: string; rows: number; total: number; truncated: boolean }>('stump.ledger.search', { action: 'export_csv', ...view }),
       done => done.truncated ? `Exported the first ${done.rows} of ${done.total}. Narrow the filters for the rest.` : `Exported ${done.rows} ${done.rows === 1 ? 'entry' : 'entries'}.`)
     if (!result) return
-    const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' })), link = document.createElement('a')
     // Named for the person's own day, the one the ledger's times are shown in, never the UTC date.
     const today = new Date(), day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-    link.href = url; link.download = `stump-ledger-${day}.csv`; link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadCsv(result.csv, `stump-ledger-${day}.csv`)
   }
 
   return <HydrationUnit>

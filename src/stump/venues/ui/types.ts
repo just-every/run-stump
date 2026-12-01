@@ -3,6 +3,7 @@ export interface Rule { value: unknown; source_url: string | null; read_at: stri
 export type RuleKey = 'posting' | 'ai_text' | 'self_promotion' | 'links' | 'disclosure_line' | 'gates'
 export interface Venue {
   id: string; kind: string; name: string; url: string | null; platform: string | null; status: string; priority: string | null
+  category: string | null
   products: Array<{ product_id: string; name: string | null; fit: number | null; items: number }>
   rules: Record<RuleKey, Rule | null>; routes: string[]; shared_limit: { posts: number; per: string; text?: string | null } | null; next_open_at: string | null
   archived: boolean; excluded: { reason: string; alternative: string | null } | null; details: Record<string, unknown>

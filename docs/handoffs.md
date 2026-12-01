@@ -10,6 +10,8 @@ Open the venue under **Venues**. Where its rules keep posting for its members, i
 
 The brief opens next. Editors and admins hand off to anyone on the team; a contributor hands off only to themselves. From **Listening**, a finding on a venue you have recorded has **Hand off** too, with the thread filled in.
 
+Stump defaults to letting a hand-off expire. Your installation can set a different default for the venue form and the Listening shortcut. You can still choose another action on the venue form.
+
 An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing a hand-off is a step a person completes, so it follows your company's policy for that kind of action, and an approver sees "Hand <person> a post on <venue>", the product it is for, and whether the brief carries talking points, an AI draft or a draft written by the preparer.
 
 ## What a brief holds
@@ -44,3 +46,6 @@ A confirmed link marks the hand-off posted and writes the [ledger](/docs/ledger)
 ## When a hand-off lapses
 
 Every hand-off has a due date and a lapse action its creator chose: expire it, give it to another member of the venue, or move it to the venue's next open place. When it lapses, the action runs and is logged. A skip needs a reason and frees the venue's place for another post.
+
+A reassigned hand-off appears in the next eligible venue member's queue. If
+nobody else can take it, the hand-off expires and the history records why.

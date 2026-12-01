@@ -147,6 +147,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 4. A second venue with the same normalised URL is refused, naming the first.
 5. Archive and restore a venue; its items, hand-offs and ledger entries keep their links throughout.
 6. A venue shared by two products shows each product's fit and items, and an edit to the venue reads the same from both.
+7. When the edition configures a venue category, create and edit a venue with one of its options. The value reads back on the venue and register, matches venue search and appears in the CSV export of the shown venues. A venue created before categories were configured can stay unassigned.
 
 #### STUMP-VENUE-002 — Venue rules and allowed routes
 
@@ -236,6 +237,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 3. A held hand-off shows its holder, reason and review date, and its lapse action runs and is logged at that date.
 4. A venue rule change that forbids the post moves the hand-off to held with the rule named.
 5. Removing a person from the team lists their open hand-offs for reassignment, and none is lost.
+6. The edition can select the initial lapse action on the venue form and the action used by the Listening shortcut. A person starting from the venue can choose another action.
 
 ### Ledger
 
@@ -2672,14 +2674,14 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
-| `STUMP-VENUE-001` | Venue records | published | done | `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A02 | |
+| `STUMP-VENUE-001` | Venue records | published | done | `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A02; Fernleaf venue category trial | |
 | `STUMP-VENUE-002` | Venue rules and allowed routes | published | done | `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready"; held-out acceptance A02, A13 | |
 | `STUMP-VENUE-003` | Fit, priority and shared limits | published | partial | `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; held-out acceptance A07 | Fit scores from weighted factors, overrides and the fit fixture (points 1 to 3) are not built. Hand-offs sharing the limit (5) and counts after a restore (7) are built and not proven. |
 | `STUMP-VENUE-004` | Venue list import | published | done | `tests/stump/venues.test.mjs` "a venue list imports from Markdown and CSV: a dry run, apply, a rerun that changes nothing, a named conflict and Undo"; held-out acceptance A03 | |
 | `STUMP-VENUE-006` | Membership, gates and standing | published | partial | `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; `tests/stump/handoffs.test.mjs` "a member gets a brief and a draft for a venue that keeps posting for its members, and the link they post is checked onto the ledger"; held-out acceptance A07 | Refreshing public karma or account age on a schedule (point 5) is not built. |
 | `STUMP-HANDOFF-001` | A brief and a draft for a named member | published | done | `tests/stump/handoffs.test.mjs` "a member gets a brief and a draft for a venue that keeps posting for its members, and the link they post is checked onto the ledger"; `agent-surface.json` journey steps handoff, handoff-draft, handoff-text; held-out acceptance A07 | |
 | `STUMP-HANDOFF-002` | The posted link, recorded and checked | published | partial | `tests/stump/handoffs.test.mjs` "a member gets a brief and a draft for a venue that keeps posting for its members, and the link they post is checked onto the ledger"; `agent-surface.json` journey steps handoff-record, handoff-sky-record; held-out acceptance A07 | Recording the link by replying to the notice email (point 7) is not built. |
-| `STUMP-HANDOFF-003` | Held, skipped and expired hand-offs | published | partial | `tests/stump/handoffs.test.mjs` "a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on"; held-out acceptance A08 | A reassigned hand-off keeps its history, but no notice reaches the new member (point 2). |
+| `STUMP-HANDOFF-003` | Held, skipped and expired hand-offs | published | partial | `tests/stump/handoffs.test.mjs` "a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on"; held-out acceptance A08; Fernleaf hand-off default trial | A reassigned hand-off keeps its history, but no notice reaches the new member (point 2). |
 | `STUMP-LEDGER-001` | Every post and reply on the record | published | partial | `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `tests/stump/accounts.test.mjs` "removing a post the company's account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold"; held-out acceptance A09, A15 | Point 1 is proven for an X post and a Reddit hand-off, not yet for a published Bluesky post. |
 | `STUMP-LEDGER-002` | Ledger search and history | published | partial | `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; held-out acceptance A15 | The 50,000-entry search time (point 1) is not measured. |
 | `STUMP-LEDGER-003` | Post results from each network | published | missing | | Not built: Stump does not read likes, reposts or follower counts back from the networks. |

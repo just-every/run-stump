@@ -5,6 +5,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction } from '../actions/types.ts'
 import { inferKind } from '../lib/imports/index.ts'
 import { CONTRIBUTORS, EDITORS, READERS } from '../people/roles.ts'
+import { profile } from '../profile.ts'
 import { usage } from './limits.ts'
 import {
   KIND_FIELDS, KINDS, PRIORITIES, STATUSES, kindDetails, placeKey, priorityRank, productLinks, publicVenue, readVenue, venueHistory, venueOrRefuse,
@@ -29,6 +30,7 @@ const FIELDS = {
   products: { type: 'array', maxItems: 50, items: product },
   details: { type: 'object', maxProperties: 12 },
   audience: optionalText(2000), why: optionalText(2000), reader_value: optionalText(2000), reception: optionalText(2000), notes: optionalText(4000),
+  category: optionalText(80),
   how_to_post: writtenOr({ text: optionalText(2000), thread: optionalText(300), channel: optionalText(120), flair: optionalText(120), day: optionalText(40), template: optionalText(4000) }),
   requirements: writtenOr({ text: optionalText(2000), karma: { type: ['integer', 'null'], minimum: 0 }, account_age_days: { type: ['integer', 'null'], minimum: 0 }, membership: { type: ['boolean', 'null'] }, price_usd: { type: ['number', 'null'], minimum: 0 } }),
   ...DETAIL_FIELDS,
@@ -36,6 +38,13 @@ const FIELDS = {
 const written = (value: unknown) => JSON.stringify(typeof value === 'string' ? (value.trim() ? { text: value.trim() } : {}) : value ?? {})
 const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measure } }]
 const clean = (value: unknown) => typeof value === 'string' ? value.trim() || null : null
+function categoryOf(value: unknown, current: string | null = null) {
+  const category = clean(value)
+  if (category !== null && category !== current && !profile.venues.category?.options.includes(category)) {
+    refuse('invalid_arguments', { field: 'category', reason: 'Choose a configured venue category or leave it blank.' })
+  }
+  return category
+}
 const mover = (ctx: ActionContext) => ({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now })
 
 /** The venue as both doors answer it, with its routes, products and next open date now. */
@@ -109,14 +118,15 @@ function fieldsOf(args: Args, current?: VenueRow): Fields {
 async function insertVenue(ctx: ActionContext, args: Args, status: string) {
   notExcluded(status)
   const fields = fieldsOf(args), products = (args.products ?? []) as Array<{ product_id: string; fit?: number | null }>
+  const category = categoryOf(args.category)
   await samePlace(ctx, fields.url_key)
   await checkProducts(ctx, products)
   const id = crypto.randomUUID(), now = ctx.now()
   await ctx.db.batch([
-    ctx.db.prepare(`INSERT INTO stump_venues(id,kind,name,url,url_key,platform,status,priority,notes,created_by,created_at,updated_at,details,audience,why,reader_value,how_to_post,requirements,reception)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, fields.kind, fields.name, fields.url, fields.url_key, clean(args.platform), status, priorityRank(args.priority),
+    ctx.db.prepare(`INSERT INTO stump_venues(id,kind,name,url,url_key,platform,status,priority,notes,created_by,created_at,updated_at,details,audience,why,reader_value,how_to_post,requirements,reception,category)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, fields.kind, fields.name, fields.url, fields.url_key, clean(args.platform), status, priorityRank(args.priority),
       clean(args.notes), ctx.person.id, now, now, JSON.stringify(fields.details), clean(args.audience), clean(args.why), clean(args.reader_value),
-      written(args.how_to_post), written(args.requirements), clean(args.reception)),
+      written(args.how_to_post), written(args.requirements), clean(args.reception), category),
     ...productStatements(ctx, id, products),
     venueHistory(ctx.db, id, 'create', mover(ctx), { status, kind: fields.kind }),
   ]).catch(error => {
@@ -140,7 +150,11 @@ export async function listVenues(ctx: ActionContext, args: Args) {
   if (args.include_excluded !== true && args.status !== 'excluded') where.push("v.status<>'excluded'")
   if (args.include_archived !== true) where.push('v.archived=0')
   // instr, not LIKE: D1 refuses a LIKE pattern over 50 bytes, and a search may be any length.
-  if (typeof args.q === 'string') { where.push('(instr(lower(v.name),lower(?))>0 OR instr(lower(COALESCE(v.url,\'\')),lower(?))>0)'); values.push(args.q, args.q) }
+  if (typeof args.q === 'string') {
+    const search = ['v.name', 'v.url', 'v.category'].map(column => `instr(lower(COALESCE(${column},'')),lower(?))>0`)
+    where.push(`(${search.join(' OR ')})`)
+    values.push(args.q, args.q, args.q)
+  }
   const clause = where.length ? `WHERE ${where.join(' AND ')}` : ''
   const rows = (await ctx.db.prepare(`SELECT v.* FROM stump_venues v ${clause} ORDER BY COALESCE(v.priority,0) DESC,v.name COLLATE NOCASE,v.id LIMIT 1000`).bind(...values).all<VenueRow>()).results
   const total = await ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_venues v ${clause}`).bind(...values).first<{ n: number }>()
@@ -209,6 +223,7 @@ export const manageActions: Record<string, StumpAction> = {
       const fields = fieldsOf(args, venue)
       if (fields.url_key !== venue.url_key) await samePlace(ctx, fields.url_key, venue.id)
       const set: Record<string, unknown> = { kind: fields.kind, name: fields.name, url: fields.url, url_key: fields.url_key, details: JSON.stringify(fields.details) }
+      if (args.category !== undefined) set.category = categoryOf(args.category, venue.category)
       for (const key of ['platform', 'audience', 'why', 'reader_value', 'reception', 'notes'] as const) if (args[key] !== undefined) set[key] = clean(args[key])
       for (const key of ['how_to_post', 'requirements'] as const) if (args[key] !== undefined) set[key] = written(args[key])
       if (args.priority !== undefined) set.priority = priorityRank(args.priority)

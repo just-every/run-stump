@@ -285,7 +285,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
     statements.push(sql('DELETE FROM stump_press_contacts WHERE id=?', scope.contact.id), ...await pitchStatements(db, scope.pitches, nameMatcher(scope.contact.name), reference))
     for (const venue of scope.venues) {
       statements.push(sql(`UPDATE stump_venues SET name=?,url=NULL,url_key=NULL,platform=NULL,details='{}',audience=NULL,why=NULL,reader_value=NULL,notes=NULL,rules='{}',shared_limit=NULL,
-        excluded=NULL,how_to_post='{}',requirements='{}',reception=NULL,archived=1,archived_at=?,archived_by=?,revision=revision+1,updated_at=? WHERE id=?`, `Erased journalist ${venue.slice(0, 8)}`, now, ctx.person.id, now, venue),
+        excluded=NULL,how_to_post='{}',requirements='{}',reception=NULL,category=NULL,archived=1,archived_at=?,archived_by=?,revision=revision+1,updated_at=? WHERE id=?`, `Erased journalist ${venue.slice(0, 8)}`, now, ctx.person.id, now, venue),
       sql("DELETE FROM stump_venue_history WHERE venue_id=? AND action<>'erased'", venue),
       sql("INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at) VALUES(?,?,'erased',?,?,?,?)", crypto.randomUUID(), venue, ctx.person.id, ctx.agent?.id ?? null, JSON.stringify({ erasure_id: id }), now))
     }

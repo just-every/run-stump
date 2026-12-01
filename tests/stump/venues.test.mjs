@@ -18,6 +18,7 @@ test('the register keeps one venue per place, and its rules decide the routes an
 
   const subreddit = (await manage('owner', { action: 'create', kind: 'subreddit', name: 'r/synthetic1', url: 'https://www.reddit.com/r/synthetic1/', status: 'ready', priority: 'high' })).body.result
   assert.equal(subreddit.details.subreddit, 'r/synthetic1')
+  assert.equal(subreddit.category, null)
   const journalist = await app.mcp(token, 'stump.venues.manage', { action: 'create', kind: 'journalist', name: 'Synthetic Reporter', status: 'editorial', details: { publication: 'Synthetic Times', beat: 'clinics' } })
   assert.equal(journalist.result.structuredContent.details.publication, 'Synthetic Times')
   const newsletter = (await manage('owner', { action: 'create', kind: 'newsletter', name: 'Synthetic Weekly', url: 'https://synthetic-stump-2.example/news', status: 'editorial' })).body.result
