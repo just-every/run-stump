@@ -1,0 +1,19 @@
+{
+  "venues": {
+    "intro": "Find a café partner’s noticeboard by delivery round before sending the weekly bake list.",
+    "empty": "Add the newsletter or noticeboard where a café shares bakery news with its regulars.",
+    "category": {
+      "label": "Delivery round",
+      "options": [
+        "City fringe",
+        "North Shore",
+        "West Auckland",
+        "South & East"
+      ]
+    }
+  },
+  "handoffLapse": "reassign",
+  "listeningDescription": "Watches and findings",
+  "watchCategoryLabel": "Category",
+  "watchIntervalMinutes": 15
+}
