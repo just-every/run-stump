@@ -11,6 +11,7 @@ import { createItem, createMaster, draftFromSource, draftingClasses, screen } fr
 import { sentText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
+import { isRuleWarning } from '../venues/review-warnings.ts'
 
 // Drafting posts, threads, replies, pitches and master posts, with revisions,
 // the draft check and previews (STUMP-DRAFT-001 to -010, STUMP-BRAND-004,
@@ -206,7 +207,7 @@ export const draftTools: StumpTool[] = [{
       },
     },
     mark_ready: {
-      roles: CONTRIBUTORS, properties: { item_id: id }, required: ['item_id'],
+      roles: CONTRIBUTORS, properties: { item_id: id, acknowledge_rule_warnings: { type: 'boolean' } }, required: ['item_id'],
       async classify(args, ctx) {
         const row = await readItem(ctx, args.item_id), check = await checkRow(ctx, row)
         // A connected person's item that mentions the company must disclose it first (D-2, STUMP-TRUTH-002), through every door.
@@ -238,7 +239,7 @@ export const draftTools: StumpTool[] = [{
           refuse('held', heldFields(row.id, JSON.parse(hold!) as Record<string, unknown>))
         }
         // Every blocking flag is named: an avoided word, a missing alt text, a claim, a limit (STUMP-BRAND-001.3, -004, STUMP-PUBLISH-002.5).
-        const blocking = check.flags.filter(flag => flag.blocking)
+        const blocking = check.flags.filter(flag => flag.blocking || (!args.acknowledge_rule_warnings && isRuleWarning(flag.code)))
         if (blocking.length) {
           // The item keeps what this check found, so its flags name what stops it on every screen and door.
           await storeCheck(ctx, row, check)

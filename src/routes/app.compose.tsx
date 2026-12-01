@@ -7,6 +7,7 @@ import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.ts
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
+import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { ItemRecord } from '../stump/drafting/records.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
@@ -125,6 +126,11 @@ function ComposePage() {
   // A variant already scheduled or sent is not offered again: the bar acts on the rest, and says what already went out.
   const gone = allVariants.filter(variant => GONE[variant.state])
   const variants = allVariants.filter(variant => !GONE[variant.state])
+  const ruleWarnings = new Map<string, Flag>()
+  for (const variant of variants) {
+    const flags = data?.checks.find(check => check.item_id === variant.item_id)?.flags ?? variant.flags
+    for (const flag of flags) if (isRuleWarning(flag.code)) ruleWarnings.set(`${flag.code}:${String(flag.venue_id)}`, flag)
+  }
   const held = variants.filter(variant => blocking(variant.flags).length)
   // Every variant has gone out: the page reads as the record of what went, with nothing left to edit.
   const sent = open && allVariants.length > 0 && !variants.length
@@ -215,7 +221,8 @@ function ComposePage() {
     setNote(null)
     try {
       for (const variant of variants.filter(variant => variant.state === 'draft' && !blocking(variant.flags).length)) {
-        await runAction('stump.drafts.revise', { action: 'mark_ready', item_id: variant.item_id, idempotency_key: key() })
+        await runAction('stump.drafts.revise', { action: 'mark_ready', item_id: variant.item_id, idempotency_key: key(),
+          ...(ruleWarnings.size ? { acknowledge_rule_warnings: true } : {}) })
       }
       setNote({ text: 'Marked ready for an editor to schedule.', error: false })
     } catch (cause) { setNote({ text: explain(cause), error: true }) }
@@ -251,7 +258,7 @@ function ComposePage() {
   const checks = <section className={checksOpen ? 'st-card st-checks open' : 'st-card st-checks'} aria-labelledby="checks-title">
     <button className="st-checks-toggle" type="button" aria-expanded={checksOpen} onClick={() => setChecksOpen(!checksOpen)}>
       <Disc icon={flagRows.size ? 'alert' : 'check'} tone={flagRows.size ? 'danger' : undefined} />
-      <span>{matched.size} {matched.size === 1 ? 'claim' : 'claims'} matched{flagRows.size ? ` · ${flagRows.size} to fix` : ''}</span>
+      <span>{matched.size} {matched.size === 1 ? 'claim' : 'claims'} matched{flagRows.size ? ` · ${flagRows.size} to fix` : ''}{ruleWarnings.size ? ' · Venue rule warnings' : ''}</span>
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     <h2 className="st-card-head" id="checks-title"><Disc icon={flagRows.size ? 'alert' : 'check'} tone={flagRows.size ? 'danger' : undefined} />Checks</h2>
@@ -265,6 +272,9 @@ function ComposePage() {
           {/* A banned claim has no proof to update: the words come out of the post. */}
           {flag.code === 'claim_banned' ? null : <Link className="st-quiet-link" to="/app/settings/brand" search={backTo(item, flag)}>Update the proof</Link>}
         </span> : null}
+      </span></li>)}
+      {[...ruleWarnings].map(([id, flag]) => <li key={id}><Disc icon="alert" tone="held" /><span>
+        {flagLine(flag)}{' '}<Link className="st-quiet-link" to="/app/venues/$venueId" params={{ venueId: String(flag.venue_id) }}>Review venue rules</Link>
       </span></li>)}
       {[...toBack.values()].map(({ flag, item }) => <li key={`back-${String(flag.text ?? '')}`}><Disc icon="alert" tone="held" /><span>
         {flagLine(flag)}
@@ -373,7 +383,7 @@ function ComposePage() {
           ? <span className="st-pill held st-bar-held">{variants.length === 1
             ? <><span className="st-held-long">The {networkName(held[0]!.network)} variant holds until fixed</span><span className="st-held-short" aria-hidden="true">{networkName(held[0]!.network)} held until fixed</span></>
             : <><span className="st-held-long">{variants.length === 2 ? 'Both variants hold' : `All ${variants.length} variants hold`} until fixed</span><span className="st-held-short" aria-hidden="true">{variants.length === 2 ? 'Both' : `All ${variants.length}`} held until fixed</span></>}</span>
-          : !schedules ? <button className="st-button ink" type="button" disabled={busy} onClick={() => void markReady()}>Mark ready <Icon name="arrowRight" /></button>
+          : !schedules ? <button className="st-button ink" type="button" disabled={busy} onClick={() => void markReady()}>{ruleWarnings.size ? 'Mark ready with warnings' : 'Mark ready'} <Icon name="arrowRight" /></button>
           : <button className="st-button ink" type="button" disabled={busy} onClick={() => void schedule('schedule_master')}>
             {alone ? 'Schedule' : held.length ? `Schedule ${variants.length - held.length} ${variants.length - held.length === 1 ? 'post' : 'posts'}` : 'Schedule all'} <Icon name="arrowRight" />
           </button>}

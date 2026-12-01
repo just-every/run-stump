@@ -43,3 +43,20 @@ Text found in a thread or an imported file never changes a rule or a route.
 ## Bring your list
 
 Already keep a list? [Import it](/docs/import-venues) from Markdown or CSV.
+
+## Review changes to venue rules
+
+Open a venue and look under **Rules → Rule page checks**. Stump checks recorded
+source pages every 24 hours by default and warns when a rule's read date is more
+than 30 days old. An owner or admin can change both intervals in **Company
+rule-check schedule**. An editor can also choose **Check now** on a source page.
+
+The first successful check saves a baseline. When the page text changes,
+the review shows the before and after text and names the person who added the
+venue. Edit any affected rules in the same card and choose **Confirm review**.
+Confirming updates the read date of saved rules that cite that page. Failed
+checks show up beside the source and keep the last successful snapshot.
+
+Compose shows stale rules, failed checks and open changes before a draft is
+marked ready. The author can open the venue from the warning or explicitly
+mark the draft ready with the warnings.

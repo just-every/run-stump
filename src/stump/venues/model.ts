@@ -132,7 +132,8 @@ export function publicVenue(row: VenueRow, products: ProductLink[], computed: { 
 export type PublicVenue = ReturnType<typeof publicVenue>
 
 /** One history row for a venue change, with who made it. */
-export function venueHistory(db: D1Database, venueId: string, action: string, actor: { person: { id: string } | null; agent: { id: string } | null; now(): number }, detail: Record<string, unknown> = {}) {
-  return db.prepare('INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at) VALUES(?,?,?,?,?,?,?)')
+export function venueHistory(db: D1Database, venueId: string, action: string, actor: { person: { id: string } | null; agent: { id: string } | null; now(): number }, detail: Record<string, unknown> = {}, afterWrite = false) {
+  return db.prepare(`INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at)
+    SELECT ?,?,?,?,?,?,? ${afterWrite ? 'WHERE changes()=1' : ''}`)
     .bind(crypto.randomUUID(), venueId, action, actor.person?.id ?? null, actor.agent?.id ?? null, JSON.stringify(detail), actor.now())
 }

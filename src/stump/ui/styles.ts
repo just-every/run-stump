@@ -387,6 +387,7 @@ button.st-chip { cursor: pointer; border: 0; font-family: inherit; }
 .st-back { display: inline-block; color: var(--stump-muted); text-decoration: none; margin-bottom: calc(var(--stump-space) * 2); }
 .st-back:hover { color: var(--stump-text); }
 .st-rule { display: grid; grid-template-columns: 150px minmax(0, 1fr) auto; gap: calc(var(--stump-space) * 2); align-items: center; padding: 14px 0; border-top: 1px solid var(--stump-line); }
+.st-rule-snapshot { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 18rem; overflow: auto; margin-top: 4px; }
 .st-rule-row:first-of-type > .st-rule { border-top: 0; }
 .st-rule-label { font-weight: 600; }
 .st-rule-value { display: inline-flex; align-items: center; gap: 6px; min-width: 0; overflow-wrap: anywhere; }

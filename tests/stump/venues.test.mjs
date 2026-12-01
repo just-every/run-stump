@@ -227,3 +227,115 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   await apply('venues-csv', fromCsv.body)
   assert.deepEqual((await ours()).map(venue => [venue.name, venue.kind, venue.status]).sort(), venues.map(venue => [venue.name, venue.kind, venue.status]).sort())
 })
+
+test('rule pages follow the company schedule and each observed change opens one editor review', async t => {
+  let text = 'Members may share links.', theme = 'old theme', status = 200, reads = 0
+  const url = 'https://community.example.test/rules'
+  const site = await stump({ edge(request) {
+    if (request.url !== url) return null
+    reads++
+    return new Response(`<main><nav>${theme}</nav><p>${text}</p></main>`, { status, headers: { 'content-type': 'text/html' } })
+  } })
+  t.after(() => site.stop())
+  const owner = await site.owner()
+  assert.equal((await site.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const { token } = (await site.json('owner', '/app/api/agent-credentials', { name: 'Rule review agent' })).body
+  const ok = async request => {
+    const { status, body } = await request
+    assert.equal(status, 200, JSON.stringify(body))
+    return body.result
+  }
+  const tool = 'stump.venues.rules'
+  const act = (action, args = {}, who = 'owner') => site.action(who, tool, { action, ...args })
+  const viaMcp = async (action, args) => {
+    const answer = await site.mcp(token, tool, { action, ...args })
+    assert.equal(answer.error, null, JSON.stringify(answer.error))
+    return answer.result.structuredContent
+  }
+  const venue = await ok(site.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Fixture community', url: 'https://community.example.test/' }))
+  const venue_id = venue.id
+  const today = new Date().toISOString().slice(0, 10)
+  const saved = { links: { value: 'allowed', source_url: url, read_at: '2020-01-01' },
+    posting: { value: 'members_only', source_url: url, read_at: today } }
+  await ok(act('set', { venue_id, rules: saved }))
+  const readVenue = () => ok(site.action('owner', 'stump.venues.manage', { action: 'get', venue_id }))
+  const schedule = { check_every_hours: 2, max_rule_age_days: 7 }
+  assert.deepEqual(await ok(act('set_check_schedule', schedule)), schedule)
+  const review = () => ok(act('review', { venue_id }))
+  assert.deepEqual((await review()).stale_rules, ['links'])
+  assert.equal((await act('review', { venue_id }, 'signed-out')).status, 401)
+
+  const hour = 60 * 60 * 1000, start = Date.now() - 12 * hour
+  const poll = async time => {
+    const response = await site.scheduled(time)
+    assert.equal(response.status, 200, await response.text())
+  }
+  await poll(start)
+  assert.equal(reads, 1, 'two rules citing one page make one request')
+  assert.deepEqual((await review()).changes, [], 'the first read establishes the baseline')
+  await poll(start + hour)
+  assert.equal(reads, 1, 'the scheduler waits for the company interval')
+  theme = 'new theme'
+  await poll(start + 2 * hour)
+  assert.equal(reads, 2)
+  assert.deepEqual((await review()).changes, [], 'navigation changes leave the rules unchanged')
+
+  text = 'Members must leave links out.'
+  await Promise.all([poll(start + 4 * hour), poll(start + 4 * hour)])
+  const first = await viaMcp('review', { venue_id })
+  assert.equal(first.changes.length, 1)
+  const [change] = first.changes
+  assert.deepEqual([change.owner_id, change.source_url, change.before_text, change.after_text],
+    [owner.id, url, 'Members may share links.', 'Members must leave links out.'])
+  await poll(start + 6 * hour)
+  assert.deepEqual((await review()).changes, [change], 'another scheduled check keeps the same task')
+  assert.deepEqual((await viaMcp('check_page', { venue_id, source_url: url })).changes, [change])
+  assert.equal((await readVenue()).rules.links.value, 'allowed', 'polls leave saved rules alone')
+
+  const email = site.email('rule-viewer')
+  await ok(site.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Rule viewer', role: 'viewer', connection: 'employee' }))
+  assert.equal(await site.signIn('viewer', email), 303)
+  assert.equal((await ok(act('review', { venue_id }, 'viewer'))).changes.length, 1)
+  assert.equal((await act('accept_change', { venue_id, review_id: change.id }, 'viewer')).body.code, 'forbidden')
+  assert.equal((await act('set_check_schedule', schedule, 'viewer')).body.code, 'forbidden')
+  assert.equal((await readVenue()).rules.links.value, 'allowed')
+
+  const checkedAt = (await review()).pages[0].succeeded_at
+  status = 503
+  const failed = await ok(act('check_page', { venue_id, source_url: url }))
+  assert.match(failed.pages[0].error, /HTTP 503/)
+  assert.equal(failed.pages[0].succeeded_at, checkedAt, 'a failure retains the last successful check')
+  assert.deepEqual(failed.changes, [change])
+  assert.equal((await readVenue()).rules.links.value, 'allowed')
+
+  const draft = await ok(site.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, venue_id, text: 'Hello, clinic builders.' }))
+  const ready = args => site.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: draft.id, ...args })
+  const warningCodes = ['venue_rules_stale', 'venue_rule_check_failed', 'venue_rule_change_pending']
+  assert.deepEqual(draft.flags.filter(flag => flag.venue_id === venue_id).map(flag => flag.code), warningCodes)
+  const readiness = await ready()
+  assert.equal(readiness.body.code, 'checks_failed')
+  assert.deepEqual(readiness.body.codes, warningCodes)
+  const agentReadiness = await site.mcp(token, 'stump.drafts.revise', { action: 'mark_ready', item_id: draft.id })
+  assert.equal(agentReadiness.error?.code, 'checks_failed')
+  assert.equal((await ok(site.action('owner', 'stump.drafts.revise', { action: 'get', item_id: draft.id }))).state, 'draft')
+  assert.equal((await ok(ready({ acknowledge_rule_warnings: true }))).state, 'ready')
+
+  status = 200
+  const recovery = await ok(act('check_page', { venue_id, source_url: url }))
+  assert.equal(recovery.pages[0].error, null)
+  assert.deepEqual(recovery.changes, [change], 'recovering the same text opens no new task')
+  const edited = await viaMcp('accept_change', { venue_id, review_id: change.id, rules: { links: { ...saved.links, value: 'banned' } } })
+  assert.deepEqual([edited.venue.rules.links.value, edited.venue.rules.links.read_at], ['banned', today])
+  assert.deepEqual((await review()).stale_rules, [])
+  assert.deepEqual((await review()).changes, [])
+  assert.deepEqual((await ok(act('check_page', { venue_id, source_url: url }))).changes, [], 'a poll cannot reopen a reviewed change')
+  assert.equal((await act('accept_change', { venue_id, review_id: change.id })).body.code, 'conflict')
+
+  text = 'Members may share their own links again.'
+  const next = await ok(act('check_page', { venue_id, source_url: url }))
+  assert.equal(next.changes.length, 1)
+  assert.notEqual(next.changes[0].id, change.id)
+  assert.equal(next.changes[0].before_text, change.after_text)
+  await ok(act('accept_change', { venue_id, review_id: next.changes[0].id }))
+  assert.equal((await readVenue()).rules.links.value, 'banned', 'confirming a review without edits keeps the saved rule')
+})

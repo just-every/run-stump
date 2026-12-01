@@ -1,3 +1,4 @@
+import { isRuleWarning } from '../venues/review-warnings.ts'
 import { pageName, proofText } from '../ui/kit.tsx'
 // The drafting records as the screens read them from the person door.
 export interface Flag { code: string; blocking: boolean; network?: string; count?: number; limit?: number; text?: string; claim_id?: string; expected?: string[]; reason?: string; rule?: string; matches?: Array<{ id: string; kind: string }>; [fact: string]: unknown }
@@ -90,6 +91,7 @@ export function claimRange(text: string, flag: Flag, claims: ClaimFinding[] = []
 
 /** One line for a flag, in the person's words; `span` names the claim itself where the check found it. */
 export function flagLine(flag: Flag, span?: string | null): string {
+  if (isRuleWarning(flag.code)) return String(flag.reason)
   switch (flag.code) {
     case 'claim_number_mismatch': {
       // The claim it is about and what its proof says: "'5 minutes' differs from the proof of 'Builds a month rota…': 10 minutes".
