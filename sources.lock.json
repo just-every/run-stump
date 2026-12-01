@@ -4950,7 +4950,7 @@
       "executable": false
     },
     "tests/stump/watches.test.mjs": {
-      "sha256": "4fd3fee723275caedaa361cf322ae5d05b04d4fb22c1b387c0fa8676f057bf56",
+      "sha256": "7a9f1444031fd7832f453eb9b9dd258ea1de2df54cba734eb9d7832c93f65e86",
       "executable": false
     },
     "tsconfig.json": {

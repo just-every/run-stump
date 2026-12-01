@@ -173,6 +173,11 @@ test('public Stack Exchange watches match site, tag and terms, honour API backof
     ['answer', 'https://stackoverflow.com/q/11', 'What is a reliable export format?', 'We export Orbit data as CSV.', 'Lin', 4, ['crm']])
   assert.deepEqual(answer.venue, { id: venue.id, name: venue.name })
   assert.deepEqual(answer.routes, ['handoff_brief', 'dismiss'])
+  const lin = { source: 'stackexchange', handle: 'Lin' }
+  await manage({ action: 'block_author', ...lin })
+  assert.equal((await findings(watch.id)).total, listed.length - 2)
+  await manage({ action: 'unblock_author', ...lin })
+  assert.equal((await findings(watch.id)).total, listed.length)
   const brief = await person('stump.handoffs.prepare', { action: 'prepare', venue_id: answer.venue.id, person_id: owner.id, product_id: product.id,
     thread_url: answer.url, due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', generate: true })
   assert.deepEqual([brief.route, brief.thread_url, brief.draft_text, brief.own_words_required], ['handoff_brief', answer.url, null, true])
