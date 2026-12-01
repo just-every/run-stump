@@ -24,8 +24,7 @@ Stump's own code is under `src/stump/`. Read [src/stump/README.md](src/stump/REA
 
 ## Launch for review
 
-When asked to launch, run or review this app, run this from the checkout root
-and nothing else:
+When asked to launch, run or review this app, start it from the checkout root:
 
 ```sh
 rer dev
@@ -36,6 +35,8 @@ rer dev
   minutes. If the tool times out, run the same `rer dev` again: it resumes.
 - Never run install, setup, reset or deploy for this, and never ask for an
   email, port, password or answers file.
+- If the runner cannot fetch the pinned tools, follow the npm registry fallback
+  in [README.md](README.md#run-locally) and retry the same command.
 - Give the owner the `RER_READY` address and the `RER_OPEN` link, and ask
   nothing. `RER_OPEN` is a credential: share it only with the owner, in this
   chat.
@@ -48,7 +49,7 @@ For the current shell, run `export PATH="$HOME/.local/bin:$PATH"` after installi
 
 ## Run it locally
 
-This guide ships with a composed, runnable foundation edition. To install for a
+Stump ships as a composed, runnable edition. To install for a
 real owner instead of a review launch, run the verbs yourself from that
 edition's checkout root. `rer` runs each verb with this checkout's own pinned
 copy (the `@runeditrun/rer` package pinned in `package.json`).
@@ -137,9 +138,10 @@ flags, private state, deployment inputs and remote limitations.
 
 ## Work on this foundation
 
-Choose and verify the edition UX before adding product functionality. This
-source includes minimal real owner and operator auth, D1 and silent development
-mail suppression. It has no product domain or background jobs.
+Choose and verify the edition UX before changing product functionality. Stump's
+product domain lives under `src/stump/` and its scheduled work is wired in
+`src/server.ts`. The Base foundation supplies owner and operator auth, D1 and
+silent development mail suppression.
 
 A change that ships or alters a contract clause updates that clause's row in
 `CONTRACT.md`'s Status table in the same PR. Follow the contract standard in
