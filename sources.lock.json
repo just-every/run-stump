@@ -4009,6 +4009,10 @@
       "sha256": "69ec6e19586e985b5b8186b1e49ef1c962c5ce55f474e7bcff51c0e69cf25795",
       "executable": false
     },
+    "src/stump/launches/check.ts": {
+      "sha256": "10675c7a285402ff02c03f5e557aaca6aca162ceab3c6e5b0a637e3ef611167a",
+      "executable": false
+    },
     "src/stump/launches/kit.ts": {
       "sha256": "6842ae905262845a2ae4f746fddc86ef1c55a401a41ebe2841f9478d91cc1107",
       "executable": false
