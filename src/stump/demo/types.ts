@@ -1,5 +1,6 @@
 export const COMPANY = 'Juniper Fieldwork'
 export const PRODUCT = 'demo-juniper-calendar'
+export const COMPETITORS = ['Route Finch', 'Crew Ledger'] as const
 export const SITE = 'https://juniper-fieldwork.example'
 export const TEAMMATE = 'demo-nadia-flores'
 export const X_ACCOUNT = 'demo-juniper-x'

@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "db44a3b52b9948ad298b83c4218651508b0e98482939e083f3ad8020a8299651",
+      "sha256": "3c1a4c82d65477e0cb56fc8d3d8b171e94f473bce7066d90e5cde2f767029777",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "3cb53f0045d4ae6c2574b0af98a1d762ffa4c6eca89e290f8601387967b31084",
+      "sha256": "47041ceb906a00fd0a68c7702f801f0ff9d7b2f931fd7df8dea4fd007667a04d",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3798,11 +3798,11 @@
       "executable": false
     },
     "src/stump/demo/company.ts": {
-      "sha256": "e27fcf4eb61464361b53796e5523128fd59b9d906f8ac8c58135cba6b6e5ff30",
+      "sha256": "1611b11f9193c2cb09631df395359c1c3a7c432f2c9bb108297fcf262113c551",
       "executable": false
     },
     "src/stump/demo/listening.ts": {
-      "sha256": "9ba4014733bec183361e0722f592b4dfac4c27ce72ca01ff73b91c3ae2acbc3a",
+      "sha256": "66e691475bdddf4eb69e1ab81395f2246a1c8e1442cc2effeeb2b2172b7cc964",
       "executable": false
     },
     "src/stump/demo/publishing.ts": {
@@ -3814,7 +3814,7 @@
       "executable": false
     },
     "src/stump/demo/types.ts": {
-      "sha256": "cd86efe24feccce5c20451f07d80cb7a192697d8cd00ff8b17e34aefdb3f1a40",
+      "sha256": "2ac5975962da6c768bfaaefe8d78e95c86d0a09059a825c20aecc469ff59a993",
       "executable": false
     },
     "src/stump/docs.ts": {
@@ -4898,7 +4898,7 @@
       "executable": false
     },
     "tests/runtime.mjs": {
-      "sha256": "d2677486fe4ffd928fae4322bb1e4687b8765904314ac089a6b0149e9499bca8",
+      "sha256": "22f8cee9520292bd4bbc906fa78142c462898280f93796fa276ae84aab062c32",
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
@@ -4954,7 +4954,7 @@
       "executable": false
     },
     "tests/stump/watches.test.mjs": {
-      "sha256": "f122b2005742784a6538ff17e58f29fa60690abd75c57c84e69a88d2d8371e14",
+      "sha256": "79ca818fcf9729b80192cff12706c27d266a9e5d8bdf54ce3fdf0b02c2c630d5",
       "executable": false
     },
     "tsconfig.json": {

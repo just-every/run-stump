@@ -6,6 +6,7 @@ import { stripVTControlCharacters } from 'node:util'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { chromium, expect } from '@playwright/test'
 import { stump } from './stump/instance.mjs'
 
 // The installed homepage reads the claim state from D1: run the emitted Worker
@@ -62,6 +63,7 @@ for (const demo of [true, false]) {
       const handoffs = await app.action('owner', 'stump.handoffs.manage', { action: 'queue' })
       assert.ok(brand.body.result.items.length > 0)
       assert.ok(handoffs.body.result.items.some(handoff => handoff.state === 'open' && brand.body.result.items.some(product => product.id === handoff.product_id)))
+      await checkListening(app.origin, claimed.headers.getSetCookie())
     } else {
       assert.equal(landing.headers.get('location'), '/setup')
       const confirmed = await app.request('owner', '/setup', { method: 'POST', type: 'application/x-www-form-urlencoded', body: 'confirm=yes' })
@@ -75,3 +77,34 @@ for (const demo of [true, false]) {
   }
 }
 console.log('Signed demo entry opens the seeded workspace; an ordinary install opens setup with an empty workspace.')
+
+async function checkListening(origin, cookies) {
+  const browser = await chromium.launch()
+  try {
+    for (const width of [1440, 390]) {
+      const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 900 } })
+      await context.addCookies(cookies.map(cookie => {
+        const pair = cookie.split(';')[0], at = pair.indexOf('=')
+        return { url: origin, name: pair.slice(0, at), value: pair.slice(at + 1) }
+      }))
+      try {
+        const page = await context.newPage()
+        assert.equal((await page.goto(origin + '/app/listening')).status(), 200)
+        await page.getByText('Mention trends', { exact: true }).click()
+        await expect(page.getByText('2 mentions · 40%', { exact: true })).toHaveCount(2)
+        await page.getByLabel('Source', { exact: true }).selectOption('bluesky')
+        await expect(page.getByText('No matching mentions in the past eight weeks.')).toBeVisible()
+        await page.getByLabel('Source', { exact: true }).selectOption('rss')
+        await page.getByLabel('Venue', { exact: true }).selectOption('demo-field-notes')
+        await page.getByLabel('Product', { exact: true }).selectOption('demo-juniper-calendar')
+        await page.getByRole('button', { name: 'Peak · 5 mentions' }).click()
+        const finding = 'demo-finding-compare-crew-calendars'
+        await page.getByRole('link', { name: 'Comparing crew calendars for a Friday handover', exact: true }).click()
+        await expect(page).toHaveURL(new RegExp('finding=' + finding))
+        await expect(page.locator('#finding-' + finding)).toBeInViewport()
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+        console.log(`Listening shows shares, filters and links to the peak finding at ${width}px.`)
+      } finally { await context.close() }
+    }
+  } finally { await browser.close() }
+}

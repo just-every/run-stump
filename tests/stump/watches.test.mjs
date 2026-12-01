@@ -183,6 +183,11 @@ test('weekly mention trends count each finding once per name, break down share o
     insert.bind('trend-dismiss', watch.id, 'hn', hn(113), hn(113), 'Cedar Suite', '', 'reviewer', peakAt + day, 10, peakAt + day),
     insert.bind('trend-block', overlap.id, 'hn', hn(114), hn(114), 'Boreal Labs', '', 'trendblock', peakAt + day, 10, peakAt + day),
   ])
+  // The lowest-ranked mention still opens when it sits outside the findings list's candidate window.
+  await app.db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<501)
+    INSERT INTO stump_findings(id,watch_id,source,url,url_key,title,published_at,relevance,created_at)
+    SELECT 'trend-filler-'||n,?,'hn','https://other.example/'||n,'https://other.example/'||n,'Unrelated',?,30,? FROM numbers`)
+    .bind(watch.id, peakAt, peakAt).run()
   await person('stump.findings.work', { action: 'dismiss', finding_id: 'trend-dismiss' })
   await person('stump.watches.manage', { action: 'block_author', handle: 'trendblock' })
 

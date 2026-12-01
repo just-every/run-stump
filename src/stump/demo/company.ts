@@ -1,4 +1,4 @@
-import { CLAIM, CLAIM_TEXT, DAY, DISCLOSURE, PRODUCT, PROOF, SITE, TEAMMATE, type Sample } from './types.ts'
+import { CLAIM, CLAIM_TEXT, COMPETITORS, DAY, DISCLOSURE, PRODUCT, PROOF, SITE, TEAMMATE, type Sample } from './types.ts'
 
 export async function seedCompany({ add, owner, now, stamp }: Sample, ownerEmail: string) {
   const team = [
@@ -26,7 +26,7 @@ export async function seedCompany({ add, owner, now, stamp }: Sample, ownerEmail
   add('stump_products', {
     id: PRODUCT, name: 'Juniper Calendar', description: 'A shared booking calendar for small field-service teams.',
     audience: 'Operations leads at repair, inspection and installation companies.',
-    urls: JSON.stringify([SITE]), names: JSON.stringify(['Juniper Calendar']), url: SITE,
+    urls: JSON.stringify([SITE]), names: JSON.stringify(['Juniper Calendar']), competitors: JSON.stringify(COMPETITORS), url: SITE,
     use_words: JSON.stringify(['visit', 'crew', 'booking']), avoid_words: JSON.stringify(['effortless', 'guaranteed']),
     tone: JSON.stringify('Plainspoken and specific. Describe the work the crew does.'),
     ...stamp,

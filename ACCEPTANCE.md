@@ -1627,7 +1627,7 @@ Core · target · **partial** · From new
 5. A fixture spike three times the usual daily volume alerts the watch's people within 15 minutes.
 6. On the labelled sentiment fixture, at least 85% of mentions get their labelled sentiment and at most 3% read as the opposite of their label, and the measured rates are published in `docs/measures.md`.
 
-**Evidence.** `tests/stump/watches.test.mjs` "weekly mention trends count each finding once per name, break down share of voice, and link back from a peak"; `src/routes/app.listening.tsx`
+**Evidence.** `tests/stump/watches.test.mjs` "weekly mention trends count each finding once per name, break down share of voice, and link back from a peak"; `tests/runtime.mjs` Listening at 1440 and 390
 **Gap.** Listening and MCP report weekly mentions, share of voice by source, venue and product, and the findings behind peaks (points 1 to 3). Sentiment, corrections, spike alerts and sentiment accuracy measurements remain open (points 4 to 6).
 
 #### STUMP-WATCH-009 — From a thread to an opportunity
