@@ -1,8 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import type { LedgerEntry } from '../stump/ledger/entry.ts'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
+import type { SignupPage } from '../stump/ledger/signups.ts'
 import { NETWORK_OPTIONS, ROUTE_WORDS, STATE_WORDS, networkName } from '../stump/ledger/words.ts'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Chip, Empty, Outcome, useLoaded, useRun, when, SelectField } from '../stump/ui/kit.tsx'
@@ -11,11 +12,11 @@ import { Icon } from '../stump/ui/icons.tsx'
 
 export const Route = createFileRoute('/app/ledger')({ component: LedgerPage })
 
-interface Page { items: LedgerEntry[]; total: number }
 type Filters = Partial<Record<'q' | 'network' | 'route' | 'state' | 'campaign' | 'from' | 'to' | 'venue_id' | 'person_id', string>>
 const STEP = 50
 const key = () => crypto.randomUUID()
 const LABELS: Record<string, string> = { q: 'Text', network: 'Network', route: 'Route', state: 'State', campaign: 'Campaign', from: 'From', to: 'To', venue_id: 'Venue', person_id: 'Person' }
+const signupCount = (count: number) => `${count.toLocaleString()} ${count === 1 ? 'signup' : 'signups'}`
 
 function LedgerPage() {
   const [filters, setFilters] = useState<Filters>({})
@@ -27,9 +28,21 @@ function LedgerPage() {
   const { busy, message, run } = useRun()
   const context = useLoaded(async () => ({ me: await me(), team: await runAction<Team>('stump.team.manage', { action: 'list' }).catch(() => ({ items: [], total: 0 }) as Team) }))
   const query = useMemo(() => ({ action: 'search', ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), limit }), [filters, limit])
-  const { data, error, refresh } = useLoaded(() => runAction<Page>('stump.ledger.search', query))
-  useEffect(() => { void refresh() }, [query, refresh])
-  useEffect(() => { const timer = setTimeout(() => { setLimit(STEP); setFilters(current => ({ ...current, q: typed.trim() || undefined })) }, 250); return () => clearTimeout(timer) }, [typed])
+  const { data, error, refresh } = useLoaded(() => runAction<SignupPage>('stump.ledger.search', { ...query, include_signups: true }))
+  const lastQuery = useRef(query)
+  useEffect(() => {
+    if (lastQuery.current === query) return
+    lastQuery.current = query
+    void refresh()
+  }, [query, refresh])
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const q = typed.trim() || undefined
+      setLimit(STEP)
+      setFilters(current => current.q === q ? current : { ...current, q })
+    }, 250)
+    return () => clearTimeout(timer)
+  }, [typed])
 
   const person = (id: string | null) => context.data?.team.items.find(item => item.id === id)?.display_name ?? null
   // A hand-off was posted by hand by its member: Who names them, and the agent on the record (it prepared the brief or recorded the link) reads as a quiet line under it.
@@ -91,8 +104,16 @@ function LedgerPage() {
       <Outcome message={message} />
       {data && !none ? <p className="st-meta" role="status">{data.total} {data.total === 1 ? 'entry' : 'entries'}</p> : null}
       {data && !none && !data.items.length ? <p>No entries match these filters.</p> : null}
+      {data?.total && data.attribution?.state === 'disconnected' ? <p className="st-meta">Signup counts need a Vane Stats API connection. <a href="/app/settings/connections">Connections</a></p> : null}
+      {data?.total && data.attribution?.state === 'unavailable' ? <p className="st-meta" role="status">Vane signup counts are unavailable. <button className="st-row-button" type="button" onClick={() => void refresh()}>Try again</button></p> : null}
+      {data?.attribution?.venues.length ? <section className="st-panel" aria-labelledby="venue-signups">
+        <h2 id="venue-signups">Signups by venue</h2>
+        <ul>{data.attribution.venues.map(venue => <li key={JSON.stringify([venue.venue_id, venue.network])}>
+          {venue.venue_name ?? (venue.network ? networkName(venue.network) : 'Unknown venue')} · {signupCount(venue.signups)}
+        </li>)}</ul>
+      </section> : null}
       {data?.items.length ? <div className="st-table-panel"><table className="st-table">
-        <thead><tr><th scope="col">When</th><th scope="col">Where</th><th scope="col">Who</th><th scope="col">Route</th><th scope="col">State</th><th scope="col">Link</th></tr></thead>
+        <thead><tr><th scope="col">When</th><th scope="col">Where</th><th scope="col">Who</th><th scope="col">Route</th><th scope="col">State</th><th scope="col">Signups</th><th scope="col">Link</th></tr></thead>
         <tbody>{data.items.map(entry => {
           const open = openId === entry.id, at = entry.posted_at
           return <Fragment key={entry.id}>
@@ -105,11 +126,12 @@ function LedgerPage() {
               <td className="route">{ROUTE_WORDS[entry.route as string] ?? String(entry.route)}</td>
               <td className="state"><StateChip state={String(entry.state)} />
                 {entry.confirmation === 'person' && entry.state === 'posted' ? <span className="st-quiet">confirmed by {person(entry.person_id) ?? 'the member'}</span> : null}</td>
+              <td>{entry.signups == null ? '—' : entry.signups.toLocaleString()}</td>
               <td className="link">{entry.url ? <a href={String(entry.url)} target="_blank" rel="noreferrer noopener" aria-label={`View post on ${networkName(entry.network) || 'the network'}`}>View ↗</a> : null}</td>
               <td className="st-phone">
                 <button className="st-row-button" type="button" aria-expanded={open} aria-controls={`entry-${entry.id}`} onClick={() => setOpenId(open ? null : entry.id)}>
                   <span className="st-phone-main">{[entry.venue_name ?? networkName(entry.network), who(entry)].filter(Boolean).join(' · ')}</span>
-                  <span className="st-phone-meta">{[at ? when(at) : 'Not posted', ROUTE_WORDS[entry.route as string] ?? entry.route, STATE_WORDS[entry.state as string] ?? entry.state].filter(Boolean).join(' · ')}</span>
+                  <span className="st-phone-meta">{[at ? when(at) : 'Not posted', ROUTE_WORDS[entry.route as string] ?? entry.route, STATE_WORDS[entry.state as string] ?? entry.state, entry.signups == null ? null : signupCount(entry.signups)].filter(Boolean).join(' · ')}</span>
                 </button>
                 {entry.url ? <a href={String(entry.url)} target="_blank" rel="noreferrer noopener" aria-label={`View post on ${networkName(entry.network) || 'the network'}`}>View ↗</a> : null}
               </td>

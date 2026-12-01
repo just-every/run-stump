@@ -107,7 +107,7 @@ function importedResults(value: unknown): LedgerEntry['results'] {
 }
 
 /** The utm_content the posting path tagged the entry's links with, so analytics rows keyed on it join to the entry; none for an imported post. */
-function utmContent(row: LedgerRow): string | null {
+export function utmContent(row: LedgerRow): string | null {
   if (row.route === 'handed_off' && typeof row.handoff_id === 'string') return shortContent(row.handoff_id)
   return typeof row.item_id === 'string' ? row.item_id : null
 }

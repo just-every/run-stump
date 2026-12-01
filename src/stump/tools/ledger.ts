@@ -3,6 +3,7 @@ import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/typ
 import { correct, corrections, legalHold, markRemoved, removalClasses } from '../ledger/correct.ts'
 import { toCsv } from '../ledger/csv.ts'
 import { count, everything, one, page } from '../ledger/query.ts'
+import { signupPage } from '../ledger/signups.ts'
 import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
 
 // Reading, searching, correcting and exporting the ledger (STUMP-LEDGER-001, -002).
@@ -18,9 +19,9 @@ const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measur
 
 const searchAction: StumpAction = {
   roles: EVERYONE, read: true,
-  properties: { ...filters, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, maximum: 1000000 } },
+  properties: { ...filters, include_signups: { type: 'boolean' }, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, maximum: 1000000 } },
   async classify(args, ctx) { return standard(await count(args, ctx)) },
-  run: (args, ctx) => page(args, ctx),
+  run: signupPage,
 }
 
 /** The venue or the person a history is of; exactly one. */
@@ -38,8 +39,8 @@ async function history(args: Args, ctx: ActionContext) {
 
 export const ledgerTools: StumpTool[] = [{
   name: 'stump.ledger.search', title: 'Search the ledger',
-  description: 'Search every published and handed-off post on the ledger by text and filters, read one entry with its versions, read a venue\'s or a person\'s history, and export a filtered view as CSV.',
-  scope: 'stump:ledger', classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002'],
+  description: 'Search the ledger with optional Vane signup counts and venue totals, read an entry with its versions, read a venue\'s or a person\'s history, and export a filtered view as CSV.',
+  scope: 'stump:ledger', classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002', 'STUMP-LINK-003'],
   actions: {
     search: searchAction,
     get: {

@@ -26,7 +26,7 @@ const rows = {
     return { ...row, state: 'paused', hold: JSON.stringify({ owner_id: row.person_id, reason: RESTORED, next_attempt_at: null, kind: 'restore' }) }
   },
   stump_stack_connections(row) {
-    return { ...row, secret_sealed: '', state: 'disconnected', disconnected_at: row.disconnected_at ?? row.connected_at }
+    return { ...row, secret_sealed: '', stats_key_sealed: null, state: 'disconnected', disconnected_at: row.disconnected_at ?? row.connected_at }
   },
   stump_watches(row) {
     if (row.alerts === null) return row
