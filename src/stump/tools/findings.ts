@@ -15,13 +15,13 @@ export const findingsTools: StumpTool[] = [{
   actions: {
     list: {
       roles: READERS, read: true,
-      properties: { watch_id: schemas.watch_id, limit: { type: 'integer', minimum: 1, maximum: 200 } }, required: ['watch_id'],
+      properties: { watch_id: schemas.watch_id, finding_id: schemas.finding_id, limit: { type: 'integer', minimum: 1, maximum: 200 } }, required: ['watch_id'],
       classify: () => [{ class: 'standard', facts: { measure: 0 } }],
       target: args => ({ kind: 'watch', id: String(args.watch_id) }),
       async run(args, ctx) {
         const watch = await readWatch(ctx.db, String(args.watch_id))
         if (!watch) refuse('not_found', { watch_id: String(args.watch_id) })
-        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100)
+        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100, args.finding_id as string | undefined)
         return { watch: { id: watch.id, name: watch.name }, items, total }
       },
     },

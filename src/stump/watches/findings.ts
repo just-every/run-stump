@@ -32,9 +32,15 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * text never changes its rank by instruction (D-7, STUMP-WATCH-005.5). Routes come from the venue's rules.
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
-export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number) {
+export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, findingId?: string) {
   const blocked = blockRefs(await blockedAuthors(db))
-  const rows = (await db.prepare("SELECT id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key,notes,source_deleted_at FROM stump_findings WHERE watch_id=? AND state<>'dismissed' ORDER BY relevance DESC,published_at DESC,id LIMIT ?").bind(watch.id, CANDIDATES).all<Row>()).results
+  const visible = `SELECT id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key,notes,source_deleted_at
+    FROM stump_findings WHERE watch_id=? AND state<>'dismissed'`
+  const rows = (await db.prepare(`${visible} ORDER BY relevance DESC,published_at DESC,id LIMIT ?`).bind(watch.id, CANDIDATES).all<Row>()).results
+  if (findingId && !rows.some(row => row.id === findingId)) {
+    const requested = await db.prepare(`${visible} AND id=?`).bind(watch.id, findingId).first<Row>()
+    if (requested) rows.push(requested)
+  }
   const authors = (await db.prepare("SELECT source,author,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id FROM stump_findings WHERE watch_id=? AND state<>'dismissed'").bind(watch.id)
     .all<{ source: SourceKind; author: string | null; source_ref: string | null; author_id: string | null }>()).results
   const total = blocked.length ? authors.filter(row => !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: row.source_ref ?? '', ...(row.author_id ? { author_id: row.author_id } : {}) } as Finding, blocked)).length : authors.length
@@ -48,7 +54,8 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   const spread = new Map(spreadThreads(read.flatMap(item => item.ranked ? [item.ranked] : [])).map(ranked => [ranked.finding, ranked]))
   const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
   const items = []
-  for (const { row, raw, finding, ranked } of scored.slice(0, limit)) {
+  // A direct link can still open a retained finding after it falls out of the ranked list.
+  for (const { row, raw, finding, ranked } of scored.filter(({ row }, index) => index < limit || row.id === findingId)) {
     const where = finding ? routesFor(venues, finding) : { routes: row.source_deleted_at === null ? [] : ['dismiss'], venue: null }
     const details = ranked?.reasons ?? []
     items.push({

@@ -2,7 +2,7 @@
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
   kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; url?: string; instance?: string; hashtags?: string[]; lang?: string
-  retention: { terms: string; reviewed_on: string; terms_url: string | null }
+  retention: { terms: string; reviewed_on: string | null; terms_url: string | null }
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
 }
 export interface WatchView {

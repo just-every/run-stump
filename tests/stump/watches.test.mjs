@@ -150,6 +150,8 @@ test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, r
 
 test('Listening preserves notes and links when Bluesky confirms removal, and keeps the copy during an outage', async () => {
   const uri = 'at://did:plc:aaa/app.bsky.feed.post/3kaaa'
+  const laterUri = 'at://did:plc:ddd/app.bsky.feed.post/3kddd'
+  fake.state.blueskySearchHidden.add(laterUri)
   const watch = await manage({ action: 'create', name: 'Deletion checks', terms: { any: ['crm'] }, sources: [
     { kind: 'hn' }, { kind: 'rss', url: 'https://feeds.example.test/blog.xml' },
     { kind: 'bluesky' }, { kind: 'mastodon', instance: 'mastodon.social', hashtags: ['crm'] },
@@ -171,11 +173,24 @@ test('Listening preserves notes and links when Bluesky confirms removal, and kee
 
   const terms = await ok(app.mcp(token, 'stump.sources.terms', { action: 'list', watch_id: watch.id }))
   assert.deepEqual(terms.sources.map(source => source.kind).sort(), ['bluesky', 'hn', 'mastodon', 'rss'])
-  assert.ok(terms.sources.every(source => source.retention.terms && /^\d{4}-\d{2}-\d{2}$/.test(source.retention.reviewed_on)))
+  assert.ok(terms.sources.every(source => source.retention.terms && source.retention.reviewed_on === null), 'unreviewed terms carry no review date')
   const reviewed = { terms: 'Keep public excerpts until Bluesky reports removal.', reviewed_on: '2026-12-01', terms_url: 'https://bsky.social/about/support/tos' }
   await ok(app.mcp(token, 'stump.sources.terms', { action: 'record', watch_id: watch.id, source_key: 'bluesky', retention_terms: reviewed.terms, reviewed_on: reviewed.reviewed_on, terms_url: reviewed.terms_url }))
   const readWatch = await person('stump.watches.manage', { action: 'get', watch_id: mirror.id })
   assert.deepEqual(readWatch.sources[0].retention, reviewed, 'source terms are shared by the company’s watches')
+  const otherCompany = await stump({ edge: fake.edge })
+  try {
+    await otherCompany.owner()
+    const otherWatch = (await otherCompany.action('owner', 'stump.watches.manage', {
+      action: 'create', name: 'Independent installation', sources: [{ kind: 'bluesky' }], terms: { any: ['crm'] },
+    })).body.result
+    assert.equal(otherWatch.sources[0].retention.reviewed_on, null)
+    assert.equal((await otherCompany.action('owner', 'stump.findings.work', {
+      action: 'list', watch_id: watch.id,
+    })).body.code, 'not_found')
+  } finally {
+    await otherCompany.stop()
+  }
 
   const poll = () => manage({ action: 'poll', watch_id: watch.id, source_key: 'bluesky' })
   const current = async () => (await list()).items.find(item => item.id === original.id)
@@ -184,9 +199,12 @@ test('Listening preserves notes and links when Bluesky confirms removal, and kee
     assert.equal((await poll()).sources[0].status, 'ok')
     assert.equal((await current()).text, original.text, 'search omission alone leaves the copy intact')
 
+    fake.state.blueskySearchHidden.delete(laterUri)
     for (const status of [503, 404]) {
       fake.state.fail.blueskyLookup = status
-      assert.equal((await poll()).sources[0].error.status, status)
+      const partial = await poll()
+      assert.equal(partial.sources[0].error.status, status)
+      if (status === 503) assert.equal(partial.added, 1, 'a lookup outage still allows new search matches')
       const duringFailure = await current()
       assert.deepEqual([duringFailure.text, duringFailure.excerpts, duringFailure.notes, duringFailure.source_deleted_at], [original.text, original.excerpts, notes, null])
     }
@@ -194,8 +212,10 @@ test('Listening preserves notes and links when Bluesky confirms removal, and kee
     delete fake.state.fail.blueskyLookup
     fake.state.blueskyDeleted.add(uri)
     fake.state.blueskySearchHidden.delete(uri) // Search can still return a stale copy.
+    fake.state.fail.blueskySearch = true
     const cleared = await poll()
-    assert.deepEqual([cleared.sources[0].status, cleared.sources[0].cleared, cleared.added], ['ok', 1, 0])
+    assert.deepEqual([cleared.sources[0].error.status, cleared.sources[0].cleared, cleared.added], [503, 1, 0], 'an available lookup still clears confirmed removals')
+    delete fake.state.fail.blueskySearch
     const removed = await current()
     assert.ok(removed.source_deleted_at)
     assert.deepEqual([removed.title, removed.text, removed.excerpts, removed.routes, removed.counts], ['', '', [], ['dismiss'], {}])
@@ -203,17 +223,24 @@ test('Listening preserves notes and links when Bluesky confirms removal, and kee
     const otherCopy = (await findings(mirror.id)).items.find(item => item.url === original.url)
     assert.equal(otherCopy.source_deleted_at, removed.source_deleted_at)
     assert.equal(otherCopy.text, '')
+    const linked = await person('stump.findings.work', { action: 'list', watch_id: watch.id, limit: 1, finding_id: original.id })
+    assert.notEqual(linked.items[0].id, original.id, 'the retained finding no longer ranks first')
+    assert.deepEqual(linked.items.at(-1), removed, 'a direct link still opens the retained record outside the ranked list')
     const deliveries = fake.state.webhooks.length
     const replay = await manage({ action: 'replay_delivery', event_id: originalAlert.eventId })
     assert.equal(replay.deliveries[0].outcome, 'rejected', 'a stored alert cannot replay a cleared copy')
     assert.equal(fake.state.webhooks.length, deliveries)
     assert.ok((await list()).items.some(item => item.source === 'bluesky' && item.id !== original.id && item.text))
     assert.equal((await poll()).added, 0)
+    const staleSearch = await manage({ action: 'create', name: 'Stale Bluesky search', terms: { any: ['crm'] }, sources: [{ kind: 'bluesky' }] })
+    assert.ok(!(await findings(staleSearch.id)).items.some(item => item.url === original.url), 'stale search cannot recache the deleted post on another watch')
     assert.deepEqual(await current(), removed)
     assert.equal((await app.request('owner', `/app/listening?watch=${watch.id}&finding=${original.id}`)).status, 200)
   } finally {
     delete fake.state.fail.blueskyLookup
+    delete fake.state.fail.blueskySearch
     fake.state.blueskySearchHidden.delete(uri)
+    fake.state.blueskySearchHidden.delete(laterUri)
     fake.state.blueskyDeleted.delete(uri)
   }
 })

@@ -28,5 +28,5 @@ export async function sourceTerms(db: D1Database, sources: WatchSource[]) {
     WHERE source_key IN (${sources.map(() => '?').join(',')})`).bind(...sources.map(source => source.key))
     .all<Retention & { source_key: string }>()).results
   const byKey = new Map(stored.map(({ source_key, ...terms }) => [source_key, terms]))
-  return sources.map(source => ({ ...source, retention: byKey.get(source.key) ?? { ...DEFAULTS[source.kind], reviewed_on: '2026-12-01' } }))
+  return sources.map(source => ({ ...source, retention: byKey.get(source.key) ?? { ...DEFAULTS[source.kind], reviewed_on: null } }))
 }

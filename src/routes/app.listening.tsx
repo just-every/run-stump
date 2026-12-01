@@ -53,11 +53,14 @@ function Listening() {
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
   const items = watches.data?.list.items ?? []
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
-  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selected.id }) : null)
+  const focused = search.finding
+  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', {
+    action: 'list', watch_id: selected.id, ...(focused ? { finding_id: focused } : {}),
+  }) : null)
   const selectedId = selected?.id
   const refreshFindings = findings.refresh
-  useEffect(() => { void refreshFindings() }, [selectedId, refreshFindings])
-  const focused = search.finding, loaded = findings.data?.items.length ?? 0
+  useEffect(() => { void refreshFindings() }, [selectedId, focused, refreshFindings])
+  const loaded = findings.data?.items.some(item => item.id === focused)
   useEffect(() => { if (focused && loaded) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' }) }, [focused, loaded])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
   const reload = async () => { await watches.refresh(); await findings.refresh() }
@@ -143,7 +146,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
       <ul>{watch.sources.map(source => <SourceRetention key={source.key} source={source} watchId={watch.id} mayEdit={may} onChange={onChange} />)}</ul>
     </details> : null}
     <Outcome message={message} />
-    {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
+    {failing ? <div className="st-banner error" role="status">The last check reported an error {ago(failing.at)}: {failing.message}.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
     {data && !data.items.length ? <p className="st-listen-none">No findings yet. Matches from the last 30 days and anything new will show here.</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
@@ -167,13 +170,13 @@ function SourceRetention({ source, watchId, mayEdit, onChange }: { source: Watch
   return <li>
     <strong>{KINDS[source.kind]}{source.url || source.instance ? ` · ${source.url ?? source.instance}` : ''}</strong>
     <p>{retention.terms}</p>
-    <p className="st-meta">Reviewed <time dateTime={retention.reviewed_on}>{retention.reviewed_on}</time>
+    <p className="st-meta">{retention.reviewed_on ? <>Reviewed <time dateTime={retention.reviewed_on}>{retention.reviewed_on}</time></> : 'Review date not recorded'}
       {retention.terms_url ? <> · <a href={retention.terms_url} target="_blank" rel="noopener noreferrer">Source reference</a></> : null}
     </p>
     {mayEdit && !editing ? <button className="st-button" type="button" onClick={() => setEditing(true)}>Record terms</button> : null}
     {mayEdit && editing ? <form className="st-form" onSubmit={save}>
       <label className="st-field">Retention terms<textarea name="retention_terms" defaultValue={retention.terms} required maxLength={2000} rows={3} /></label>
-      <label className="st-field">Review date<input name="reviewed_on" type="date" defaultValue={retention.reviewed_on} required /></label>
+      <label className="st-field">Review date<input name="reviewed_on" type="date" defaultValue={retention.reviewed_on ?? ''} required /></label>
       <label className="st-field">Source reference URL<input name="terms_url" type="url" defaultValue={retention.terms_url ?? ''} maxLength={2000} /></label>
       <div className="st-finding-actions"><button className="st-button primary" disabled={busy}>Save terms</button>
         <button className="st-button" type="button" onClick={() => setEditing(false)}>Cancel</button></div>

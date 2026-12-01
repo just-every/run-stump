@@ -1657,8 +1657,8 @@ Core · target · **partial** · From new · Cites BASE-DATA-002 · Register R-1
 2. The company's notes on that finding stay.
 3. Each source shows its recorded terms and their date.
 
-**Evidence.** `tests/stump/watches.test.mjs`; `src/routes/app.listening.tsx`; `src/stump/watches/poll.ts`
-**Gap.** Listening and MCP show dated terms and keep company notes. Bluesky lookups clear confirmed removals while preserving the finding. Large caches are checked in batches across polls. Other sources have no deletion confirmation adapter.
+**Evidence.** `tests/stump/watches.test.mjs` "Listening preserves notes and links when Bluesky confirms removal, and keeps the copy during an outage"; `src/routes/app.listening.tsx`
+**Gap.** Listening and MCP show recorded terms with their review date. Bluesky lookups clear confirmed removals while preserving links, dates and team notes. Large caches are checked in batches across polls. Other sources have no deletion confirmation adapter. R-15 remains open.
 
 #### STUMP-WATCH-012 — Your own community's activity
 

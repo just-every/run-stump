@@ -79,12 +79,13 @@ export function watchEdge({ webhookSecret }) {
   const bluesky = url => {
     if (state.fail.bluesky_retry_after) return reply(429, '{"error":"RateLimitExceeded"}', 'application/json', { 'retry-after': String(state.fail.bluesky_retry_after) })
     if (url.pathname === '/xrpc/app.bsky.feed.getPostThread') {
-      if (state.fail.blueskyLookup) return reply(state.fail.blueskyLookup, '{"error":"UpstreamUnavailable"}', 'application/json')
+      if (state.fail.blueskyLookup) return reply(state.fail.blueskyLookup, 'Upstream unavailable')
       const uri = url.searchParams.get('uri')
       const post = posts.find(item => item.uri === uri)
       if (!post || state.blueskyDeleted.has(uri)) return reply(400, JSON.stringify({ error: 'NotFound', message: `Post not found: ${uri}` }), 'application/json')
       return reply(200, JSON.stringify({ thread: { $type: 'app.bsky.feed.defs#threadViewPost', post } }), 'application/json')
     }
+    if (state.fail.blueskySearch) return reply(503, '{"error":"UpstreamUnavailable"}', 'application/json')
     const words = (url.searchParams.get('q') ?? '').replace(/"/g, '').toLowerCase().split(/\s+/).filter(Boolean)
     return reply(200, JSON.stringify({ posts: posts.filter(p => !state.blueskySearchHidden.has(p.uri) && words.every(w => p.record.text.toLowerCase().includes(w))) }), 'application/json')
   }

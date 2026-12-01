@@ -66,7 +66,7 @@ export async function blueskyPostGone(sourceId: string, options: CommonOptions):
   const response = await send('bluesky', options, url, { headers: { accept: 'application/json', 'cache-control': 'no-cache' } })
   // The XRPC NotFound error for a missing root currently comes back as HTTP 400.
   if (response.status === 400 || response.status === 404) {
-    const body = obj(await readJson('bluesky', response, url, 64_000))
+    const body = obj(await readJson('bluesky', response, url, 64_000).catch(() => null))
     if (body.error === 'NotFound') return true
   }
   assertOk('bluesky', response, url, (options.now ?? Date.now)())
