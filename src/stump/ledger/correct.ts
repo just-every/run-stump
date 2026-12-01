@@ -30,9 +30,9 @@ export async function correct(args: Args, ctx: ActionContext) {
     statements.push(ctx.db.prepare("INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind) VALUES(?,?,?,?,?,?,?,?,'snapshot')")
       .bind(crypto.randomUUID(), id, snapshot.text, snapshot.note, JSON.stringify(snapshot.fields), snapshot.person_id, snapshot.agent_id, Date.parse(String(snapshot.at))))
   }
-  if (fields.length) {
-    statements.push(ctx.db.prepare(`UPDATE stump_ledger SET ${fields.map(field => `${field}=?`).join(',')},updated_at=? WHERE id=?`).bind(...fields.map(field => changes[field]), now, id))
-  }
+  // A note alone is a correction. Advance the import's native marker even if the entry's fields stay the same.
+  const assignments = [...fields.map(field => `${field}=?`), 'updated_at=MAX(updated_at+1,?)']
+  statements.push(ctx.db.prepare(`UPDATE stump_ledger SET ${assignments.join(',')} WHERE id=?`).bind(...fields.map(field => changes[field]), now, id))
   statements.push(ctx.db.prepare("INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind) VALUES(?,?,?,?,?,?,?,?,'correction')")
     .bind(crypto.randomUUID(), id, changes.text ?? row.text ?? null, String(args.note).trim(), JSON.stringify(changes), actor(ctx).person_id, actor(ctx).agent_id, Math.max(now, Number(row.updated_at ?? 0))))
   await ctx.db.batch(statements)

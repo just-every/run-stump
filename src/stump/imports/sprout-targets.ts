@@ -3,7 +3,7 @@ import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
 import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
 import type { SproutPost } from '../lib/imports/sprout.ts'
-import { importedEntrySql, removeImportedEntrySql } from './buffer-ledger.ts'
+import { importedEntrySql, removeImportedEntrySql } from '../ledger/imported.ts'
 
 export const SPROUT_DESTINATION = 'stump-sprout-social'
 export const SPROUT_KIND = 'ledger_entry'

@@ -13,6 +13,7 @@ What works today:
 - **Compose**: one post with a variant per account, drafts from a changelog through your own AI provider (set it in Settings › Connections; [docs/ai-provider.md](docs/ai-provider.md)), scheduling and the queue.
 - **Publishing** to Mastodon and Bluesky for real, and to X and LinkedIn with your own app keys, each post read back onto the **ledger** with UTM-tagged links.
 - **Hand-offs** to the named member who posts by hand, started from a venue's page, with the posted link checked and recorded.
+- **Imports** bring published X posts and results from [Hootsuite](docs/switch-from-hootsuite.md) or channels and posts from [Buffer](docs/switch-from-buffer.md).
 - **Listening** on Hacker News, feeds, Bluesky and Mastodon, ranked with reasons; the **inbox** on X; Orbit and Vane connections; Pause; export and erasure.
 - **Agents** through one MCP door under your company's policy ([docs/agents.md](docs/agents.md)).
 

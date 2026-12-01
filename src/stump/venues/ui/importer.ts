@@ -1,6 +1,6 @@
 // The browser side of the import door: Base's 64 KiB chunk upload, the saved
 // dry run, the reviewed apply and Undo, at /api/operator/import/*?source=<id>.
-export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'sprout-social'
+export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'buffer' | 'hootsuite' | 'sprout-social'
 const CHUNK = 65_536
 
 export class ImportError extends Error {
@@ -33,7 +33,7 @@ export interface Plan {
   changes: Change[]
   /** Rows of the file already in Stump as its own records: the import keeps them as they are. */
   existing?: Array<{ kind: 'venue' | 'product' | 'entry'; source_id: string; id: string; name: string | null; reason: string }>
-  summary: { sourceRecords: number; created: number; updated: number; unchanged: number; gone: number; venues?: number; entries?: number; excluded?: number }
+  summary: { sourceRecords: number; created: number; updated: number; unchanged: number; gone: number; venues?: number; entries?: number; excluded?: number; omittedColumns?: string[]; skippedFiles?: string[] }
   rejected: Array<{ kind: string; sourceId: string; reason: string }>
   differences: { additions: string[]; replacements: string[]; unchanged: string[]; gone: string[]; conflicts: string[] }
 }
@@ -42,6 +42,7 @@ export interface Kept { kind: string; id: string; name: string | null; reason: '
 
 /** Uploads the file in 64 KiB chunks and saves its dry run. Nothing is written to the register. */
 export async function planFile<T extends Plan = Plan>(source: ImportSourceId, file: File): Promise<T> {
+  if (file.size > 8_388_608) throw new ImportError('upload_too_large', { reason: 'Choose a file up to 8 MiB. Export a shorter date range if needed.' })
   const bytes = new Uint8Array(await file.arrayBuffer()), totalChunks = Math.max(1, Math.ceil(bytes.length / CHUNK))
   const name = file.name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 120) || 'venue-list'
   const meta = { name, bundleSha256: await sha256(bytes), totalBytes: bytes.length, totalChunks }
@@ -67,6 +68,8 @@ export async function applyPlan(source: ImportSourceId, plan: Pick<Plan, 'planId
 export const undoPlan = (source: ImportSourceId, planId: string) => post<{ job: Job; kept: Kept[] }>('undo', source, { planId })
 export const reconcilePlan = (source: ImportSourceId, planId: string) =>
   post<{ ok: boolean; counts: { nativeTargets: number }; sourceIds: Array<{ status: string }> }>('reconcile', source, { planId })
+export const reconcileImport = (source: ImportSourceId, planId: string) =>
+  post<{ ok: boolean; counts: { present: number; explained: number } }>('reconcile', source, { planId })
 /** The source's applied import (the newest one, the head) and any reviewed plan still waiting. */
 interface PlanStatus { planId: string; fingerprint: string; job: Job | null }
 export const importStatus = (source: ImportSourceId) => post<{ head: PlanStatus | null; pending: PlanStatus | null }>('status', source, {})
