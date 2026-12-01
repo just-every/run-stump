@@ -1,7 +1,8 @@
 import { automationRule, refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/types.ts'
 import type { TermLogic } from '../lib/discovery/index.ts'
-import { ADMINS, EDITORS, READERS } from '../people/roles.ts'
+import { hnItemUrl } from '../lib/discovery/hn.ts'
+import { ADMINS, CONTRIBUTORS, EDITORS, READERS } from '../people/roles.ts'
 import { replayEvent, type Channel } from '../watches/alerts.ts'
 import { sealAlerts, setsDestination } from '../watches/alerts-config.ts'
 import { blockedAuthors, sourceKeyCondition, type BlockedAuthor } from '../watches/blocks.ts'
@@ -16,6 +17,17 @@ const id = (args: Args) => String(args.watch_id)
 async function need(ctx: ActionContext, args: Args): Promise<WatchRow> {
   const watch = await readWatch(ctx.db, id(args))
   if (!watch) refuse('not_found', { watch_id: id(args) })
+  return watch
+}
+
+async function needForPoll(ctx: ActionContext, args: Args): Promise<WatchRow> {
+  const watch = await need(ctx, args)
+  if (EDITORS.includes(ctx.person.role)) return watch
+  const storyId = watch.sources.find(source => source.hn_story_id)?.hn_story_id
+  if (!storyId || !await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE state='posted' AND show_hn IS NOT NULL AND url=? AND person_id=?")
+    .bind(hnItemUrl(storyId), ctx.person.id).first()) {
+    refuse('not_found', { watch_id: watch.id })
+  }
   return watch
 }
 
@@ -69,7 +81,8 @@ function mayAlert(ctx: ActionContext, args: Args) {
 function onlySource(args: Args, watch: WatchRow): string | undefined {
   let key = args.source_key as string | undefined
   if (args.source !== undefined) {
-    const named = normaliseSource(args.source, watch.terms, -1).key
+    const showHn = sourceObject(args.source).kind === 'hn' && watch.sources.find(source => source.hn_story_id)
+    const named = showHn ? showHn.key : normaliseSource(args.source, watch.terms, -1).key
     if (key !== undefined && key !== named) refuse('invalid_arguments', { field: 'source', reason: 'Name the source once, by source or by source_key.' })
     key = named
   }
@@ -150,10 +163,11 @@ export const watchesTools: StumpTool[] = [{
       },
     },
     poll: mutating({
+      roles: [...CONTRIBUTORS, 'poster'],
       properties: { watch_id: schemas.watch_id, source_key: schemas.source_key, source: schemas.source }, required: ['watch_id'],
-      async classify(args, ctx) { const watch = await need(ctx, args), only = onlySource(args, watch); return [reaches((only ? 1 : Math.max(1, watch.sources.length)) + (watch.muted ? 0 : alertHosts(watch.alerts).length))] },
-      async summary(args, ctx) { const watch = await need(ctx, args); return { target: { id: watch.id, name: watch.name }, recipients: alertHosts(watch.alerts) } },
-      async run(args, ctx) { const watch = await need(ctx, args); return presentOutcome(await pollNow(ctx, watch.id, { only: onlySource(args, watch) })) },
+      async classify(args, ctx) { const watch = await needForPoll(ctx, args), only = onlySource(args, watch); return [reaches((only ? 1 : Math.max(1, watch.sources.length)) + (watch.muted ? 0 : alertHosts(watch.alerts).length))] },
+      async summary(args, ctx) { const watch = await needForPoll(ctx, args); return { target: { id: watch.id, name: watch.name }, recipients: alertHosts(watch.alerts) } },
+      async run(args, ctx) { const watch = await needForPoll(ctx, args); return presentOutcome(await pollNow(ctx, watch.id, { only: onlySource(args, watch) })) },
     }),
     update: mutating({
       properties: { watch_id: schemas.watch_id, name: schemas.name, product_ids: schemas.product_ids, terms: schemas.terms, sources: schemas.sources, alerts: schemas.alerts, interval_minutes: schemas.interval_minutes },
@@ -165,6 +179,7 @@ export const watchesTools: StumpTool[] = [{
       async run(args, ctx) {
         mayAlert(ctx, args)
         const watch = await need(ctx, args), now = ctx.now()
+        if (watch.sources.some(source => source.hn_story_id)) refuse('forbidden', { reason: 'This watch follows the story verified by its Show HN hand-off.' })
         const terms: TermLogic = args.terms === undefined ? watch.terms : normaliseTerms(args.terms)
         const sources = normaliseSources(args.sources === undefined ? watch.sources : args.sources, terms)
         const products = args.product_ids === undefined ? watch.product_ids : await validProducts(ctx, args.product_ids)
@@ -200,7 +215,9 @@ export const watchesTools: StumpTool[] = [{
       properties: { watch_id: schemas.watch_id, source: schemas.source }, required: ['watch_id', 'source'],
       classify: () => [standard(1), reaches(1)],
       async run(args, ctx) {
-        const watch = await need(ctx, args), source: WatchSource = normaliseSource(args.source, watch.terms, -1)
+        const watch = await need(ctx, args)
+        if (watch.sources.some(source => source.hn_story_id)) refuse('forbidden', { reason: 'This watch follows the story verified by its Show HN hand-off.' })
+        const source: WatchSource = normaliseSource(args.source, watch.terms, -1)
         if (watch.sources.some(item => item.key === source.key)) refuse('conflict', { reason: 'The watch already follows this source.', source: source.key })
         await ctx.db.prepare('UPDATE stump_watches SET sources=?,revision=revision+1,updated_at=? WHERE id=?').bind(JSON.stringify([...watch.sources, source]), ctx.now(), watch.id).run()
         // Backfills that source only, marked backfill, with no immediate alert.

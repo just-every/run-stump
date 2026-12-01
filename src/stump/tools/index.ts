@@ -10,6 +10,7 @@ import { handoffTools } from './handoffs.ts'
 import { ideaTools } from './ideas.ts'
 import { inboxTools } from './inbox.ts'
 import { itemTools } from './items.ts'
+import { launchTools } from './launches.ts'
 import { ledgerTools } from './ledger.ts'
 import { linksTools } from './links.ts'
 import { pressTools } from './press.ts'
@@ -32,6 +33,7 @@ export const stumpTools: readonly StumpTool[] = [
   ...ideaTools,
   ...inboxTools,
   ...itemTools,
+  ...launchTools,
   ...ledgerTools,
   ...linksTools,
   ...pressTools,

@@ -2271,7 +2271,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.reviews.reply` | Reply to a review as the company | STUMP-REVIEW-001 | external (+ gated) | planned |
 | `stump.reviews.request` | Draft a review request for every customer in a list | STUMP-REVIEW-002 | standard or external | planned |
 | `stump.launches.plan` | Plan a launch and link its Cradle campaign | STUMP-LAUNCH-001 | standard | planned |
-| `stump.launches.kit` | Prepare a Product Hunt launch or a Show HN | STUMP-LAUNCH-002, STUMP-LAUNCH-003 | standard · gated | planned |
+| `stump.launches.kit` | Prepare a Product Hunt launch or a Show HN | STUMP-LAUNCH-002, STUMP-LAUNCH-003 | standard · gated | Show HN implemented; Product Hunt planned |
 | `stump.directories.submit` | Track and submit directory listings | STUMP-LAUNCH-004 | standard or external (+ money · commitment · accounts · gated) | planned |
 | `stump.press.contacts` | Keep journalists, publications and podcasts | STUMP-PITCH-001 | standard (+ sensitive) | planned |
 | `stump.press.pitch` | Draft a pitch and hand it to Orbit | STUMP-PITCH-002 | standard or external | planned |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 30 | 7 | 50 |
-| Target and push further | 10 | 41 | 79 | 130 |
-| All | 23 | 71 | 86 | 180 |
+| Target and push further | 11 | 41 | 78 | 130 |
+| All | 24 | 71 | 85 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2777,7 +2777,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-021` | Competitor account benchmarks | target | missing | | Not built: no competitor account benchmarks. |
 | `STUMP-LAUNCH-001` | Launch plans with Cradle | target | missing | | Not built: no launch plans. |
 | `STUMP-LAUNCH-002` | Product Hunt launch | target | missing | | Not built: no Product Hunt launch. |
-| `STUMP-LAUNCH-003` | Show HN | target | missing | | Not built: no Show HN plan. |
+| `STUMP-LAUNCH-003` | Show HN | target | done | `tests/stump/show-hn.test.mjs` (points 1–5, including wrong demo rejection, a maker polling their own story and one finding per comment); `agent-surface.json` (Show HN journey) | |
 | `STUMP-LAUNCH-004` | Directory submissions | target | missing | | Not built: no directory submissions. |
 | `STUMP-PITCH-001` | Journalists, publications and podcasts | target | partial | `agent-surface.json` journey steps publication, journalist; held-out acceptance A06 | A publication listing its journalists and past coverage (point 4) is not built. |
 | `STUMP-PITCH-002` | Pitches sent through Orbit | target | missing | | Not built: pitches do not go through Orbit. |

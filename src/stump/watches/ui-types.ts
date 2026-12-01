@@ -1,7 +1,7 @@
 // The watches doors' answers, as the Listening screen reads them (src/stump/tools/watches.ts, findings.ts).
 export interface ShownError { at: string; kind: string; message: string; source?: string; status?: number; retry_at?: string }
 export interface WatchSourceView {
-  kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; url?: string; instance?: string; hashtags?: string[]; lang?: string
+  kind: 'hn' | 'rss' | 'bluesky' | 'mastodon'; key: string; story_types?: string[]; hn_story_id?: string; url?: string; instance?: string; hashtags?: string[]; lang?: string
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
 }
 export interface WatchView {

@@ -32,6 +32,7 @@ export default async function prepare() {
     bsky_venue: `https://bsky.app/profile/synthetic-builders-${id.slice(0, 8)}.bsky.social`,
     bsky_handle: `synthetic-${id.slice(0, 8)}.bsky.social`,
     bsky_post: `https://bsky.app/profile/synthetic-${id.slice(0, 8)}.bsky.social/post/3k${id.slice(0, 8)}`,
+    hn_venue: `https://news.ycombinator.com/show?fixture=${id}`,
     handoff_text: sentence(),
     handoff_sky_text: sentence(),
   } }

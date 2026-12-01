@@ -18,6 +18,7 @@ export const handoffStyles = `
 .st-handoffs .st-ho-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
 .st-handoffs .st-ho-side { display: grid; gap: 16px; }
 .st-handoffs .st-ho-card { background: var(--stump-white); border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); padding: 24px; min-width: 0; }
+.st-handoffs .st-ho-comments { margin-top: 24px; }
 .st-handoffs .st-ho-card h2 { margin: 0; }
 .st-handoffs .st-ho-voice { color: var(--stump-muted); font-size: var(--stump-size-small); margin: 2px 0 16px 50px; }
 .st-handoffs .st-ho-draft { display: block; width: 100%; box-sizing: border-box; font: inherit; font-size: 17px; line-height: 1.6; color: var(--stump-text); background: var(--stump-sunk); border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius-field); padding: 16px; min-height: 220px; resize: vertical; field-sizing: content; }

@@ -26,7 +26,7 @@ export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]
     const venue = venues.get(row.venue_id)!
     const draft = row.draft_text === null ? null : await tagOwnLinks(ctx.db, { text: row.draft_text, route: 'handoff', source: venue.platform ?? venue.name, campaign: row.campaign, content: shortContent(row.id) })
     const product = row.product_id ? products.get(row.product_id) : undefined
-    const link = productLink(row, venue, product ? JSON.parse(product.urls) as string[] : [], rules)
+    const link = row.show_hn ? null : productLink(row, venue, product ? JSON.parse(product.urls) as string[] : [], rules)
     const item = row.item_id ? items.get(row.item_id) : undefined
     // Who wrote the draft: a draft generated with the person's voice guide is in their voice; any other is the preparer's words.
     const drafted = row.draft_text === null ? null : { ai: !!item?.ai, in_voice: !!item?.ai?.fields_sent?.includes('voice'), by: { person_id: row.created_by, name: people.get(row.created_by) ?? null } }

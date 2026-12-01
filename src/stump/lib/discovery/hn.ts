@@ -31,6 +31,8 @@ export interface HnSearchOptions extends CommonOptions {
   terms: TermLogic | CompiledTerms
   /** Default `['story', 'comment']`. `story` covers Show HN and Ask HN too. */
   story_types?: HnStoryType[]
+  /** Comments under this exact item, independent of text. */
+  story_id?: string
   /** Unix seconds, inclusive. */
   since?: number
   /** Unix seconds, inclusive. */
@@ -99,6 +101,12 @@ export function hnItemUrl(id: string | number): string {
   return `https://news.ycombinator.com/item?id=${id}`
 }
 
+export function hnItemId(url: URL): string | null {
+  const [id, ...other] = url.searchParams.getAll('id')
+  return url.hostname === 'news.ycombinator.com' && !url.port && url.pathname === '/item'
+    && !other.length && /^[1-9]\d{0,15}$/.test(id ?? '') ? id! : null
+}
+
 function kindOf(tags: string[]): string {
   if (tags.includes('comment')) return 'comment'
   if (tags.includes('show_hn')) return 'show_hn'
@@ -145,14 +153,14 @@ export async function searchHackerNews(options: HnSearchOptions): Promise<HnResu
   for (const t of types) {
     if (!HN_TYPES.includes(t)) throw new SourceError('invalid_request', 'hn', `"${String(t)}" is not a Hacker News story type`)
   }
-  if (!hasPositiveTerms(terms)) {
+  if (!options.story_id && !hasPositiveTerms(terms)) {
     throw new SourceError('invalid_request', 'hn', 'A Hacker News watch needs at least one all-of or any-of term')
   }
-  const queries = remoteQueries(terms)
+  const queries = options.story_id ? [''] : remoteQueries(terms)
   const base = options.base_url ?? DEFAULT_BASE
   const now = options.now ?? Date.now
   const maxRequests = Math.max(1, options.max_requests ?? 5)
-  const tags = tagsFor(types)
+  const tags = options.story_id ? `comment,story_${options.story_id}` : tagsFor(types)
   const seen = new Set<string>()
   const result: HnResult = {
     findings: [], requests: 0, candidates: 0, rejected_by_terms: 0, skipped_items: 0,
@@ -189,6 +197,7 @@ export async function searchHackerNews(options: HnSearchOptions): Promise<HnResu
           result.skipped_items += 1
           continue
         }
+        if (options.story_id && (finding.kind !== 'comment' || finding.thread_url !== hnItemUrl(options.story_id) || !finding.text)) continue
         const created = Date.parse(finding.published_at) / 1000
         oldest = Math.min(oldest, created)
         if (seen.has(finding.source_id)) continue
@@ -196,8 +205,7 @@ export async function searchHackerNews(options: HnSearchOptions): Promise<HnResu
         fresh += 1
         result.candidates += 1
         result.newest_created_at_i = Math.max(result.newest_created_at_i ?? 0, created)
-        const m = matchTerms(terms, { title: finding.title, text: finding.text, links: finding.links.join('\n') })
-        if (!m.matches) {
+        if (!options.story_id && !matchTerms(terms, { title: finding.title, text: finding.text, links: finding.links.join('\n') }).matches) {
           result.rejected_by_terms += 1
           continue
         }

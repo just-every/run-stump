@@ -115,7 +115,9 @@ export async function answerRemovedPerson(ctx: Pick<ActionContext, 'db' | 'perso
   const answered: Array<{ handoff_id: string; outcome: 'reassigned' | 'expired'; person_id: string | null }> = []
   for (const row of rows) {
     const venue = (await readVenue(ctx.db, row.venue_id))!
-    const { statements, to } = await reassign(actor, row, venue, 'person_removed', { reason: 'The person was removed from the team.' })
+    const detail = { reason: 'The person was removed from the team.' }
+    const { statements, to } = row.show_hn ? { statements: await expire(actor, row, 'person_removed', detail), to: null }
+      : await reassign(actor, row, venue, 'person_removed', detail)
     await ctx.db.batch(statements)
     answered.push({ handoff_id: row.id, outcome: to ? 'reassigned' : 'expired', person_id: to })
   }

@@ -36,7 +36,7 @@ export async function draftDuplicateHold(db: D1Database, itemId: string | null):
 }
 
 /** The venue rule that forbids this hand-off now, if any. */
-export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; thread_url: string | null }): RuleHold | null {
+export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; thread_url: string | null }, demoUrl?: string): RuleHold | null {
   const answer = routesFor(venue), rules = rulesOf(venue)
   const sourceOf = (rule: string | null) => rule && Object.hasOwn(rules, rule) ? rules[rule as keyof typeof rules]?.source_url ?? null : null
   if (!answer.routes.includes('handoff_draft') && !answer.routes.includes('handoff_brief')) {
@@ -48,7 +48,7 @@ export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; 
     const reason = answer.reasons.find(entry => entry.route === 'handoff_draft')!
     return { rule: 'ai_text', reason: `${venue.name}: ${reason.because} The draft cannot be posted there.`, source_url: sourceOf('ai_text') }
   }
-  const hold = holdFor(venue, { id: '', state: 'draft', format: 'post', account_id: null, text: handoff.draft_text, parts: null, reply_to: null,
+  const hold = holdFor(venue, { id: '', state: 'draft', format: 'post', account_id: null, text: handoff.draft_text ?? demoUrl ?? null, parts: null, reply_to: null,
     options: JSON.stringify({ thread_url: handoff.thread_url }), routes: '[]', flags: '[]', hold: null })
   return hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url } : null
 }

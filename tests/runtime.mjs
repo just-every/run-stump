@@ -11,7 +11,7 @@ import { stump } from './stump/instance.mjs'
 // The installed homepage reads the claim state from D1: run the emitted Worker
 // on its own migrated store, never the checkout's local data.
 const persist = await mkdtemp(join(tmpdir(), 'foundation-runtime-'))
-execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', 'dist/server/wrangler.json'], { stdio: 'pipe', env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } })
+execFileSync(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'foundation', '--local', '--persist-to', persist, '--config', 'dist/server/wrangler.json'], { stdio: ['ignore', 'ignore', 'pipe'], env: { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' } })
 const worker = spawn(process.execPath, ['node_modules/wrangler/bin/wrangler.js', 'dev', '--inspector-port', '0', '--local', '--persist-to', persist, '--ip', '127.0.0.1', '--config', 'dist/server/wrangler.json', '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] })
 let output = ''
 worker.stdout.on('data', chunk => { output += chunk })
@@ -60,6 +60,10 @@ for (const demo of [true, false]) {
       assert.equal(landing.status, 200)
       const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
       const handoffs = await app.action('owner', 'stump.handoffs.manage', { action: 'queue' })
+      const venues = await app.action('owner', 'stump.venues.manage', { action: 'list' })
+      const hn = venues.body.result.items.find(venue => venue.name === 'Hacker News')
+      assert.ok(hn.routes.includes('handoff_brief'))
+      assert.equal(hn.rules.posting.source_url, 'https://news.ycombinator.com/showhn.html')
       assert.ok(brand.body.result.items.length > 0)
       assert.ok(handoffs.body.result.items.some(handoff => handoff.state === 'open' && brand.body.result.items.some(product => product.id === handoff.product_id)))
     } else {

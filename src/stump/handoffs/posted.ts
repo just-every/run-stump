@@ -13,7 +13,10 @@ import { rulesOf, venueOrRefuse, type VenueRow } from '../venues/model.ts'
 import { recordedDisclosure } from './disclosure.ts'
 import { recordHandedOff } from './ledger.ts'
 import { authorMatches, checkLink, methodFor, notOnVenueReason, onVenue, parseLink, sameLink, venueMethod, type Checked } from './link.ts'
-import { handoffOrRefuse, move, type HandoffRow, type Hold } from './model.ts'
+import { hnItemId, hnItemUrl } from '../lib/discovery/hn.ts'
+import { showHnWatch } from '../watches/show-hn.ts'
+import { isShowHnTitle, matchesShowHnDemo } from './show-hn.ts'
+import { handoffOrRefuse, move, showHnOf, type HandoffRow, type Hold } from './model.ts'
 import { refreshed } from './refresh.ts'
 
 export const TOOL = 'stump.handoffs.check_link'
@@ -50,15 +53,16 @@ export async function record(args: Args, ctx: ActionContext) {
   named(ctx, read)
   const [row] = await refreshed(actor, [read])
   const venue = await venueOrRefuse(ctx.db, row!.venue_id), link = parseLink(String(args.url))
+  const showHn = showHnOf(row!)
   await agentLimits(ctx, row!, venue, args)
   // STUMP-HANDOFF-002.8: the same link twice has one effect; a different one asks which is the post.
   if (row!.state === 'posted') {
-    if (sameLink(row!.url!, link.href)) return answer(row!, { repeated: true })
+    if (showHn ? hnItemId(link) === hnItemId(new URL(row!.url!)) : sameLink(row!.url!, link.href)) return answer(row!, { repeated: true })
     refuse('link_conflict', { handoff_id: row!.id, recorded_url: row!.url, url: link.href, reason: 'This hand-off already has a posted link. Which is the post?' })
   }
   if (row!.state !== 'open') {
     const hold = row!.hold ? JSON.parse(row!.hold) as Hold : null
-    refuse('handoff_not_open', { handoff_id: row!.id, state: row!.state, ...(hold ? { rule: hold.rule, reason: hold.reason, ...(hold.matches ? { matches: hold.matches } : {}) } : {}), ...(row!.state === 'join_first' ? { join_steps: JSON.parse(row!.join_steps) } : {}) })
+    refuse('handoff_not_open', { handoff_id: row!.id, state: row!.state, ...(hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.matches ? { matches: hold.matches } : {}) } : {}), ...(row!.state === 'join_first' ? { join_steps: JSON.parse(row!.join_steps) } : {}) })
   }
   if (!onVenue(venue, link)) refuse('link_not_on_venue', { handoff_id: row!.id, venue_id: venue.id, venue: venue.name, url: link.href, reason: notOnVenueReason(venue, link) })
   // D-8: the person attests their words are their own.
@@ -76,31 +80,44 @@ export async function record(args: Args, ctx: ActionContext) {
         reason: `The post's author is not ${member?.handle ?? 'the person'} on ${venue.name}.` })
     }
   }
+  const story = showHn ? checked.hn_story : undefined
+  if (showHn) {
+    if (!story || !isShowHnTitle(story.title) || !checked.network_id) {
+      refuse('post_not_found', { network: 'hn', url: link.href, reason: 'Paste the link to your submitted Show HN story.' })
+    }
+    if (!matchesShowHnDemo(showHn.demo_url, story.links)) {
+      refuse('post_not_found', { network: 'hn', url: link.href, reason: 'That Show HN story does not link to the demo in this brief.' })
+    }
+  }
+  const postedUrl = showHn ? hnItemUrl(checked.network_id!) : link.href
+  const postedText = story ? [story.title, story.body].filter(Boolean).join('\n\n') : checked.text
   // The text as the network shows it carries the disclosure too; with none read back, the draft the person posted does.
-  if (checked.text !== null) await recordedDisclosure(ctx.db, row!, checked.text, 'url', checked.network, ctx.now())
+  if (postedText !== null) await recordedDisclosure(ctx.db, row!, postedText, 'url', checked.network, ctx.now())
   else if (ownWords === null && row!.draft_text !== null) await recordedDisclosure(ctx.db, row!, row!.draft_text, 'draft_text', checked.network, ctx.now())
   // With no draft and no text read back, the person's own words are what the ledger keeps (the venue's AI text rule, or a superseded draft).
-  if (row!.draft_text === null && checked.text === null && ownWords === null) {
+  if (row!.draft_text === null && postedText === null && ownWords === null) {
     refuse('own_words_required', { handoff_id: row!.id, rule: row!.route === 'handoff_brief' ? 'ai_text' : 'own_words', source_url: rulesOf(venue).ai_text?.source_url ?? null, reason: 'Paste the words you posted.' })
   }
   const person = (await readPerson(ctx.db, row!.person_id))!, now = ctx.now()
   const prepared = row!.agent ? JSON.parse(row!.agent) as { id: string; name: string } : null
   const agent = ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : prepared
   // The text as posted: read back where the network shows it, else what the person posted, with the company's own links tagged for the hand-off route.
-  const text = checked.text ?? await tagOwnLinks(ctx.db, { text: ownWords ?? row!.draft_text!, route: 'handoff', source: venue.platform ?? venue.name, campaign: row!.campaign, content: shortContent(row!.id) })
+  const text = postedText ?? await tagOwnLinks(ctx.db, { text: ownWords ?? row!.draft_text!, route: 'handoff', source: venue.platform ?? venue.name, campaign: row!.campaign, content: shortContent(row!.id) })
   const item = row!.item_id ? await ctx.db.prepare('SELECT revision,claims_used FROM stump_items WHERE id=?').bind(row!.item_id).first<{ revision: number; claims_used: string }>() : null
   const ledgerId = crypto.randomUUID(), postedAt = checked.posted_at ?? now
   const [, updated] = await ctx.db.batch([
-    recordHandedOff(ctx.db, { handoff_id: row!.id, item_id: row!.item_id, venue_id: venue.id, network: checked.network, network_id: checked.network_id, url: link.href,
+    recordHandedOff(ctx.db, { handoff_id: row!.id, item_id: row!.item_id, venue_id: venue.id, network: checked.network, network_id: checked.network_id, url: postedUrl,
       person_id: person.id, person_name: person.display_name, agent, text, disclosure_line: row!.disclosure_line,
       claims: item ? JSON.parse(item.claims_used) as string[] : (JSON.parse(row!.facts) as Array<{ claim_id: string }>).map(fact => fact.claim_id),
-      product_id: row!.product_id, campaign: row!.campaign, confirmation: checked.confirmation, revision: item?.revision ?? null, posted_at: postedAt }, ledgerId, now),
-    ...move(actor, row!, 'posted', 'posted', { url: link.href, ledger_id: ledgerId, confirmation: checked.confirmation, posted_at: postedAt, own_words: ownWords,
-      attested_at: args.attest_own_words === true ? now : null, hold: null }, { url: link.href, confirmation: checked.confirmation, network: checked.network, ledger_id: ledgerId }),
+      product_id: row!.product_id, campaign: row!.campaign, confirmation: checked.confirmation, revision: item?.revision ?? null, posted_at: postedAt }, ledgerId, now, row!.revision),
+    ...move(actor, row!, 'posted', 'posted', { url: postedUrl, ledger_id: ledgerId, confirmation: checked.confirmation, posted_at: postedAt, own_words: ownWords,
+      attested_at: args.attest_own_words === true ? now : null, hold: null }, { url: postedUrl, confirmation: checked.confirmation, network: checked.network, ledger_id: ledgerId }),
+    ...(showHn ? [showHnWatch(ctx.db, { id: checked.network_id!, title: showHn.title, productId: row!.product_id,
+      personId: person.id, handoffId: row!.id, ledgerId, now })] : []),
   ])
   if (!updated!.meta.changes) refuse('revision_conflict', { handoff_id: row!.id })
   ctx.emit('handoff.posted', `stump://handoffs/${row!.id}`, { ledger_id: ledgerId })
   // Each post is annotated in Vane; with Vane not connected the annotation waits as an offer.
   const annotation = await annotateLedgerEntry(ctx.env, ledgerId, ctx.person.id, now)
-  return { state: 'posted' as const, confirmation: checked.confirmation, ledger_id: ledgerId, url: link.href, network: checked.network, annotation: annotation.status }
+  return { state: 'posted' as const, confirmation: checked.confirmation, ledger_id: ledgerId, url: postedUrl, network: checked.network, annotation: annotation.status }
 }
