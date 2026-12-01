@@ -5,7 +5,7 @@ export interface WatchSourceView {
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
 }
 export interface WatchView {
-  id: string; name: string; product_ids: string[]
+  id: string; name: string; category: string | null; product_ids: string[]
   terms: { all?: string[]; any?: string[]; none?: string[] }
   sources: WatchSourceView[]
   alerts: { immediate_min_relevance: number; slack: { configured: boolean; host: string; last_error: ShownError | null } | null; webhook: { configured: boolean; host: string; secret_set: boolean; last_error: ShownError | null } | null } | null

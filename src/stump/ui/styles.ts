@@ -1,3 +1,9 @@
+import branding from '../../branding.json'
+
+const defaultColor = '#0B8A60'
+const brandColor = /^#[0-9a-f]{6}$/i.test(branding.primaryColor) ? branding.primaryColor : defaultColor
+const brandTint = brandColor.toUpperCase() === defaultColor ? '#E7F0E8' : `color-mix(in srgb, ${brandColor} 12%, white)`
+
 // The signed-in app's look, all in tokens (final design SPEC §3). Screens use
 // these st-* classes and --stump-* tokens and never their own colours. Every
 // class and token name here is a public contract other screens build on:
@@ -16,6 +22,8 @@ export const appStyles = `
   --stump-emerald: #0B8A60;
   --stump-emerald-text: #08724F;
   --stump-emerald-tint: #E7F0E8;
+  --stump-brand: ${brandColor};
+  --stump-brand-tint: ${brandTint};
   --stump-focus-tint: #F1F7F3;
   --stump-danger-tint: #FDECEA;
   --stump-held: #8A4A1C;
@@ -32,7 +40,7 @@ export const appStyles = `
   --stump-muted: #66625A;
   --stump-line: var(--stump-hairline);
   --stump-field: var(--stump-field-border);
-  --stump-focus: var(--stump-emerald);
+  --stump-focus: var(--stump-brand);
   --stump-danger: #B42318;
   /* Shape and type (SPEC §3.2, §3.3) */
   --stump-radius: 14px;
@@ -53,8 +61,7 @@ export const appStyles = `
 body { margin: 0; padding: 0; background: var(--stump-column); color: var(--stump-text); font: var(--stump-size-body)/1.5 var(--stump-font); -webkit-font-smoothing: antialiased; }
 *, *::before, *::after { box-sizing: border-box; }
 a { color: var(--stump-emerald-text); }
-/* One accent (SPEC 3.1): every checkbox and radio in the app is emerald. */
-input[type="checkbox"], input[type="radio"] { accent-color: var(--stump-emerald); }
+input[type="checkbox"], input[type="radio"] { accent-color: var(--stump-brand); }
 code { font-family: var(--stump-mono); font-size: .9em; background: var(--stump-sunk); border-radius: 6px; padding: 1px 6px; }
 
 /* Shell (SPEC §4.1): sidebar, top bar, white main column */
@@ -67,8 +74,8 @@ code { font-family: var(--stump-mono); font-size: .9em; background: var(--stump-
 .st-nav a { display: flex; align-items: center; gap: 18px; min-height: 52px; padding: 0 16px 0 24px; border-radius: var(--stump-radius-row); color: var(--stump-ink); text-decoration: none; font-size: 16px; font-weight: 500; transition: background-color var(--stump-motion); }
 .st-nav a svg { flex: none; width: 22px; height: 22px; color: var(--stump-ink); }
 .st-nav a:hover { background: rgba(28,27,24,.04); }
-.st-nav a[aria-current="page"], .st-nav a.active { background: var(--stump-emerald-tint); font-weight: 600; }
-.st-nav a[aria-current="page"] svg, .st-nav a.active svg { color: var(--stump-emerald); }
+.st-nav a[aria-current="page"], .st-nav a.active { background: var(--stump-brand-tint); font-weight: 600; }
+.st-nav a[aria-current="page"] svg, .st-nav a.active svg { color: var(--stump-brand); }
 .st-nav-foot { margin-top: auto; padding-top: 24px; }
 .st-who { margin-top: auto; font-size: var(--stump-size-small); color: var(--stump-muted); padding: 0 24px; }
 .st-frame { display: flex; flex-direction: column; min-width: 0; min-height: 100vh; }
@@ -91,7 +98,7 @@ code { font-family: var(--stump-mono); font-size: .9em; background: var(--stump-
 .st-tabs { display: flex; gap: 28px; box-shadow: inset 0 -1px 0 var(--stump-hairline); overflow-x: auto; scrollbar-width: none; }
 .st-tabs a { flex: none; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 2px; color: var(--stump-muted); text-decoration: none; font-size: 16px; font-weight: 500; white-space: nowrap; border-bottom: 2px solid transparent; }
 .st-tabs a:hover { color: var(--stump-ink); }
-.st-tabs a[aria-current="page"] { color: var(--stump-ink); font-weight: 600; border-bottom-color: var(--stump-emerald); }
+.st-tabs a[aria-current="page"] { color: var(--stump-ink); font-weight: 600; border-bottom-color: var(--stump-brand); }
 .st-settings .st-page > h1:first-child, .st-settings .st-page h1 { font-size: 24px; line-height: 30px; }
 /* The strip scrolls sideways on a narrow screen; while tabs sit past either edge, a chevron on a fade from white says so and steps it along. */
 .st-settings-head .st-tabs-strip { position: relative; }
