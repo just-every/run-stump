@@ -10,12 +10,23 @@
 //   - Orbit and Vane connections and alert destinations wait to be entered again;
 //   - the AI provider keeps its address and model, and its key waits to be entered again;
 //   - agent credentials are revoked, and a person issues new ones;
-//   - outside review links are revoked and keep their review history;
+//   - outside review links are revoked, signed URLs are removed from agent
+//     results, and review history is kept;
 //   - agent approvals keep what was asked and decided, without the call's
 //     arguments or any sealed value, and one still waiting reads expired.
 // Pure, synchronous and idempotent: the transfer runs it on every row.
 const reconnectPath = id => `/app/settings/accounts?reconnect=${encodeURIComponent(id)}`
 const RESTORED = 'Restored from an archive. Reconnect its account, then schedule it again.'
+
+/** The agent door persists a tool's result for retries and approved calls. */
+function withoutReviewUrl(value) {
+  if (!value) return value
+  const outcome = JSON.parse(value)
+  const url = outcome?.result?.url
+  if (typeof url !== 'string' || !/^https?:\/\/[^/]+\/review\/[0-9a-f-]{36}\.[0-9a-f]{64}$/.test(url)) return value
+  delete outcome.result.url
+  return JSON.stringify(outcome)
+}
 
 const rows = {
   stump_accounts(row) {
@@ -44,9 +55,12 @@ const rows = {
   stump_draft_review_links(row) {
     return { ...row, revoked_at: row.revoked_at ?? row.created_at }
   },
+  agent_door_calls(row) {
+    return { ...row, outcome: withoutReviewUrl(row.outcome) }
+  },
   agent_door_approvals(row) {
     const { sealed: _sealed, ...saved } = JSON.parse(row.saved)
-    return { ...row, state: ['pending', 'executing'].includes(row.state) ? 'expired' : row.state, saved: JSON.stringify({ ...saved, args: {} }) }
+    return { ...row, state: ['pending', 'executing'].includes(row.state) ? 'expired' : row.state, saved: JSON.stringify({ ...saved, args: {} }), result: withoutReviewUrl(row.result) }
   },
 }
 

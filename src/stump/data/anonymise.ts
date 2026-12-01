@@ -47,10 +47,10 @@ const jsonColumn = (text: string | null, name: RegExp) => text === null ? null :
 
 /**
  * The statements that take the name out of each pitch and every revision, and
- * set the anonymised reference in place of the contact, read from the rows as
- * they stand now.
+ * set the anonymised reference in place of the contact. Revoke review links
+ * in the same batch because the revisions they shared are being rewritten.
  */
-export async function pitchStatements(db: D1Database, items: string[], name: RegExp, reference: Record<string, unknown>): Promise<D1Sql[]> {
+export async function pitchStatements(db: D1Database, items: string[], name: RegExp, reference: Record<string, unknown>, now: number): Promise<D1Sql[]> {
   if (!items.length) return []
   const marks = items.map(() => '?').join(',')
   const rows = (await db.prepare(`SELECT id,text,subject,parts,options,ai,recipient FROM stump_items WHERE id IN (${marks})`).bind(...items)
@@ -58,6 +58,7 @@ export async function pitchStatements(db: D1Database, items: string[], name: Reg
   const revisions = (await db.prepare(`SELECT item_id,revision,text,parts FROM stump_item_revisions WHERE item_id IN (${marks})`).bind(...items)
     .all<{ item_id: string; revision: number; text: string | null; parts: string | null }>()).results
   return [
+    { sql: `UPDATE stump_draft_review_links SET revoked_at=? WHERE revoked_at IS NULL AND item_id IN (${marks})`, params: [now, ...items] },
     ...rows.map(row => ({
       sql: 'UPDATE stump_items SET text=?,subject=?,parts=?,options=?,ai=?,recipient=? WHERE id=?',
       params: [row.text === null ? null : withoutName(row.text, name), row.subject === null ? null : withoutName(row.subject, name), jsonColumn(row.parts, name),

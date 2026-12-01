@@ -202,6 +202,9 @@ Hi Jordan, recurring bookings for small clinics shipped today.
 
   const contact = await act('stump.press.contacts', { action: 'create', kind: 'journalist', name: 'Jordan Reed', contact_route: { kind: 'email', value: 'synthetic-stump-reporter@example.com', source_url: 'https://example.com/staff', read_at: '2026-10-30' } })
   const pitch = await act('stump.drafts.write', { action: 'create', format: 'pitch', person_id: owner.id, recipient: { contact_id: contact.id }, subject: 'JORDAN REED: recurring bookings', text: 'Hi Jordan, recurring bookings shipped today.', prompt: 'Pitch Jordan Reed on recurring bookings' })
+  const sharePitch = revision => act('stump.drafts.share', { action: 'create', item_id: pitch.id, revision, expires_at: new Date(Date.now() + 3_600_000).toISOString() })
+  const opening = new URL((await sharePitch(1)).url).pathname
+  assert.match(await (await app.request('outside', opening)).text(), /Hi Jordan/)
   await act('stump.drafts.revise', { action: 'save', item_id: pitch.id, parts: ['Hi jordan reed,', 'Recurring bookings shipped today.'] })
   const journalist = await act('stump.data.erase', { action: 'erase', subject: { kind: 'journalist', contact_id: contact.id } })
   assert.equal(journalist.removed.press_contacts, 1)
@@ -210,6 +213,13 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   assert.match(anonymised.recipient.erased, /^erasure:/)
   const revisions = await act('stump.drafts.revise', { action: 'diff', item_id: pitch.id, from: 1, to: 2 })
   assert.doesNotMatch(JSON.stringify([anonymised, revisions]), /jordan|reed/i, 'the pitch and its revisions keep no form of the name')
+  assert.equal((await app.request('outside', opening)).status, 404)
+  const shared = await act('stump.drafts.share', { action: 'list', item_id: pitch.id })
+  assert.deepEqual(shared.links.map(link => link.status), ['revoked'])
+  assert.deepEqual(shared.history.map(event => event.reason), ['preview_opened'])
+  const reshare = await app.request('outside', new URL((await sharePitch(2)).url).pathname)
+  assert.equal(reshare.status, 200)
+  assert.doesNotMatch(await reshare.text(), /jordan|reed/i)
   assert.equal((await act('stump.drafts.revise', { action: 'list', q: 'Jordan' })).total, 0)
   // Nothing Stump keeps names them, the import's copies and the uploaded list included, and the same list is refused again.
   const tables = (await app.db.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' AND name NOT LIKE '_cf_%'").all()).results.map(row => row.name)

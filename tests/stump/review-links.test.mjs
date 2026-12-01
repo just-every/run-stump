@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { setTimeout as wait } from 'node:timers/promises'
+import { createPortability } from '../../node_modules/@runeditrun/rer/modules/portability/index.mjs'
+import archivePolicy from '../../scripts/stump/archive-policy.mjs'
 import { stump } from './instance.mjs'
 
 let app
@@ -121,4 +123,58 @@ test('expired, revoked and tampered review links reveal nothing and record no fa
   assert.deepEqual(review.history.map(event => [event.link_id, event.reason]), [
     [revoked.id, 'preview_opened'], [short.id, 'preview_opened'],
   ])
+})
+
+test('an installation archive keeps outside review history without the signed link returned to an agent', async () => {
+  const owner = await app.owner()
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const issued = await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic reviewer liaison' })
+  assert.equal(issued.status, 201)
+  const item = await draft({ text: 'A draft for an outside review before backup.' })
+  const args = { action: 'create', item_id: item.id, revision: item.revision, allow_comments: true,
+    expires_at: new Date(Date.now() + 3_600_000).toISOString(), idempotency_key: crypto.randomUUID() }
+  const created = await app.mcp(issued.body.token, 'stump.drafts.share', args)
+  assert.equal(created.error, null)
+  const preview = created.result.structuredContent
+  const replay = await app.mcp(issued.body.token, 'stump.drafts.share', args)
+  assert.ok(replay.result.structuredContent.url === preview.url, 'the original installation can replay the result')
+  const path = pathOf(preview)
+  assert.equal((await open(path)).status, 200)
+  assert.equal((await comment(path)).status, 303)
+  const originalHistory = ok(await share({ action: 'list', item_id: item.id })).history
+
+  document.rules.push({ id: 'share', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' })
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const approvedArgs = { ...args, idempotency_key: crypto.randomUUID() }
+  const pending = await app.mcp(issued.body.token, 'stump.drafts.share', approvedArgs)
+  const approval = pending.result?.structuredContent?.approval ?? pending.result?._meta?.['com.runeditrun/approval']
+  assert.ok(approval?.id, 'sharing waits for the owner when policy requires approval')
+  const approvalPath = `/agents/api/approvals/${approval.id}`
+  const detail = (await app.json('owner', approvalPath)).body.approval
+  const decided = await app.json('owner', `${approvalPath}/approve`, { revision: detail.revision, summary_sha256: detail.summary_sha256 })
+  assert.equal(decided.body.approval.state, 'executed')
+  const approved = await app.mcp(issued.body.token, 'stump.drafts.share', approvedArgs)
+  const approvedPath = pathOf(approved.result.structuredContent)
+  assert.equal((await open(approvedPath)).status, 200)
+
+  const { exports } = await createPortability({ db: app.db, policy: archivePolicy })
+  const job = await exports.create(owner.id)
+  let snapshot
+  for (let step = 0; step < 25 && snapshot?.phase !== 'complete'; step++) {
+    snapshot = await exports.advance(job, { maxParts: 10 })
+  }
+  assert.equal(snapshot.phase, 'complete')
+  const archive = await new Response(await exports.download(job)).text()
+  assert.ok(!archive.includes(path) && !archive.includes(approvedPath), 'bearer URLs must never travel with a backup')
+  const rows = archive.trim().split('\n').flatMap(line => JSON.parse(line).items ?? [])
+  const archivedLink = rows.find(entry => entry.table === 'stump_draft_review_links' && entry.row.id === preview.id)
+  assert.deepEqual(archivedLink?.row, { id: preview.id, item_id: item.id, revision: item.revision, network: 'bluesky', allow_comments: 1,
+    created_at: Date.parse(preview.created_at), expires_at: Date.parse(preview.expires_at), revoked_at: Date.parse(preview.created_at) })
+  const events = rows.filter(entry => entry.table === 'stump_draft_review_events' && entry.row.link_id === preview.id).map(entry => entry.row)
+  for (const event of originalHistory) {
+    assert.deepEqual(events.find(row => row.id === event.id), { id: event.id, link_id: event.link_id,
+      kind: event.reason, at: Date.parse(event.at), reviewer_name: event.reviewer_name, comment: event.comment })
+  }
+  assert.equal(events.length, originalHistory.length)
 })
