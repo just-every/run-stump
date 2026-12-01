@@ -14,8 +14,10 @@ import { REJECTED_KIND } from '../lib/imports/index.ts'
 import { resolvePerson } from '../people/store.ts'
 import { rowChanges, type PlanRow } from '../venues/import/changes.ts'
 import { keptAfterUndo, releaseKept } from '../venues/import/kept.ts'
-import { BUFFER_DESTINATION, bufferKept, bufferSource, checkImportedItems, releaseBufferKept } from './buffer.ts'
-import { bufferTargets } from './buffer-targets.ts'
+import { BUFFER_DESTINATION, bufferSource, checkImportedItems } from './buffer.ts'
+import { HOOTSUITE_DESTINATION, hootsuiteSource } from './hootsuite.ts'
+import { releaseSocialKept, socialKept } from './social-changes.ts'
+import { BUFFER_IMPORT_TABLE, HOOTSUITE_IMPORT_TABLE, bufferTargets, hootsuiteTargets } from './social-targets.ts'
 import { VENUE_DESTINATION, venueListSource } from '../venues/import/source.ts'
 import { venueListTargets } from '../venues/import/targets.ts'
 
@@ -62,17 +64,26 @@ const buffer: SourceFactory = async (db, ownerId) => {
   const { source, summary, rejected, existing, changes } = await bufferSource(db, ownerId)
   return {
     destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, failure: () => null,
-    kept: jobId => bufferKept(db, jobId), release: kept => releaseBufferKept(db, kept as never),
+    kept: jobId => socialKept(db, BUFFER_IMPORT_TABLE, jobId), release: kept => releaseSocialKept(db, BUFFER_IMPORT_TABLE, kept as never),
     // Imported items get the draft check once their accounts exist.
     settle: async () => { await checkImportedItems(db, Date.now()) },
   }
 }
+
+const hootsuite: SourceFactory = async db => ({
+  ...hootsuiteSource(db), destination: HOOTSUITE_DESTINATION, targets: hootsuiteTargets,
+  rejected: () => null,
+  kept: jobId => socialKept(db, HOOTSUITE_IMPORT_TABLE, jobId),
+  release: kept => releaseSocialKept(db, HOOTSUITE_IMPORT_TABLE, kept as never),
+  settle: async () => {},
+})
 
 /** The server-owned allow-list of import sources. */
 const SOURCES: Record<string, SourceFactory> = {
   'outreach-md': venueList('outreach-md'),
   'venues-csv': venueList('venues-csv'),
   buffer,
+  hootsuite,
 }
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
