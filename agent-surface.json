@@ -33,7 +33,7 @@
     {"name": "stump.results.read", "scope": "stump:results", "readOnly": true, "classes": ["standard"], "clauses": ["STUMP-LEDGER-004"]},
     {"name": "stump.setup.ai", "scope": "stump:setup", "readOnly": false, "classes": ["security", "standard"], "clauses": ["STUMP-DRAFT-006"], "sponsorEscalation": false},
     {"name": "stump.setup.apps", "scope": "stump:setup", "readOnly": false, "classes": ["security", "gated", "standard"], "clauses": ["STUMP-CONNECT-002", "STUMP-SURFACE-004"], "sponsorEscalation": false},
-    {"name": "stump.stack.connect", "scope": "stump:stack", "readOnly": false, "classes": ["security"], "clauses": ["STUMP-STACK-002", "STUMP-STACK-004"], "sponsorEscalation": false},
+    {"name": "stump.stack.connect", "scope": "stump:stack", "readOnly": false, "classes": ["security", "external", "standard"], "clauses": ["STUMP-STACK-002", "STUMP-STACK-004", "STUMP-STACK-008"], "sponsorEscalation": false},
     {"name": "stump.stack.send", "scope": "stump:stack", "readOnly": false, "classes": ["standard", "sensitive"], "clauses": ["STUMP-STACK-002", "STUMP-STACK-004", "STUMP-SURFACE-015"]},
     {"name": "stump.team.manage", "scope": "stump:team", "readOnly": false, "classes": ["access", "standard"], "clauses": ["STUMP-TEAM-001"]},
     {"name": "stump.team.signoff", "scope": "stump:team", "readOnly": false, "classes": ["access", "standard"], "clauses": ["STUMP-TEAM-002"]},
@@ -76,6 +76,8 @@
     {"id": "link-shorten", "tool": "stump.links.manage", "args": {"action": "shorten", "destination": "https://example.com/signup?utm_source=bluesky&utm_medium=social&utm_content=sample"}, "expect": [{"class": "standard"}]},
     {"id": "link-change-destination", "tool": "stump.links.manage", "args": {"action": "change_destination", "short_code": {"$from": "link-shorten", "pointer": "/code"}, "destination": "https://example.com/start?utm_source=bluesky&utm_medium=social&utm_content=sample"}, "expect": [{"class": "live", "facts": {"measure": 1}}]},
     {"id": "connect-orbit", "tool": "stump.stack.connect", "args": {"action": "connect", "seed": "orbit", "origin": "https://orbit.invalid", "source_id": "stump", "secret": {"$fixture": "orbitSecret", "pointer": ""}}, "expect": [{"class": "security", "facts": {"measure": 1, "setting": "orbit connection"}}]},
+    {"id": "connect-changelog", "tool": "stump.stack.connect", "args": {"action": "connect_feed", "feed_url": "https://changelog.synthetic-stump.example/releases.xml"}, "expect": [{"class": "security", "facts": {"measure": 1, "setting": "changelog feeds"}}, {"class": "external", "facts": {"measure": 1, "counterparty": "public"}}]},
+    {"id": "changelog-releases", "tool": "stump.stack.connect", "args": {"action": "list_releases"}, "expect": [{"class": "standard", "facts": {"measure": 0}}]},
     {"id": "stack-offers", "tool": "stump.stack.send", "args": {"action": "offers"}, "expect": [{"class": "standard"}, {"class": "sensitive", "facts": {"kind": "public handles and post links"}}]},
     {"id": "ledger-corrections", "tool": "stump.ledger.correct", "args": {"action": "corrections"}, "expect": [{"class": "standard"}]},
     {"id": "product", "tool": "stump.brand.manage", "args": {"action": "product_create", "name": "Synthetic product", "tone": "plain, warm, exact"}, "expect": [{"class": "standard", "facts": {"measure": 1}}]},
@@ -139,6 +141,6 @@
   "verification": {
     "owner": {"bindings": {"INSTALLATION_KEY": {"module": "tests/agent/installation-key.mjs"}, "AI_ENABLED": {"module": "tests/agent/ai-enabled.mjs"}, "AI_BASE_URL": {"module": "tests/agent/ai-base-url.mjs"}, "AI_API_KEY": {"module": "tests/agent/ai-key.mjs"}, "AI_MODEL": {"module": "tests/agent/ai-model.mjs"}}},
     "fixtures": {"module": "tests/agent/fixtures.mjs"},
-    "network": {"module": "tests/agent/network.mjs", "origins": ["https://ai.synthetic-stump.example", "https://api.x.com", "https://public.api.bsky.app", "https://rules.synthetic-stump.example"]}
+    "network": {"module": "tests/agent/network.mjs", "origins": ["https://ai.synthetic-stump.example", "https://api.x.com", "https://public.api.bsky.app", "https://rules.synthetic-stump.example", "https://changelog.synthetic-stump.example"]}
   }
 }

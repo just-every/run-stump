@@ -221,7 +221,8 @@ test('weekly mention trends count each finding once per name, break down share o
   assert.equal((await app.request('owner', `/app/listening?watch=${link.watch_id}&finding=${link.id}`)).status, 200)
   const list = { action: 'list', watch_id: watch.id, limit: 1 }
   assert.equal((await person('stump.findings.work', list)).items[0].id, 'trend-two')
-  assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-one' })).items[0].id, 'trend-one')
+  const focused = await person('stump.findings.work', { ...list, finding_id: 'trend-one' })
+  assert.deepEqual(focused.items.map(item => item.id), ['trend-two', 'trend-one'], 'the peak link includes its finding without displacing the ranked result')
   assert.equal((await person('stump.findings.work', { ...list, finding_id: 'trend-overlap' })).items[0].id, 'trend-two', 'a deep link cannot fetch a finding from the wrong watch')
   const blocked = await person('stump.findings.work', { action: 'list', watch_id: overlap.id, finding_id: 'trend-block' })
   assert.equal(blocked.items.some(item => item.id === 'trend-block'), false, 'a deep link honors blocks on findings without a raw payload')

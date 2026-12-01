@@ -64,10 +64,7 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   const page = scored.slice(0, limit)
   if (focus && !page.some(item => item.row.id === focus)) {
     const focused = extra ? score(extra) : scored.find(item => item.row.id === focus)
-    if (focused && visible(focused.row, focused.finding?.source_ref, focused.finding?.author_id)) {
-      if (historyOffset === undefined) page.splice(limit - 1, 1, focused)
-      else page.push(focused)
-    }
+    if (focused && visible(focused.row, focused.finding?.source_ref, focused.finding?.author_id)) page.push(focused)
   }
   const items = []
   for (const { row, finding, ranked } of page) {

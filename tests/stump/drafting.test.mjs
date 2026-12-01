@@ -6,6 +6,14 @@ import { stump } from './instance.mjs'
 // their published shapes. Everything else runs through Stump's own doors.
 const AI = 'https://ai.synthetic-stump.example'
 const CHANGELOG = 'https://brightwell.example/changelog/3-2'
+const RSS = 'https://brightwell.example/changelog.xml'
+const ATOM = 'https://brightwell.example/updates.atom'
+const RSS_RELEASE = 'https://brightwell.example/releases/3-3'
+const ATOM_RELEASE = 'https://brightwell.example/releases/3-4'
+let rssBody = 'Booking patterns can repeat weekly.'
+let rssNote = 'Release notes'
+let feedTag = '"1"'
+let conditionalPolls = 0
 const sent = []
 let aiDown = false
 async function edge(request) {
@@ -18,6 +26,23 @@ async function edge(request) {
     const content = JSON.stringify({ text: `Recurring bookings are here: set a pattern once and every visit books itself. ${brief.source?.url ?? ''}`.trim() })
     return Response.json({ object: 'chat.completion', model: body.model, choices: [{ index: 0, message: { role: 'assistant', content } }], usage: { prompt_tokens: 90, completion_tokens: 20, cost: 0.0003 } })
   }
+  if (request.url === RSS) {
+    if (request.headers.get('if-none-match') === feedTag) {
+      conditionalPolls++
+      return new Response(null, { status: 304, headers: { etag: feedTag } })
+    }
+    return new Response(`<rss version="2.0"><channel><title>Brightwell changelog</title><description>${rssNote}</description>
+      <item><guid isPermaLink="false">brightwell-3.3</guid><title>Brightwell 3.3</title><link>${RSS_RELEASE}</link><description>${rssBody}</description></item>
+      </channel></rss>`, { headers: { 'content-type': 'application/rss+xml', etag: feedTag } })
+  }
+  if (request.url === ATOM) {
+    return new Response(`<feed xmlns="http://www.w3.org/2005/Atom"><title>Brightwell updates</title>
+      <entry><id>urn:brightwell:3.4</id><title>Brightwell 3.4</title><link href="${ATOM_RELEASE}"/>
+      <updated>2026-09-01T12:00:00Z</updated><content>Calendar view added.</content></entry></feed>`,
+    { headers: { 'content-type': 'application/atom+xml' } })
+  }
+  if (request.url === 'https://api.x.com/2/oauth2/token') return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', scope: 'tweet.read tweet.write users.read offline.access media.write' })
+  if (request.url.split('?')[0] === 'https://api.x.com/2/users/me') return Response.json({ data: { id: '1500000000000000001', username: 'brightwell', name: 'Brightwell' } })
   if (request.url === CHANGELOG) return new Response('<html><head><title>3.2</title></head><body><main><h1>Brightwell 3.2</h1><p>Recurring bookings: set a pattern once.</p></main></body></html>', { headers: { 'content-type': 'text/html' } })
   return null
 }
@@ -38,6 +63,81 @@ async function brand() {
   ok(await claim({ text: 'SOC 2 certified', kind: 'banned', reason: 'audit not finished' }))
   return { owner, product, recurring, stale }
 }
+
+test('changelog feeds replay one release, and edits flag only drafts using the old version', async () => {
+  const act = async (tool, args) => ok(await app.action('owner', `stump.${tool}`, args))
+  const stack = (action, args = {}) => act('stack.connect', { action, ...args })
+  assert.equal((await app.action('visitor', 'stump.stack.connect', { action: 'list_releases' })).status, 401)
+  const blocked = await app.action('owner', 'stump.stack.connect', { action: 'connect_feed', feed_url: 'http://127.0.0.1/feed' })
+  assert.equal(blocked.body.code, 'invalid_arguments')
+
+  const feed = await stack('connect_feed', { feed_url: RSS })
+  assert.equal(feed.last_error, null)
+  const [original] = (await stack('list_releases')).items
+  assert.deepEqual([original.title, original.url, original.version, original.feed_title], ['Brightwell 3.3', RSS_RELEASE, 1, 'Brightwell changelog'])
+  const repoll = () => stack('refresh_feed', { feed_id: feed.id })
+  assert.equal((await repoll()).changed, 0)
+  assert.equal(conditionalPolls, 1)
+  // Send the same entry in a changed feed document, so the replay reaches the entry upsert.
+  rssNote = 'Product updates'
+  feedTag = '"2"'
+  assert.equal((await repoll()).changed, 0)
+  assert.deepEqual((await stack('list_releases')).items, [original])
+
+  await stack('connect_feed', { feed_url: ATOM })
+  const atom = (await stack('list_releases')).items.find(release => release.url === ATOM_RELEASE)
+  assert.deepEqual([atom.title, atom.version, atom.published_at], ['Brightwell 3.4', 1, '2026-09-01T12:00:00.000Z'])
+
+  const { product } = records
+  const draft = release_id => act('drafts.write', { action: 'from_source', release_id, targets: [{ network: 'bluesky', product_id: product.id }] })
+  const old = await draft(original.id)
+  assert.equal(old.source.version, 1)
+  assert.ok(old.items[0].text.includes(RSS_RELEASE))
+  assert.deepEqual(sent.at(-1).source, { url: RSS_RELEASE, title: original.title, text: rssBody })
+  const other = await draft(atom.id)
+  assert.deepEqual(sent.at(-1).source, { url: ATOM_RELEASE, title: atom.title, text: 'Calendar view added.' })
+
+  // Compose opens variants through the master action and shows them through the master preview.
+  await act('setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-drafting-app', client_secret: 'synthetic-drafting-app-only' })
+  const { consent_url } = await act('accounts.connect', { action: 'start', network: 'x', owner: 'company' })
+  const state = new URL(consent_url).searchParams.get('state')
+  const connected = await app.request('owner', `/app/connected/x?${new URLSearchParams({ state, code: 'synthetic-drafting-code' })}`)
+  assert.equal(connected.status, 303)
+  const consent = new URL(connected.headers.get('location'), app.origin).searchParams.get('connection')
+  const { connection } = await act('accounts.connect', { action: 'list', connection_id: consent })
+  assert.equal(connection.outcome.ok, true, connection.outcome.code)
+  const { items: [account] } = await act('drafts.preview', { action: 'targets' })
+  const master = args => act('drafts.write', { action: 'master', account_ids: [account.id], text: 'See what shipped this week.', ...args })
+  const oldMaster = await master({ release_id: original.id })
+  assert.ok(oldMaster.variants[0].text.includes(RSS_RELEASE))
+  const unrelated = await master({ source_url: RSS_RELEASE })
+  assert.equal(oldMaster.variants[0].source_changed, false)
+
+  rssBody = 'Booking patterns can repeat monthly.'
+  feedTag = '"3"'
+  assert.equal((await repoll()).changed, 1)
+  assert.deepEqual((await stack('list_releases')).items.filter(release => release.url === RSS_RELEASE), [{ ...original, version: 2 }])
+  const fresh = await draft(original.id)
+  assert.equal(fresh.source.version, 2)
+  assert.equal(sent.at(-1).source.text, rssBody)
+  const freshMaster = await master({ release_id: original.id })
+  const preview = made => act('drafts.preview', { action: 'master', master_id: made.master.id })
+  for (const [made, changed] of [[oldMaster, true], [freshMaster, false], [unrelated, false]]) {
+    const view = await preview(made)
+    assert.equal(view.items[0].source_changed, changed)
+    assert.equal(view.master.sources[0].url, RSS_RELEASE)
+  }
+  const { items } = await act('drafts.revise', { action: 'list' })
+  assert.deepEqual(items.filter(item => item.source_changed).map(item => item.id).sort(), [old.items[0].id, oldMaster.variants[0].id].sort())
+  for (const [made, changed] of [[old, true], [fresh, false], [other, false]]) {
+    const item = await act('drafts.revise', { action: 'get', item_id: made.items[0].id })
+    assert.equal(item.source_changed, changed)
+  }
+  await stack('disconnect_feed', { feed_id: feed.id })
+  assert.deepEqual((await stack('list_releases')).items, [atom])
+  assert.equal((await preview(oldMaster)).items[0].source_changed, true, 'disconnect keeps draft provenance')
+  assert.equal((await stack('connect_feed', { feed_url: RSS })).id, feed.id, 'reconnect keeps the same source identity')
+})
 
 test('the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent', async () => {
   const { owner, product } = records

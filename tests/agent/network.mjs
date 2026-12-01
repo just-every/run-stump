@@ -10,6 +10,8 @@
 // - Bluesky's public AppView: a handle resolved to its DID (a did:web naming the
 //   handle's host), and a post thread read by that DID's at-URI, so the journey
 //   records a hand-off's link checked with the network.
+// - a public RSS changelog supplying a release for Compose.
+const CHANGELOG = 'https://changelog.synthetic-stump.example/releases.xml'
 const AI = 'https://ai.synthetic-stump.example'
 const X = 'https://api.x.com'
 const APPVIEW = 'https://public.api.bsky.app'
@@ -78,6 +80,10 @@ function appview(url) {
 export default {
   async fetch(request) {
     const url = new URL(request.url)
+    if (url.href === CHANGELOG) return new Response(`<rss version="2.0"><channel><title>Synthetic releases</title>
+      <item><guid isPermaLink="false">synthetic-1</guid><title>Synthetic 1.0</title>
+      <link>https://changelog.synthetic-stump.example/releases/1</link><description>The first release.</description></item>
+      </channel></rss>`, { headers: { 'content-type': 'application/rss+xml' } })
     if (url.origin === AI) return ai(request, url)
     if (url.origin === X) return x(request, url)
     if (url.origin === APPVIEW) return appview(url)

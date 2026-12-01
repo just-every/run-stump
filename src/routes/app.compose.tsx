@@ -2,6 +2,7 @@ import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
+import type { ReleaseSummary } from '../stump/changelogs/feeds.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
@@ -12,6 +13,7 @@ import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { itemView } from '../stump/drafting/items.ts'
 import { ReviewControls } from '../stump/signoff/ReviewControls.tsx'
 import type { SignoffStatus } from '../stump/signoff/store.ts'
+import type { SourceRef } from '../stump/drafting/records.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
@@ -36,7 +38,7 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   const parts = item.parts as string[] | null
   return { item_id: item.id, person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
-    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
+    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
 
 const key = () => crypto.randomUUID()
@@ -88,10 +90,11 @@ function ComposePage() {
     // With nothing open: the drafts waiting (an agent's among them) to open and review, and what a new post is for and where it goes.
     // Products and venues aim a new post, and re-aim an open one.
     const blank = !preview && !alone
-    const [drafts, products, venues, ai] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
-      runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null])
+    const [drafts, products, venues, ai, releases] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
+      runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null,
+      blank && canReview ? runAction<{ items: ReleaseSummary[] }>('stump.stack.connect', { action: 'list_releases' }) : null])
     return { who, canReview, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is Check & { item_id: string } => !!check), drafts, products: products.items, venues: venues.items,
-      noProvider: ai?.source === 'none' }
+      noProvider: ai?.source === 'none', releases: releases?.items ?? [] }
   })
   useEffect(() => { void refresh() }, [masterId, itemId, refresh])
   // The variant and the claim selected for fixing: from the address on arrival (its first claim to fix), then from each "Fix claim".
@@ -100,6 +103,7 @@ function ComposePage() {
   const { busy, message, run } = useRun()
   const [text, setText] = useState('')
   const [source, setSource] = useState('')
+  const [releaseId, setReleaseId] = useState('')
   const [picked, setPicked] = useState<string[]>([])
   // What the new post is for, and the venue each account's variant is aimed at.
   const [product, setProduct] = useState('')
@@ -159,11 +163,13 @@ function ComposePage() {
 
   const products = data?.products ?? []
   const productId = product || (products.length === 1 ? products[0]!.id : '')
+  const release = data?.releases.find(entry => entry.id === releaseId)
+  const hasSource = !!(release || source.trim())
   async function start() {
-    const generate = !text.trim() && !!source.trim()
+    const generate = !text.trim() && hasSource
     const venues = picked.filter(id => aimed[id]).map(id => ({ account_id: id, venue_id: aimed[id]! }))
     const made = await run(() => runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(productId ? { product_id: productId } : {}), ...(venues.length ? { venues } : {}),
-      ...(generate ? { generate: true, source_url: source.trim() } : { text, ...(source.trim() ? { source_url: source.trim() } : {}) }), idempotency_key: key() }))
+      ...(generate ? { generate: true } : { text }), ...(release ? { release_id: release.id } : source.trim() ? { source_url: source.trim() } : {}), idempotency_key: key() }))
     if (made) await navigate({ search: { master: made.master.id } })
   }
   async function saveMaster() {
@@ -327,8 +333,9 @@ function ComposePage() {
             <SelectField label="Post from" value={aloneAccount ?? ''} onChange={event => setPostFrom(event.target.value)}>
               <option value="">Choose an account</option>{accounts.filter(account => !alone.network || account.network === alone.network).map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
+          {alone.sources?.[0]?.release_id ? <ReleaseSource source={alone.sources[0]} changed={alone.source_changed} /> : null}
           {GONE[alone.state] ? null : aimForm([alone])}
-          <DraftLinks sources={alone.sources ?? []} />
+          <DraftLinks sources={alone.sources?.filter(source => !source.release_id) ?? []} />
           <div className="st-variants">{variantCards}</div>
         </section>
         {checks}
@@ -352,15 +359,24 @@ function ComposePage() {
           </div>
           {/* Once a variant is edited, the master is not every account's text: say which text each account posts and Checks reads. */}
           {preview && followWords(variants) ? <p className="st-meta st-compose-follow" role="status">{followWords(variants)}</p> : null}
-          {preview ? <DraftLinks sources={preview.master.sources} />
-            : <div className="st-source">
-              <label className="st-field">From a source
-                <input type="url" value={source} placeholder="Changelog or docs link" onChange={event => setSource(event.target.value)} />
-              </label>
-              {source ? <Tip label="Remove source"><button className="st-icon" type="button" aria-label="Remove source" onClick={() => setSource('')}>×</button></Tip> : null}
-            </div>}
-          {/* Drafting from a source needs the company's own AI provider: with none set, say where it is set before anyone presses. */}
-          {!preview && data?.noProvider && source.trim() && !text.trim() ? <p className="st-meta st-compose-noai">{['owner', 'admin'].includes(data.who.person.role)
+          {preview ? <>
+            {preview.master.sources[0]?.release_id ? <ReleaseSource source={preview.master.sources[0]} changed={variants.some(variant => variant.source_changed)} /> : null}
+            <DraftLinks sources={preview.master.sources.filter(source => !source.release_id)} />
+          </>
+            : <>
+              {data?.releases.length ? <SelectField label="Changelog release" value={release?.id ?? ''} onChange={event => { setReleaseId(event.target.value); setSource('') }}>
+                <option value="">Choose a release</option>
+                {data.releases.map(entry => <option key={entry.id} value={entry.id}>{entry.title || entry.url} · {entry.feed_title}</option>)}
+              </SelectField> : data && ['owner', 'admin'].includes(data.who.person.role)
+                ? <p className="st-meta"><Link to="/app/settings/connections" hash="conn-changelogs">Connect a changelog feed</Link> to pick a release here.</p> : null}
+              {release ? <ReleaseSource source={release} /> : <div className="st-source">
+                <label className="st-field">From a source
+                  <input type="url" value={source} placeholder="Changelog or docs link" onChange={event => { setReleaseId(''); setSource(event.target.value) }} />
+                </label>
+                {source ? <Tip label="Remove source"><button className="st-icon" type="button" aria-label="Remove source" onClick={() => setSource('')}>×</button></Tip> : null}
+              </div>}
+            </>}
+          {!preview && data?.noProvider && hasSource && !text.trim() ? <p className="st-meta st-compose-noai">{['owner', 'admin'].includes(data.who.person.role)
             ? <>No AI provider yet. <Link to="/app/settings/connections">Set one in Settings › Connections</Link> to draft from a source.</>
             : <>No AI provider yet. An owner or admin sets one in Settings › Connections to draft from a source.</>}</p> : null}
           <h3 className="st-sub"><Disc icon="people" />Accounts</h3>
@@ -381,8 +397,8 @@ function ComposePage() {
                   {venue.name}{venue.routes.includes('publish') ? '' : ' (no direct posts)'}</option>)}</SelectField> : null })}
           </div> : null}
           {!preview ? <div className="st-actions st-open">
-            <button className="st-button primary" type="button" disabled={busy || !picked.length || (!text.trim() && !source.trim()) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
-              {!text.trim() && source.trim() ? 'Draft from source' : 'Open variants'}
+            <button className="st-button primary" type="button" disabled={busy || !picked.length || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
+              {!text.trim() && hasSource ? 'Draft from source' : 'Open variants'}
             </button>
           </div> : null}
         </section>
@@ -409,6 +425,14 @@ function ComposePage() {
       <Outcome message={note ?? message} />
     </section>
   </HydrationUnit>
+}
+
+function ReleaseSource({ source, changed = false }: { source: SourceRef; changed?: boolean }) {
+  return <div className="st-source-chip">
+    <Disc icon={changed ? 'alert' : 'pencil'} tone={changed ? 'held' : undefined} />
+    <span><span className="st-meta">{changed ? 'Source changed since this draft was written' : 'From a source'}</span><br />
+      {/^(https?):\/\//i.test(source.url) ? <a href={source.url}>{source.title || source.url}</a> : source.url}</span>
+  </div>
 }
 
 function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
@@ -444,6 +468,7 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
   return <article className={flags.length ? 'st-variant flagged' : 'st-variant'} aria-label={variant.network ? `${networkName(variant.network)} variant` : 'Post'}>
     <button className="st-variant-head" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
       <strong>{variant.network ? networkName(variant.network) : 'Post'}</strong>
+      {variant.source_changed ? <span className="st-pill held">Source changed</span> : null}
       {variant.differs_from_master ? <span className="st-pill">Edited</span> : null}
       {GONE[variant.state] ? <span className="st-pill">{GONE[variant.state]}</span> : null}
       {variant.count ? <span className={over ? 'st-chars over' : 'st-chars'}>{variant.count.count.toLocaleString()} / {variant.count.limit.toLocaleString()}</span> : null}

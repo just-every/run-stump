@@ -1,12 +1,16 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, StumpTool } from '../actions/types.ts'
-import { ADMINS, EDITORS } from '../people/roles.ts'
+import { connectFeed, connectedFeed, disconnectFeed, listFeeds, listReleases, pollChangelog } from '../changelogs/feeds.ts'
+import { ADMINS, CONTRIBUTORS, EDITORS } from '../people/roles.ts'
 import { countOffers, dropConnection, listConnections, listOffers, publicOffer, readOffer, saveConnection, sendOffer, type Seed } from '../stack/index.ts'
 import { SealError } from '../stack/seal.ts'
 import { assertNamedService, NotPublicError } from '../net/fetch.ts'
 
 const seed = { enum: ['orbit', 'vane'] }
 const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measure } }]
+const feedId = { type: 'string', minLength: 1, maxLength: 64 }
+const publicRead = { class: 'external' as const, facts: { measure: 1, counterparty: 'public' as const } }
+const feedSetting = { class: 'security' as const, facts: { measure: 1, setting: 'changelog feeds' } }
 const ID = /^[A-Za-z0-9._:-]{1,100}$/
 
 /** The address of a sibling seed: an origin only, https unless this is a local runtime, and on the public web unless it is on this machine in a local runtime. */
@@ -24,10 +28,44 @@ async function originOf(raw: string, ctx: ActionContext): Promise<string> {
 }
 
 export const stackTools: StumpTool[] = [{
-  name: 'stump.stack.connect', title: 'Connect Orbit and Vane',
-  description: 'Connect the company\'s Orbit (the signed signal source engagers are sent through) or Vane (the site whose annotations Stump adds). The secret is sealed and never answered back.',
-  scope: 'stump:stack', classes: ['security'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004'],
+  name: 'stump.stack.connect', title: 'Connect Orbit, Vane and changelog feeds',
+  description: 'Connect Orbit or Vane using a sealed secret, or connect public RSS and Atom changelog feeds for drafting from their releases.',
+  scope: 'stump:stack', classes: ['security', 'external', 'standard'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-STACK-008'],
   actions: {
+    connect_feed: {
+      roles: ADMINS,
+      properties: { feed_url: { type: 'string', minLength: 1, maxLength: 2048 } }, required: ['feed_url'],
+      classify: () => [feedSetting, publicRead],
+      summary: () => ({ target: { name: 'Connect a public changelog feed' } }),
+      run: (args, ctx) => connectFeed(ctx.env, String(args.feed_url), ctx.now()),
+    },
+    list_feeds: {
+      roles: EDITORS, read: true,
+      classify: () => standard(0),
+      run: (_args, ctx) => listFeeds(ctx.db),
+    },
+    list_releases: {
+      roles: CONTRIBUTORS, read: true,
+      classify: () => standard(0),
+      run: (_args, ctx) => listReleases(ctx.db),
+    },
+    refresh_feed: {
+      roles: ADMINS,
+      properties: { feed_id: feedId }, required: ['feed_id'],
+      classify: () => [publicRead],
+      summary: () => ({ target: { name: 'Refresh a public changelog feed' } }),
+      async run(args, ctx) {
+        const { id } = await connectedFeed(ctx.db, String(args.feed_id))
+        return { ...await pollChangelog(ctx.env, id, ctx.now(), true), feed: await connectedFeed(ctx.db, id) }
+      },
+    },
+    disconnect_feed: {
+      roles: ADMINS,
+      properties: { feed_id: feedId }, required: ['feed_id'],
+      classify: () => [feedSetting],
+      summary: () => ({ target: { name: 'Disconnect a changelog feed' } }),
+      run: (args, ctx) => disconnectFeed(ctx.db, String(args.feed_id)),
+    },
     connect: {
       roles: ADMINS,
       properties: {

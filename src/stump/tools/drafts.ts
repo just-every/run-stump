@@ -5,7 +5,7 @@ import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import { wordDiff } from '../drafting/diff.ts'
-import { canWriteItem, checkRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, storeCheck } from '../drafting/items.ts'
+import { canWriteItem, checkRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
@@ -57,7 +57,7 @@ async function master(ctx: ActionContext, masterId: unknown) {
 /** A master's variants; a poster sees only their own (STUMP-TEAM-001.2), as readItem shows them only their own items. */
 async function variants(ctx: ActionContext, masterId: string) {
   const own = ctx.person.role === 'poster' ? ' AND i.person_id=?' : ''
-  const rows = await ctx.db.prepare(`SELECT i.*,a.handle,a.display_name AS account_name FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
+  const rows = await ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED},a.handle,a.display_name AS account_name FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
     WHERE i.master_id=?${own} ORDER BY i.created_at,i.id`).bind(masterId, ...(own ? [ctx.person.id] : [])).all<Row>()
   return rows.results
 }
@@ -101,10 +101,10 @@ export const draftTools: StumpTool[] = [{
     },
     from_source: {
       // The call's person, product and voice apply to every target that does not name its own.
-      roles: CONTRIBUTORS, properties: { source_url: url, targets: { type: 'array', minItems: 1, maxItems: 10, items: targetSchema }, person_id: id, product_id: id, voice_id: id, prompt: writeFields.prompt, campaign: writeFields.campaign },
-      required: ['source_url', 'targets'],
+      roles: CONTRIBUTORS, properties: { source_url: url, release_id: id, targets: { type: 'array', minItems: 1, maxItems: 10, items: targetSchema }, person_id: id, product_id: id, voice_id: id, prompt: writeFields.prompt, campaign: writeFields.campaign },
+      required: ['targets'],
       async classify(args, ctx) { await screen(ctx, args, 'from_source'); return draftingClasses(ctx, (args.targets as unknown[]).length, (args.targets as unknown[]).length) },
-      summary: args => ({ target: { name: `Draft ${(args.targets as unknown[]).length} items from ${String(args.source_url)}` } }),
+      summary: args => ({ target: { name: `Draft ${(args.targets as unknown[]).length} items from ${args.release_id ? 'a changelog release' : String(args.source_url)}` } }),
       async run(args, ctx) {
         await screen(ctx, args, 'from_source')
         const made = await draftFromSource(ctx, args)
@@ -114,7 +114,7 @@ export const draftTools: StumpTool[] = [{
     },
     master: {
       // `venues` aims an account's variant at a venue (the instance, community or channel it posts in), so its rules apply and the ledger files it there.
-      roles: CONTRIBUTORS, properties: { text: writeFields.text, account_ids: ids(12), person_id: id, product_id: id, generate: writeFields.generate, source_url: url, prompt: writeFields.prompt, voice_id: id,
+      roles: CONTRIBUTORS, properties: { text: writeFields.text, account_ids: ids(12), person_id: id, product_id: id, generate: writeFields.generate, source_url: url, release_id: id, prompt: writeFields.prompt, voice_id: id,
         venues: { type: 'array', maxItems: 12, items: { type: 'object', required: ['account_id', 'venue_id'], additionalProperties: false, properties: { account_id: id, venue_id: id } } } },
       required: ['account_ids'],
       async classify(args, ctx) { await screen(ctx, { ...args, person_id: args.person_id ?? ctx.person.id }, 'master'); return draftingClasses(ctx, args.generate === true ? 1 : 0, (args.account_ids as unknown[]).length) },
@@ -148,7 +148,7 @@ export const draftTools: StumpTool[] = [{
         if (typeof args.q === 'string') { const has = (column: string) => `instr(lower(COALESCE(${column},'')),lower(?))>0`; filters.push(`(${has('text')} OR ${has('parts')} OR ${has('subject')})`); values.push(args.q, args.q, args.q) }
         if (ctx.person.role === 'poster') { filters.push('person_id=?'); values.push(ctx.person.id) }
         const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
-        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*, (SELECT CASE
+        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED}, (SELECT CASE
           WHEN review.comment IS NOT NULL THEN 'returned'
           WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
           FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
@@ -387,7 +387,7 @@ export const draftTools: StumpTool[] = [{
           ])
           return { item_id: item.id, person_id: item.person_id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
             sent_text: sent, media: media.results,
-            count: counted(item.network) ? countText({ network: item.network }, text) : null, flags: item.flags, state: item.state, revision: item.revision, differs_from_master: item.differs_from_master }
+            count: counted(item.network) ? countText({ network: item.network }, text) : null, flags: item.flags, source_changed: item.source_changed, sources: item.sources, state: item.state, revision: item.revision, differs_from_master: item.differs_from_master }
         }))
         return plain({ master: record, items, total: items.length })
       },

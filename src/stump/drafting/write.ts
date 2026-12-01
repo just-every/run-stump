@@ -3,6 +3,7 @@
 // or source through the company's AI provider, or as one master per account.
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
+import { readRelease } from '../changelogs/feeds.ts'
 import { bannedAct, screenDraftRequest } from '../lib/claims/index.ts'
 import { NETWORK_LIMITS, splitThread } from '../lib/text/index.ts'
 import { notActiveReason, readPerson, type StumpPerson } from '../people/store.ts'
@@ -91,6 +92,8 @@ export async function screenSource(ctx: ActionContext, action: string, person: S
  * endorsement text for an outside voice (D-8).
  */
 export async function screen(ctx: ActionContext, args: Args, action: string) {
+  if (args.release_id && args.source_url) refuse('invalid_arguments', { field: 'release_id', reason: 'Choose a changelog release or enter a source URL.' })
+  if (action === 'from_source' && !args.release_id && !args.source_url) refuse('invalid_arguments', { field: 'source_url', reason: 'Choose a changelog release or enter a source URL.' })
   for (const finding of typeof args.prompt === 'string' ? screenDraftRequest(args.prompt) : []) {
     const act = bannedAct(finding.act)
     await refuseAct(ctx, TOOL, action, { rule: 'D-4', source: act.source_url, read_at: act.read_at }, { act: act.id, text: finding.text })
@@ -206,7 +209,15 @@ export async function prepareItem(ctx: ActionContext, args: Args): Promise<NewIt
   }
 }
 
-const sourceRef = (source: Source) => ({ url: source.url, title: source.title, read_at: source.read_at, sha256: source.sha256 })
+const sourceRef = ({ text: _text, ...source }: Source) => source
+
+async function selectedSource(ctx: ActionContext, args: Args): Promise<Source | null> {
+  if (typeof args.release_id === 'string') {
+    const { id, url, title, text, version, sha256 } = await readRelease(ctx.db, args.release_id)
+    return { url, title, text, read_at: new Date(ctx.now()).toISOString(), sha256, release_id: id, version }
+  }
+  return typeof args.source_url === 'string' ? readSource(ctx.env, args.source_url, ctx.now()) : null
+}
 // thread_url comes only from a hand-off (stump.drafts.write takes no such argument): the thread its draft is aimed at, which the venue's rules read (D-3).
 const options = (args: Args) => Object.fromEntries(['poll', 'content_warning', 'visibility', 'recommends', 'prompt', 'thread_url'].filter(key => args[key] !== undefined).map(key => [key, args[key]]))
 
@@ -214,7 +225,8 @@ const options = (args: Args) => Object.fromEntries(['poll', 'content_warning', '
 export async function draftFromSource(ctx: ActionContext, args: Args) {
   const targets = requestsOf(args, 'from_source', ctx.person.id)
   const planned = await Promise.all(targets.map(entry => target(ctx, entry, 'from_source', ctx.person.id)))
-  const source = await readSource(ctx.env, String(args.source_url), ctx.now())
+  const source = await selectedSource(ctx, args)
+  if (!source) refuse('invalid_arguments', { field: 'source_url' })
   for (const item of planned) await screenSource(ctx, 'from_source', item.speaker, source)
   const drafts: NewItem[] = []
   for (const [index, item] of planned.entries()) {
@@ -245,15 +257,17 @@ export async function prepareMaster(ctx: ActionContext, args: Args, references?:
   for (const accountId of aimed.keys()) if (!accountIds.includes(accountId)) refuse('invalid_arguments', { field: 'venues', reason: `The post does not go to account ${accountId}.` })
   const variants = await Promise.all(accounts.map(account => target(ctx, { account_id: account.id, product_id: args.product_id, ...(aimed.has(account.id) ? { venue_id: aimed.get(account.id) } : {}),
     ...(account.owner_kind === 'company' ? { person_id: author.id } : {}) }, 'master', author.id)))
-  let text = typeof args.text === 'string' ? args.text : null, ai: Drafted['ai'] | undefined, source: Source | null = null
+  const source = args.release_id || args.generate === true ? await selectedSource(ctx, args) : null
+  let text = typeof args.text === 'string' ? args.text : null
+  let ai: Drafted['ai'] | undefined
   if (args.generate === true) {
-    source = typeof args.source_url === 'string' ? await readSource(ctx.env, args.source_url, ctx.now()) : null
     await screenSource(ctx, 'master', author, source)
     const drafted = linked(await aiDraft(ctx, args, { format: 'post', person_id: author.id, speaker: author, product_id: (args.product_id as string | undefined) ?? null, account: null, network: null, venue_id: null }, source), source) as Drafted
     text = drafted.text
     ai = drafted.ai
   }
   if (!text) refuse('invalid_arguments', { field: 'text', reason: 'Give the master text, or ask for a generated draft.' })
+  if (args.release_id && args.generate !== true) text = linked({ text, parts: null }, source).text!
   // A source given with hand-written text is kept as a reference, unread.
   const id = crypto.randomUUID(), now = ctx.now()
   const sources = references ?? (source ? [sourceRef(source)] : typeof args.source_url === 'string' ? [{ url: args.source_url }] : [])

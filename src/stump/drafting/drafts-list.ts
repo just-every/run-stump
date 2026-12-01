@@ -64,5 +64,5 @@ export async function openDrafts(now = Date.now()): Promise<DraftRow[]> {
       to: master ? { master } : { item: item.id } })
   }
   return [...rows.values()].map(({ networks, who, at, items: group, ...row }) => ({ ...row,
-    meta: [networks.join(', '), who, stateWord(group), ago(at, now)].filter(Boolean).join(' · ') }))
+    meta: [networks.join(', '), who, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }))
 }

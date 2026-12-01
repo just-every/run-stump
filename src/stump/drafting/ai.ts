@@ -37,7 +37,7 @@ function failure(code: string, host: string, said: string | null): string {
   }
 }
 
-export interface Source { url: string; title: string | null; text: string; read_at: string; sha256: string }
+export interface Source { url: string; title: string | null; text: string; read_at: string; sha256: string; release_id?: string; version?: number }
 
 const SOURCE_BYTES = 512 * 1024, SOURCE_CHARS = 12_000
 async function sha256(text: string) {
