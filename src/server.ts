@@ -18,6 +18,7 @@ import { readCapped } from './stump/http/body.ts'
 import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
+import { snapshotDuePosts } from './stump/ledger/performance.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
 
 const api = new Hono<{ Bindings: Bindings }>()
@@ -51,7 +52,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     finally {
       // Hand-offs never wait in silence: review dates, rule changes and lapses (src/stump/handoffs/lapse.ts).
       try { await tickHandoffs(runtimeBindings(env), controller.scheduledTime) }
-      finally { await pollDueWatches(runtimeBindings(env), controller.scheduledTime) }
+      finally {
+        try { await pollDueWatches(runtimeBindings(env), controller.scheduledTime) }
+        finally { await snapshotDuePosts(runtimeBindings(env), controller.scheduledTime) }
+      }
     }
   },
   async fetch(request, env, execution) {

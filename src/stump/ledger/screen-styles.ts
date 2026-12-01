@@ -28,8 +28,9 @@ export const screenStyles = `
 .st-ledger-screen .st-detail { background: var(--stump-sunk); border-radius: var(--stump-radius); padding: calc(var(--stump-space) * 2.5); display: grid; gap: calc(var(--stump-space) * 2); }
 .st-ledger-screen .st-detail h3 { margin: 0 0 4px; font-size: var(--stump-size-body); font-weight: 600; }
 .st-ledger-screen .st-detail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--stump-white); border-radius: 10px; padding: 10px 12px; }
-.st-ledger-screen .st-versions { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stump-space); }
-.st-ledger-screen .st-versions li { background: var(--stump-white); border-radius: 10px; padding: 8px 12px; }
+.st-ledger-screen .st-versions, .st-ledger-screen .st-snapshots { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stump-space); }
+.st-ledger-screen .st-versions li, .st-ledger-screen .st-snapshots li { background: var(--stump-white); border-radius: 10px; padding: 8px 12px; }
+.st-ledger-screen .st-performance-counts { display: flex; flex-wrap: wrap; gap: 4px var(--stump-space); }
 .st-ledger-screen .st-field textarea { font: inherit; font-size: var(--stump-size-body); color: var(--stump-text); background: var(--stump-white); border: 1px solid var(--stump-field); border-radius: var(--stump-radius-field); padding: 8px 10px; min-height: 88px; box-sizing: border-box; resize: vertical; }
 .st-ledger-screen .st-field textarea:focus { outline: 2px solid var(--stump-focus); outline-offset: 2px; }
 .st-ledger-screen .st-show-more { margin: calc(var(--stump-space) * 2) 0; }
