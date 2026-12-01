@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import branding from '../../../branding.json'
 import { FilePick, SelectField } from '../../ui/kit.tsx'
 import { applyPlan, ImportError, importStatus, planFile, undoPlan, type Change, type ImportSourceId, type Kept, type Plan } from './importer.ts'
 
@@ -134,7 +135,7 @@ export function ImportPanel({ onChanged, onClose }: { onChanged(): void; onClose
         <ul className="st-list">{conflicts.map(change => <ChangeRow key={change.source_id} change={change} />)}</ul>
       </> : null}
       {already.length && !applied && !kept ? <>
-        <h3>Already in Stump</h3>
+        <h3>Already in {branding.name}</h3>
         <p className="st-note">The import keeps these as they are, and the list's entries attach to them.</p>
         <ul className="st-list">{already.map(row => <li className="st-row" key={row.source_id}><span className="st-row-main" style={{ overflowWrap: 'anywhere' }}>{row.name ?? row.id}<div className="st-meta">{row.kind}</div></span></li>)}</ul>
       </> : null}

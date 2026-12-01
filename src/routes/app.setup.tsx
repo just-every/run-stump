@@ -83,7 +83,7 @@ function SetupPage() {
 
   return <HydrationUnit>
     <div className="st-setup">
-      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
+      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" /><span data-rer-name>{branding.name}</span></a>
       <img className="st-setup-plate" src="/art/stump-small.webp" alt="" width="180" height="116" />
       <h1>Set up {branding.name}</h1>
       <section className="st-setup-card" aria-label="Setup steps">
