@@ -142,11 +142,11 @@ const SCALARS = ['externalId', 'platform', 'audience', 'promotionRoute', 'rulesT
 function mergeVenueRow(first: VenueDraft, later: VenueDraft): string | null {
   for (const field of SCALARS) {
     const a = first[field], b = later[field];
-    if (a !== null && b !== null && a !== b) return `disagrees with line ${first.line} about "${first.name}": ${field} is "${b}" here and "${a}" there`;
+    if (a != null && b != null && a !== b) return `disagrees with line ${first.line} about "${first.name}": ${field} is "${b}" here and "${a}" there`;
   }
   if (first.status !== later.status) return `disagrees with line ${first.line} about "${first.name}": status is "${later.status}" here and "${first.status}" there`;
   if ((first.excluded?.reason ?? null) !== (later.excluded?.reason ?? null)) return `disagrees with line ${first.line} about "${first.name}": the exclusion differs`;
-  for (const field of SCALARS) if (first[field] === null) (first as unknown as JsonObject)[field] = later[field];
+  for (const field of SCALARS) if (first[field] == null) (first as unknown as JsonObject)[field] = later[field] ?? null;
   first.rulesUrls = [...new Set([...first.rulesUrls, ...later.rulesUrls])];
   first.products = uniqueFolded([...first.products, ...later.products]);
   first.sources = [...new Set([...first.sources, ...later.sources])];

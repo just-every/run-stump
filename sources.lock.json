@@ -4306,7 +4306,7 @@
       "executable": false
     },
     "src/stump/lib/imports/venues-csv.ts": {
-      "sha256": "b9f99301772ac241dfcdd85694b0eecfe4ea9e9a9580c57943bb53470941afb1",
+      "sha256": "0dd81b19dc021ee54c7192da96556e9e28a3213eaeedfe648cc60e6aa9f23b72",
       "executable": false
     },
     "src/stump/lib/linkedin/errors.ts": {
@@ -4765,6 +4765,10 @@
       "sha256": "2ba1bd35fb6438f00a76ed196b8b778e628dfd176b8670a19db619d9c3c44cf4",
       "executable": false
     },
+    "src/stump/venues/csv.ts": {
+      "sha256": "e7162fff6f9369f46989fa96d42488bdbf6ee620565772d77fae2ebdf8fb1607",
+      "executable": false
+    },
     "src/stump/venues/import/changes.ts": {
       "sha256": "2a8c14574e13473493b3517dd80e490e843e10319ad998e53c5273ef4f1464eb",
       "executable": false
@@ -4978,7 +4982,7 @@
       "executable": false
     },
     "tests/stump/venues.test.mjs": {
-      "sha256": "42c40d20aa495f7d7b8b2084cc7fe620bd78b4054d69bbc61d55626bf38ec9cc",
+      "sha256": "f13bb8d66edc8feaab018cf98e5557355e8475132d163ba355c2ca02f3e6f17c",
       "executable": false
     },
     "tests/stump/watch-edge.mjs": {

@@ -249,8 +249,11 @@ test('the venue export imports categories and exclusions, and keeps existing ven
   const invalid = await plan('venues-csv', sourceList('x'.repeat(81)))
   assert.ok(invalid.body.rejected.some(row => row.reason.includes('category exceeds 80 characters')))
 
-  const journalist = (await manage('owner', { action: 'create', name: 'Area Reporter', kind: 'journalist', status: 'editorial' })).body.result
-  const excluded = (await manage('owner', { action: 'exclude', venue_id: venue.id, reason: 'No pitches', alternative: 'Area Reporter' })).body.result
+  const created = await manage('owner', { action: 'create', name: 'Area Reporter', kind: 'journalist', status: 'editorial', publication: 'Area News' })
+  assert.equal(created.status, 200, JSON.stringify(created.body))
+  const exclusion = await manage('owner', { action: 'exclude', venue_id: venue.id, reason: 'No pitches', alternative: 'Area Reporter' })
+  assert.equal(exclusion.status, 200, JSON.stringify(exclusion.body))
+  const journalist = created.body.result, excluded = exclusion.body.result
   const file = venuesCsv([excluded, journalist])
   assert.match(file, /"'=Grounds Notes"/)
   const kept = await plan('venues-csv', file)
@@ -260,8 +263,12 @@ test('the venue export imports categories and exclusions, and keeps existing ven
   const destination = await stump()
   t.after(() => destination.stop())
   await destination.owner()
-  const listAtDestination = async q => (await destination.action('owner', 'stump.venues.manage', { action: 'list', q, include_excluded: true })).body.result.items
-  assert.deepEqual(await listAtDestination(''), [], 'a separate installation starts empty')
+  const listAtDestination = async q => {
+    const found = await destination.action('owner', 'stump.venues.manage', { action: 'list', q, include_excluded: true })
+    assert.equal(found.status, 200, JSON.stringify(found.body))
+    return found.body.result.items
+  }
+  assert.deepEqual(await listAtDestination(), [], 'a separate installation starts empty')
   const portable = await plan('venues-csv', file, destination)
   assert.equal(portable.status, 200, JSON.stringify(portable.body))
   assert.deepEqual(portable.body.rejected, [])
