@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -2155,7 +2155,7 @@ Core · target · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
 #### STUMP-IMPORT-005 — Sprout Social
 
-Core · target · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
+Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
 **Requirement.** Stump imports Sprout Social's message and report exports: published posts with their results, and scheduled posts, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001.
 
@@ -2164,8 +2164,8 @@ Core · target · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 2. Scheduled posts arrive paused.
 3. Running the import again changes nothing.
 
-**Evidence.** None.
-**Gap.** Not built: no Sprout Social import.
+**Evidence.** `tests/stump/sprout-import.test.mjs`
+**Gap.** Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending.
 
 #### STUMP-IMPORT-008 — Common Room
 
@@ -2258,7 +2258,7 @@ Core · target · **done** · From new · Cites BASE-DATA-003, BASE-DATA-006
 3. Posts that name the person are listed with a delete request and outcome for each.
 4. A ledger entry under legal hold keeps its data and shows the hold.
 
-**Evidence.** `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20
+**Evidence.** `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20
 **Gap.** None.
 
 ### Mobile apps

@@ -16,6 +16,8 @@ import { rowChanges, type PlanRow } from '../venues/import/changes.ts'
 import { keptAfterUndo, releaseKept } from '../venues/import/kept.ts'
 import { BUFFER_DESTINATION, bufferKept, bufferSource, checkImportedItems, releaseBufferKept } from './buffer.ts'
 import { bufferTargets } from './buffer-targets.ts'
+import { sproutSource } from './sprout.ts'
+import { SPROUT_DESTINATION, SPROUT_SOURCE, releaseSproutKept, sproutKept, sproutTargets } from './sprout-targets.ts'
 import { VENUE_DESTINATION, venueListSource } from '../venues/import/source.ts'
 import { venueListTargets } from '../venues/import/targets.ts'
 
@@ -35,6 +37,8 @@ interface ImportSource {
   rejected(): Array<{ kind: string; sourceId: string; reason: string }> | null
   /** Each replaced or conflicting row of a plan, with the fields it changes before and after. */
   changes(rows: PlanRow[]): Promise<unknown[]>
+  /** Extra source-specific detail for review. */
+  preview?(additions: Array<{ kind: string; sourceId: string }>): Record<string, unknown>
   /** Rows the file names that are already the seed's own records, kept as they are. */
   existing(): unknown[]
   /** What a finished Undo kept, because a person edited it since or something else uses it. */
@@ -73,6 +77,11 @@ const SOURCES: Record<string, SourceFactory> = {
   'outreach-md': venueList('outreach-md'),
   'venues-csv': venueList('venues-csv'),
   buffer,
+  [SPROUT_SOURCE]: async db => ({
+    ...sproutSource(db), destination: SPROUT_DESTINATION, targets: sproutTargets,
+    kept: jobId => sproutKept(db, jobId), release: kept => releaseSproutKept(db, kept as Awaited<ReturnType<typeof sproutKept>>),
+    settle: async () => {},
+  }),
 }
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }
@@ -193,6 +202,7 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
       .filter(row => row.kind !== REJECTED_KIND).map(row => ({ ...row, reason: reasons.get(`${row.kind}|${row.sourceId}`) ?? null }))
     result.changes = await entry.changes(rows)
     result.existing = entry.existing()
+    if (entry.preview) Object.assign(result, entry.preview(d.additions.map(keyed)))
     const nothing = !d.additions.length && !d.replacements.length && !rows.some(row => row.conflict)
     if (catchup && nothing) {
       // Nothing to write: drop this catch-up and answer the applied import's own plan.

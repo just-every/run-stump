@@ -1,6 +1,6 @@
 // The browser side of the import door: Base's 64 KiB chunk upload, the saved
 // dry run, the reviewed apply and Undo, at /api/operator/import/*?source=<id>.
-export type ImportSourceId = 'outreach-md' | 'venues-csv'
+export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'sprout-social'
 const CHUNK = 65_536
 
 export class ImportError extends Error {
@@ -41,7 +41,7 @@ export interface Job { id: string; state: string; checkpoint?: number; total?: n
 export interface Kept { kind: string; id: string; name: string | null; reason: 'edited' | 'in_use' }
 
 /** Uploads the file in 64 KiB chunks and saves its dry run. Nothing is written to the register. */
-export async function planFile(source: ImportSourceId, file: File): Promise<Plan> {
+export async function planFile<T extends Plan = Plan>(source: ImportSourceId, file: File): Promise<T> {
   const bytes = new Uint8Array(await file.arrayBuffer()), totalChunks = Math.max(1, Math.ceil(bytes.length / CHUNK))
   const name = file.name.replace(/[^A-Za-z0-9._-]+/g, '-').slice(0, 120) || 'venue-list'
   const meta = { name, bundleSha256: await sha256(bytes), totalBytes: bytes.length, totalChunks }
@@ -51,11 +51,11 @@ export async function planFile(source: ImportSourceId, file: File): Promise<Plan
     const answer = await post<{ uploadId: string }>('uploads', source, { ...(uploadId ? { uploadId } : {}), ...meta, index, chunkSha256: await sha256(chunk), base64: base64(chunk) })
     uploadId = answer.uploadId
   }
-  return post<Plan>('plan', source, { uploadId })
+  return post<T>('plan', source, { uploadId })
 }
 
 /** Applies the reviewed plan in bounded batches until the import completes. */
-export async function applyPlan(source: ImportSourceId, plan: Plan): Promise<Job> {
+export async function applyPlan(source: ImportSourceId, plan: Pick<Plan, 'planId' | 'fingerprint'>): Promise<Job> {
   for (let round = 0; round < 200; round++) {
     const { job } = await post<{ job: Job }>('apply', source, { planId: plan.planId, reviewedFingerprint: plan.fingerprint })
     if (job.state === 'completed') return job
@@ -65,5 +65,8 @@ export async function applyPlan(source: ImportSourceId, plan: Plan): Promise<Job
 }
 
 export const undoPlan = (source: ImportSourceId, planId: string) => post<{ job: Job; kept: Kept[] }>('undo', source, { planId })
+export const reconcilePlan = (source: ImportSourceId, planId: string) =>
+  post<{ ok: boolean; counts: { nativeTargets: number }; sourceIds: Array<{ status: string }> }>('reconcile', source, { planId })
 /** The source's applied import (the newest one, the head) and any reviewed plan still waiting. */
-export const importStatus = (source: ImportSourceId) => post<{ head: { planId?: string } | null; pending: { planId?: string } | null }>('status', source, {})
+interface PlanStatus { planId: string; fingerprint: string; job: Job | null }
+export const importStatus = (source: ImportSourceId) => post<{ head: PlanStatus | null; pending: PlanStatus | null }>('status', source, {})

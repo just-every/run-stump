@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2805,13 +2805,13 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
 | `STUMP-IMPORT-003` | Hootsuite | target | missing | | Not built: no Hootsuite import. |
 | `STUMP-IMPORT-004` | Postiz | target | missing | | Not built: no Postiz import. |
-| `STUMP-IMPORT-005` | Sprout Social | target | missing | | Not built: no Sprout Social import. |
+| `STUMP-IMPORT-005` | Sprout Social | target | partial | `tests/stump/sprout-import.test.mjs` | Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending. |
 | `STUMP-IMPORT-008` | Common Room | target | missing | | Not built: no Common Room import. |
 | `STUMP-IMPORT-009` | Blotato | target | missing | | Not built: no Blotato import. |
 | `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
 | `STUMP-IMPORT-007` | Your own post history | target | missing | | Not built: no import of a person's own post archives. |
 | `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19 | |
-| `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
+| `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
 | `STUMP-MOBILE-001` | Native iOS and Android apps | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-MOBILE-002` | Compose, schedule and sign off on the phone | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-BOOST-001` | Boosting the company's posts | target | missing | | Not built: no paid boosting. |
