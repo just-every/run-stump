@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 19 | 48 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 24 | 67 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -884,7 +884,7 @@ Core · published · **partial** · From new
 
 #### STUMP-VENUE-005 — Rules freshness and change review
 
-Core · target · **missing** · From new · Rules D-3, D-7
+Core · target · **done** · From new · Rules D-3, D-7
 
 **Requirement.** Stump re-reads each venue's rule pages on a schedule the company sets. When the rule text on a page changes, it opens a review task with the before and after text for the venue's owner; it never rewrites the structured rules by itself. Rules older than the age the company sets read as stale, and items for a venue with stale rules show that before they can be marked ready.
 
@@ -895,8 +895,8 @@ Core · target · **missing** · From new · Rules D-3, D-7
 4. A venue past the company's rule age reads as stale, and its items show the warning before ready.
 5. A rule page that fails to load shows the failure on the venue and keeps the last rules.
 
-**Evidence.** None.
-**Gap.** Not built: rule pages are not re-read or reviewed.
+**Evidence.** `tests/stump/venues.test.mjs` "rule pages follow the company schedule and each observed change opens one editor review"; `agent-surface.json` journey step venue-rule-page. The fixture fails when polling misses changes, opens tasks for unchanged text, mutates saved rules, ignores the company schedule, loses the last successful check or skips readiness warnings.
+**Gap.** None.
 
 #### STUMP-VENUE-007 — Reception and venue history
 

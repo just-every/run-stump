@@ -336,6 +336,11 @@ test('rule pages follow the company schedule and each observed change opens one 
   assert.equal(next.changes.length, 1)
   assert.notEqual(next.changes[0].id, change.id)
   assert.equal(next.changes[0].before_text, change.after_text)
-  await ok(act('accept_change', { venue_id, review_id: next.changes[0].id }))
+  text = 'Members may share links in their weekly thread.'
+  const latest = (await ok(act('check_page', { venue_id, source_url: url }))).changes
+  assert.equal(latest.length, 1)
+  assert.equal(latest[0].before_text, next.changes[0].after_text)
+  assert.equal((await act('accept_change', { venue_id, review_id: next.changes[0].id })).body.code, 'conflict')
+  await ok(act('accept_change', { venue_id, review_id: latest[0].id }))
   assert.equal((await readVenue()).rules.links.value, 'banned', 'confirming a review without edits keeps the saved rule')
 })

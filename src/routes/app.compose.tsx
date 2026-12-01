@@ -126,11 +126,9 @@ function ComposePage() {
   // A variant already scheduled or sent is not offered again: the bar acts on the rest, and says what already went out.
   const gone = allVariants.filter(variant => GONE[variant.state])
   const variants = allVariants.filter(variant => !GONE[variant.state])
-  const ruleWarnings = new Map<string, Flag>()
-  for (const variant of variants) {
-    const flags = data?.checks.find(check => check.item_id === variant.item_id)?.flags ?? variant.flags
-    for (const flag of flags) if (isRuleWarning(flag.code)) ruleWarnings.set(`${flag.code}:${String(flag.venue_id)}`, flag)
-  }
+  const warningsFor = (variant: Variant) =>
+    (data?.checks.find(check => check.item_id === variant.item_id)?.flags ?? variant.flags).filter(flag => isRuleWarning(flag.code))
+  const ruleWarnings = new Map(variants.flatMap(warningsFor).map(flag => [`${flag.code}:${String(flag.venue_id)}`, flag]))
   const held = variants.filter(variant => blocking(variant.flags).length)
   // Every variant has gone out: the page reads as the record of what went, with nothing left to edit.
   const sent = open && allVariants.length > 0 && !variants.length
@@ -222,7 +220,7 @@ function ComposePage() {
     try {
       for (const variant of variants.filter(variant => variant.state === 'draft' && !blocking(variant.flags).length)) {
         await runAction('stump.drafts.revise', { action: 'mark_ready', item_id: variant.item_id, idempotency_key: key(),
-          ...(ruleWarnings.size ? { acknowledge_rule_warnings: true } : {}) })
+          ...(warningsFor(variant).length ? { acknowledge_rule_warnings: true } : {}) })
       }
       setNote({ text: 'Marked ready for an editor to schedule.', error: false })
     } catch (cause) { setNote({ text: explain(cause), error: true }) }

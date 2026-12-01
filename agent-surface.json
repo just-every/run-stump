@@ -53,8 +53,8 @@
     {"id": "resume", "tool": "stump.calendar.pause", "args": {"action": "resume", "scope": "all"}, "expect": [{"class": "live", "facts": {"measure": 1, "service": "all publishing"}}]},
     {"id": "ledger", "tool": "stump.ledger.search", "args": {"action": "search"}, "expect": [{"class": "standard"}]},
     {"id": "venue-create", "tool": "stump.venues.manage", "args": {"action": "create", "kind": "forum", "name": "Synthetic builders forum", "url": {"$fixture": "venue_url", "pointer": ""}, "status": "candidate"}, "expect": [{"class": "standard"}]},
-    {"id": "venue-rules", "tool": "stump.venues.rules", "args": {"action": "set", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "rules": {"posting": {"value": "members_only", "source_url": "https://example.com/rules", "read_at": "2026-10-30"}, "gates": {"value": {"approval": true}, "source_url": "https://example.com/rules", "read_at": "2026-10-30"}}}, "expect": [{"class": "standard"}]},
-    {"id": "venue-rule-page", "tool": "stump.venues.rules", "args": {"action": "check_page", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "source_url": "https://example.com/rules"}, "expect": [{"class": "standard"}, {"class": "external", "facts": {"measure": 1, "counterparty": "known", "provider": "Synthetic builders forum"}}]},
+    {"id": "venue-rules", "tool": "stump.venues.rules", "args": {"action": "set", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "rules": {"posting": {"value": "members_only", "source_url": "https://rules.synthetic-stump.example/forum", "read_at": "2026-10-30"}, "gates": {"value": {"approval": true}, "source_url": "https://rules.synthetic-stump.example/forum", "read_at": "2026-10-30"}}}, "expect": [{"class": "standard"}]},
+    {"id": "venue-rule-page", "tool": "stump.venues.rules", "args": {"action": "check_page", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "source_url": "https://rules.synthetic-stump.example/forum"}, "expect": [{"class": "standard"}, {"class": "external", "facts": {"measure": 1, "counterparty": "known", "provider": "Synthetic builders forum"}}]},
     {"id": "venue-limit", "tool": "stump.venues.fit", "args": {"action": "set_limit", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "limit": {"posts": 1, "per": "week"}}, "expect": [{"class": "standard"}]},
     {"id": "venue-apply", "tool": "stump.venues.members", "args": {"action": "apply", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "handle": {"$fixture": "venue_handle", "pointer": ""}}, "expect": [{"class": "gated", "facts": {"step": "join application"}}]},
     {"id": "venue-approve", "tool": "stump.venues.members", "args": {"action": "approve_application", "application_id": {"$from": "venue-apply", "pointer": "/application/id"}}, "expect": [{"class": "standard"}]},
@@ -115,6 +115,6 @@
   "verification": {
     "owner": {"bindings": {"INSTALLATION_KEY": {"module": "tests/agent/installation-key.mjs"}, "AI_ENABLED": {"module": "tests/agent/ai-enabled.mjs"}, "AI_BASE_URL": {"module": "tests/agent/ai-base-url.mjs"}, "AI_API_KEY": {"module": "tests/agent/ai-key.mjs"}, "AI_MODEL": {"module": "tests/agent/ai-model.mjs"}}},
     "fixtures": {"module": "tests/agent/fixtures.mjs"},
-    "network": {"module": "tests/agent/network.mjs", "origins": ["https://ai.synthetic-stump.example", "https://api.x.com", "https://public.api.bsky.app"]}
+    "network": {"module": "tests/agent/network.mjs", "origins": ["https://ai.synthetic-stump.example", "https://api.x.com", "https://public.api.bsky.app", "https://rules.synthetic-stump.example"]}
   }
 }
