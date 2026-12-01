@@ -27,7 +27,8 @@ function LedgerPage() {
   const [typed, setTyped] = useState('')
   const [showFilters, setShowFilters] = useState(false)
   const [limit, setLimit] = useState(STEP)
-  const [openId, setOpenId] = useState<string | null>(null)
+  const [openId, setOpenId] = useState<string | null>(entryId ?? null)
+  useEffect(() => { setOpenId(entryId ?? null) }, [entryId])
   const { busy, message, run } = useRun()
   const context = useLoaded(async () => ({ me: await me(), team: await runAction<Team>('stump.team.manage', { action: 'list' }).catch(() => ({ items: [], total: 0 }) as Team) }))
   const query = useMemo(() => ({ action: 'search', ...Object.fromEntries(Object.entries(filters).filter(([, value]) => value)), limit }), [filters, limit])
@@ -103,7 +104,7 @@ function LedgerPage() {
       {data?.items.length ? <div className="st-table-panel"><table className="st-table">
         <thead><tr><th scope="col">When</th><th scope="col">Where</th><th scope="col">Who</th><th scope="col">Route</th><th scope="col">State</th><th scope="col">Link</th></tr></thead>
         <tbody>{data.items.map(entry => {
-          const open = !!entryId || openId === entry.id, at = entry.posted_at
+          const open = openId === entry.id, at = entry.posted_at
           return <Fragment key={entry.id}>
             {/* The whole row opens its entry; its links and buttons keep their own actions. */}
             <tr className={`entry${open ? ' open' : ''}`} onClick={event => { if (!(event.target as HTMLElement).closest('a, button')) setOpenId(open ? null : entry.id) }}>
