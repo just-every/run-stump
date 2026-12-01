@@ -74,7 +74,7 @@ function IdeasPage() {
     if (offset > 0 && board.data && total <= offset) setOffset(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE)
   }, [board.data, total, offset])
 
-  const card = (idea: Idea) => <IdeaCard key={idea.id} idea={idea} list={view === 'list'} mayWrite={mayWrite(idea)}
+  const card = (idea: Idea) => <IdeaCard key={idea.id} idea={idea} list={view === 'list'} mayWrite={mayWrite(idea)} editing={shown?.id === idea.id}
     onEdit={() => open(idea)} onChange={refresh} onDraft={openDraft} />
   return <HydrationUnit>
     <section className="st-page st-ideas" aria-labelledby="ideas-title">
@@ -137,8 +137,8 @@ function IdeaReferences({ idea }: { idea: Idea }) {
   </div>
 }
 
-function IdeaCard({ idea, list, mayWrite, onEdit, onChange, onDraft }: {
-  idea: Idea; list: boolean; mayWrite: boolean; onEdit(): void; onChange(): Promise<void>; onDraft(draft: NonNullable<Idea['draft']>): Promise<void>
+function IdeaCard({ idea, list, mayWrite, editing, onEdit, onChange, onDraft }: {
+  idea: Idea; list: boolean; mayWrite: boolean; editing: boolean; onEdit(): void; onChange(): Promise<void>; onDraft(draft: NonNullable<Idea['draft']>): Promise<void>
 }) {
   const { run, busy, message } = useRun()
   const [drop, setDrop] = useState(false)
@@ -164,7 +164,7 @@ function IdeaCard({ idea, list, mayWrite, onEdit, onChange, onDraft }: {
       {idea.draft ? <Link className="st-button outline" to="/app/compose" search={composeSearch(idea.draft)}>Open draft</Link> : null}
       {!idea.draft && mayWrite ? <>
         <button className="st-button outline" type="button" onClick={onEdit}>Edit idea</button>
-        {idea.state !== 'dropped' ? <button className="st-button outline" type="button" disabled={busy} onClick={() => void draft()}>Create draft</button> : null}
+        {idea.state !== 'dropped' && !editing ? <button className="st-button outline" type="button" disabled={busy} onClick={() => void draft()}>Create draft</button> : null}
       </> : null}
     </div>
     {!idea.draft && mayWrite ? <>

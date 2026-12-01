@@ -51,6 +51,13 @@ async function finding() {
   const found = await ok(app.action('owner', 'stump.findings.work', { action: 'list', watch_id: watch.id }))
   const source = found.items.find(item => item.author === 'devfounder')
   assert.ok(source)
+  const older = found.items.at(-1)
+  assert.notEqual(older.id, found.items[0].id)
+  const focused = await ok(app.action('owner', 'stump.findings.work', {
+    action: 'list', watch_id: watch.id, limit: 1, finding_id: older.id,
+  }))
+  assert.equal(focused.total, found.total)
+  assert.deepEqual(focused.items.map(item => item.id), [found.items[0].id, older.id])
   return source
 }
 

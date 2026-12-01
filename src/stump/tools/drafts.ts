@@ -355,7 +355,7 @@ export const draftTools: StumpTool[] = [{
             sentText(ctx.db, { id: item.id, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text }),
             ctx.db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(item.id).all<ImageSummary>(),
           ])
-          return { item_id: item.id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
+          return { item_id: item.id, person_id: item.person_id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
             sent_text: sent, media: media.results,
             count: counted(item.network) ? countText({ network: item.network }, text) : null, flags: item.flags, state: item.state, revision: item.revision, differs_from_master: item.differs_from_master }
         }))

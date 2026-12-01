@@ -110,6 +110,11 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   const watch = await act('stump.watches.manage', { action: 'create', name: 'Synthwell', terms: { any: ['synthwell'] }, sources: [{ kind: 'hn' }] })
   const findings = async () => (await act('stump.findings.work', { action: 'list', watch_id: watch.id })).items.map(finding => finding.author).sort()
   assert.deepEqual(await findings(), ['synthetic-alice', 'synthetic-bob'])
+  const savedFinding = (await act('stump.findings.work', { action: 'list', watch_id: watch.id })).items.find(finding => finding.author === 'synthetic-alice')
+  const reference = 'https://docs.example.test/bookings'
+  const idea = await act('stump.ideas.manage', { action: 'create', finding_id: savedFinding.id, notes: 'Write about booked appointments.', links: [savedFinding.url, reference] })
+  const { draft } = await act('stump.ideas.manage', { action: 'convert', idea_id: idea.id })
+  assert.deepEqual((await act('stump.drafts.revise', { action: 'get', item_id: draft.id })).sources.map(source => source.url), [savedFinding.url, reference])
   // The engager offer the inbox writes (migration 0500), already sent to Orbit.
   await app.db.prepare(`INSERT INTO stump_stack_offers(id,seed,kind,network,handle,post_url,occurred_at,created_at,state,sent_at,outcome) VALUES('o1','orbit','engager','x','synthetic-alice','https://x.com/synthetic-alice/status/9',1,1,'sent',2,?)`)
     .bind(JSON.stringify({ ok: true, status: 201, detail: { orbit_signal_id: 'synthetic-signal-1', event_id: 'stump-engager-o1' } })).run()
@@ -138,6 +143,9 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   assert.ok(erased.deletion_requests.every(request => request.network && request.outcome))
   assert.equal(erased.deletion_requests.find(request => request.ledger_id === held.id).outcome, 'kept')
   assert.deepEqual(await findings(), ['synthetic-bob'])
+  const retained = await act('stump.ideas.manage', { action: 'get', idea_id: idea.id })
+  assert.deepEqual([retained.finding, retained.title, retained.notes, retained.links, retained.draft], [null, 'Erased finding', idea.notes, [reference], draft])
+  assert.deepEqual((await act('stump.drafts.revise', { action: 'get', item_id: draft.id })).sources, [{ url: reference }])
   assert.deepEqual((await act('stump.stack.send', { action: 'offers' })).items.map(offer => offer.id), ['o2'], 'each handle is matched on its own network only')
   assert.deepEqual([(await app.db.prepare('SELECT id FROM stump_inbox_items ORDER BY id').all()).results.map(row => row.id), erased.removed.inbox_items], [['i2'], 1], 'the engager leaves the inbox')
   const kept = await act('stump.ledger.search', { action: 'get', entry_id: held.id })

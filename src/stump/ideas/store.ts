@@ -101,23 +101,26 @@ function history(ctx: ActionContext, id: string, revision: number, from: IdeaSta
   const columns = 'idea_id,revision,from_state,to_state,reason,person_id,agent_id,at'
   // A conversion loses its whole batch if its revision check loses a race.
   const values = mode === 'convert' ? 'VALUES (?,CASE WHEN changes()=1 THEN ? END,?,?,?,?,?,?)'
-    : mode === 'move' ? 'SELECT ?,?,?,?,?,?,?,? WHERE changes()=1' : 'VALUES (?,?,?,?,?,?,?,?)'
+    : 'SELECT ?,?,?,?,?,?,?,? WHERE changes()=1'
   return ctx.db.prepare(`INSERT INTO stump_idea_history(${columns}) ${values}`)
     .bind(id, revision, from, to, reason, ctx.person.id, ctx.agent?.id ?? null, ctx.now())
 }
+
+export const findingTitle = (finding: { title: string | null; url: string }) => (finding.title?.trim() || finding.url).slice(0, 200)
 
 export async function createIdea(args: Args, ctx: ActionContext) {
   const findingId = args.finding_id as string | undefined
   const finding = findingId ? await ctx.db.prepare('SELECT title,url FROM stump_findings WHERE id=?').bind(findingId).first<{ title: string | null; url: string }>() : null
   if (findingId && !finding) refuse('not_found', { finding_id: findingId })
-  const entry = await details(ctx, args, undefined, finding ? (finding.title?.trim() || finding.url).slice(0, 200) : undefined)
+  const entry = await details(ctx, args, undefined, finding ? findingTitle(finding) : undefined)
   const id = crypto.randomUUID(), now = ctx.now()
-  await ctx.db.batch([
+  const [created] = await ctx.db.batch([
     ctx.db.prepare(`INSERT INTO stump_ideas(id,title,notes,links,tags,product_id,campaign,owner_id,finding_id,created_by,created_at,updated_at)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, entry.title, entry.notes, JSON.stringify(entry.links), JSON.stringify(entry.tags),
-      entry.product, entry.campaign, entry.owner, findingId ?? null, ctx.person.id, now, now),
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS(SELECT 1 FROM stump_findings WHERE id=?)`).bind(id, entry.title, entry.notes, JSON.stringify(entry.links), JSON.stringify(entry.tags),
+      entry.product, entry.campaign, entry.owner, findingId ?? null, ctx.person.id, now, now, findingId ?? null, findingId ?? null),
     history(ctx, id, 1, null, 'new', null, 'create'),
   ])
+  if (!created!.meta.changes) refuse('not_found', { finding_id: findingId })
   ctx.emit('idea.created', `stump://ideas/${id}`)
   return readIdea(ctx, id)
 }

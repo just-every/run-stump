@@ -54,12 +54,16 @@ function Listening() {
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
   const items = watches.data?.list.items ?? []
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
-  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: selected.id }) : null)
+  const focused = search.finding
+  const findings = useLoaded(async () => selected ? runAction<FindingList>('stump.findings.work', {
+    action: 'list', watch_id: selected.id, ...(focused ? { finding_id: focused } : {}),
+  }) : null)
   const selectedId = selected?.id
   const refreshFindings = findings.refresh
-  useEffect(() => { void refreshFindings() }, [selectedId, refreshFindings])
-  const focused = search.finding, loaded = findings.data?.items.length ?? 0
-  useEffect(() => { if (focused && loaded) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' }) }, [focused, loaded])
+  useEffect(() => { void refreshFindings() }, [selectedId, focused, refreshFindings])
+  useEffect(() => {
+    if (focused && findings.data) document.getElementById(`finding-${focused}`)?.scrollIntoView({ block: 'center' })
+  }, [focused, findings.data])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
   const reload = async () => { await watches.refresh(); await findings.refresh() }
   const role = watches.data?.me.person.role ?? 'viewer'
@@ -142,6 +146,7 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     <Outcome message={message} />
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
+    {focus && data && !data.items.some(finding => finding.id === focus) ? <p className="st-meta" role="status">This finding is no longer available in this watch.</p> : null}
     {data && !data.items.length ? <p className="st-listen-none">No findings yet. Matches from the last 30 days and anything new will show here.</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
     <ol className="st-findings">

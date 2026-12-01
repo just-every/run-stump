@@ -9,6 +9,7 @@ import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/l
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
 import type { itemView } from '../stump/drafting/items.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
+import { EDITORS, type Role } from '../stump/people/roles.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
 
 // `master` opens a master post and its variants; `item` opens one draft that has no master; `fix` names the
@@ -28,7 +29,7 @@ async function draftAlone(itemId: string, accounts: Account[]): Promise<Variant>
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId })])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
-  return { item_id: item.id, network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
+  return { item_id: item.id, person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
@@ -210,6 +211,8 @@ function ComposePage() {
 
   // Scheduling is editors' work; a contributor marks their variants ready for sign-off (STUMP-TEAM-001, STUMP-TEAM-002.7).
   const schedules = !!data && ['owner', 'admin', 'editor'].includes(data.who.person.role)
+  const mayEditMedia = (variant: Variant) => !!data && data.who.actions.includes('stump.items.media')
+    && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === variant.person_id)
   async function markReady() {
     setNote(null)
     try {
@@ -277,7 +280,7 @@ function ComposePage() {
 
   const variantCards = allVariants.map(variant => <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} initiallyOpen={!!alone} claims={claimRanges(variant)}
     select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
-    onSave={next => void saveVariant(variant, next)} />)
+    onSave={next => void saveVariant(variant, next)} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined} />)
 
   const variantsPanel = <section className="st-card" aria-labelledby="variants-title">
     <h2 className="st-card-head" id="variants-title"><Disc icon="grid" />Variants</h2>
@@ -394,12 +397,13 @@ function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
   </ul> : null
 }
 
-function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave }: { variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void }) {
+function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave, onMediaSaved }: { variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void; onMediaSaved?: () => Promise<void> }) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
   const [open, setOpen] = useState(initiallyOpen || flags.length > 0 || !!GONE[variant.state])
   // Once it has left, the card shows the exact text the account sends: its links tagged, or as the network read it back.
   const [text, setText] = useState(variant.sent_text ?? variant.text)
+  const mediaEdit = useRun()
   const field = useRef<HTMLTextAreaElement>(null)
   const over = variant.count ? variant.count.count > variant.count.limit : false
   // "Fix claim": open the card, put the cursor in its text and select the claim, so typing replaces it.
@@ -431,8 +435,21 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
         <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={!!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
       {variant.media?.length ? <ul className="st-list st-draft-resources" aria-label="Images">
-        {variant.media.map(image => <li key={image.id}>{image.name}{image.alt ? ` · ${image.alt}` : ''}</li>)}
+        {variant.media.map(image => <li key={image.id}>
+          {image.name}{image.alt ? ` · ${image.alt}` : ''}
+          {!image.alt && onMediaSaved ? <form className="st-actions" onSubmit={async event => {
+            event.preventDefault()
+            const alt = String(new FormData(event.currentTarget).get('alt')).trim()
+            if (!alt) return
+            const saved = await mediaEdit.run(() => runAction('stump.items.media', { action: 'set_alt', media_id: image.id, alt, idempotency_key: key() }))
+            if (saved) await onMediaSaved()
+          }}>
+            <label className="st-field">Alt text for {image.name}<input name="alt" required maxLength={2000} /></label>
+            <button className="st-button outline" disabled={mediaEdit.busy}>Save alt text</button>
+          </form> : null}
+        </li>)}
       </ul> : null}
+      {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
     </div>
   </article>
 }
