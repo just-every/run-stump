@@ -4,9 +4,11 @@ import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
 
 // The two network fakes verify what Orbit's and Vane's own doors verify: Orbit's signed signal
-// (X-Orbit-Timestamp, X-Orbit-Signature over "<timestamp>.<body>") and Vane's bearer annotation.
+// (X-Orbit-Timestamp, X-Orbit-Signature over "<timestamp>.<body>") and Vane's separate bearer credentials.
 const orbitSecret = randomBytes(24).toString('hex'), vaneSecret = `vane_ah_${randomBytes(32).toString('hex')}`
-const signals = [], annotations = []
+const statsKey = randomBytes(32).toString('hex')
+const signals = [], annotations = [], statsQueries = []
+let statsAvailable = true
 async function outbound(request) {
   const url = new URL(request.url)
   if (!['https://orbit.example.test', 'https://vane.example.test'].includes(url.origin)) return null
@@ -26,6 +28,18 @@ async function outbound(request) {
     annotations.push(JSON.parse(body))
     return Response.json({ accepted: true }, { status: 201 })
   }
+  if (url.origin === 'https://vane.example.test' && url.pathname === '/api/v1/stats') {
+    statsQueries.push(Object.fromEntries(url.searchParams))
+    if (request.method !== 'GET' || body) return new Response(null, { status: 405 })
+    if (request.headers.get('authorization') !== `Bearer ${statsKey}`) return new Response(null, { status: 401 })
+    if (url.searchParams.get('site_id') !== 'site-1') return new Response(null, { status: 403 })
+    if (!statsAvailable) return new Response(null, { status: 503 })
+    return Response.json({ breakdown: [
+      { value: 'publish-one', visits: 25, conversions: 4, conversion_rate: 16 },
+      { value: '2ba999aa', visits: 20, conversions: 7, conversion_rate: 35 },
+      { value: 'another-company-tag', visits: 30, conversions: 15, conversion_rate: 50 },
+    ] })
+  }
   return null
 }
 
@@ -34,8 +48,8 @@ before(async () => { app = await stump({ edge: outbound }) })
 after(() => app?.stop())
 
 const now = Date.now(), day = 86_400_000
-const insertEntry = (id, fields) => app.db.prepare(`INSERT INTO stump_ledger(id,url,network,venue_id,person_id,by_label,text,route,state,confirmation,posted_at,created_at,updated_at)
-  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, fields.url ?? null, fields.network, fields.venue_id ?? null, fields.person_id, fields.by, fields.text, fields.route, fields.state ?? 'posted', fields.confirmation ?? null, fields.posted_at ?? now, now, now).run()
+const insertEntry = (id, fields) => app.db.prepare(`INSERT INTO stump_ledger(id,item_id,handoff_id,url,network,venue_id,person_id,by_label,text,route,state,confirmation,posted_at,created_at,updated_at)
+  VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`).bind(id, fields.item_id ?? null, fields.handoff_id ?? null, fields.url ?? null, fields.network, fields.venue_id ?? null, fields.person_id, fields.by, fields.text, fields.route, fields.state ?? 'posted', fields.confirmation ?? null, fields.posted_at ?? now, now, now).run()
 
 test('the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen', async () => {
   const owner = await app.owner()
@@ -105,4 +119,67 @@ test('link tags go on the company\'s own links only, and engagers and annotation
   assert.equal((await app.action('owner', 'stump.stack.connect', { action: 'disconnect', seed: 'orbit' })).body.result.state, 'disconnected')
   await offer('o-4', 'late.example', null)
   assert.equal((await send('o-4')).body.code, 'not_connected'); assert.equal(signals.length, 3)
+})
+
+test('the ledger reads Vane signups for a published post and a hand-off and totals the venue across pages', async () => {
+  const owner = await app.owner()
+  const venue = (await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Synthetic builders' })).body.result
+  const fields = { network: 'bluesky', venue_id: venue.id, person_id: owner.id, by: owner.display_name, text: 'A tagged launch post' }
+  await insertEntry('signup-post', { ...fields, route: 'published', item_id: 'publish-one', confirmation: 'network' })
+  await insertEntry('signup-handoff', { ...fields, route: 'handed_off', item_id: 'handoff-draft', handoff_id: '2ba9-99aa-1234', confirmation: 'person', posted_at: now - day })
+  await insertEntry('signup-zero', { ...fields, route: 'published', item_id: 'publish-zero', confirmation: 'network', posted_at: now - 2 * day })
+  await insertEntry('signup-failed', { ...fields, route: 'published', item_id: 'another-company-tag', state: 'failed', posted_at: now - 3 * day })
+  const args = { action: 'search', include_signups: true, venue_id: venue.id }
+  const ledger = async (filters = {}, who = 'owner') => {
+    const answer = await app.action(who, 'stump.ledger.search', { ...args, ...filters })
+    assert.equal(answer.status, 200)
+    return answer.body.result
+  }
+
+  const annotationOnly = await app.action('owner', 'stump.stack.connect', { action: 'connect', seed: 'vane', origin: 'https://vane.example.test', site_id: 'site-1', secret: vaneSecret })
+  assert.equal(annotationOnly.status, 200)
+  assert.deepEqual((await ledger()).attribution, { state: 'disconnected', venues: [] }, 'an annotation-only connection never reads stats')
+  assert.equal(statsQueries.length, 0)
+  const connect = await app.action('owner', 'stump.stack.connect', { action: 'connect', seed: 'vane', origin: 'https://vane.example.test', site_id: 'site-1', stats_key: statsKey, signup_goal: 'Trial signup' })
+  assert.equal(connect.status, 200)
+  assert.equal(connect.body.result.stats_key_set, true)
+  assert.equal(connect.body.result.secret_set, true, 'adding Stats access for the same site keeps annotations connected')
+  assert.ok(!JSON.stringify(connect.body).includes(statsKey))
+  const stored = await app.db.prepare("SELECT stats_key_sealed FROM stump_stack_connections WHERE seed='vane'").first()
+  assert.ok(stored.stats_key_sealed && !stored.stats_key_sealed.includes(statsKey))
+  assert.equal((await app.request('owner', '/app/ledger')).status, 200)
+
+  const view = await ledger()
+  assert.deepEqual(view.items.map(({ id, signups }) => [id, signups]), [['signup-post', 4], ['signup-handoff', 7], ['signup-zero', 0], ['signup-failed', null]])
+  assert.deepEqual(view.attribution, {
+    state: 'connected',
+    venues: [{ venue_id: venue.id, venue_name: 'Synthetic builders', network: null, signups: 11 }],
+  })
+  assert.deepEqual(statsQueries, [{ site_id: 'site-1', dimension: 'utm_content', period: 'all', metrics: 'visits,conversion_rate', goal: 'Trial signup' }])
+  assert.deepEqual((await ledger({ limit: 1 })).attribution.venues, view.attribution.venues)
+  assert.equal((await ledger({ route: 'handed_off' })).attribution.venues[0].signups, 7)
+  const email = app.email('stats-poster')
+  assert.equal((await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Synthetic stats poster', role: 'poster', connection: 'friend' })).status, 200)
+  assert.equal(await app.signIn('stats-poster', email), 303)
+  const poster = await ledger({}, 'stats-poster')
+  assert.deepEqual([poster.items, poster.attribution.venues], [[], []])
+
+  const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic ledger reader' })).body
+  const agent = await app.mcp(token, 'stump.ledger.search', args)
+  assert.equal(agent.error, null)
+  assert.deepEqual(agent.result.structuredContent, view)
+
+  statsAvailable = false
+  const unavailable = await ledger()
+  assert.deepEqual(unavailable.attribution, { state: 'unavailable', venues: [] })
+  assert.equal(unavailable.items.length, 4)
+  assert.ok(unavailable.items.every(item => item.signups == null))
+  await app.action('owner', 'stump.stack.connect', { action: 'disconnect', seed: 'vane' })
+  const calls = statsQueries.length
+  const disconnected = await ledger()
+  assert.deepEqual(disconnected.attribution, { state: 'disconnected', venues: [] })
+  assert.ok(disconnected.items.every(item => item.signups == null))
+  assert.equal(statsQueries.length, calls)
 })

@@ -1886,8 +1886,8 @@ Core · target · **partial** · From new
 2. A venue's total equals the sum of its posts.
 3. Without Vane, the post shows short-link clicks and says signups need Vane.
 
-**Evidence.** `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16
-**Gap.** Each post's utm_content tag and its Vane annotation let Vane count the signups it brought. Reading those signups back onto the post and venue in Stump (points 1 and 2) and short-link clicks (point 3) are not built.
+**Evidence.** `tests/stump/ledger-stack.test.mjs` "the ledger reads Vane signups for a published post and a hand-off and totals the venue across pages"; held-out acceptance A15, A16
+**Gap.** The ledger shows signup counts per post and venue with a Vane fixture and says when Vane is disconnected. Short-link clicks, visits, revenue and totals by person and campaign remain open.
 
 #### STUMP-LEDGER-004 — Reports and scheduled reports
 
