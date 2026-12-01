@@ -166,7 +166,10 @@ test('a Hacker News opportunity stays brief-only and opens its exact Ledger entr
     const disallowed = await app.mcp(token, work, { ...assignment, owner_id: owner.id, route })
     assert.equal(disallowed.error?.code, 'route_closed')
   }
-  const assigned = await ok(app.mcp(token, work, { ...assignment, route: 'handoff_brief' }))
+  const asContributor = await app.action('listening', work, { ...assignment, owner_id: owner.id, route: 'handoff_brief' })
+  assert.equal(asContributor.body.code, 'forbidden')
+  const assigned = await person('listening', work, { ...assignment, route: 'handoff_brief' })
+  assert.equal((await ok(app.mcp(token, work, { ...assignment, route: 'handoff_brief' }))).id, assigned.id)
   assert.deepEqual([assigned.id, assigned.owner_id, assigned.due_at, assigned.route, assigned.state, assigned.ledger_id],
     [finding.id, member.id, assignment.due_at, 'handoff_brief', 'assigned', null])
   const apiReply = await app.action('owner', 'stump.drafts.write', { action: 'create', opportunity_id: assigned.id, format: 'reply', text: 'Disallowed reply' })

@@ -51,7 +51,7 @@ function Listening() {
     const [list, products, targets, team] = await Promise.all([runAction<WatchList>('stump.watches.manage', { action: 'list' }),
       runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }).catch(() => ({ items: [] })),
       who.actions.includes('stump.drafts.preview') ? runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }).catch(() => ({ items: [] as Account[] })) : Promise.resolve({ items: [] as Account[] }),
-      ['owner', 'admin', 'editor'].includes(who.person.role) ? runAction<Team>('stump.team.manage', { action: 'list' }) : Promise.resolve({ items: [] })])
+      ['owner', 'admin', 'editor', 'contributor'].includes(who.person.role) ? runAction<Team>('stump.team.manage', { action: 'list' }) : Promise.resolve({ items: [] })])
     return { me: who, list, products: products.items, accounts: targets.items, people: team.items }
   })
   const [editing, setEditing] = useState<'new' | 'edit' | null>(null)
@@ -172,8 +172,10 @@ const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^w
 function Finding({ finding, rank, more: inThread, watch, focal, act, may, context, onFocus, onChange }: { finding: FindingView; rank: number; more: number; watch: WatchView; focal: boolean; act: boolean; may: boolean; context: Context; onFocus(): void; onChange(): Promise<void> }) {
   const { run } = useRun()
   const opportunity = finding.opportunity
+  const assignmentRoutes = finding.routes.filter((route): route is Opportunity['route'] => route !== 'dismiss' && (may || route !== 'publish'))
+  const mayAssign = (may || context.role === 'contributor') && assignmentRoutes.length > 0
   const [working, setWorking] = useState(focal && act)
-  const [assigning, setAssigning] = useState(focal && act && !opportunity && may)
+  const [assigning, setAssigning] = useState(focal && act && !opportunity && mayAssign)
   const available = finding.routes.includes(opportunity?.route ?? 'dismiss')
   const mine = opportunity?.owner_id === context.me
   const mayReply = opportunity?.route === 'publish' && mine && may
@@ -200,7 +202,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       {opportunity ? <p className="st-meta"><Parts parts={[opportunity.owner_name, `Due ${when(opportunity.due_at)}`,
         ROUTE_WORDS[opportunity.handoff_route ?? opportunity.route], opportunity.state.replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase())]} /></p> : null}
       {focal ? <div className="st-finding-actions">
-        {may && !opportunity && !assigning && finding.routes.some(route => route !== 'dismiss')
+        {mayAssign && !opportunity && !assigning
           ? <button type="button" className="st-button primary" onClick={() => setAssigning(true)}>Assign opportunity <Icon name="arrowRight" /></button> : null}
         {opportunity?.handoff_id ? <Link className="st-button" to="/app/handoffs/$handoffId" params={{ handoffId: opportunity.handoff_id }}>Open hand-off</Link> : null}
         {opportunity?.ledger_id ? <Link className="st-button" to="/app/ledger" search={{ entry: opportunity.ledger_id }}>Open Ledger entry</Link> : null}
@@ -213,7 +215,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       </div> : null}
       {focal && opportunity && !available && !opportunity.handoff_id && opportunity.state !== 'completed'
         ? <p className="st-note">The venue’s rules now close this route.</p> : null}
-      {focal && assigning && !opportunity && may ? <AssignForm finding={finding} context={context} onClose={() => setAssigning(false)}
+      {focal && assigning && !opportunity && mayAssign ? <AssignForm finding={finding} routes={assignmentRoutes} context={context} onClose={() => setAssigning(false)}
         onAssigned={async () => { setAssigning(false); setWorking(false); await onChange() }} /> : null}
       {focal && working && available && opportunity && mayReply
         ? <ReplyForm finding={finding} opportunity={opportunity} context={context} onChange={onChange} onClose={() => setWorking(false)} /> : null}
@@ -235,11 +237,12 @@ const localDate = (days: number) => {
   return new Date(date.getTime() - date.getTimezoneOffset() * 60_000).toISOString().slice(0, 10)
 }
 
-function AssignForm({ finding, context, onClose, onAssigned }: { finding: FindingView; context: Context; onClose(): void; onAssigned(): Promise<void> }) {
-  const routes = finding.routes.filter(route => route !== 'dismiss')
+function AssignForm({ finding, routes, context, onClose, onAssigned }: { finding: FindingView; routes: Opportunity['route'][]; context: Context; onClose(): void; onAssigned(): Promise<void> }) {
   const [route, setRoute] = useState(routes[0]!)
   const [owner, setOwner] = useState(context.me)
-  const people = context.people.filter(person => person.status === 'active' && (route === 'publish' ? ['owner', 'admin', 'editor'].includes(person.role) : person.role !== 'viewer'))
+  const people = context.people.filter(person => person.status === 'active' && person.role !== 'viewer'
+    && (context.role !== 'contributor' || person.id === context.me)
+    && (route !== 'publish' || ['owner', 'admin', 'editor'].includes(person.role)))
   const { busy, message, run } = useRun()
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()

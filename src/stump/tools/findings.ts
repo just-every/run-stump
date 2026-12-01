@@ -1,6 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
-import { EDITORS, READERS } from '../people/roles.ts'
+import { CONTRIBUTORS, EDITORS, READERS } from '../people/roles.ts'
 import { rankedFindings } from '../watches/findings.ts'
 import { assignOpportunity, findingOf, opportunitiesFor, opportunityId, opportunityRoutes } from '../watches/opportunities.ts'
 import { schemas } from '../watches/model.ts'
@@ -25,7 +25,7 @@ export const findingsTools: StumpTool[] = [{
       },
     },
     assign: {
-      roles: EDITORS,
+      roles: CONTRIBUTORS,
       properties: { finding_id: schemas.finding_id, owner_id: opportunityId, due_at: { type: 'string', format: 'date-time' }, route: { enum: [...opportunityRoutes] } },
       required: ['finding_id', 'owner_id', 'due_at', 'route'],
       classify: () => [{ class: 'standard', facts: { measure: 1 } }],

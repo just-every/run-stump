@@ -52,6 +52,9 @@ export async function opportunitiesFor(db: D1Database, ids: string[]) {
 
 export async function assignOpportunity(ctx: ActionContext, args: Args) {
   const id = String(args.finding_id), ownerId = String(args.owner_id), due = Date.parse(String(args.due_at)), route = String(args.route)
+  if (!EDITORS.includes(ctx.person.role) && ownerId !== ctx.person.id) {
+    refuse('forbidden', { field: 'owner_id', reason: 'Contributors assign opportunities to themselves.' })
+  }
   const row = await findingOf(ctx.db, id)
   if (!row || row.state === 'dismissed') refuse('not_found', { finding_id: id })
   const person = await readPerson(ctx.db, ownerId)
