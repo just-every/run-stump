@@ -1,7 +1,9 @@
-import { createFileRoute } from '@tanstack/react-router'
+import { createFileRoute, Link } from '@tanstack/react-router'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
+import { downloadCsv } from '../stump/ledger/download.ts'
 import type { LedgerEntry } from '../stump/ledger/entry.ts'
+import { Reports } from '../stump/ledger/Reports.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
 import { NETWORK_OPTIONS, ROUTE_WORDS, STATE_WORDS, networkName } from '../stump/ledger/words.ts'
 import { me, runAction } from '../stump/ui/api.ts'
@@ -9,7 +11,10 @@ import { Chip, Empty, Outcome, useLoaded, useRun, when, SelectField } from '../s
 import type { Team } from '../stump/ui/types.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 
-export const Route = createFileRoute('/app/ledger')({ component: LedgerPage })
+export const Route = createFileRoute('/app/ledger')({
+  validateSearch: (search: Record<string, unknown>): { view?: 'reports' } => search.view === 'reports' ? { view: 'reports' } : {},
+  component: LedgerPage,
+})
 
 interface Page { items: LedgerEntry[]; total: number }
 type Filters = Partial<Record<'q' | 'network' | 'route' | 'state' | 'campaign' | 'from' | 'to' | 'venue_id' | 'person_id', string>>
@@ -18,6 +23,21 @@ const key = () => crypto.randomUUID()
 const LABELS: Record<string, string> = { q: 'Text', network: 'Network', route: 'Route', state: 'State', campaign: 'Campaign', from: 'From', to: 'To', venue_id: 'Venue', person_id: 'Person' }
 
 function LedgerPage() {
+  const { view } = Route.useSearch()
+  return <HydrationUnit>
+    <style>{screenStyles}</style>
+    <section className="st-page st-ledger-screen" aria-labelledby="ledger-title">
+      <h1 id="ledger-title">Ledger</h1>
+      <nav className="st-tabs st-ledger-views" aria-label="Ledger views">
+        <Link to="/app/ledger" search={{}} aria-current={view ? undefined : 'page'}>Entries</Link>
+        <Link to="/app/ledger" search={{ view: 'reports' }} aria-current={view === 'reports' ? 'page' : undefined}>Reports</Link>
+      </nav>
+      {view === 'reports' ? <Reports /> : <LedgerEntries />}
+    </section>
+  </HydrationUnit>
+}
+
+function LedgerEntries() {
   const [filters, setFilters] = useState<Filters>({})
   const [names, setNames] = useState<Record<string, string>>({})
   const [typed, setTyped] = useState('')
@@ -50,17 +70,12 @@ function LedgerPage() {
     const result = await run(() => runAction<{ csv: string; rows: number; total: number; truncated: boolean }>('stump.ledger.search', { action: 'export_csv', ...view }),
       done => done.truncated ? `Exported the first ${done.rows} of ${done.total}. Narrow the filters for the rest.` : `Exported ${done.rows} ${done.rows === 1 ? 'entry' : 'entries'}.`)
     if (!result) return
-    const url = URL.createObjectURL(new Blob([result.csv], { type: 'text/csv;charset=utf-8' })), link = document.createElement('a')
     // Named for the person's own day, the one the ledger's times are shown in, never the UTC date.
     const today = new Date(), day = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`
-    link.href = url; link.download = `stump-ledger-${day}.csv`; link.click()
-    setTimeout(() => URL.revokeObjectURL(url), 1000)
+    downloadCsv(result.csv, `stump-ledger-${day}.csv`)
   }
 
-  return <HydrationUnit>
-    <style>{screenStyles}</style>
-    <section className="st-page st-ledger-screen" aria-labelledby="ledger-title">
-      <h1 id="ledger-title">Ledger</h1>
+  return <>
       {none ? <Empty title="Nothing on the ledger yet" actions={writer ? <a className="st-button primary" href="/app/compose">Write a post</a> : undefined}>
         Every post appears here the moment it goes out or a member posts it by hand.</Empty> : null}
       {data && !none ? <div className="st-bar" role="search">
@@ -121,8 +136,7 @@ function LedgerPage() {
         })}</tbody>
       </table></div> : null}
       {data && data.items.length < data.total ? <div className="st-show-more"><button className="st-button" type="button" onClick={() => setLimit(current => current + STEP)}>Show more</button></div> : null}
-    </section>
-  </HydrationUnit>
+  </>
 }
 
 const handedOff = (entry: LedgerEntry) => entry.route === 'handed_off'

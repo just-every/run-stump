@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1891,7 +1891,7 @@ Core · target · **partial** · From new
 
 #### STUMP-LEDGER-004 — Reports and scheduled reports
 
-Core · target · **missing** · From new · Cites BASE-MAIL-001
+Core · target · **partial** · From new · Cites BASE-MAIL-001
 
 **Requirement.** Stump reports results by week or month for each channel, venue, person, product and campaign: posts, hand-offs, replies, results, clicks and signups, with the best posts and the venues that did nothing. A report can be exported as CSV and PDF and sent by email or Slack on a schedule.
 
@@ -1902,8 +1902,8 @@ Core · target · **missing** · From new · Cites BASE-MAIL-001
 4. The PDF export holds the same figures and charts as the screen.
 5. A scheduled report posts to a Slack channel at its local time with the same figures and a link to the full report.
 
-**Evidence.** None.
-**Gap.** Not built: no reports.
+**Evidence.** `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries" and "the report uses the ledger’s access scope through the person and agent doors"
+**Gap.** The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign (parts of points 1 and 2). Results, clicks and Vane signups, best posts, PDF and scheduled email and Slack delivery are pending.
 
 ### Stack integrations
 

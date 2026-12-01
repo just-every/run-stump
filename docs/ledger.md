@@ -22,6 +22,10 @@ Entries are never overwritten. A correction adds a version, and the original sta
 
 Search every entry by text or by the `utm_content` its links carry, and filter by venue, network, person, product, campaign, route and state. Each venue and each person has a history, newest first. Any filtered view exports as CSV, with each venue, account and product named beside its id. In the CSV, a field that begins with = + - or @ carries a leading apostrophe, so a spreadsheet opens it as the words that were posted, never as a formula.
 
+## Reports
+
+Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Current venues with no activity appear with zero counts. **Export report CSV** downloads the totals and all five breakdowns for the period on screen.
+
 ## Signups
 
 Every link to your own site in a post carries [UTM tags](/docs/links). Its `utm_content` names the post: the post's own id for a post Stump published, the first 8 characters of the hand-off's id for a hand-off. Each entry shows it ("Links tagged utm_content=…"), and the CSV has it in its `utm_content` column, so the visits and signups each post brought, counted by post in Vane or in any analytics tool that reads UTM tags, join to the entry they came from. With [Vane](/docs/stack) connected, each post is also marked on its day in Vane and linked to its entry here, so a rise in signups leads straight back to the post that brought it.

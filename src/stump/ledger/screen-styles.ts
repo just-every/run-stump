@@ -2,6 +2,11 @@
 // so a restyle of the tokens restyles them too. Every rule is scoped to the two screens'
 // .st-ledger-screen, so the shared st-* classes keep their values everywhere else.
 export const screenStyles = `
+.st-ledger-screen .st-ledger-views, .st-ledger-screen .st-report-options { margin-bottom: calc(var(--stump-space) * 3); }
+.st-ledger-screen .st-report-heading { justify-content: space-between; }
+.st-ledger-screen .st-report-table tbody th { background: none; text-transform: none; font-size: var(--stump-size-body); letter-spacing: normal; color: var(--stump-ink); overflow-wrap: anywhere; }
+.st-ledger-screen .st-report-table tbody tr:first-child { background: var(--stump-sunk); font-weight: 600; }
+.st-ledger-screen .st-report-table tbody tr:last-child th { border-bottom: 0; }
 .st-ledger-screen .st-bar { display: flex; gap: var(--stump-space); align-items: center; flex-wrap: wrap; margin: 0 0 calc(var(--stump-space) * 2); }
 .st-ledger-screen .st-bar .st-search-field { flex: 1 1 260px; }
 .st-ledger-screen .st-search { font: inherit; font-size: var(--stump-size-body); color: var(--stump-text); background: var(--stump-white); border: 1px solid var(--stump-field); border-radius: var(--stump-radius-field); padding: 8px 14px; min-height: 44px; box-sizing: border-box; min-width: 0; }
@@ -36,6 +41,13 @@ export const screenStyles = `
 .st-ledger-screen .st-panel .st-button:not(.primary):not(.danger), .st-ledger-screen .st-detail .st-button:not(.primary):not(.danger) { background: var(--stump-white); }
 .st-ledger-screen .st-panel .st-actions, .st-ledger-screen .st-detail .st-actions { margin-top: calc(var(--stump-space) * 1.5); }
 @media (max-width: 760px) {
+  .st-ledger-screen .st-report-table { display: table; table-layout: fixed; }
+  .st-ledger-screen .st-report-table thead { display: table-header-group; }
+  .st-ledger-screen .st-report-table tbody { display: table-row-group; }
+  .st-ledger-screen .st-report-table tr { display: table-row; width: auto; }
+  .st-ledger-screen .st-report-table tr > :is(th, td) { display: table-cell; width: auto; padding: 10px 6px; margin: 0; }
+  .st-ledger-screen .st-report-table thead th:first-child { width: 40%; }
+  .st-ledger-screen .st-report-table thead th { letter-spacing: normal; }
   .st-ledger-screen .st-bar .st-search-field { flex-basis: 100%; }
   /* The phone list (SPEC §4.2 Ledger): "Where · Who" over "When · Route · State", the link at the right. */
   .st-ledger-screen .st-table tr.entry { display: block; padding: 12px 16px; }
