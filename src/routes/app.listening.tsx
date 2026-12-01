@@ -5,6 +5,7 @@ import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Empty, MoreMenu, Outcome, Parts, accountWord, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { flagLine, type Flag } from '../stump/drafting/view.ts'
+import { CONTRIBUTORS, type Role } from '../stump/people/roles.ts'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
@@ -167,13 +168,26 @@ const siteOf = (url: string) => { try { return new URL(url).hostname.replace(/^w
 
 function Finding({ finding, rank, more: inThread, watch, focal, act, may, context, onFocus, onChange }: { finding: FindingView; rank: number; more: number; watch: WatchView; focal: boolean; act: boolean; may: boolean; context: Context; onFocus(): void; onChange(): Promise<void> }) {
   const { run } = useRun()
+  const feedback = useRun()
   const job = context.role === 'viewer' ? null : jobOf(finding)
   const [working, setWorking] = useState(focal && act && !!job)
   const chips = chipsFor(finding, watch, context.products)
+  const adjustment = finding.reason_details.find(reason => reason.factor === 'marks')
   const title = wordClip(finding.title || finding.text)
   const source = KINDS[finding.source] ?? finding.source
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
-  const shown = focal ? chips : chips.slice(0, 1), more = chips.length - shown.length
+  const shown = focal ? chips : adjustment
+    ? [{ label: adjustment.points > 0 ? 'raised by team feedback' : 'lowered by team feedback', title: adjustment.label }]
+    : chips.slice(0, 1)
+  const hidden = focal ? [] : chips.slice(adjustment ? 0 : 1)
+  async function mark(useful: boolean) {
+    await feedback.run(async () => {
+      await runAction('stump.findings.work', { action: 'mark', finding_id: finding.id, useful, idempotency_key: key() })
+      // Keep the marked finding open if the revised ranking moves it away from the top.
+      onFocus()
+      await onChange()
+    })
+  }
   return <li className={focal ? 'st-finding focal' : 'st-finding'} id={`finding-${finding.id}`}>
     <span className="st-numeral" aria-hidden="true">{rank}</span>
     <div className="st-finding-body">
@@ -182,8 +196,9 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         : [source, ago(finding.published_at), threadMore(inThread)].filter(Boolean).join(' · ')}</div>
       {shown.length ? <ul className="st-chips" aria-label="Why it ranks here">
         {shown.map(chip => <li className="st-chip" key={chip.label} title={chip.title}>{chip.label}</li>)}
-        {more > 0 ? <li className="st-meta st-chip-more" title={chips.slice(1).map(chip => chip.label).join(', ')}>+{more} more {more === 1 ? 'reason' : 'reasons'}</li> : null}
+        {hidden.length ? <li className="st-meta st-chip-more" title={hidden.map(chip => chip.label).join(', ')}>+{hidden.length} more {hidden.length === 1 ? 'reason' : 'reasons'}</li> : null}
       </ul> : null}
+      {focal && adjustment ? <p className="st-meta st-finding-feedback-reason">{adjustment.label}</p> : null}
       {/* Opened, a finding shows what it says where it matched, so it can be judged here before leaving for the thread. */}
       {focal && finding.excerpts.length ? <div className="st-finding-quote" aria-label="Where it matched">{finding.excerpts.map((passage, index) => <p key={index}>{passage}</p>)}</div> : null}
       {focal ? <div className="st-finding-actions">
@@ -192,6 +207,13 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
         {!job && context.role !== 'viewer' && !finding.venue && finding.routes.some(route => route.startsWith('handoff')) ? <a className="st-quiet-link" href="/app/venues?add=1">Add {siteOf(finding.url)} as a venue to hand this off</a> : null}
         <a className="st-open-link" href={finding.url} target="_blank" rel="noopener noreferrer">Open thread ↗</a>
       </div> : null}
+      {focal && CONTRIBUTORS.includes(context.role as Role) ? <>
+        <div className="st-finding-feedback" role="group" aria-label="Finding relevance feedback">
+          <button type="button" className="st-button" aria-pressed={finding.useful === true} disabled={feedback.busy} onClick={() => void mark(true)}>Useful</button>
+          <button type="button" className="st-button" aria-pressed={finding.useful === false} disabled={feedback.busy} onClick={() => void mark(false)}>Not useful</button>
+        </div>
+        {feedback.message ? <Outcome message={feedback.message} /> : null}
+      </> : null}
       {focal && working && job === 'reply' ? <ReplyForm finding={finding} context={context} onClose={() => setWorking(false)} /> : null}
       {focal && working && job && job !== 'reply' ? <HandOffForm finding={finding} watch={watch} context={context} onClose={() => setWorking(false)} /> : null}
     </div>

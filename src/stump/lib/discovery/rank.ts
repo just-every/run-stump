@@ -2,7 +2,7 @@
  * Relevance ranking with reasons. STUMP-WATCH-005.1, .2, .5.
  *
  * Score 0 to 100 from five factors, each reported with the points it gave, plus a bounded
- * adjustment learned from the person's marks:
+ * adjustment learned from the team's marks:
  *   matched terms 30 : distinct watch terms and product names found. A term in the headline (the title, or the
  *                      post itself where a source has no titles) or a podcast transcript counts in full; one
  *                      found only deep in a titled thread's text counts little, since the thread is about something else
@@ -20,7 +20,7 @@
  *
  * A finding's own text never changes its rank by instruction: see rank-text.ts.
  */
-import { marksAdjustment, type MarksModel } from './marks.ts'
+import { MARKS_MAX_POINTS, marksAdjustment, type MarksModel } from './marks.ts'
 import { asksForHelp, isAboutTheRanking, neutralise, questionSentences } from './rank-text.ts'
 import { compileTerms, matchTerms, type CompiledTerms, type TermInput, type TermLogic } from './terms.ts'
 import type { Finding, SourceKind } from './types.ts'
@@ -189,8 +189,8 @@ export function scoreFinding(f: Finding, ctx: RankContext): Ranked {
   if (adj.points !== 0) {
     total += adj.points
     reasons.push({
-      factor: 'marks', points: adj.points, max: 10,
-      label: `${adj.points > 0 ? 'raised' : 'lowered'} by your marks: ${adj.detail ?? 'similar findings'}`,
+      factor: 'marks', points: adj.points, max: MARKS_MAX_POINTS,
+      label: `${adj.points > 0 ? 'Raised' : 'Lowered'} by team feedback. ${adj.detail ?? 'Based on similar findings.'}`,
     })
   }
   return {

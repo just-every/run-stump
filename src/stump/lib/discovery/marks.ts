@@ -12,7 +12,7 @@ import { hostOf } from './url.ts'
 import type { Finding } from './types.ts'
 
 export interface Mark {
-  finding: Pick<Finding, 'source' | 'source_ref' | 'kind' | 'author' | 'url' | 'links'>
+  finding: Pick<Finding, 'source' | 'author' | 'url' | 'links'> & Partial<Pick<Finding, 'source_ref' | 'kind'>>
   useful: boolean
 }
 
@@ -22,21 +22,25 @@ export interface MarksModel {
 }
 
 export const MARKS_MAX_POINTS = 10
+const HN_KINDS: Record<string, string> = { ask_hn: 'Ask HN stories', show_hn: 'Show HN stories', story: 'Hacker News stories', comment: 'Hacker News comments', poll: 'Hacker News polls' }
 
 export function emptyModel(): MarksModel {
   return { version: 1, counts: {} }
 }
 
-export function featuresOf(f: Pick<Finding, 'source' | 'source_ref' | 'kind' | 'author' | 'url' | 'links'>): { key: string; label: string; weight: number }[] {
-  const out = [
-    { key: `kind:${f.source}:${f.kind}`, label: `${f.kind.replace('_', ' ')} items from ${f.source}`, weight: 1 },
-    { key: `ref:${f.source}:${f.source_ref}`, label: `items from ${f.source_ref}`, weight: 1.2 },
-  ]
+export function featuresOf(f: Mark['finding']): { key: string; label: string; weight: number }[] {
+  const out: { key: string; label: string; weight: number }[] = []
+  if (f.kind) {
+    const label = Object.hasOwn(HN_KINDS, f.kind) ? HN_KINDS[f.kind]! : `${f.source} ${f.kind}s`
+    out.push({ key: `kind:${f.source}:${f.kind}`, label, weight: 1 })
+  }
+  // HN already uses its item kind as its source reference.
+  if (f.source_ref && f.source !== 'hn') out.push({ key: `ref:${f.source}:${f.source_ref}`, label: `items from ${f.source_ref}`, weight: 1.2 })
   const author = normalizeHandle(f.author)
   if (author) out.push({ key: `author:${f.source}:${author}`, label: `posts by ${f.author}`, weight: 1.5 })
-  const link = f.source === 'hn' || f.source === 'rss' ? (f.links[0] ?? f.url) : undefined
+  const link = f.source === 'hn' ? (f.links[0] ?? f.url) : undefined
   const host = link ? hostOf(link) : ''
-  if (host && f.source !== 'rss') out.push({ key: `host:${host}`, label: `links to ${host}`, weight: 1 })
+  if (host && host !== 'news.ycombinator.com') out.push({ key: `host:${host}`, label: `links to ${host}`, weight: 1 })
   return out
 }
 
@@ -63,23 +67,23 @@ export function marksAdjustment(model: MarksModel | undefined, f: Finding): Mark
   if (!model) return { points: 0, detail: null }
   let sum = 0
   let weights = 0
-  let best: { mag: number; text: string } | null = null
+  const signals: { contribution: number; text: string }[] = []
   for (const feat of featuresOf(f)) {
     const c = model.counts[feat.key]
     if (!c) continue
     const n = c.useful + c.not_useful
-    if (n < 2) continue
     const rate = (c.useful + 1) / (n + 2)
     const confidence = Math.min(1, n / 6)
-    const signed = (rate - 0.5) * 2 * confidence
-    sum += signed * feat.weight
+    const contribution = (rate - 0.5) * 2 * confidence * feat.weight
+    sum += contribution
     weights += feat.weight
-    const mag = Math.abs(signed) * feat.weight
-    if (!best || mag > best.mag) {
-      best = { mag, text: `${c.useful} of ${n} marks on ${feat.label} were useful` }
-    }
+    const text = n === 1 ? `One mark on ${feat.label} was ${c.useful ? 'Useful' : 'Not useful'}.`
+      : `${c.useful} of ${n} marks on ${feat.label} were Useful.`
+    signals.push({ contribution, text })
   }
   if (weights === 0) return { points: 0, detail: null }
   const points = Math.round((sum / weights) * MARKS_MAX_POINTS * 10) / 10
-  return { points, detail: best?.text ?? null }
+  const direction = Math.sign(points)
+  const best = signals.sort((a, b) => (b.contribution - a.contribution) * direction)[0]
+  return { points, detail: points ? best?.text ?? null : null }
 }
