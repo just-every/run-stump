@@ -10,6 +10,8 @@ export interface TagInput {
   source: string
   /** The item's campaign; becomes utm_campaign. */
   campaign?: string | null
+  /** Set when the item belongs to a campaign workspace. */
+  replaceCampaign?: boolean
   /** The item (its id); becomes utm_content. */
   content: string
 }
@@ -17,8 +19,8 @@ export interface TagInput {
 /**
  * The text with UTM tags on every link to the company's own domains, by the
  * naming rules the company set (STUMP-LINK-001). Links to other sites are left
- * exactly as written, and tags the author put on a link are kept. With no rules
- * set there is no list of own domains, so nothing is tagged.
+ * exactly as written. With no rules set there is no list of own domains, so
+ * nothing is tagged.
  */
 export async function tagOwnLinks(db: D1Database, input: TagInput, rules?: StoredRules | null): Promise<string> {
   return (await tagOwnLinksDetailed(db, input, rules)).text
@@ -28,5 +30,14 @@ export async function tagOwnLinks(db: D1Database, input: TagInput, rules?: Store
 export async function tagOwnLinksDetailed(db: D1Database, input: TagInput, rules?: StoredRules | null): Promise<TagResult & { rules_set: boolean }> {
   if (rules === undefined) rules = await readRules(db)
   if (!rules) return { text: input.text, links: [], rules_set: false }
-  return { ...tagLinks(input.text, rules, { source: input.source, route: input.route, campaign: input.campaign ?? '', content: input.content }), rules_set: true }
+  return { ...tagLinks(input.text, rules, { source: input.source, route: input.route, campaign: input.campaign ?? '',
+    replaceCampaign: input.replaceCampaign, content: input.content }), rules_set: true }
+}
+
+/** Free-form campaign tags keep the link author's existing UTM. A workspace takes precedence. */
+export async function campaignLinkTags(db: D1Database, kind: 'item' | 'handoff', id: string, campaign: string | null) {
+  const member = campaign && await db.prepare(`SELECT c.utm_campaign FROM stump_campaigns c
+    JOIN stump_campaign_members m ON m.campaign_id=c.id
+    WHERE c.utm_campaign=? AND m.kind=? AND m.id=?`).bind(campaign, kind, id).first<{ utm_campaign: string }>()
+  return { campaign: campaign ?? '', replaceCampaign: !!member }
 }

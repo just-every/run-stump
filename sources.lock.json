@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "e17648f51dec7ea1108be329cd5bce520c57f1c4def33a3ed609d185f508937f",
+      "sha256": "292f4f57ade9a6f80f1c9fc92c0e0fcb0b009d639a9f601f9ae2fd78d7747bd5",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "f5f99b6a5a4895988e6a6c963c79e11da96a566a249c682a38595f560178fdad",
+      "sha256": "dcf4747ab33592de7d0b6bd4d2847c29b28320d794d6bf657cbae59be4004560",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3550,7 +3550,7 @@
       "executable": false
     },
     "src/routes/app.campaigns.tsx": {
-      "sha256": "93f196c17949a82517703967a23171ac485b99fa8b1141e7cba7bf0dbc9de8bc",
+      "sha256": "e5df6fa72d6cb8685d0a4662cfc51cc458f80e089af32b3422768ccd81b98b9a",
       "executable": false
     },
     "src/routes/app.compose.tsx": {
@@ -3762,7 +3762,7 @@
       "executable": false
     },
     "src/stump/campaigns/store.ts": {
-      "sha256": "3b3fcd388ce3edf4d02c4849e57acdb9eb2502e780182443accd786f06fc68b8",
+      "sha256": "816b80fa741bfdabcac6dd3ffb0fa2149ad8412e453b4fc511c2135a16c4ee41",
       "executable": false
     },
     "src/stump/data/anonymise.ts": {
@@ -3918,7 +3918,7 @@
       "executable": false
     },
     "src/stump/handoffs/posted.ts": {
-      "sha256": "3f958ed0fb5a78960410efe3d589467d2287bfa5312f139c8aa0c2f328e1fda8",
+      "sha256": "42aa3a2a45c6268917124da925138f5310d1c0a2edfe3f5043c3a1f7b9735f39",
       "executable": false
     },
     "src/stump/handoffs/prepare.ts": {
@@ -3950,7 +3950,7 @@
       "executable": false
     },
     "src/stump/handoffs/view.ts": {
-      "sha256": "bffbf6436c1a95c414c44e067b3b6e42adb4ecd273e70af4bd41e10401f58df5",
+      "sha256": "24b1e4f2607ac929711824e2767ff265b6d2aef89ccbb0064a6b5bc4930dbe05",
       "executable": false
     },
     "src/stump/http/app-gate.ts": {
@@ -4014,7 +4014,7 @@
       "executable": false
     },
     "src/stump/ledger/campaign.ts": {
-      "sha256": "15918699f4cd45d4f31b12733ddd3559fc602a5af7ea1bd1b3d3cf41e8e73db1",
+      "sha256": "94393a19acb92a5b896f1a405b01818fc8b98ffe418e29415a18d48747ec8fe5",
       "executable": false
     },
     "src/stump/ledger/correct.ts": {
@@ -4426,7 +4426,7 @@
       "executable": false
     },
     "src/stump/lib/text/utm.ts": {
-      "sha256": "5971eadc0e512edaf40ac99e4aa7406ca3464707da4a01f44f1c1aec2a595be7",
+      "sha256": "26dd8f185b6373c6da1805665d7afca37b0bf56008c53d2f0489789961528296",
       "executable": false
     },
     "src/stump/lib/text/variants.ts": {
@@ -4498,7 +4498,7 @@
       "executable": false
     },
     "src/stump/links/tag.ts": {
-      "sha256": "fc6b82105a6f6ad7ffac534b67d066312f9abc8a3b8a3f27d93adea27701b1a9",
+      "sha256": "a7f826199e48f6fe5d86508697553704f9a5396a5a293f7903541f807f1f1fc1",
       "executable": false
     },
     "src/stump/net/address.ts": {
@@ -4550,7 +4550,7 @@
       "executable": false
     },
     "src/stump/publish/outgoing.ts": {
-      "sha256": "ebcf3059583e78c05c0c92f56112abcae76cc3377a051aaa62de4405d41fff71",
+      "sha256": "9bafabab19457642424bf0755a669dbd77955f52cd574a524ef90777972e46cc",
       "executable": false
     },
     "src/stump/publish/parts.ts": {
@@ -4646,7 +4646,7 @@
       "executable": false
     },
     "src/stump/tools/calendar.ts": {
-      "sha256": "01342f83ae03015b82bc13627a47d9b1ee0681a781fb8c59364167e8121b56a8",
+      "sha256": "cb13c643fb78ab195297b01625bec497df9f62e6d3046b69a0de75adc914b9ec",
       "executable": false
     },
     "src/stump/tools/data.ts": {
@@ -4910,11 +4910,11 @@
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
-      "sha256": "29eb204a4ff1631492e825e7c2f921a2e639a59cb420efa64d2b77c9a5ec576d",
+      "sha256": "f507dfe72fb150a35e8d4f9ee4fe9accf673cd702465fba0142079b2991f057f",
       "executable": false
     },
     "tests/stump/campaigns.test.mjs": {
-      "sha256": "715ec10b4978e7487dd77ff9ceedaf0ebdfc513a5cc4b11bc2d322b6ea3765b1",
+      "sha256": "9e9f27013ef336828380e261d465db63917160ba951a452534f2e603d8f9789a",
       "executable": false
     },
     "tests/stump/data.test.mjs": {

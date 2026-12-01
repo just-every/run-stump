@@ -1,4 +1,5 @@
 import { tagOwnLinks } from '../links/index.ts'
+import { campaignLinkTags } from '../links/tag.ts'
 import type { DueItem } from './types.ts'
 
 /**
@@ -9,7 +10,8 @@ import type { DueItem } from './types.ts'
  * measured on what actually goes out.
  */
 export async function outgoing(db: D1Database, item: DueItem, campaign: string | null): Promise<DueItem> {
-  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: item.network, campaign, content: item.id })
+  const campaignTags = await campaignLinkTags(db, 'item', item.id, campaign)
+  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: item.network, ...campaignTags, content: item.id })
   const link = item.options.link
   return {
     ...item,
@@ -31,5 +33,6 @@ export async function sentText(db: D1Database, item: { id: string; state: string
   if (!SENDING.has(item.state)) return null
   const posted = await db.prepare("SELECT text FROM stump_ledger WHERE item_id=? AND route='published' AND text IS NOT NULL ORDER BY posted_at DESC LIMIT 1").bind(item.id).first<{ text: string }>()
   if (posted) return posted.text
-  return tagOwnLinks(db, { text: item.text, route: 'published', source: item.network ?? '', campaign: item.campaign, content: item.id })
+  const campaignTags = await campaignLinkTags(db, 'item', item.id, item.campaign)
+  return tagOwnLinks(db, { text: item.text, route: 'published', source: item.network ?? '', ...campaignTags, content: item.id })
 }

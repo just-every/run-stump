@@ -147,8 +147,50 @@ function CampaignWorkspace({ id, editor }: { id: string; editor: boolean }) {
         )}</ul> : <p>No posts, pitches or hand-offs in this campaign yet.</p>}
         {editor && !campaign.archived_at ? <AddWork id={id} onAdd={refresh} /> : null}
       </section>
+      <Launches campaign={campaign} launches={data.launches} canEdit={editor && !campaign.archived_at} refresh={refresh} />
     </> : null}
   </>
+}
+
+const launchStates = { planned: 'Planned', launched: 'Launched', cancelled: 'Cancelled' }
+
+function Launches({ campaign, launches, canEdit, refresh }: {
+  campaign: Campaign; launches: Workspace['launches']; canEdit: boolean; refresh(): Promise<void>
+}) {
+  const { busy, message, run } = useRun()
+  async function submit(event: FormEvent<HTMLFormElement>, verb: 'create' | 'state', launchId?: string) {
+    event.preventDefault()
+    const form = event.currentTarget
+    const fields = Object.fromEntries(new FormData(form))
+    const result = await run(() => action(`campaign_launch_${verb}`, { campaign_id: campaign.id, launch_id: launchId, ...fields }),
+      () => verb === 'create' ? 'Launch added.' : 'Launch status saved.')
+    if (!result) return
+    if (verb === 'create') form.reset()
+    await refresh()
+  }
+  return <section className="st-panel" aria-labelledby="campaign-launches">
+    <PanelTitle id="campaign-launches">Launches</PanelTitle>
+    {launches.length ? <ul className="st-list">{launches.map(launch =>
+      <li className="st-row" key={launch.id}>
+        <div className="st-row-main">
+          <strong>{launch.name}</strong>
+          <div className="st-meta">{day(launch.planned_on)}</div>
+        </div>
+        {canEdit ? <form className="st-actions" onSubmit={event => void submit(event, 'state', launch.id)}>
+          <SelectField label={`Status for ${launch.name}`} name="launch_state" key={launch.state} defaultValue={launch.state} disabled={busy}>
+            {Object.entries(launchStates).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </SelectField>
+          <button className="st-button" disabled={busy}>Save status</button>
+        </form> : <Chip>{launchStates[launch.state]}</Chip>}
+      </li>
+    )}</ul> : <p>No launches in this campaign yet.</p>}
+    {canEdit ? <form className="st-form" onSubmit={event => void submit(event, 'create')}>
+      <label className="st-field">Launch name<input name="name" maxLength={120} required /></label>
+      <label className="st-field">Launch date<input name="planned_on" type="date" min={campaign.starts_on} max={campaign.ends_on} required /></label>
+      <div><button className="st-button primary" disabled={busy}>Add launch</button></div>
+    </form> : null}
+    <Outcome message={message} />
+  </section>
 }
 
 function AddWork({ id, onAdd }: { id: string; onAdd(): Promise<void> }) {

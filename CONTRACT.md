@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 11 | 37 | 82 | 130 |
+| All | 24 | 66 | 90 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2737,7 +2737,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-DRAFT-007` | Alternates and talking points | target | partial | `src/stump/venues/import/source.ts`; `src/stump/drafting/records.ts` | Imported entries keep their alternates on the item (part of point 1), built and not proven; talking points beside the draft, choosing an alternate and recording which went out (points 1 to 3) are not built. |
 | `STUMP-DRAFT-008` | Articles with canonical links | target | missing | | Not built: no articles. |
 | `STUMP-DRAFT-009` | Other languages, locales and non-US disclosure rules | target | missing | | Not built: US English only. |
-| `STUMP-PLAN-003` | Campaigns | target | partial | `src/routes/app.campaigns.tsx`; `tests/stump/campaigns.test.mjs`; `tests/stump/ledger-stack.test.mjs` | Native launch records are still missing from the workspace. Links on posts already sent retain their recorded tags, and author-supplied tags are preserved (point 2). |
+| `STUMP-PLAN-003` | Campaigns | target | done | `src/routes/app.campaigns.tsx`; `tests/stump/campaigns.test.mjs`; `tests/stump/accounts.test.mjs` | The campaign UTM applies to the company's own links as they go out (STUMP-LINK-001). Previously posted links retain their recorded text. |
 | `STUMP-PLAN-004` | Rotation across products | target | missing | | Not built: no product rotation. |
 | `STUMP-PLAN-005` | Pacing as data | target | partial | `tests/stump/accounts.test.mjs` "removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft"; held-out acceptance A11, A12 | Per-account daily budgets and minimum intervals (points 1, 2 and 4) are not built. |
 | `STUMP-PLAN-006` | Bulk scheduling from CSV | target | missing | | Not built: no bulk scheduling from CSV. |
@@ -2775,7 +2775,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-WATCH-019` | Community members, segments and timelines | target | missing | | Not built: no community member profiles or segments. |
 | `STUMP-WATCH-020` | Mentions in AI assistants' answers | target | missing | | Not built: no AI-assistant answer tracking. |
 | `STUMP-WATCH-021` | Competitor account benchmarks | target | missing | | Not built: no competitor account benchmarks. |
-| `STUMP-LAUNCH-001` | Launch plans with Cradle | target | missing | | Not built: no launch plans. |
+| `STUMP-LAUNCH-001` | Launch plans with Cradle | target | missing | | The campaign workspace records launch dates and states under STUMP-PLAN-003. Launch step timelines and Cradle integration are not built. |
 | `STUMP-LAUNCH-002` | Product Hunt launch | target | missing | | Not built: no Product Hunt launch. |
 | `STUMP-LAUNCH-003` | Show HN | target | missing | | Not built: no Show HN plan. |
 | `STUMP-LAUNCH-004` | Directory submissions | target | missing | | Not built: no directory submissions. |

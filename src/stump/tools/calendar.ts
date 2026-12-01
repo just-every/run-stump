@@ -139,7 +139,7 @@ export const calendarTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.calendar.plan', title: 'Plan the queue and campaigns',
-  description: 'Keep queue slots, queue an item, release imported posts, and group posts, pitches and hand-offs into campaigns with recorded results.',
+  description: 'Keep queue slots, queue an item, release imported posts, and group posts, pitches, hand-offs and launches into campaigns with recorded results.',
   scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   actions: {
     campaign_create: {
@@ -192,6 +192,28 @@ export const calendarTools: StumpTool[] = [{
         return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name } }
       },
       async run(args, ctx) { return campaigns.archive(ctx, await readCampaign(args, ctx)) },
+    },
+    campaign_launch_create: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId, name: campaignText, planned_on: campaignDate },
+      required: ['campaign_id', 'name', 'planned_on'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, launch: String(args.name) }
+      },
+      async run(args, ctx) { return campaigns.createLaunch(ctx, await readCampaign(args, ctx), args) },
+    },
+    campaign_launch_state: {
+      roles: EDITORS,
+      properties: { campaign_id: campaignId, launch_id: campaignId, launch_state: { enum: campaigns.LAUNCH_STATES } },
+      required: ['campaign_id', 'launch_id', 'launch_state'],
+      classify: () => standard(1),
+      target: campaignTarget,
+      async summary(args, ctx) {
+        return { target: { id: String(args.campaign_id), name: (await readCampaign(args, ctx)).name }, launch: String(args.launch_id), state: String(args.launch_state) }
+      },
+      async run(args, ctx) { return campaigns.setLaunchState(ctx, await readCampaign(args, ctx), args) },
     },
     set_slots: {
       roles: EDITORS,

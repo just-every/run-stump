@@ -3,8 +3,8 @@
 // UTM parameters are Google Analytics' campaign tags: utm_source, utm_medium,
 // utm_campaign and utm_content (https://support.google.com/analytics/answer/10917952).
 // Only links whose host is one of the company's own domains (or a subdomain of one)
-// are tagged; every other link is returned untouched. A tag the author already put
-// on a link is kept, never overwritten. Tagging happens before counting: Bluesky
+// are tagged; every other link is returned untouched. Author tags are kept
+// unless a campaign workspace supplies its own campaign name. Tagging happens before counting: Bluesky
 // and LinkedIn count a tagged URL at its full length, X and Mastodon at their
 // fixed URL weight.
 
@@ -24,6 +24,8 @@ export interface LinkContext {
   source: string
   route: Route
   campaign: string
+  /** A workspace's campaign name takes precedence over an existing utm_campaign. */
+  replaceCampaign?: boolean
   /** The item (or its id); becomes utm_content. */
   content: string
 }
@@ -99,18 +101,17 @@ export function tagUrl(url: string, rules: LinkRules, ctx: LinkContext): TaggedL
   const noFragment = hashAt === -1 ? url : url.slice(0, hashAt)
   const queryAt = noFragment.indexOf('?')
   const base = queryAt === -1 ? noFragment : noFragment.slice(0, queryAt)
-  const query = queryAt === -1 ? '' : noFragment.slice(queryAt + 1)
-
-  const present = new Set(
-    query
-      .split('&')
-      .filter(Boolean)
-      .map((pair) => safeDecode((pair.split('=')[0] ?? '').replace(/\+/g, ' ')).toLowerCase()),
-  )
+  const tagKey = (pair: string) => safeDecode((pair.split('=')[0] ?? '').replace(/\+/g, ' ')).toLowerCase()
+  const originalQuery = queryAt === -1 ? '' : noFragment.slice(queryAt + 1)
+  const campaign = tagValue(ctx.campaign)
+  const query = ctx.replaceCampaign && campaign
+    ? originalQuery.split('&').filter(pair => tagKey(pair) !== 'utm_campaign').join('&')
+    : originalQuery
+  const present = new Set(query.split('&').filter(Boolean).map(tagKey))
   const wanted: Array<[string, string]> = [
     ['utm_source', tagValue(ctx.source)],
     ['utm_medium', tagValue(rules.mediums[ctx.route])],
-    ['utm_campaign', tagValue(ctx.campaign)],
+    ['utm_campaign', campaign],
     ['utm_content', tagValue(ctx.content)],
   ]
   const kept = wanted.map(([k]) => k).filter((k) => present.has(k))
@@ -119,7 +120,7 @@ export function tagUrl(url: string, rules: LinkRules, ctx: LinkContext): TaggedL
 
   const extra = add.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')
   const tagged = `${base}?${query ? `${query}&` : ''}${extra}${fragment}`
-  return { original: url, tagged, own: true, changed: true, kept }
+  return { original: url, tagged, own: true, changed: tagged !== url, kept }
 }
 
 /** Tag every link to the company's own domains in a text; other links are left alone. */

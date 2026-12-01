@@ -30,7 +30,7 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   const post = await run('stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', product_id: product.id,
     text: 'Notes for your next shift: https://northstar.example/notes and https://example.org/extras' })
   const pitch = await run('stump.drafts.write', { action: 'create', format: 'pitch', product_id: product.id, recipient: { contact_id: contact.id },
-    subject: 'A story about handovers', text: 'Background at https://northstar.example/story', campaign: 'winter-release' })
+    subject: 'A story about handovers', text: 'Background at https://northstar.example/story?UTM_CAMPAIGN=old&utm_medium=press&%75tm_campaign=duplicate#notes', campaign: 'winter-release' })
   const unrelated = await run('stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', product_id: other.id,
     text: 'Unrelated work', campaign: 'winter-release' })
 
@@ -40,7 +40,7 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   await run('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: sourced('members_only'), ai_text: sourced('allowed') } })
   await run('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: owner.id, handle: 'synthetic-owner', joined_on: '2024-01-15' })
   const handoff = await run('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: owner.id, product_id: product.id,
-    due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', text: 'A printable checklist is at https://northstar.example/checklist' })
+    due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', text: 'A printable checklist is at https://northstar.example/checklist?utm_campaign=old' })
   assert.ok(handoff.item_id)
 
   const details = { name: 'Winter release', product_id: product.id, goal: 'Reach existing customers', starts_on: '2026-12-01',
@@ -51,6 +51,12 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   assert.equal(created.utm_campaign, 'winter-release')
   assert.equal(created.product_name, product.name)
   const key = { campaign_id: created.id }
+  const launchFields = { ...key, name: 'Calendar export', planned_on: '2026-12-15' }
+  assert.equal((await app.action('owner', TOOL, { action: 'campaign_launch_create', ...launchFields, planned_on: '2027-01-01' })).status, 400)
+  const launch = await campaign('launch_create', launchFields)
+  assert.equal(launch.state, 'planned')
+  const second = await campaign('create', { ...details, name: 'Second campaign', utm_campaign: 'second-release' })
+  assert.equal((await app.action('owner', TOOL, { action: 'campaign_launch_state', campaign_id: second.id, launch_id: launch.id, launch_state: 'launched' })).status, 404)
   assert.deepEqual((await campaign('candidates', key)).items.map(item => item.id).sort(), [post.id, handoff.id].sort())
   assert.deepEqual((await campaign('candidates', { ...key, q: 'weekly' })).items.map(item => item.id), [handoff.id])
   const add = (member, kind) => ({ ...key, member_id: member.id, member_kind: kind })
@@ -66,8 +72,11 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   }
   await mcp('add', add(post, 'item'))
   await campaign('add', add(handoff, 'handoff'))
+  const updatedLaunch = await mcp('launch_state', { ...key, launch_id: launch.id, launch_state: 'launched' })
+  assert.deepEqual(updatedLaunch, { ...launch, state: 'launched' })
   const planned = await campaign('get', key)
   assert.deepEqual((await mcp('get', key)), planned)
+  assert.deepEqual(planned.launches, [updatedLaunch])
   assert.deepEqual(planned.items.map(item => [item.id, item.format, item.state]).sort(), [
     [post.id, 'post', 'draft'], [pitch.id, 'pitch', 'draft'], [handoff.id, 'handoff', 'open'],
   ].sort())
@@ -75,8 +84,14 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   assert.equal(planned.campaign.ends_on, details.ends_on)
   assert.match(planned.items.find(item => item.id === post.id).preview[0],
     /https:\/\/northstar\.example\/notes\?utm_source=bluesky&utm_medium=social&utm_campaign=winter-release&utm_content=\S+ and https:\/\/example\.org\/extras$/)
+  const pitchLink = new URL(planned.items.find(item => item.id === pitch.id).preview[0].split(' ').at(-1))
+  assert.deepEqual(pitchLink.searchParams.getAll('utm_campaign'), ['winter-release'])
+  assert.equal(pitchLink.searchParams.has('UTM_CAMPAIGN'), false)
+  assert.equal(pitchLink.searchParams.get('utm_medium'), 'press')
+  assert.equal(pitchLink.hash, '#notes')
   const brief = await run('stump.handoffs.manage', { action: 'get', handoff_id: handoff.id })
   assert.match(brief.draft_text, /utm_medium=community&utm_campaign=winter-release/)
+  assert.doesNotMatch(brief.draft_text, /utm_campaign=old/)
   assert.match(brief.link, /utm_campaign=winter-release/)
   assert.deepEqual(planned.results, { entries: 0, states: {}, metrics: [] })
 
@@ -89,18 +104,19 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   // A stray ledger row with the same tag must never join the member totals.
   const now = Date.now()
   const stats = values => JSON.stringify({ source: 'buffer', values, read_at: now })
-  const insert = (id, item, tag, values) => app.db.prepare(`INSERT INTO stump_ledger
-    (id,item_id,by_label,route,state,campaign,results,created_at,updated_at) VALUES(?,?,'Fixture','published','posted',?,?,?,?)`)
-    .bind(id, item, tag, stats(values), now, now)
+  const insert = (id, item, tag, values, route = 'published') => app.db.prepare(`INSERT INTO stump_ledger
+    (id,item_id,by_label,route,state,campaign,results,created_at,updated_at) VALUES(?,?,'Fixture',?,'posted',?,?,?,?)`)
+    .bind(id, item, route, tag, stats(values), now, now)
   await app.db.batch([
     app.db.prepare("UPDATE stump_items SET state='posted' WHERE id=?").bind(post.id),
     app.db.prepare('UPDATE stump_ledger SET results=? WHERE id=?').bind(stats({ clicks: 2, impressions: 20 }), posted.ledger_id),
     insert('campaign-post', post.id, 'original-tag', { clicks: 3, impressions: 50, shares: 1 }),
+    insert('campaign-pitch', pitch.id, 'winter-release', { clicks: 1 }, 'orbit'),
     insert('campaign-unrelated', unrelated.id, 'winter-release', { clicks: 1000 }),
   ])
   const finished = await campaign('get', key)
-  assert.deepEqual(finished.results, { entries: 2, states: { posted: 2 }, metrics: [
-    { key: 'clicks', total: 5 }, { key: 'impressions', total: 70 }, { key: 'shares', total: 1 },
+  assert.deepEqual(finished.results, { entries: 3, states: { posted: 3 }, metrics: [
+    { key: 'clicks', total: 6 }, { key: 'impressions', total: 70 }, { key: 'shares', total: 1 },
   ] })
   assert.equal(finished.items.find(item => item.id === handoff.id).state, 'posted')
   assert.equal(finished.items.find(item => item.id === post.id).state, 'posted')
@@ -110,12 +126,26 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
     await run('stump.team.manage', { action: 'invite', email, display_name: `Campaign ${role}`, role, connection: 'employee' })
     assert.equal(await app.signIn(role, email), 303)
     assert.equal((await app.action(role, TOOL, { action: 'campaign_archive', ...key })).status, 403)
+    assert.equal((await app.action(role, TOOL, { action: 'campaign_launch_create', ...launchFields })).status, 403)
   }
   assert.equal((await app.action('poster', TOOL, { action: 'campaign_get', ...key })).status, 403)
   const archived = await mcp('archive', key)
   assert.ok(archived.archived_at)
+  await run('stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', product_id: product.id,
+    text: 'Another draft with the same free-form attribution tag.', campaign: 'winter-release' })
   assert.equal((await campaign('list', {}, 'viewer')).items.find(item => item.id === created.id).archived_at, archived.archived_at)
   assert.deepEqual(await campaign('get', key, 'viewer'), { ...finished, campaign: archived })
   assert.deepEqual(await mcp('get', key), { ...finished, campaign: archived })
   assert.equal((await app.action('owner', TOOL, { action: 'campaign_add', ...add(post, 'item') })).status, 409)
+  assert.equal((await app.action('owner', TOOL, { action: 'campaign_launch_create', ...launchFields })).status, 409)
+  assert.equal((await app.action('owner', TOOL, { action: 'campaign_launch_state', ...key, launch_id: launch.id, launch_state: 'cancelled' })).status, 409)
+
+  const independent = await stump()
+  try {
+    await independent.owner()
+    assert.equal((await independent.action('owner', TOOL, { action: 'campaign_get', ...key })).status, 404)
+    assert.deepEqual(ok(await independent.action('owner', TOOL, { action: 'campaign_list' })), { items: [] })
+  } finally {
+    await independent.stop()
+  }
 })

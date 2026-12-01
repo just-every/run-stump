@@ -98,8 +98,15 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'small-spend', class: 'money', do: 'autonomous', max: { amount: 1, currency: 'USD' } }, { id: 'spend', class: 'money', do: 'blocked' }]
   assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic publisher' })).body
-  const text = 'Recurring bookings are live: set a pattern once and every visit books itself. https://example.com/changelog and RFC 5545 https://www.rfc-editor.org/rfc/rfc5545'
-  const draft = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text })).result.structuredContent
+  const product = await app.action('owner', 'stump.brand.manage', { action: 'product_create', name: 'Booking workspace' })
+  const campaign = await app.action('owner', 'stump.calendar.plan', { action: 'campaign_create', name: 'Recurring bookings',
+    product_id: product.body.result.id, goal: 'Announce recurring bookings', starts_on: '2026-12-01', ends_on: '2026-12-31', utm_campaign: 'recurring-bookings' })
+  assert.equal(campaign.status, 200)
+  const ownLink = 'https://example.com/changelog?utm_campaign=older-release'
+  const text = `Recurring bookings are live: set a pattern once and every visit books itself. ${ownLink} and RFC 5545 https://www.rfc-editor.org/rfc/rfc5545`
+  const draft = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x',
+    product_id: product.body.result.id, text })).result.structuredContent
+  assert.equal((await app.action('owner', 'stump.calendar.plan', { action: 'campaign_add', campaign_id: campaign.body.result.id, member_kind: 'item', member_id: draft.id })).status, 200)
 
   assert.equal((await app.action('owner', 'stump.calendar.pause', { action: 'pause', scope: 'all' })).status, 200)
   assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: draft.id, account_id: account.id })).error?.code, 'publishing_paused')
@@ -116,13 +123,14 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   assert.equal(posted.outcome, 'posted'); assert.equal(x.posts.size, 1)
   const [id] = x.posts.keys()
   const sentText = x.posts.get(id).text
-  assert.equal(sentText, text.replace('https://example.com/changelog', `https://example.com/changelog?utm_source=x&utm_medium=social&utm_content=${draft.id}`))
+  assert.equal(sentText, text.replace(ownLink, `https://example.com/changelog?utm_source=x&utm_medium=social&utm_campaign=recurring-bookings&utm_content=${draft.id}`))
   assert.equal(posted.item.network_id, id); assert.equal(posted.item.url, `https://x.com/synthetic_co/status/${id}`)
   const entry = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(item => item.network_id === id)
   assert.deepEqual([entry.url, entry.state, entry.text, entry.charge_usd, entry.by, entry.confirmation, entry.route, entry.account_id, entry.person_id],
     [posted.item.url, 'posted', sentText, 0.2, `Synthetic publisher for ${owner.display_name}`, 'network', 'published', account.id, owner.id])
   assert.deepEqual(annotations.map(note => [note.id, note.kind, note.url]), [[`stump-ledger-${entry.id}`, 'campaign', posted.item.url]])
   assert.equal(entry.annotation.status, 'sent')
+  assert.equal(entry.campaign, 'recurring-bookings')
 
   // Six posts with a link cost $1.20, over the limit: blocked before anything reaches X.
   const parts = ['calendar', 'reminders', 'invoices', 'clinics', 'studios', 'tutors'].map(word => `Recurring bookings for ${word} now follow one weekly pattern. https://example.com/changelog/${word}`)

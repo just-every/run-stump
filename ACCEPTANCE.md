@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 19 | 47 | 78 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 24 | 66 | 90 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1120,7 +1120,7 @@ Core · target · **missing** · From new
 
 #### STUMP-PLAN-003 — Campaigns
 
-Core · target · **partial** · From new
+Core · target · **done** · From new
 
 **Requirement.** A campaign groups items, hand-offs, pitches and launches under one name with dates, a goal, a product and a UTM campaign name. Its page shows what is planned, posted and pending, and its results.
 
@@ -1130,8 +1130,8 @@ Core · target · **partial** · From new
 3. Its results sum the results of its items.
 4. Archiving a campaign keeps its items and results readable.
 
-**Evidence.** `src/routes/app.campaigns.tsx`; `tests/stump/campaigns.test.mjs`; `tests/stump/ledger-stack.test.mjs`
-**Gap.** Native launch records are still missing from the workspace. Links on posts already sent retain their recorded tags, and author-supplied tags are preserved (point 2).
+**Evidence.** `src/routes/app.campaigns.tsx`; `tests/stump/campaigns.test.mjs`; `tests/stump/accounts.test.mjs`
+**Gap.** The campaign UTM applies to the company's own links as they go out (STUMP-LINK-001). Previously posted links retain their recorded text.
 
 #### STUMP-PLAN-004 — Rotation across products
 
@@ -1729,7 +1729,7 @@ Core · target · **missing** · From new
 5. Without Cradle, the plan works on its own.
 
 **Evidence.** None.
-**Gap.** Not built: no launch plans.
+**Gap.** The campaign workspace records launch dates and states under STUMP-PLAN-003. Launch step timelines and Cradle integration are not built.
 
 #### STUMP-LAUNCH-002 — Product Hunt launch
 
