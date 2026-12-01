@@ -142,8 +142,9 @@ function Findings({ watch, data, error, focus, act, may, context, onFocus, onEdi
     <Outcome message={message} />
     {discourseIssues.map(source => <div key={source.key} className="st-banner error" role="status">
       <strong>{source.url}{source.category ? ` · ${source.category}` : ''}</strong>
-      <p>{source.forum_retry_at && source.last_error?.retry_at !== source.forum_retry_at
-        ? 'The forum has asked Stump to wait' : source.last_error?.message}.</p>
+      {source.last_error ? <p>{source.last_error.message}.</p> : null}
+      {source.forum_retry_at && source.last_error?.retry_at !== source.forum_retry_at
+        ? <p>The forum has asked Stump to wait.</p> : null}
       {source.next_poll_at ? <span>Next check <time dateTime={source.next_poll_at}>{until(source.next_poll_at)}</time>.</span> : null}
     </div>)}
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
