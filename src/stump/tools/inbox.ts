@@ -4,6 +4,7 @@ import { xPrices } from '../accounts/apps.ts'
 import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
 import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
+import { fillTemplate, listTemplates, saveTemplate } from '../inbox/templates.ts'
 import { EDITORS, READERS } from '../people/roles.ts'
 
 // stump.inbox.read and stump.inbox.reply: the company's X mentions and replies,
@@ -74,6 +75,30 @@ export const inboxTools: StumpTool[] = [{
       },
       target: args => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
       run: (args, ctx) => runReply(ctx, args),
+    },
+  },
+}, {
+  name: 'stump.inbox.triage', title: 'Keep saved inbox replies',
+  description: 'Save company reply templates and fill {{author}} and {{product}} for an inbox item. Review and edit the returned text before passing it to stump.inbox.reply.',
+  scope: 'stump:inbox', classes: ['standard'], clauses: ['STUMP-INBOX-004'], refused: NO_MESSAGES,
+  actions: {
+    template_save: {
+      roles: EDITORS,
+      properties: { name: { type: 'string', minLength: 1, maxLength: 120 }, text }, required: ['name', 'text'],
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      summary: args => ({ target: { name: `Save reply ${String(args.name)}` } }),
+      run: (args, ctx) => saveTemplate(ctx, args),
+    },
+    template_list: {
+      roles: READERS, read: true,
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      run: (_args, ctx) => listTemplates(ctx.db),
+    },
+    template_fill: {
+      roles: EDITORS, read: true,
+      properties: { template_id: id, inbox_item_id: id, account_id: id, product_id: id }, required: ['template_id', 'inbox_item_id', 'account_id'],
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      run: (args, ctx) => fillTemplate(ctx, args),
     },
   },
 }]
