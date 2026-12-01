@@ -3,6 +3,8 @@ import { useEffect, useRef, useState } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
+import { ReleaseReview, ReleaseStart } from '../stump/drafting/ReleasePlan.tsx'
+import type { ReleasePlan, releaseList } from '../stump/drafting/release.ts'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
@@ -13,11 +15,12 @@ import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneN
 
 // `master` opens a master post and its variants; `item` opens one draft that has no master; `fix` names the
 // variant whose claim to select, so "Fix claim" (here or on Today) lands on the words to change.
-type Search = { master?: string; item?: string; fix?: string }
+type Search = { master?: string; item?: string; fix?: string; plan?: string }
 export const Route = createFileRoute('/app/compose')({
   validateSearch: (search: Record<string, unknown>): Search => ({
     ...(typeof search.master === 'string' ? { master: search.master } : typeof search.item === 'string' ? { item: search.item } : {}),
     ...(typeof search.fix === 'string' ? { fix: search.fix } : {}),
+    ...(typeof search.plan === 'string' ? { plan: search.plan } : {}),
   }),
   component: ComposePage,
 })
@@ -69,7 +72,7 @@ function goneTitle(gone: Variant[]): string {
 }
 
 function ComposePage() {
-  const { master: masterId, item: itemId, fix } = Route.useSearch()
+  const { master: masterId, item: itemId, plan: planId, fix } = Route.useSearch()
   const navigate = useNavigate({ from: '/app/compose' })
   const { data, error, refresh } = useLoaded(async () => {
     const [who, targets, claims] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }),
@@ -80,13 +83,16 @@ function ComposePage() {
       runAction<Check & { item_id: string }>('stump.drafts.check', { action: 'run', item_id: variant.item_id, idempotency_key: key() }).catch(() => null)))
     // With nothing open: the drafts waiting (an agent's among them) to open and review, and what a new post is for and where it goes.
     // Products and venues aim a new post, and re-aim an open one.
-    const blank = !preview && !alone
-    const [drafts, products, venues, ai] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
-      runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null])
-    return { who, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is Check & { item_id: string } => !!check), drafts, products: products.items, venues: venues.items,
+    const blank = !preview && !alone && !planId
+    const releaseTool = 'stump.loop.release_posts'
+    const [drafts, products, venues, ai, releases, plan] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
+      runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null,
+      blank && who.actions.includes(releaseTool) ? runAction<Awaited<ReturnType<typeof releaseList>>>(releaseTool, { action: 'list' }) : null,
+      planId ? runAction<ReleasePlan>(releaseTool, { action: 'get', plan_id: planId }) : null])
+    return { who, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is Check & { item_id: string } => !!check), drafts, products: products.items, venues: venues.items, releases, plan,
       noProvider: ai?.source === 'none' }
   })
-  useEffect(() => { void refresh() }, [masterId, itemId, refresh])
+  useEffect(() => { void refresh() }, [masterId, itemId, planId, refresh])
   // The variant and the claim selected for fixing: from the address on arrival (its first claim to fix), then from each "Fix claim".
   const [fixing, setFixing] = useState<{ item: string; at: number; flag?: Flag } | null>(fix ? { item: fix, at: 0 } : null)
   useEffect(() => { if (fix) setFixing({ item: fix, at: Date.now() }) }, [fix])
@@ -292,6 +298,14 @@ function ComposePage() {
     </li>)}</ul>
   </section> : null
 
+  if (planId) {
+    if (data?.plan?.id === planId) return <ReleaseReview key={planId} plan={data.plan} canApprove={schedules} refresh={refresh} />
+    return <HydrationUnit><section className="st-page">
+      <Link className="st-quiet-link" to="/app/compose" search={{}}>Back to Compose</Link>
+      <h1>Release plan</h1>
+      {error ? <p className="st-error">{error}</p> : <p role="status">Loading release plan…</p>}
+    </section></HydrationUnit>
+  }
   return <HydrationUnit>
     <section className="st-page st-drafting" aria-labelledby="compose-title">
       <h1 id="compose-title">{sent ? goneTitle(gone) : alone ? 'Edit post' : 'New post'}</h1>
@@ -363,6 +377,8 @@ function ComposePage() {
         </section>
         {preview ? checks : drafts}
       </div>}
+      {!open && data?.releases && (schedules || data.releases.items.length > 0) ? <ReleaseStart accounts={accounts} products={products} plans={data.releases.items}
+        canCreate={schedules} noProvider={data.noProvider} open={id => void navigate({ search: { plan: id } })} /> : null}
       {preview && !sent ? variantsPanel : null}
       {open && !(alone && !aloneAccount) && !variants.length ? <div className="st-bar st-bar-done">
         <Link className="st-quiet-link" to="/app/ledger">See the ledger</Link>

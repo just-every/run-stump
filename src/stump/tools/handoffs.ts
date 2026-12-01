@@ -38,7 +38,7 @@ export const handoffTools: StumpTool[] = [{
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
+        venue_id: id, person_id: id, product_id: id, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] }, release_plan_id: id,
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
@@ -51,7 +51,21 @@ export const handoffTools: StumpTool[] = [{
         return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries] }
       },
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),
-      async run(args, ctx) { return one(ctx, await prepare(ctx, args, await plan(ctx, args))) },
+      async run(args, ctx) {
+        const planned = await plan(ctx, args)
+        if (!planned.release) return one(ctx, await prepare(ctx, args, planned))
+        const find = () => ctx.db.prepare('SELECT id FROM stump_handoffs WHERE release_plan_id=? AND venue_id=?')
+          .bind(planned.release!.id, planned.venue.id).first<{ id: string }>()
+        const existing = await find()
+        if (existing) return one(ctx, existing.id)
+        try {
+          return one(ctx, await prepare(ctx, args, planned))
+        } catch (error) {
+          const winner = await find()
+          if (winner) return one(ctx, winner.id)
+          throw error
+        }
+      },
     }),
   },
 }, {

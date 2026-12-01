@@ -532,6 +532,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-pill.held { background: var(--stump-held-tint); color: var(--stump-held); padding: 9px 16px; }
 /* A variant's field: its text drawn underneath, so links read in emerald text and the part past the limit sits on the danger tint */
 .st-drafting .st-variant-field { display: grid; }
+.st-release-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 .st-drafting .st-variant-field > * { grid-area: 1 / 1; font: inherit; font-size: var(--stump-size-body); line-height: 1.5; letter-spacing: normal; margin: 0; padding: 0; border: 0; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; min-width: 0; }
 .st-drafting .st-variant-marks { color: var(--stump-body); pointer-events: none; }
 .st-drafting .st-variant-marks .st-link { color: var(--stump-emerald-text); }

@@ -2290,7 +2290,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.setup.ai` | Choose the AI provider, model and key | STUMP-DRAFT-006 | security (reading the setting: standard) | planned |
 | `stump.data.export` | Export the archive or restore it into an empty installation | STUMP-DATA-001 | standard (+ sensitive) | planned |
 | `stump.data.erase` | Erase a person | STUMP-DATA-002 | destructive · sensitive (+ external) | planned |
-| `stump.loop.release_posts` | Turn a release into a planned set of posts and hand-offs | STUMP-LOOP-001 | standard or external (+ money) | planned |
+| `stump.loop.release_posts` | Turn a release into a planned set of posts and hand-offs | STUMP-LOOP-001 | standard or external (+ money when scheduling through calendar) | partial |
 | `stump.loop.engagers` | Find engagers worth a CRM record and send them to Orbit or the company's CRM | STUMP-LOOP-002 | standard (+ sensitive) | planned |
 | `stump.loop.brief` | Write the weekly earned-channels brief | STUMP-LOOP-003 | standard | planned |
 | `stump.loop.trace` | Follow one chain across seeds in the audit | STUMP-LOOP-004 | standard | planned |
@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2831,7 +2831,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-SURFACE-012` | Overview, spend and Pause | target | partial | `agent-surface.json` journey steps pause, resume; held-out acceptance A21 | Spend per agent against the company's caps (point 2) is not built, and the Agents page's counts on a fixture week (point 1) are not proven. |
 | `STUMP-SURFACE-013` | Embedded agents use the same registry | target | missing | | Not built: Stump has no embedded agents. |
 | `STUMP-SURFACE-014` | A stranger specialist's seeded week | target | missing | | Not built: the seeded week needs Penny releases, Vane signups and the weekly brief. |
-| `STUMP-LOOP-001` | From a release to posts in one pass | push-further | missing | | Not built: no release plans from Penny or GitHub. |
+| `STUMP-LOOP-001` | From a release to posts in one pass | push-further | partial | `tests/stump/release.test.mjs` and the release-plan and release-review journey steps in `agent-surface.json` | Compose saves one plan from a changelog URL with cited company-account drafts, next slots, named member briefs and skip reasons. Editors approve through the queue and hand-off actions. Release intake from Penny, GitHub and feeds, corrections, automated execution and recording a decline remain open. |
 | `STUMP-LOOP-002` | From an engager to an Orbit contact | push-further | partial | `tests/stump/inbox.test.mjs` "people who engaged first with substance become offers to Orbit, signed, with only a publicly shown email and one identity each; a failed send stays offered"; held-out acceptance A16 | Joining one person's accounts across networks into one proposal (points 1 and 2) and listing the contacts each post produced (point 4) are not built. |
 | `STUMP-LOOP-003` | From a signup to the weekly brief | push-further | missing | | Not built: no weekly brief. |
 | `STUMP-LOOP-004` | One policy, Pause and audit across seeds | push-further | missing | | Not built: no Business policy, Pause or trace across seeds. |

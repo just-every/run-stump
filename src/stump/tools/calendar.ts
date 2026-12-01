@@ -25,6 +25,9 @@ async function queued(ctx: ActionContext, args: Args) {
   const row = await readSchedulable(ctx, args.item_id)
   const at = await nextOpen(ctx.db, String(args.account_id), ctx.now() + 60_000, row.id)
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
+  if (typeof args.at === 'string' && Date.parse(args.at) !== at) {
+    refuse('conflict', { item_id: row.id, reason: 'The proposed queue slot changed. Review the next open slot before approving.' })
+  }
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out. */
@@ -163,7 +166,7 @@ export const calendarTools: StumpTool[] = [{
     },
     queue: {
       roles: EDITORS,
-      properties: { item_id: accountId, account_id: accountId }, required: ['item_id', 'account_id'],
+      properties: { item_id: accountId, account_id: accountId, at: { type: 'string', format: 'date-time' } }, required: ['item_id', 'account_id'],
       // A queued post goes out in public at its slot and X charges for it, as any schedule does.
       async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...scheduleClasses([await queued(ctx, args)])] },
       async summary(args, ctx) {

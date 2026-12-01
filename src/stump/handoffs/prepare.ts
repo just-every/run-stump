@@ -23,6 +23,7 @@ export const TOOL = 'stump.handoffs.prepare'
 export interface Plan {
   venue: VenueRow; person: StumpPerson; product: Brand['products'][number]; brand: Brand; due: number
   route: 'handoff_draft' | 'handoff_brief'; d8: boolean; writes: boolean
+  release: { id: string; source_url: string } | null
   /** Text the call asked for or gave that the brief does not use, and the rule why (D-3, D-8). */
   unused: { field: 'generate' | 'text'; rule: 'D-3' | 'D-8'; source: string; because: string } | null
 }
@@ -47,6 +48,15 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
   const venue = await venueOrRefuse(ctx.db, args.venue_id), person = await poster(ctx, args.person_id)
   const brand = await loadBrand(ctx.db), product = brand.products.find(entry => entry.id === args.product_id)
   if (!product) refuse('not_found', { product_id: String(args.product_id) })
+  const release = args.release_plan_id === undefined ? null : await ctx.db.prepare(`
+    SELECT r.id,r.source_url FROM stump_release_plans r, json_each(r.handoffs) proposal
+    WHERE r.id=? AND r.product_id=? AND json_extract(proposal.value,'$.venue_id')=? AND json_extract(proposal.value,'$.person_id')=?`)
+    .bind(args.release_plan_id, product.id, venue.id, person.id).first<NonNullable<Plan['release']>>()
+  if (args.release_plan_id !== undefined && !release) refuse('not_found', { plan_id: args.release_plan_id, venue_id: venue.id, person_id: person.id })
+  if (release && (args.generate === true || args.text !== undefined)) refuse('invalid_arguments', { field: 'release_plan_id', reason: 'This release proposal is a brief for the member to write in their own words.' })
+  if (release && (venue.status === 'hold' || rulesOf(venue).posting?.value !== 'members_only')) {
+    refuse('route_closed', { venue_id: venue.id, reason: `${venue.name} no longer accepts member hand-offs for this release.` })
+  }
 
   // D-3: the venue's rules decide the route at the moment this runs.
   const routes = routesFor(venue)
@@ -61,7 +71,7 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
 
   // D-8: an outside voice recommending the product, or one Stump would write about it for, gets talking points and facts only.
   const d8 = outsideVoice(person) && (args.recommends === true || args.generate === true)
-  const route = routes.routes.includes('handoff_draft') && !d8 ? 'handoff_draft' : 'handoff_brief'
+  const route = routes.routes.includes('handoff_draft') && !d8 && !release ? 'handoff_draft' : 'handoff_brief'
   const asked = args.generate === true ? 'generate' : typeof args.text === 'string' ? 'text' : null
   // The drafting module's own refusals, as stump.drafts.write meets them (D-1, D-4), for a draft the brief will carry.
   if (asked && route === 'handoff_draft') await screen(ctx, draftArgs(args), 'create')
@@ -70,7 +80,7 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
     ? d8 ? { field: asked, rule: 'D-8', source: 'STUMP-HANDOFF-001', because: `${person.display_name} is not a founder or employee: they post their own words from talking points and facts.` }
       : { field: asked, rule: 'D-3', source: rulesOf(venue).ai_text?.source_url ?? 'STUMP-VENUE-002', because: `${venue.name}: ${draftReason?.because ?? 'AI-written text is not allowed.'} The member writes their own words from talking points and facts.` }
     : null
-  return { venue, person, product, brand, due, route, d8, writes: !!asked && route === 'handoff_draft', unused }
+  return { venue, person, product, brand, due, route, d8, writes: !!asked && route === 'handoff_draft', unused, release }
 }
 
 /**
@@ -105,7 +115,8 @@ export async function classes(args: Args, ctx: ActionContext) {
 /** Writes the hand-off: the draft item through the drafting module where the route takes one, then the brief. */
 export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Promise<string> {
   const { eligibility, full } = await admit(ctx, planned)
-  const { venue, person, product, brand, due, route, d8, unused } = planned
+  const { venue, person, product, brand, due, route, d8, unused, release } = planned
+  if (release && full) refuse('held', { ...full, venue_id: venue.id })
   const disclosure = disclosureFor(venue, person, brand, product.name)
   let itemId: string | null = null, draft: string | null = null, used: string[] = [], flags: Array<{ code: string; blocking?: unknown; matches?: unknown }> = []
   if (planned.writes) {
@@ -125,6 +136,8 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Pr
     flags = check.flags
   }
   const facts = factsFor(brand, product.id, ctx.now(), used)
+  const points = draft === null ? talkingPoints(venue, product, facts, disclosure) : []
+  if (release) points.unshift(`Release notes: ${release.source_url}`)
   const id = crypto.randomUUID(), now = ctx.now()
   // A venue rule holds it first; then a draft that nearly repeats a queued or posted one (STUMP-TRUTH-004), with its matches; then a full shared limit.
   const hold: RuleHold | null = ruleHold(venue, { draft_text: draft, thread_url: (args.thread_url as string | undefined) ?? null }) ?? duplicateHold(flags) ?? full
@@ -134,11 +147,11 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan): Pr
   const holdJson = hold ? ruleHoldJson(hold, now) : null
   await ctx.db.batch([
     ctx.db.prepare(`INSERT INTO stump_handoffs(id,item_id,venue_id,person_id,product_id,state,due_at,lapse,rules,facts,disclosure_line,draft_text,talking_points,own_words_required,
-      attestation_required,join_steps,next_open_at,hold,thread_url,campaign,agent,created_by,created_at,updated_at,route,recommends) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+      attestation_required,join_steps,next_open_at,hold,thread_url,campaign,agent,created_by,created_at,updated_at,route,recommends,release_plan_id) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
       .bind(id, itemId, venue.id, person.id, product.id, state, due, String(args.lapse), venue.rules, JSON.stringify(facts), disclosure, draft,
-        JSON.stringify(draft === null ? talkingPoints(venue, product, facts, disclosure) : []), draft === null ? 1 : 0, d8 ? 1 : 0, JSON.stringify(eligibility.join_steps),
+        JSON.stringify(points), draft === null ? 1 : 0, d8 ? 1 : 0, JSON.stringify(eligibility.join_steps),
         opening, holdJson, (args.thread_url as string | undefined) ?? null, (args.campaign as string | undefined) ?? null,
-        ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route, args.recommends === true ? 1 : 0),
+        ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route, args.recommends === true ? 1 : 0, release?.id ?? null),
     history(actor, id, 'prepared', null, state, { route, lapse: args.lapse, due_at: new Date(due).toISOString(), item_id: itemId,
       ...(hold ? { rule: hold.rule, reason: hold.reason, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } : {}),
       ...(eligibility.join_first ? { join_first: true } : {}), ...(d8 ? { d8: true } : {}),

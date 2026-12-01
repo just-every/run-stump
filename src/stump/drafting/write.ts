@@ -208,6 +208,13 @@ const options = (args: Args) => Object.fromEntries(['poll', 'content_warning', '
 
 /** One source drafted for every target, each through the provider; one failure leaves no draft at all (STUMP-DRAFT-002). */
 export async function draftFromSource(ctx: ActionContext, args: Args) {
+  const { drafts, source } = await sourceItems(ctx, args)
+  await insertItems(ctx, drafts)
+  return { ids: drafts.map(draft => draft.id), source }
+}
+
+/** Builds checked-source drafts for a caller to persist with its parent record. */
+export async function sourceItems(ctx: ActionContext, args: Args) {
   const targets = requestsOf(args, 'from_source', ctx.person.id)
   const planned = await Promise.all(targets.map(entry => target(ctx, entry, 'from_source', ctx.person.id)))
   const source = await readSource(ctx.env, String(args.source_url), ctx.now())
@@ -221,8 +228,7 @@ export async function draftFromSource(ctx: ActionContext, args: Args) {
     drafts.push({ id: crypto.randomUUID(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id,
       product_id: item.product_id, master_id: null, text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: [sourceRef(source)], campaign: (args.campaign as string | undefined) ?? null })
   }
-  await insertItems(ctx, drafts)
-  return { ids: drafts.map(draft => draft.id), source: sourceRef(source) }
+  return { drafts, source: sourceRef(source) }
 }
 
 /** One master text opened as a variant per account, each its own item (the master data contract, STUMP-DRAFT-010). */

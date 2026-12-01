@@ -22,6 +22,7 @@ const nextId = () => String(BigInt(Date.now()) * 4096n + BigInt(sequence++ % 409
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } })
 
 async function ai(request, url) {
+  if (request.method === 'GET' && url.pathname === '/release-notes') return new Response('Recurring bookings now support a weekly pattern.')
   if (request.method !== 'POST' || url.pathname !== '/v1/chat/completions') return new Response('Not declared', { status: 404 })
   const body = await request.json()
   const brief = JSON.parse(body.messages.at(-1).content)

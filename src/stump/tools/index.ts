@@ -11,6 +11,7 @@ import { inboxTools } from './inbox.ts'
 import { itemTools } from './items.ts'
 import { ledgerTools } from './ledger.ts'
 import { linksTools } from './links.ts'
+import { loopTools } from './loop.ts'
 import { pressTools } from './press.ts'
 import { setupTools } from './setup.ts'
 import { stackTools } from './stack.ts'
@@ -32,6 +33,7 @@ export const stumpTools: readonly StumpTool[] = [
   ...itemTools,
   ...ledgerTools,
   ...linksTools,
+  ...loopTools,
   ...pressTools,
   ...setupTools,
   ...stackTools,

@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 18 | 48 | 78 | 144 |
+| Core | 18 | 49 | 77 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 23 | 67 | 90 | 180 |
+| Full target | 23 | 68 | 89 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -2302,7 +2302,7 @@ Core · target · **missing** · From STUMP-MOBILE-001 · Cites BASE-INPUT-003 �
 
 #### STUMP-LOOP-001 — From a release to posts in one pass
 
-Core · push-further · **missing** · From new · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007 · Rules D-2, D-3
+Core · push-further · **partial** · From new · Cites BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007 · Rules D-2, D-3
 
 **Requirement.** When Penny publishes a release, or a GitHub release or changelog entry arrives (STUMP-STACK-008), the agent reads it and picks the accounts and venues it fits by product, fit, shared limits, rotation and rules. It drafts each item in the right person's voice with its claims checked and its disclosure in place, schedules the company's own accounts into open slots, and prepares hand-offs for the venues that keep posting for members: one plan per release that a person can read on one screen. Each publication carries external, and money on X; the company's policy decides each call. Nothing goes to a venue past its shared limit.
 
@@ -2314,8 +2314,8 @@ Core · push-further · **missing** · From new · Cites BASE-AGENT-002, BASE-AG
 5. A Penny correction before publishing flags the plan's items.
 6. A GitHub release fixture with the same notes produces the same plan as the Penny release.
 
-**Evidence.** None.
-**Gap.** Not built: no release plans from Penny or GitHub.
+**Evidence.** `tests/stump/release.test.mjs` and the release-plan and release-review journey steps in `agent-surface.json`
+**Gap.** Compose saves one plan from a changelog URL with cited company-account drafts, next slots, named member briefs and skip reasons. Editors approve through the queue and hand-off actions. Release intake from Penny, GitHub and feeds, corrections, automated execution and recording a decline remain open.
 
 #### STUMP-LOOP-002 — From an engager to an Orbit contact
 
