@@ -103,3 +103,17 @@ after the launch runner warmed up a different revision, prepare this checkout:
 ```sh
 node node_modules/@playwright/test/cli.js install chromium-headless-shell
 ```
+
+The domain test total appears before the runner finishes checking the emitted
+Worker, hydration, the agent door and statement size. Wait for the exit status
+of `rer verify`. If a time-limited run already passed the application tests,
+the following runs the source shard and the runner's remaining checks using
+the existing build:
+
+```sh
+SEED_VERIFY_SHARD=source python3 scripts/reap-local.py rer verify
+```
+
+On a host with a normal init, omit the Python prefix. The application shards
+are declared in `verification.json`. Use the full command for a fresh release
+check.
