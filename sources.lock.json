@@ -498,7 +498,7 @@
       "executable": false
     },
     "docs/links.md": {
-      "sha256": "8af4ba2cbbc90551cf35beb03ee2d047a884043ed03c2dbaa6f235f08e03b017",
+      "sha256": "cda9debccaf6203dde8e2e155a9ef89be35e40e85e334fc101977a5ae2ff4b09",
       "executable": false
     },
     "docs/listening.md": {
@@ -3598,7 +3598,7 @@
       "executable": false
     },
     "src/routes/app.settings.connections.tsx": {
-      "sha256": "16f28a351fbd69424372ef6193321f64413d13c9836e5472dd501e0fe787dd6c",
+      "sha256": "fcc468406550d4458dda09ca3dc2bffafe1d04fd16e47f8bd3c09e7fbd8809bc",
       "executable": false
     },
     "src/routes/app.settings.import.tsx": {
@@ -4586,7 +4586,7 @@
       "executable": false
     },
     "src/stump/stack/connections.ts": {
-      "sha256": "65ae677b956118556761754a63d00e9f9ecdc231bf7e044a0e9a6a8daf32f090",
+      "sha256": "2c1edb4fd625a410f587681dd78e6834f5ff615ac4b7c24c2a581ec8de04ccb5",
       "executable": false
     },
     "src/stump/stack/engagers.ts": {
@@ -4690,7 +4690,7 @@
       "executable": false
     },
     "src/stump/tools/stack.ts": {
-      "sha256": "16cd805419ef89acfbb37d5fd51fc1e009359297105a621f421703e90457213a",
+      "sha256": "e7e63dacdbbbe2259e58845dc541596a3263d057dcaf91cde68bc4991de0857a",
       "executable": false
     },
     "src/stump/tools/team.ts": {
@@ -4930,7 +4930,7 @@
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {
-      "sha256": "5b050de3a33e61f1e526559282c200c80f75774e65e9489019b3c2e320f66a4a",
+      "sha256": "d2944a3deb65d89cc103c93bfea126573770a14d8031d95a65f16772fea6652c",
       "executable": false
     },
     "tests/stump/mail-off.test.mjs": {

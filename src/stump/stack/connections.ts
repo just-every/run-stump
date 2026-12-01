@@ -38,17 +38,24 @@ export async function readConnection(db: D1Database, seed: Seed): Promise<Connec
 }
 
 export async function saveConnection(env: StumpEnv, input: { seed: Seed; origin: string; id: string; secret?: string; statsKey?: string; signupGoal?: string; by: string; now: number }) {
+  // A goal edit may reuse the key on this exact connected site.
+  if (!input.secret && !input.statsKey) {
+    const row = await env.DB.prepare(`UPDATE stump_stack_connections SET signup_goal=?
+      WHERE seed='vane' AND origin=? AND external_id=? AND state='connected' AND stats_key_sealed IS NOT NULL RETURNING *`)
+      .bind(input.signupGoal ?? null, input.origin, input.id).first<ConnectionRow>()
+    return row ? publicConnection(row) : null
+  }
   const sealed = input.secret ? await seal(env, binding(input.seed, input.origin, input.id), input.secret) : ''
   const stats = input.statsKey ? await seal(env, statsBinding(input.origin, input.id), input.statsKey) : null
-  await env.DB.prepare(`INSERT INTO stump_stack_connections(seed,origin,external_id,secret_sealed,stats_key_sealed,signup_goal,state,connected_by,connected_at,disconnected_at,last_sent_at,last_error)
+  const row = await env.DB.prepare(`INSERT INTO stump_stack_connections(seed,origin,external_id,secret_sealed,stats_key_sealed,signup_goal,state,connected_by,connected_at,disconnected_at,last_sent_at,last_error)
     VALUES(?,?,?,?,?,?,'connected',?,?,NULL,NULL,NULL) ON CONFLICT(seed) DO UPDATE SET
     secret_sealed=CASE WHEN excluded.secret_sealed='' AND origin=excluded.origin AND external_id=excluded.external_id THEN secret_sealed ELSE excluded.secret_sealed END,
     stats_key_sealed=COALESCE(excluded.stats_key_sealed,CASE WHEN origin=excluded.origin AND external_id=excluded.external_id THEN stats_key_sealed END),
     signup_goal=COALESCE(excluded.signup_goal,CASE WHEN origin=excluded.origin AND external_id=excluded.external_id THEN signup_goal END),
     origin=excluded.origin,external_id=excluded.external_id,
-    state='connected',connected_by=excluded.connected_by,connected_at=excluded.connected_at,disconnected_at=NULL,last_sent_at=NULL,last_error=NULL`)
-    .bind(input.seed, input.origin, input.id, sealed, stats, input.signupGoal ?? null, input.by, input.now).run()
-  return publicConnection((await readConnection(env.DB, input.seed))!)
+    state='connected',connected_by=excluded.connected_by,connected_at=excluded.connected_at,disconnected_at=NULL,last_sent_at=NULL,last_error=NULL RETURNING *`)
+    .bind(input.seed, input.origin, input.id, sealed, stats, input.signupGoal ?? null, input.by, input.now).first<ConnectionRow>()
+  return row ? publicConnection(row) : null
 }
 
 /** Disconnecting stops reads and sends and drops both sealed credentials. */
