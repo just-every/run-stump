@@ -1,16 +1,19 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
 import { checkRules, readRules, tagOwnLinksDetailed, writeRules } from '../links/index.ts'
-import { ADMINS, EVERYONE } from '../people/roles.ts'
+import { changeShortDestination, createShortLink, DESTINATION_MAX_LENGTH, listShortLinks, SHORT_CODE, shortLinkHistory } from '../links/short.ts'
+import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
 
 const medium = { enum: ['social', 'community', 'referral', 'email', 'press'] }
 const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measure } }]
 const view = (rules: Awaited<ReturnType<typeof readRules>>) => rules ?? { own_domains: [], mediums: null, revision: 0, updated_by: null, updated_at: null }
+const shortCode = { type: 'string', pattern: `^${SHORT_CODE}$` }
+const destination = { type: 'string', minLength: 1, maxLength: DESTINATION_MAX_LENGTH }
 
 export const linksTools: StumpTool[] = [{
-  name: 'stump.links.manage', title: 'Tag links',
-  description: 'Set the company\'s own domains and the utm_medium of each route once; Stump then tags links to those domains only. Preview shows how a text will read.',
-  scope: 'stump:links', classes: ['standard'], clauses: ['STUMP-LINK-001'],
+  name: 'stump.links.manage', title: 'Tag and shorten links',
+  description: 'Set the company\'s link tagging rules, preview tags, or shorten a tagged destination on the installation domain. Read click and preview totals or change a short link\'s destination.',
+  scope: 'stump:links', classes: ['standard', 'live'], clauses: ['STUMP-LINK-001', 'STUMP-LINK-002'],
   actions: {
     set_rules: {
       roles: ADMINS,
@@ -48,6 +51,34 @@ export const linksTools: StumpTool[] = [{
           campaign: typeof args.campaign === 'string' ? args.campaign : null, content: String(args.content) })
         return { text: result.text, links: result.links, rules_set: result.rules_set }
       },
+    },
+    shorten: {
+      roles: EDITORS,
+      properties: { destination }, required: ['destination'],
+      classify: () => standard(),
+      summary: () => ({ target: { name: 'Create a branded short link' } }),
+      async run(args, ctx) { return createShortLink(ctx, String(args.destination)) },
+    },
+    short_links: {
+      roles: EDITORS, read: true,
+      properties: { offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } },
+      classify: () => standard(),
+      async run(args, ctx) { return listShortLinks(ctx, Number(args.offset ?? 0)) },
+    },
+    change_destination: {
+      roles: EDITORS,
+      properties: { short_code: shortCode, destination }, required: ['short_code', 'destination'],
+      classify: (_args, ctx) => [{ class: 'live', facts: { measure: 1, service: new URL(ctx.env.AUTH_ORIGIN).host } }],
+      summary: args => ({ target: { name: `Change /s/${String(args.short_code)} to ${String(args.destination)}` } }),
+      target: args => ({ kind: 'short-link', id: String(args.short_code) }),
+      async run(args, ctx) { return changeShortDestination(ctx, String(args.short_code), String(args.destination)) },
+    },
+    short_link_history: {
+      roles: EDITORS, read: true,
+      properties: { short_code: shortCode, before_revision: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } },
+      required: ['short_code'],
+      classify: () => standard(),
+      async run(args, ctx) { return shortLinkHistory(ctx.db, String(args.short_code), typeof args.before_revision === 'number' ? args.before_revision : null) },
     },
   },
 }]

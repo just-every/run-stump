@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 29 | 8 | 50 |
-| Target and push further | 10 | 38 | 82 | 130 |
-| All | 23 | 67 | 90 | 180 |
+| Target and push further | 10 | 39 | 81 | 130 |
+| All | 23 | 68 | 89 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2784,7 +2784,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-PITCH-003` | Coverage and embargoes | target | missing | | Not built: no coverage or embargo records. |
 | `STUMP-PITCH-004` | Source-request services | target | missing | | Not built: no source-request services. |
 | `STUMP-LINK-001` | Tracked links and UTM tags | target | done | `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15 | |
-| `STUMP-LINK-002` | Short links on the company's domain | target | missing | | Not built: no short links. |
+| `STUMP-LINK-002` | Short links on the company's domain | target | partial | `tests/stump/short-links.test.mjs`; `tests/stump/short-links.browser.mjs`; `agent-surface.json` journey steps link-shorten and link-change-destination | Implemented through Connections, MCP and the public redirect. Full Verify and mutation judgement are pending. |
 | `STUMP-LINK-004` | Link-in-bio page | target | missing | | Not built: no link-in-bio page. |
 | `STUMP-LINK-003` | Signups by post through Vane | target | partial | `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16 | Each post's utm_content tag and its Vane annotation let Vane count the signups it brought. Reading those signups back onto the post and venue in Stump (points 1 and 2) and short-link clicks (point 3) are not built. |
 | `STUMP-LEDGER-004` | Reports and scheduled reports | target | missing | | Not built: no reports. |
@@ -2823,7 +2823,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-SURFACE-005` | Steps venues and providers keep for a person compute gated | target | partial | `agent-surface.json` journey steps handoff, inbox-ai-reply; `src/stump/tools/accounts.ts`; held-out acceptance A07, A16 | Launches (point 3), the person's steps in point 6 and app reviews (point 7) are not built. The consent step on connecting (point 2) and a network newly asking for a person (point 5) are built and not proven. |
 | `STUMP-SURFACE-006` | Commitments and outside accounts | target | partial | `src/stump/tools/accounts.ts` | Embargoes and paid listings (points 1 and 2) are not built. Connecting computes accounts for every network, not only a new Mastodon instance (point 3). |
 | `STUMP-SURFACE-007` | Access and security | target | partial | `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set; held-out acceptance A22 | Delegation, per-account grants and sign-off (parts of points 1 and 3) are not built. |
-| `STUMP-SURFACE-008` | Destructive and live | target | partial | `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save; held-out acceptance A20 | Pacing and short links (part of point 3) are not built. |
+| `STUMP-SURFACE-008` | Destructive and live | target | partial | `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save, link-change-destination; `tests/stump/short-links.test.mjs`; held-out acceptance A20 | Pacing (part of point 3) is not built. |
 | `STUMP-SURFACE-015` | Personal data computes sensitive | target | partial | `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager; held-out acceptance A16, A20 | Sending to HubSpot, Attio, Pipedrive or webhooks (part of point 1), reading a member's profile (part of point 2) and the full export as an agent call (part of point 4) are not built. |
 | `STUMP-SURFACE-009` | Saved items under company policy | target | done | `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; held-out acceptance A06 | |
 | `STUMP-SURFACE-010` | Product refusals under every policy | target | done | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; held-out acceptance A14, A17, A18 | |
