@@ -895,7 +895,7 @@ Core · target · **done** · From new · Rules D-3, D-7
 4. A venue past the company's rule age reads as stale, and its items show the warning before ready.
 5. A rule page that fails to load shows the failure on the venue and keeps the last rules.
 
-**Evidence.** `tests/stump/venues.test.mjs` "rule pages follow the company schedule and each observed change opens one editor review"; `agent-surface.json` journey step venue-rule-page. The fixture fails when polling misses changes, opens tasks for unchanged text, mutates saved rules, ignores the company schedule, loses the last successful check or skips readiness warnings.
+**Evidence.** `tests/stump/venues.test.mjs` "rule pages follow the company schedule and each observed change opens one editor review"; `agent-surface.json` journey step venue-rule-page. The fixture covers changes across rule sections, unchanged pages, overlapping polls, ordered editor reviews, the company schedule, failed checks, and warnings before ready.
 **Gap.** None.
 
 #### STUMP-VENUE-007 — Reception and venue history

@@ -256,7 +256,7 @@ function ComposePage() {
   const checks = <section className={checksOpen ? 'st-card st-checks open' : 'st-card st-checks'} aria-labelledby="checks-title">
     <button className="st-checks-toggle" type="button" aria-expanded={checksOpen} onClick={() => setChecksOpen(!checksOpen)}>
       <Disc icon={flagRows.size ? 'alert' : 'check'} tone={flagRows.size ? 'danger' : undefined} />
-      <span>{matched.size} {matched.size === 1 ? 'claim' : 'claims'} matched{flagRows.size ? ` · ${flagRows.size} to fix` : ''}{ruleWarnings.size ? ' · Venue rule warnings' : ''}</span>
+      <span>{matched.size} {matched.size === 1 ? 'claim' : 'claims'} matched{flagRows.size ? ` · ${flagRows.size} to fix` : ''}</span>
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     <h2 className="st-card-head" id="checks-title"><Disc icon={flagRows.size ? 'alert' : 'check'} tone={flagRows.size ? 'danger' : undefined} />Checks</h2>
@@ -271,9 +271,6 @@ function ComposePage() {
           {flag.code === 'claim_banned' ? null : <Link className="st-quiet-link" to="/app/settings/brand" search={backTo(item, flag)}>Update the proof</Link>}
         </span> : null}
       </span></li>)}
-      {[...ruleWarnings].map(([id, flag]) => <li key={id}><Disc icon="alert" tone="held" /><span>
-        {flagLine(flag)}{' '}<Link className="st-quiet-link" to="/app/venues/$venueId" params={{ venueId: String(flag.venue_id) }}>Review venue rules</Link>
-      </span></li>)}
       {[...toBack.values()].map(({ flag, item }) => <li key={`back-${String(flag.text ?? '')}`}><Disc icon="alert" tone="held" /><span>
         {flagLine(flag)}
         <Link className="st-pill" to="/app/settings/brand" search={backTo(item, flag)}>Back claim</Link>
@@ -282,6 +279,11 @@ function ComposePage() {
         ? <li><Disc icon="check" /><span>Disclosure · {disclosure ? 'in place' : 'company accounts'}</span></li> : null}
       {variants.length && !repeats ? <li><Disc icon="check" /><span>No near-duplicates</span></li> : null}
     </ul>
+    {ruleWarnings.size ? <ul className="st-check-list st-rule-warnings" aria-label="Venue rule warnings">
+      {[...ruleWarnings].map(([id, flag]) => <li key={id}><Disc icon="alert" tone="held" /><span>
+        {flagLine(flag)}{' '}<Link className="st-quiet-link" to="/app/venues/$venueId" params={{ venueId: String(flag.venue_id) }}>Review venue rules</Link>
+      </span></li>)}
+    </ul> : null}
   </section>
 
   const variantCards = allVariants.map(variant => <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} claims={claimRanges(variant)}

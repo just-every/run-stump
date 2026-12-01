@@ -53,9 +53,10 @@ rule-check schedule**. An editor can also choose **Check now** on a source page.
 
 The first successful check saves a baseline. When the page text changes,
 the review shows the before and after text and names the person who added the
-venue. Edit any affected rules in the same card and choose **Confirm review**.
-Confirming updates the read date of saved rules that cite that page. Failed
-checks show up beside the source and keep the last successful snapshot.
+venue. If a page changes several times, review those changes in order. Edit any
+affected rules and choose **Confirm review**. Confirming the latest change
+updates the read date of saved rules that cite that page. Failed checks show up
+beside the source and keep the last successful snapshot.
 
 Compose shows stale rules, failed checks and open changes before a draft is
 marked ready. The author can open the venue from the warning or explicitly

@@ -97,7 +97,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.stack.send` | `offers`, `send` (offer_id) |
 | `stump.team.manage` | `invite` (email, display_name, role), `list`, `set_role` (person_id, role), `update` (person_id), `remove` (person_id) |
 | `stump.venues.manage` | `create` (kind, name), `propose` (url), `get` (venue_id), `list`, `update` (venue_id), `exclude` (venue_id, reason, alternative), `archive` (venue_id), `restore` (venue_id) |
-| `stump.venues.rules` | `set` (venue_id, rules), `routes` (venue_id), `review` (venue_id), `check_page` (venue_id, source_url), `accept_change` (venue_id, review_id), `set_check_schedule` (check_every_hours, max_rule_age_days) |
+| `stump.venues.rules` | `set` (venue_id, rules), `routes` (venue_id), `review` (venue_id), `check_page` (venue_id, source_url), `accept_change` (venue_id, review_id, optional rule edits), `set_check_schedule` (check_every_hours, max_rule_age_days) |
 | `stump.venues.fit` | `set_limit` (venue_id, limit), `usage` (venue_id) |
 | `stump.venues.members` | `add` (venue_id, person_id, handle), `list`, `eligibility` (venue_id, person_id), `apply` (venue_id, handle), `approve_application` (application_id) |
 | `stump.watches.manage` | `create` (name), `get` (watch_id), `list`, `poll` (watch_id), `update` (watch_id), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |

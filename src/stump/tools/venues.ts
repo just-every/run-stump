@@ -21,21 +21,25 @@ const handle = { type: 'string', minLength: 1, maxLength: 120 }
 const day = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
 
 /** Writes a venue column under its revision, refreshes the items there, and answers the venue. */
-async function saveVenue(ctx: ActionContext, venue: VenueRow, action: string, column: 'rules' | 'shared_limit', value: string | null, detail: Record<string, unknown>, changes: string[] = [], reviewId?: string) {
+async function saveVenue(ctx: ActionContext, venue: VenueRow, action: string, column: 'rules' | 'shared_limit', value: string | null, detail: Record<string, unknown>, changes: string[] = [], review?: Awaited<ReturnType<typeof currentRuleChange>>) {
   const now = ctx.now()
-  const guard = reviewId ? `AND EXISTS (
-    SELECT 1 FROM stump_venue_rule_reviews r JOIN stump_venue_rule_pages p ON p.review_id=r.id
-    JOIN stump_venue_rule_sources s ON s.venue_id=p.venue_id AND s.source_url=p.source_url
-    WHERE r.id=? AND r.venue_id=stump_venues.id AND r.reviewed_at IS NULL
+  const guard = review ? `AND EXISTS (
+    SELECT 1 FROM stump_venue_rule_reviews r
+    JOIN stump_venue_rule_pages p ON p.venue_id=r.venue_id AND p.source_url=r.source_url
+    JOIN stump_venue_rule_sources s ON s.venue_id=r.venue_id AND s.source_url=r.source_url
+    WHERE r.id=? AND p.review_id=? AND r.venue_id=stump_venues.id AND r.reviewed_at IS NULL
   )` : ''
   const [updated] = await ctx.db.batch([
     ctx.db.prepare(`UPDATE stump_venues SET ${column}=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? ${guard}`)
-      .bind(value, now, venue.id, venue.revision, ...(reviewId ? [reviewId] : [])),
-    ...(reviewId ? [ctx.db.prepare('UPDATE stump_venue_rule_reviews SET reviewed_at=?,reviewed_by=? WHERE id=? AND changes()=1')
-      .bind(now, ctx.person.id, reviewId)] : []),
+      .bind(value, now, venue.id, venue.revision, ...(review ? [review.id, review.latest_id] : [])),
+    ...(review ? [ctx.db.prepare('UPDATE stump_venue_rule_reviews SET reviewed_at=?,reviewed_by=? WHERE id=? AND changes()=1')
+      .bind(now, ctx.person.id, review.id)] : []),
     venueHistory(ctx.db, venue.id, action, mover(ctx), detail, true),
   ])
-  if (!updated!.meta.changes && reviewId) await currentRuleChange(ctx.db, venue, reviewId)
+  if (!updated!.meta.changes && review) {
+    const current = await currentRuleChange(ctx.db, venue, review.id)
+    if (current.latest_id !== review.latest_id) refuse('conflict', { review_id: review.id, reason: 'The page changed again. Reload the venue to review its changes.' })
+  }
   if (!updated!.meta.changes) refuse('revision_conflict', { current_revision: (await readVenue(ctx.db, venue.id))?.revision ?? null })
   const next = (await readVenue(ctx.db, venue.id))!
   const follow = column === 'rules' ? await refreshItems(ctx.db, next, mover(ctx), changes) : await holdOverLimit(ctx.db, next, mover(ctx))
@@ -50,8 +54,8 @@ async function saveRules(args: Args, ctx: ActionContext, reviewId?: string) {
   const before = rulesOf(venue)
   const edits = (args.rules as Record<string, unknown> | undefined) ?? {}
   const rules = mergeRules(before, edits)
-  // Accepting a page confirms that the editor has read it. The rule values remain as entered.
-  if (review) {
+  // Only confirming the latest change attests to reading the current snapshot.
+  if (review && review.id === review.latest_id) {
     const readAt = new Date(ctx.now()).toISOString().slice(0, 10)
     for (const key of RULE_KEYS) {
       const rule = rules[key]
@@ -61,7 +65,7 @@ async function saveRules(args: Args, ctx: ActionContext, reviewId?: string) {
   const changes = ruleChanges(before, rules)
   const value = JSON.stringify(Object.fromEntries(Object.entries(rules).filter(([, rule]) => rule !== null)))
   const next = await saveVenue(ctx, venue, review ? 'rule_change_reviewed' : 'rules', 'rules', value,
-    { rules: Object.keys(edits), changes, routes_before: routesFor(venue).routes, ...(review ? { review_id: review.id } : {}) }, changes, review?.id)
+    { rules: Object.keys(edits), changes, routes_before: routesFor(venue).routes, ...(review ? { review_id: review.id } : {}) }, changes, review ?? undefined)
   return { venue: (await answer(ctx, [next]))[0], routes: routesFor(next) }
 }
 

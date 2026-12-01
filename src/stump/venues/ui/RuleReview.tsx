@@ -41,11 +41,11 @@ export function RuleReview({ venue, review, editor, admin, names, onSaved }: {
           <div><strong>Before</strong><p className="st-rule-snapshot">{change.before_text}</p></div>
           <div><strong>After</strong><p className="st-rule-snapshot">{change.after_text}</p></div>
         </div>
-        {editor ? <div className="st-actions">
+        {editor && (change.can_accept ? <div className="st-actions">
           <p className="st-meta">Edit any affected rules above, then confirm the review.</p>
           <button className="st-button primary pill" type="button" disabled={busy}
             onClick={() => void act('accept_change', { venue_id: venue.id, review_id: change.id, expected_revision: venue.revision }, 'Rule change reviewed.')}>Confirm review</button>
-        </div> : null}
+        </div> : <p className="st-meta">Review the earlier change to this page first.</p>)}
       </details>
     </div>)}
     {admin ? <details>

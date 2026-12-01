@@ -122,6 +122,7 @@ Synthetic draft: recurring bookings for small clinics.
 ### forum-s${run} — Synthetic Builders ${run}
 - url: https://forum-s${run}.example/
 - status: ${status}
+- rules_urls: ["https://forum-s${run}.example/rules"]
 - seeds: ["Synthwell", "Ledgerly"]
 
 ### broken-s${run} — Broken
@@ -137,7 +138,7 @@ Synthetic draft: recurring bookings for small clinics.
 `
 const csv = `venue_id,name,url,platform,status,shared_limit,seeds,human_written_required,rules_urls,reason,alternative,entry_id,product,draft
 reddit-s${run},r/s${run},https://www.reddit.com/r/s${run}/,Reddit,ready,One comment per weekly thread,Synthwell,true,https://www.reddit.com/r/s${run}/wiki/rules,,,reddit-s${run}-1,Synthwell,"Synthetic draft: recurring bookings for small clinics."
-forum-s${run},Synthetic Builders ${run},https://forum-s${run}.example/,,candidate,,Synthwell;Ledgerly,false,,,,,,
+forum-s${run},Synthetic Builders ${run},https://forum-s${run}.example/,,candidate,,Synthwell;Ledgerly,false,https://forum-s${run}.example/rules,,,,,
 broken-s${run},Broken,not a url,,ready,,,false,,,,,,
 ,Synthetic Spam ${run},https://spam-s${run}.example/,,,,,false,,Bans self-promotion.,The builders forum.,,,
 `
@@ -178,6 +179,10 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   assert.equal(reddit.rules.ai_text.value, 'banned'); assert.equal(reddit.rules.ai_text.sourced, true)
   assert.deepEqual([reddit.shared_limit.posts, reddit.shared_limit.per], [1, 'week'])
   assert.deepEqual(spam.excluded, { reason: 'Bans self-promotion.', alternative: 'The builders forum.' })
+  const review = venue => app.action('owner', 'stump.venues.rules', { action: 'review', venue_id: venue.id })
+  const forumSource = `https://forum-s${run}.example/rules`
+  assert.deepEqual((await review(forum)).body.result.pages.map(page => page.source_url), [forumSource])
+  assert.deepEqual((await review(reddit)).body.result.pages.map(page => page.source_url), [`https://www.reddit.com/r/s${run}/wiki/rules`])
   const items = (await manage('owner', { action: 'get', venue_id: reddit.id })).body.result.items
   assert.equal(items.length, 1); assert.equal(items[0].state, 'draft'); assert.equal(items[0].product_id, reddit.products[0].product_id)
   // A shared venue: one record, read the same from both products.
@@ -212,6 +217,7 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   const kept = undone.body.kept.filter(item => item.kind === 'venue').map(item => item.id).sort()
   assert.deepEqual((await ours()).map(venue => venue.id).sort(), kept)
   assert.ok(kept.includes(forum.id) && kept.includes(reddit.id) && !kept.includes(spam.id))
+  assert.deepEqual((await review(forum)).body.result.pages.map(page => page.source_url), [forumSource], 'Undo retains an edited venue and its imported rule pages')
   // The same list again after that Undo: what it kept stays as it is, and the rest comes back.
   const again = await plan('outreach-md', list('ready'))
   assert.equal(again.status, 200, JSON.stringify(again.body))
@@ -226,6 +232,7 @@ test('a venue list imports from Markdown and CSV: a dry run, apply, a rerun that
   assert.deepEqual([fromCsv.body.summary.venues, fromCsv.body.summary.entries, fromCsv.body.summary.excluded], [2, 1, 1])
   await apply('venues-csv', fromCsv.body)
   assert.deepEqual((await ours()).map(venue => [venue.name, venue.kind, venue.status]).sort(), venues.map(venue => [venue.name, venue.kind, venue.status]).sort())
+  assert.deepEqual((await review(forum)).body.result.pages.map(page => page.source_url), [forumSource])
 })
 
 test('rule pages follow the company schedule and each observed change opens one editor review', async t => {
@@ -234,7 +241,7 @@ test('rule pages follow the company schedule and each observed change opens one 
   const site = await stump({ edge(request) {
     if (request.url !== url) return null
     reads++
-    return new Response(`<main><nav>${theme}</nav><p>${text}</p></main>`, { status, headers: { 'content-type': 'text/html' } })
+    return new Response(`<main><nav>${theme}</nav><article><p>Community rules</p></article><article><p>${text}</p></article></main>`, { status, headers: { 'content-type': 'text/html' } })
   } })
   t.after(() => site.stop())
   const owner = await site.owner()
@@ -286,7 +293,7 @@ test('rule pages follow the company schedule and each observed change opens one 
   assert.equal(first.changes.length, 1)
   const [change] = first.changes
   assert.deepEqual([change.owner_id, change.source_url, change.before_text, change.after_text],
-    [owner.id, url, 'Members may share links.', 'Members must leave links out.'])
+    [owner.id, url, 'Community rules\nMembers may share links.', 'Community rules\nMembers must leave links out.'])
   await poll(start + 6 * hour)
   assert.deepEqual((await review()).changes, [change], 'another scheduled check keeps the same task')
   assert.deepEqual((await viaMcp('check_page', { venue_id, source_url: url })).changes, [change])
@@ -331,6 +338,7 @@ test('rule pages follow the company schedule and each observed change opens one 
   assert.deepEqual((await ok(act('check_page', { venue_id, source_url: url }))).changes, [], 'a poll cannot reopen a reviewed change')
   assert.equal((await act('accept_change', { venue_id, review_id: change.id })).body.code, 'conflict')
 
+  await ok(act('set', { venue_id, rules: { links: { ...saved.links, value: 'banned' } } }))
   text = 'Members may share their own links again.'
   const next = await ok(act('check_page', { venue_id, source_url: url }))
   assert.equal(next.changes.length, 1)
@@ -338,9 +346,21 @@ test('rule pages follow the company schedule and each observed change opens one 
   assert.equal(next.changes[0].before_text, change.after_text)
   text = 'Members may share links in their weekly thread.'
   const latest = (await ok(act('check_page', { venue_id, source_url: url }))).changes
-  assert.equal(latest.length, 1)
-  assert.equal(latest[0].before_text, next.changes[0].after_text)
-  assert.equal((await act('accept_change', { venue_id, review_id: next.changes[0].id })).body.code, 'conflict')
+  assert.equal(latest.length, 2, 'a new change keeps the earlier unreviewed task visible')
+  assert.deepEqual(latest[0], next.changes[0])
+  assert.equal(latest[1].before_text, latest[0].after_text)
+  assert.deepEqual(latest.map(change => change.can_accept), [true, false])
+  const outOfOrder = await act('accept_change', { venue_id, review_id: latest[1].id })
+  assert.deepEqual([outOfOrder.body.code, outOfOrder.body.first_pending_id], ['conflict', latest[0].id])
+  const other = await ok(site.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'Another community', url: 'https://another.example.test/' }))
+  assert.equal((await act('accept_change', { venue_id: other.id, review_id: latest[0].id })).body.code, 'conflict')
+  assert.equal((await app.action('owner', tool, { action: 'review', venue_id })).body.code, 'not_found')
   await ok(act('accept_change', { venue_id, review_id: latest[0].id }))
+  const pending = await review()
+  assert.deepEqual(pending.stale_rules, ['links'], 'reviewing an old snapshot keeps the stale warning')
+  assert.deepEqual(pending.changes, [{ ...latest[1], can_accept: true }])
+  await viaMcp('accept_change', { venue_id, review_id: latest[1].id })
+  assert.deepEqual((await review()).stale_rules, [])
+  assert.deepEqual((await review()).changes, [])
   assert.equal((await readVenue()).rules.links.value, 'banned', 'confirming a review without edits keeps the saved rule')
 })

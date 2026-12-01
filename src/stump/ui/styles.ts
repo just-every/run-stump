@@ -504,6 +504,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-pill.danger { background: var(--stump-danger-tint); color: var(--stump-danger); }
 .st-drafting .st-pill.quiet { padding: 9px 16px; }
 .st-drafting .st-check-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.st-drafting .st-check-list.st-rule-warnings { margin-top: 12px; }
 .st-drafting .st-check-list li { display: flex; gap: 10px; align-items: flex-start; font-size: var(--stump-size-small); }
 .st-drafting .st-check-list li.danger span:last-child { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
 .st-drafting .st-checks-toggle { display: none; }
@@ -598,7 +599,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 @media (max-width: 760px) {
   .st-drafting .st-compose { grid-template-columns: 1fr; }
   .st-drafting .st-checks-toggle { display: flex; align-items: center; gap: 10px; font: inherit; width: 100%; background: none; border: 0; padding: 0; color: var(--stump-text); text-align: left; min-height: 44px; }
-  .st-drafting .st-checks:not(.open) .st-check-list { display: none; }
+  .st-drafting .st-checks:not(.open) .st-check-list:not(.st-rule-warnings) { display: none; }
   /* Open, the summary row stays and only the rows under it follow: no second disc, heading or count. */
   .st-drafting .st-checks .st-card-head, .st-drafting .st-checks .st-check-matched { display: none; }
   .st-drafting .st-checks.open .st-check-list { margin-top: 12px; }

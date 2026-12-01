@@ -17,7 +17,8 @@ interface Page extends Source {
   succeeded_at: number | null; error: string | null; review_id: string | null
 }
 interface Review extends Source {
-  id: string; before_text: string; after_text: string; opened_at: number
+  id: string; before_text: string; after_text: string; opened_at: number;
+  latest_id: string; first_pending_id: string
 }
 
 const iso = (at: number | null) => at === null ? null : new Date(at).toISOString()
@@ -44,29 +45,37 @@ function staleRules(venue: VenueRow, schedule: RuleSchedule, now: number) {
   })
 }
 
-const reviewed = `FROM stump_venue_rule_reviews r
-  JOIN stump_venue_rule_pages p ON p.review_id=r.id
-  JOIN stump_venue_rule_sources s ON s.venue_id=p.venue_id AND s.source_url=p.source_url
-  WHERE r.reviewed_at IS NULL AND s.venue_id=?1`
+const pending = `SELECT r.*,p.review_id AS latest_id,
+    (SELECT first.id FROM stump_venue_rule_reviews first
+      WHERE first.venue_id=r.venue_id AND first.source_url=r.source_url AND first.reviewed_at IS NULL
+      ORDER BY first.sequence LIMIT 1) AS first_pending_id
+  FROM stump_venue_rule_reviews r
+  JOIN stump_venue_rule_pages p ON p.venue_id=r.venue_id AND p.source_url=r.source_url
+  JOIN stump_venue_rule_sources s ON s.venue_id=r.venue_id AND s.source_url=r.source_url
+  WHERE r.reviewed_at IS NULL AND r.venue_id=?1`
 
 export async function ruleReview(db: D1Database, venue: VenueRow, now: number) {
   const schedule = await ruleSchedule(db)
   const [status, changes] = await db.batch([
     db.prepare(`SELECT s.source_url,p.checked_at,p.succeeded_at,p.error ${pages} WHERE s.venue_id=? ORDER BY s.source_url`).bind(venue.id),
-    db.prepare(`SELECT r.* ${reviewed} ORDER BY r.opened_at,r.id`).bind(venue.id),
+    db.prepare(`${pending} ORDER BY r.source_url,r.sequence`).bind(venue.id),
   ])
   return {
     venue_id: venue.id, schedule, stale_rules: staleRules(venue, schedule, now),
     pages: (status!.results as Page[]).map(p => ({ source_url: p.source_url, checked_at: iso(p.checked_at), succeeded_at: iso(p.succeeded_at), error: p.error })),
     changes: (changes!.results as unknown as Review[]).map(r => ({
-      id: r.id, source_url: r.source_url, owner_id: r.owner_id, before_text: r.before_text, after_text: r.after_text, opened_at: iso(r.opened_at),
+      id: r.id, source_url: r.source_url, owner_id: r.owner_id, before_text: r.before_text, after_text: r.after_text,
+      opened_at: iso(r.opened_at), can_accept: r.id === r.first_pending_id,
     })),
   }
 }
 
 export async function currentRuleChange(db: D1Database, venue: VenueRow, id: string) {
-  const change = await db.prepare(`SELECT r.* ${reviewed} AND r.id=?2`).bind(venue.id, id).first<Review>()
+  const change = await db.prepare(`${pending} AND r.id=?2`).bind(venue.id, id).first<Review>()
   if (!change) refuse('conflict', { review_id: id, reason: 'This rule change is no longer awaiting review.' })
+  if (change.id !== change.first_pending_id) {
+    refuse('conflict', { review_id: id, first_pending_id: change.first_pending_id, reason: 'Review the earlier change to this page first.' })
+  }
   return change
 }
 
@@ -74,8 +83,9 @@ export async function currentRuleChange(db: D1Database, venue: VenueRow, id: str
 export async function ruleWarnings(db: D1Database, venue: VenueRow, now: number) {
   const [schedule, checks] = await Promise.all([
     ruleSchedule(db),
-    db.prepare(`SELECT COUNT(p.error) AS failures, COUNT(CASE WHEN r.reviewed_at IS NULL THEN r.id END) AS pending ${pages}
-      LEFT JOIN stump_venue_rule_reviews r ON r.id=p.review_id WHERE s.venue_id=?`).bind(venue.id).first<{ failures: number; pending: number }>(),
+    db.prepare(`SELECT COUNT(p.error) AS failures, MAX(EXISTS (
+      SELECT 1 FROM stump_venue_rule_reviews r WHERE r.venue_id=s.venue_id AND r.source_url=s.source_url AND r.reviewed_at IS NULL
+    )) AS pending ${pages} WHERE s.venue_id=?`).bind(venue.id).first<{ failures: number; pending: number }>(),
   ])
   const stale = staleRules(venue, schedule, now)
   const flag = (code: string, reason: string) => ({ code, reason, venue_id: venue.id, blocking: false })
@@ -102,7 +112,7 @@ async function readRulePage(env: StumpEnv, url: string): Promise<Observation> {
       return { text: null, error: 'The page did not return readable text.' }
     }
     const raw = await response.text()
-    const text = (/html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw).text : raw)
+    const text = (/html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw, true).text : raw)
       .replace(/[\t \r\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n+/g, '\n').trim()
     if (!text) return { text: null, error: 'The page had no readable text.' }
     if (text.length > TEXT_LIMIT) return { text: null, error: 'The page text is too long to compare.' }
@@ -129,8 +139,10 @@ async function pollPage(env: StumpEnv, page: Page, now: number) {
     .bind(page.venue_id, page.source_url, version, observation.text ?? page.page_text, now,
       observation.text === null ? page.succeeded_at : now, observation.error, changed ? version : page.review_id, page.version)]
   if (changed) statements.push(env.DB.prepare(`INSERT INTO stump_venue_rule_reviews
-    (id,venue_id,source_url,owner_id,before_text,after_text,opened_at)
-    SELECT ?,?,?,?,?,?,? WHERE changes()=1`)
+    (id,venue_id,source_url,owner_id,before_text,after_text,opened_at,sequence)
+    SELECT ?1,?2,?3,?4,?5,?6,?7,COALESCE((
+      SELECT sequence+1 FROM stump_venue_rule_reviews WHERE venue_id=?2 AND source_url=?3 ORDER BY sequence DESC LIMIT 1
+    ),1) WHERE changes()=1`)
     .bind(version, page.venue_id, page.source_url, page.owner_id, page.page_text, observation.text, now))
   await env.DB.batch(statements)
 }
