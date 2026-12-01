@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2147b3c9f2aed8e206a9ecfffb470a3fb5236944e314170edd0ab1d7f7d4e352",
+      "sha256": "bbb6f76ca1203773020b44f5527be838e307aa3c99908b607014f988f55882a5",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "122441ac8a98c8d714cc76bab79f2f27814eed7a501ad74f791233b0fbb21f71",
+      "sha256": "09cf94d2178613a34076a52b145c7049668ad44e7c9840941c7b61abf7dfeb35",
       "executable": false
     },
     "deploy-demo.json": {
@@ -526,7 +526,7 @@
       "executable": false
     },
     "docs/site.json": {
-      "sha256": "d337b52ac12ffb21164f9a8ce76576427e3de81aa1c0654cd33bde67e21c7707",
+      "sha256": "935710136e318a0335aa4cda7529aeb107a520b254ed17a1b9d0d6534e98f62a",
       "executable": false
     },
     "docs/stack.md": {
@@ -535,6 +535,10 @@
     },
     "docs/switch-from-buffer.md": {
       "sha256": "31a6f603180c63a49a736ebc72c3f295230d2e00b374ce316a11bb9b0f08c520",
+      "executable": false
+    },
+    "docs/switch-from-sprout-social.md": {
+      "sha256": "7f06e3109bc46a1d88af94618e8cc6603127669b5f4ade1553568c84c6c58b23",
       "executable": false
     },
     "docs/team.md": {
@@ -787,6 +791,10 @@
     },
     "migrations/core/0737_stump_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0738_stump_sprout_import.sql": {
+      "sha256": "fd4c6ff897c334969105ad8076d7f3ad8010ffabee687f0fb33c468a55f0b96b",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -3570,7 +3578,7 @@
       "executable": false
     },
     "src/routes/app.ledger.tsx": {
-      "sha256": "7dcca37c5eb1d16c3f700a5ed95e7cfab7f9499c6e237028e3b6c5fae273e725",
+      "sha256": "cf525441ae4283a145bb95a5dc5726bd7f8d606646b2d41b7aa489738b55e439",
       "executable": false
     },
     "src/routes/app.listening.tsx": {
@@ -3598,7 +3606,7 @@
       "executable": false
     },
     "src/routes/app.settings.import.tsx": {
-      "sha256": "c970b7d3cc79b9a877b830e0d06ba5b9e719a760266a710a5d28e2ed95508f46",
+      "sha256": "77331d7bbc37a22c0f5d0063f09e1659a14fa6f561079ea228bd8324d9b1d858",
       "executable": false
     },
     "src/routes/app.settings.publishing.tsx": {
@@ -3793,6 +3801,10 @@
       "sha256": "4025b9088e8cc4fa9f2570c633de6574b576869907a2218e91e1c16c4c333c24",
       "executable": false
     },
+    "src/stump/data/ui/SproutImport.tsx": {
+      "sha256": "22dd12db8b95c2c138009e120ce9d0707c68abed6aa846591f15e70480c34b4b",
+      "executable": false
+    },
     "src/stump/demo/community.ts": {
       "sha256": "b9a152064d9a4d175b6bead7c1f0a1d6cd1dea348690f17a2679b00ff5a60f2f",
       "executable": false
@@ -3958,7 +3970,7 @@
       "executable": false
     },
     "src/stump/imports/buffer-ledger.ts": {
-      "sha256": "5aa56bb8fe38c9fa41d9f0a9bc6a88eff988ba48b440c69a50106726e332d260",
+      "sha256": "963a00649027dc0822ae486c10fe35969681bd8ccfceb79439abd198b11d6d60",
       "executable": false
     },
     "src/stump/imports/buffer-targets.ts": {
@@ -3970,7 +3982,15 @@
       "executable": false
     },
     "src/stump/imports/door.ts": {
-      "sha256": "c2aff250605af0986c93c2090c654af7cc8f1e7e3b8b039f93b2e94ce3934254",
+      "sha256": "030c192778a76e4ea2eadcf5a0e7dda2bb367da9bdd80aa90e88b4ed375c4e0b",
+      "executable": false
+    },
+    "src/stump/imports/sprout-targets.ts": {
+      "sha256": "c2ee93437367312ef075655189d046d6233e42efe4b87341be168b7b2b03b063",
+      "executable": false
+    },
+    "src/stump/imports/sprout.ts": {
+      "sha256": "67d16bc0ecadfb9c95f8448e1e91552e708162b57eda54776f1d9dd36299ef7c",
       "executable": false
     },
     "src/stump/inbox/engagement.ts": {
@@ -4026,7 +4046,7 @@
       "executable": false
     },
     "src/stump/ledger/words.ts": {
-      "sha256": "0c6b41bb1da6b26edf394859563c18d2b914768b31e1b99daa4be6029ee6f933",
+      "sha256": "0404ede59b0f49e6f51eb2edb7b7d72d8677690a93c521ffea3f36531a8b4a31",
       "executable": false
     },
     "src/stump/lib/bluesky/client.ts": {
@@ -4259,6 +4279,10 @@
     },
     "src/stump/lib/imports/records.ts": {
       "sha256": "b7abe3d072da7cdbc5e0a821b81f765b9b73dc97a9ec3ae25fe7a3de1c05aa14",
+      "executable": false
+    },
+    "src/stump/lib/imports/sprout.ts": {
+      "sha256": "49352de79f2a44bbd70c4cfcfd850b740bd315ef580fdb0eb68e5efcade83db4",
       "executable": false
     },
     "src/stump/lib/imports/types.ts": {
@@ -4766,7 +4790,7 @@
       "executable": false
     },
     "src/stump/venues/ui/importer.ts": {
-      "sha256": "3e4b482c0a3b5dd84e0ce7a8687ee33a881fa51fa05433ea35280517d3765582",
+      "sha256": "e6e8bbe87741398f08b422b0584744199972a3edd798fdedac96a5dd650a1fe2",
       "executable": false
     },
     "src/stump/venues/ui/ImportPanel.tsx": {
@@ -4905,6 +4929,10 @@
       "sha256": "17f22dbd885f30924ceb1a7662bb2c097be5401a4a00af20e254fd674f8403c8",
       "executable": false
     },
+    "tests/stump/fixtures/sprout-post-performance.csv": {
+      "sha256": "2efa1ae0d1762245a1c514d4daeb8a1d4025d735862b59f263f21b9f6ff742c6",
+      "executable": false
+    },
     "tests/stump/handoffs.test.mjs": {
       "sha256": "8d9739ce26180d559697555bfb626228c5c22831ec51c3b657857372aeb555d9",
       "executable": false
@@ -4933,6 +4961,10 @@
       "sha256": "5f97b84727f10196156c1c9166db5f63c50c6ef1932e55a8ea75ef525aca126e",
       "executable": false
     },
+    "tests/stump/sprout-import.test.mjs": {
+      "sha256": "5defe80c38cbf453f2aa2d5450ffd32e2945d4a4485206fb832a04e44b14e877",
+      "executable": false
+    },
     "tests/stump/team.test.mjs": {
       "sha256": "ada0186fac4887391862dedeb82a7e7d5b981e38ae049e801823311f97151448",
       "executable": false
@@ -4954,7 +4986,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "ccf6c46f11f2f779b719e1da534acf17fae6cf4a023f5cf094f2fdb5ef9f88b7",
+      "sha256": "6afb57d908b0ebea766553af9dc6960d979a36884b53158a7462b2fe72858cca",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {

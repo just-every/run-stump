@@ -16,6 +16,8 @@ import { rowChanges, type PlanRow } from '../venues/import/changes.ts'
 import { keptAfterUndo, releaseKept } from '../venues/import/kept.ts'
 import { BUFFER_DESTINATION, bufferKept, bufferSource, checkImportedItems, releaseBufferKept } from './buffer.ts'
 import { bufferTargets } from './buffer-targets.ts'
+import { sproutSource } from './sprout.ts'
+import { SPROUT_DESTINATION, SPROUT_SOURCE, releaseSproutKept, sproutKept, sproutTargets } from './sprout-targets.ts'
 import { VENUE_DESTINATION, venueListSource } from '../venues/import/source.ts'
 import { venueListTargets } from '../venues/import/targets.ts'
 
@@ -73,6 +75,11 @@ const SOURCES: Record<string, SourceFactory> = {
   'outreach-md': venueList('outreach-md'),
   'venues-csv': venueList('venues-csv'),
   buffer,
+  [SPROUT_SOURCE]: async db => ({
+    ...sproutSource(db), destination: SPROUT_DESTINATION, targets: sproutTargets,
+    kept: jobId => sproutKept(db, jobId), release: kept => releaseSproutKept(db, kept as Awaited<ReturnType<typeof sproutKept>>),
+    settle: async () => {},
+  }),
 }
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }

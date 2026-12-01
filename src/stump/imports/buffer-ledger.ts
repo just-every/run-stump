@@ -9,20 +9,22 @@
 
 /** A post another tool published, as its export recorded it: the network's address, text and results. */
 export interface ImportedPost {
-  network: string; account_id: string; url: string | null; network_id: string | null; text: string; posted_at: number
+  network: string; account_id: string | null; url: string | null; network_id: string | null; text: string; posted_at: number
   /** Who published it, as the ledger shows it: the tool, since Stump cannot know which person pressed send there. */
   by: string
   results: { source: string; values: Record<string, number>; read_at: number | null } | null
+  confirmation?: 'network' | null
 }
 
 /** The statement that writes one imported post as a published, network-confirmed entry; a replacement keeps the id and takes the file's values. */
 export function importedEntrySql(id: string, post: ImportedPost, now: number): Array<{ sql: string; params: unknown[] }> {
   return [{
     sql: `INSERT INTO stump_ledger(id,item_id,url,network,network_id,account_id,person_id,agent,by_label,text,claims,route,state,confirmation,posted_at,results,created_at,updated_at)
-      VALUES(?,NULL,?,?,?,?,NULL,NULL,?,?,'[]','published','posted','network',?,?,?,?)
+      VALUES(?,NULL,?,?,?,?,NULL,NULL,?,?,'[]','published','posted',?,?,?,?,?)
       ON CONFLICT(id) DO UPDATE SET url=excluded.url,network=excluded.network,network_id=excluded.network_id,account_id=excluded.account_id,by_label=excluded.by_label,
         text=excluded.text,posted_at=excluded.posted_at,results=excluded.results,updated_at=excluded.updated_at`,
-    params: [id, post.url, post.network, post.network_id, post.account_id, post.by, post.text, post.posted_at, post.results ? JSON.stringify(post.results) : null, now, now],
+    params: [id, post.url, post.network, post.network_id, post.account_id, post.by, post.text,
+      post.confirmation === undefined ? 'network' : post.confirmation, post.posted_at, post.results ? JSON.stringify(post.results) : null, now, now],
   }]
 }
 

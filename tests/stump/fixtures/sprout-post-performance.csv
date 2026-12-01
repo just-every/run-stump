@@ -1,0 +1,21 @@
+﻿Post Performance
+Date Range,"November 15 – November 18, 2026"
+Published Status,Published
+
+Date,Post ID,Network,Post Type,Content Type,Profile,Sent by,Link,Post,Linked Content,Impressions,Engagements,Reactions,Comments,Shares,Post Link Clicks,Tags
+"11/18/2026, 9:05 AM",1991123456789012345,X,Post,Text,Juniper Tools,Maya Chen,https://x.com/junipertools/status/1991123456789012345,"Maya called it ""finally"", and we agree. Café hours are live. ☕",https://juniper.example/changelog,"1,204",31,19,4,3,5,Launch
+11/18/2026 10:24 AM,urn:li:activity:7396893875643210001,LinkedIn,Post,Link,Juniper Tools,Ana Ruiz,https://www.linkedin.com/feed/update/urn:li:activity:7396893875643210001/,"Pilot teams in Montréal, thank you.
+Read the release notes below.",https://juniper.example/changelog,986,23,17,2,1,3,Launch
+11/18/2026 14:02,18044227123450021,Instagram,Post,Photo,junipertools,,https://www.instagram.com/p/DQn9KunABC1/,,,404,18,17,1,,N/A,
+11/17/2026 11:42:12 AM,102340123456789_113450234567890,Facebook,Post,Video,Juniper Tools,Ana Ruiz,https://www.facebook.com/102340123456789/posts/113450234567890,A tour of the new workspace in 42 seconds.,,322,9,4,1,0,4,Education
+11/17/26 8:18 AM,1990123456789012301,Twitter,Post,Text,Juniper Tools,,https://twitter.com/junipertools/status/1990123456789012301,Changelog tomorrow. What would make your mornings easier?,,12,0,0,0,0,0,
+2026-11-16T12:03:00-05:00,7432812345678901,Pinterest,Post,Photo,Juniper Tools,Maya Chen,https://www.pinterest.com/pin/7432812345678901/,"Our winter planning checklist, for your next sprint.",,201,12,,,,8,Education
+11/16/2026,7491042345678901234,TikTok,Post,Video,junipertools,,https://www.tiktok.com/@junipertools/video/7491042345678901234,One shortcut we use every morning ✨,,3102,80,66,8,6,,
+11/15/2026 9:17 AM,at://did:plc:juniperexample/app.bsky.feed.post/3mbg7g35msf2d,Bluesky,Post,Text,juniper.example,,https://bsky.app/profile/juniper.example/post/3mbg7g35msf2d,Thanks for testing the new calendar view.,,,9,7,1,1,—,
+11/15/2026 8:09 AM,1990102345678901244,X,Post,Text,Juniper Tools,,,A post with no permalink in the report.,,,,,,,,
+"11/18/2026, 9:05 AM",1991123456789012345,X,Post,Text,Juniper Tools,Maya Chen,https://x.com/junipertools/status/1991123456789012345,"Maya called it ""finally"", and we agree. Café hours are live. ☕",https://juniper.example/changelog,"1,204",31,19,4,3,5,Launch
+02/30/2026 10:13 AM,1991123456789012399,X,Post,Text,Juniper Tools,,,Invalid date.,,11,,,,,,
+11/15/2026,,X,Post,Text,Juniper Tools,,,Missing ID.,,11,,,,,,
+11/15/2026,1991123456789012398,X,Post,Text,Juniper Tools,,javascript:alert(1),Invalid hyperlink.,,,,,,,,
+11/15/2026,1991123456789012397,X,Post,Text,Juniper Tools,,,Corrupt count.,,"1,2",,,,,,
+11/15/2026,18044227123450099,Instagram,Instagram Story,Video,junipertools,,,Story frame.,,10,,,,,,

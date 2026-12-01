@@ -1,0 +1,80 @@
+import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
+import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts'
+import { REJECTED_KIND } from '../lib/imports/index.ts'
+import { readSproutReport, type SproutPost } from '../lib/imports/sprout.ts'
+import type { PlanRow } from '../venues/import/changes.ts'
+import { SPROUT_KIND, sproutBy } from './sprout-targets.ts'
+
+// This identifier belongs to the network's post within this installation's D1.
+const postId = (post: SproutPost) => `sprout_${sha256(canonicalJson([post.network, post.network_id])).slice(0, 32)}`
+const nameOf = (post: SproutPost) => post.text.trim().slice(0, 80) || `${post.profile} · ${post.network_id}`
+
+export function sproutSource(db: D1Database) {
+  let failure: string | null = null
+  let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
+  const released = new Set<string>()
+  const mapped = new Map<string, SproutPost>()
+  const existing: Array<{ kind: 'entry'; source_id: string; id: string; name: string; reason: string }> = []
+
+  const source: ImportDoorRawSource = {
+    format: 'raw',
+    mapping: {
+      version: 'stump-sprout-post-performance-1',
+      map(record) {
+        if (record.kind === REJECTED_KIND) return { effects: [], rejection: String((record.payload as { reason: string }).reason) }
+        if (record.kind !== SPROUT_KIND) return { effects: [], rejection: 'Unknown Sprout record type.' }
+        const post = record.payload as unknown as SproutPost, id = record.sourceId
+        mapped.set(id, post)
+        if (released.has(id)) {
+          const reason = 'Kept in Ledger after Undo because it was edited in Stump.'
+          existing.push({ kind: 'entry', source_id: id, id, name: nameOf(post), reason })
+          return { effects: [], unmapped: [{ reason }] }
+        }
+        return { effects: [{ targetKind: SPROUT_KIND, targetId: id, value: record.payload }] }
+      },
+    },
+    async readRaw(upload, limits) {
+      let report: ReturnType<typeof readSproutReport>
+      try {
+        const text = new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)
+        report = readSproutReport(text, limits.maxRecords)
+      } catch (error) {
+        failure = error instanceof TypeError ? 'The report must be a UTF-8 CSV.' : (error as Error).message
+        throw error
+      }
+      const { results } = await db.prepare('SELECT entry_id FROM stump_sprout_imports WHERE released=1').all<{ entry_id: string }>()
+      for (const row of results) released.add(row.entry_id)
+      rejected = report.rejected.map(row => ({ kind: REJECTED_KIND, sourceId: `line-${row.line}`, reason: row.reason }))
+      return [
+        ...report.posts.map(post => ({ kind: SPROUT_KIND, sourceId: postId(post), payload: { ...post } })),
+        ...rejected.map(row => ({ kind: row.kind, sourceId: row.sourceId, payload: { reason: row.reason } })),
+      ]
+    },
+  }
+
+  async function changes(rows: PlanRow[]) {
+    if (!rows.length) return []
+    const { results } = await db.prepare(`SELECT id,text,url,network_id,by_label,posted_at,results
+      FROM stump_ledger WHERE id IN (SELECT value FROM json_each(?))`)
+      .bind(JSON.stringify(rows.map(row => row.sourceId)))
+      .all<{ id: string; text: string; url: string | null; network_id: string; by_label: string; posted_at: number; results: string | null }>()
+    const currentById = new Map(results.map(row => [row.id, row]))
+    return rows.map(row => {
+      const incoming = mapped.get(row.sourceId)
+      const current = currentById.get(row.sourceId)
+      const timestamp = (ms: number) => new Date(ms).toISOString()
+      const fields = current && incoming ? [
+        { field: 'Post', before: current.text, after: incoming.text },
+        { field: 'Link', before: current.url, after: incoming.url },
+        { field: 'Post ID', before: current.network_id, after: incoming.network_id },
+        { field: 'Published by', before: current.by_label, after: sproutBy(incoming) },
+        { field: 'Date', before: timestamp(current.posted_at), after: timestamp(incoming.posted_at) },
+        { field: 'Metrics', before: current.results ? (JSON.parse(current.results) as { values: unknown }).values : {}, after: incoming.metrics },
+      ].filter(field => canonicalJson(field.before) !== canonicalJson(field.after)) : []
+      return { kind: 'entry', source_id: row.sourceId, id: row.sourceId, name: incoming ? nameOf(incoming) : current?.text?.slice(0, 80) ?? null,
+        conflict: row.conflict, cause: null, reason: row.reason, fields }
+    })
+  }
+
+  return { source, failure: () => failure, rejected: () => rejected, existing: () => existing, changes, summary: () => null }
+}

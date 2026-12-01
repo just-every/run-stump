@@ -1,6 +1,6 @@
 // The browser side of the import door: Base's 64 KiB chunk upload, the saved
 // dry run, the reviewed apply and Undo, at /api/operator/import/*?source=<id>.
-export type ImportSourceId = 'outreach-md' | 'venues-csv'
+export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'sprout-social'
 const CHUNK = 65_536
 
 export class ImportError extends Error {

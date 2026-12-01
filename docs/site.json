@@ -104,6 +104,12 @@
           "summary": "Import your venue list from Markdown or CSV, as a dry run first."
         },
         {
+          "slug": "switch-from-sprout-social",
+          "title": "Switch from Sprout Social",
+          "file": "switch-from-sprout-social.md",
+          "summary": "Bring published posts and performance metrics into Ledger."
+        },
+        {
           "slug": "ai-provider",
           "title": "Your AI provider",
           "file": "ai-provider.md",
