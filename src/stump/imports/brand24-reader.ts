@@ -14,7 +14,7 @@ const HEADINGS = {
 export interface Mention {
   url: string
   url_key: string
-  published_at: number
+  published_at: number | null
   title: string | null
   text: string | null
   author: string | null
@@ -90,7 +90,7 @@ export function readBrand24(bytes: Uint8Array) {
       }
       const reason = !url || url.username || url.password || url.href.length > 2_000
         ? 'No usable mention URL. Brand24 may withhold links for some social sources.'
-        : published_at === null ? 'The mention date is missing or invalid.'
+        : !reddit && published_at === null ? 'The mention date is missing or invalid.'
         : seen.has(url_key) ? 'This mention URL already appears earlier in the report.' : null
       if (reason) { rejected.push({ sheet, row, reason }); continue }
       for (const [column, item] of cells) {
@@ -106,7 +106,7 @@ export function readBrand24(bytes: Uint8Array) {
       if (importedAuthor && importedAuthor !== author) shortenedFields++
       if (importedAuthor) authors.add(importedAuthor)
       mentions.push({
-        url: reddit ? url_key : url!.href, url_key, published_at: published_at!,
+        url: reddit ? url_key : url!.href, url_key, published_at: reddit ? null : published_at,
         title: reddit ? null : clip(htmlToText(cells.get(fields.title)?.value ?? ''), 500),
         text: reddit ? null : clip(htmlToText(cells.get(fields.text)?.value ?? ''), 4_000),
         author: importedAuthor,

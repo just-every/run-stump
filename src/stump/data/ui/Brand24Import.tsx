@@ -74,7 +74,7 @@ export function Brand24Import() {
       {summary?.omittedColumns?.length ? <p className="st-meta">Columns left out of Listening include {summary.omittedColumns.join(', ')}.</p> : null}
       {summary?.ignoredSheets ? <p className="st-meta">Skipped {count(summary.ignoredSheets, 'worksheet')} without mention columns.</p> : null}
       {summary?.shortenedFields ? <p className="st-meta">Shortened {count(summary.shortenedFields, 'long text field')}.</p> : null}
-      {summary?.linksOnly ? <p className="st-meta">Reddit mentions carry their link and date.</p> : null}
+      {summary?.linksOnly ? <p className="st-meta">Reddit mentions carry only their link.</p> : null}
       {plan.changes.length ? <details className="st-spaced">
         <summary>Review mention changes</summary>
         <ul className="st-list">

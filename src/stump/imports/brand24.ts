@@ -108,7 +108,10 @@ export function brand24Source(db: D1Database, ownerId: string) {
         name: mention.title ?? mention.url, conflict: row.conflict, reason: row.reason,
         fields: current ? fields.filter(field => current[field] !== mention[field]).map(field => ({
           field, before: display(current[field]), after: display(mention[field]),
-        })) : [{ field: 'url', before: null, after: mention.url }, { field: 'published_at', before: null, after: display(mention.published_at) }],
+        })) : [
+          { field: 'url', before: null, after: mention.url },
+          ...(mention.published_at === null ? [] : [{ field: 'published_at', before: null, after: display(mention.published_at) }]),
+        ],
       }]
     }),
   }
