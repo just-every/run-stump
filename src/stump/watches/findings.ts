@@ -1,7 +1,7 @@
 import { compileTerms, isListedAuthor, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
 import { blockedAuthors, blockRefs } from './blocks.ts'
 import { loadProducts, mentionsOf, rankContext } from './context.ts'
-import { loadVenues, routesFor } from './routes.ts'
+import { loadVenues, routesFor, venueFinder } from './routes.ts'
 import type { WatchRow } from './store.ts'
 
 interface Row {
@@ -49,6 +49,7 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
     total = (await db.prepare(`SELECT COUNT(*) AS total ${history}`).bind(watch.id).first<{ total: number }>())?.total ?? 0
   }
   const products = await loadProducts(db), venues = await loadVenues(db), context = rankContext(watch, products, now), terms = compileTerms(watch.terms)
+  const findVenue = venueFinder(venues)
   const read = rows.map(row => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null
     return { row, finding, ranked: finding ? scoreFinding(finding, context) : null }
@@ -58,7 +59,7 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
   const items = []
   for (const { row, finding, ranked } of scored.slice(0, limit)) {
-    const where = finding ? routesFor(venues, finding) : { routes: [], venue: null }
+    const where = finding ? routesFor(findVenue, finding) : { routes: [], venue: null }
     const details = ranked?.reasons ?? []
     items.push({
       id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text: row.text ?? '', author: row.author ?? '', points: row.points,

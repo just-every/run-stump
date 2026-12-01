@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react'
 import { runAction } from '../../ui/api.ts'
 import { Outcome, useRun, SelectField } from '../../ui/kit.tsx'
 import { DETAIL_LABELS, KIND_FIELDS, STATUS_LABELS, type KindId } from '../kinds.ts'
-import type { Venue } from './types.ts'
+import type { ProductOption, Venue } from './types.ts'
 
 const PRIORITIES = ['top', 'high', 'medium', 'low']
 const detailText = (value: unknown) => Array.isArray(value) ? value.join(', ') : String(value ?? '')
@@ -22,15 +22,19 @@ function details(kind: KindId, form: FormData) {
  * Adding a venue, or editing its record: the fields every venue has and the
  * fields its kind needs. Opens inline (an empty register opens straight into it).
  */
-export function VenueForm({ venue, onDone, onCancel, onImport }: { venue?: Venue; onDone(venue: Venue): void; onCancel(): void; onImport?(): void }) {
+export function VenueForm({ venue, products, onDone, onCancel, onImport }: {
+  venue?: Venue; products: ProductOption[]; onDone(venue: Venue): void; onCancel(): void; onImport?(): void
+}) {
   const [kind, setKind] = useState<KindId>((venue?.kind as KindId | undefined) ?? 'subreddit')
   const { busy, message, run } = useRun()
   const fields = KIND_FIELDS[kind]
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget), text = (name: string) => String(form.get(name) ?? '').trim() || null
+    const existing = new Map(venue?.products.map(product => [product.product_id, product.fit]))
+    const linked = form.getAll('product').map(String).map(product_id => ({ product_id, fit: existing.get(product_id) ?? null }))
     const args = { kind, name: text('name'), url: text('url'), platform: text('platform'), priority: text('priority'), details: details(kind, form),
-      audience: text('audience'), why: text('why'), ...(venue?.status === 'excluded' ? {} : { status: text('status') ?? 'candidate' }) }
+      audience: text('audience'), why: text('why'), products: linked, ...(venue?.status === 'excluded' ? {} : { status: text('status') ?? 'candidate' }) }
     const saved = await run(() => runAction<Venue>('stump.venues.manage', venue
       ? { action: 'update', idempotency_key: key(), venue_id: venue.id, expected_revision: venue.revision, ...args }
       : { action: 'create', idempotency_key: key(), ...args }))
@@ -55,6 +59,12 @@ export function VenueForm({ venue, onDone, onCancel, onImport }: { venue?: Venue
       <label className="st-field">Who reads it<input name="audience" maxLength={2000} defaultValue={venue?.audience ?? ''} /></label>
       <label className="st-field">Why it matters<input name="why" maxLength={2000} defaultValue={venue?.why ?? ''} /></label>
     </div>
+    {products.length ? <fieldset>
+      <legend>Products</legend>
+      <div className="st-actions">{products.map(product => <label key={product.id}>
+        <input type="checkbox" name="product" value={product.id} defaultChecked={venue?.products.some(link => link.product_id === product.id)} /> {product.name}
+      </label>)}</div>
+    </fieldset> : null}
     <Outcome message={message} />
     <div className="st-actions">
       <button className="st-button primary pill" type="submit" disabled={busy}>{venue ? 'Save venue' : 'Add venue'}</button>

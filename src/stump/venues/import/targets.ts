@@ -46,8 +46,8 @@ function writeVenue(row: TargetRow, value: Value): D1Sql[] {
       [value.notes, value.limit_text ? `Shared limit as the list states it: ${String(value.limit_text)}` : null].filter(Boolean).join('\n') || null, value.created_by,
       JSON.stringify(value.details ?? {}), value.audience, JSON.stringify(value.how_to_post ?? {}), JSON.stringify(value.requirements ?? {}), value.reception,
       value.why ?? null, value.reader_value ?? null),
-    sql('DELETE FROM stump_venue_products WHERE venue_id=?', id),
-    ...products.map(item => sql('INSERT INTO stump_venue_products(venue_id,product_id,fit) VALUES(?,?,NULL)', id, item.product_id)),
+    sql('DELETE FROM stump_venue_products WHERE venue_id=? AND product_id NOT IN (SELECT value FROM json_each(?))', id, JSON.stringify(products.map(item => item.product_id))),
+    ...products.map(item => sql('INSERT INTO stump_venue_products(venue_id,product_id) VALUES(?,?) ON CONFLICT(venue_id,product_id) DO NOTHING', id, item.product_id)),
     sql(`INSERT INTO stump_venue_history(id,venue_id,action,person_id,agent_id,detail,at) VALUES(lower(hex(randomblob(16))),?,'import',?,NULL,?,${NOW})`, id, value.created_by, JSON.stringify({ source: value.namespace })),
   ]
 }
@@ -157,9 +157,23 @@ export const venueListTargets: D1TargetAdapter = {
     const rows = await this.list(db, destination)
     const byTarget = new Map(effects.map(effect => [`${effect.expected.targetKind}|${effect.expected.targetId}`, effect.provenance.id]))
     const dependencies: D1UndoDependency[] = [], guards: D1Sql[] = [this.matchesCount!(rows.length, destination), ...rows.map(row => this.matches(row, destination, row.targetKind, row.targetId))]
+    // Use the current links, since an editor can add a product to a venue after import.
+    const venueProducts = await db.prepare(`SELECT vp.venue_id, v.target_id AS venue_target, p.target_id AS product_target
+      FROM stump_venue_products vp JOIN stump_venue_imports v ON v.venue_id=vp.venue_id
+      JOIN stump_product_imports p ON p.product_id=vp.product_id`)
+      .all<{ venue_id: string; venue_target: string; product_target: string }>()
+    for (const link of venueProducts.results) {
+      const required = byTarget.get(`product|${link.product_target}`)
+      const dependent = byTarget.get(`venue|${link.venue_target}`)
+      if (required) dependencies.push({
+        requiredEffectId: required, ...(dependent ? { dependentEffectId: dependent } : {}),
+        cause: { table: SHAPES.venue.table, recordId: link.venue_id },
+        evidence: { needs: `product ${link.product_target}` },
+      })
+    }
     for (const effect of effects) {
       const kind = effect.expected.targetKind as Kind, value = effect.expected.value as Value, id = nativeId(effect.expected.targetId)
-      const needs = kind === 'item' ? [['venue', value.venue_target], ['product', value.product_target]] : kind === 'venue' ? ((value.products as Array<{ product_target: string | null }>) ?? []).map(item => ['product', item.product_target]) : []
+      const needs = kind === 'item' ? [['venue', value.venue_target], ['product', value.product_target]] : []
       for (const [needKind, target] of needs) {
         const required = target ? byTarget.get(`${needKind}|${target}`) : undefined
         if (required) dependencies.push({ requiredEffectId: required, dependentEffectId: effect.provenance.id, cause: { table: SHAPES[kind].table, recordId: id }, evidence: { needs: `${needKind} ${String(target)}` } })

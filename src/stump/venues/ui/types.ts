@@ -1,9 +1,12 @@
 // The venue tools' results as the person door returns them (src/stump/tools/venues.ts).
+import type { FitRanking } from '../fit.ts'
+
+export interface ProductOption { id: string; name: string }
 export interface Rule { value: unknown; source_url: string | null; read_at: string | null; sourced: boolean; detail?: string | null; thread_url?: string | null; origin?: string }
 export type RuleKey = 'posting' | 'ai_text' | 'self_promotion' | 'links' | 'disclosure_line' | 'gates'
 export interface Venue {
   id: string; kind: string; name: string; url: string | null; platform: string | null; status: string; priority: string | null
-  products: Array<{ product_id: string; name: string | null; fit: number | null; items: number }>
+  products: Array<{ product_id: string; name: string | null; fit: number | null; items: number; ranking: FitRanking | null }>
   rules: Record<RuleKey, Rule | null>; routes: string[]; shared_limit: { posts: number; per: string; text?: string | null } | null; next_open_at: string | null
   archived: boolean; excluded: { reason: string; alternative: string | null } | null; details: Record<string, unknown>
   audience: string | null; why: string | null; reader_value: string | null; how_to_post: Record<string, unknown>; requirements: Record<string, unknown>

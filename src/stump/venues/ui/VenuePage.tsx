@@ -10,7 +10,8 @@ import { openingWords } from '../../today/sections.ts'
 import { STATE as HANDOFF_STATE } from '../../handoffs/ui/words.ts'
 import { HandoffStart } from '../../handoffs/ui/HandoffStart.tsx'
 import { RulesCard, threadWords } from './RulesCard.tsx'
-import type { Members, RouteAnswer, Venue, VenueItem } from './types.ts'
+import { ProductFit } from './Fit.tsx'
+import type { Members, ProductOption, RouteAnswer, Venue, VenueItem } from './types.ts'
 import { VenueForm } from './VenueForm.tsx'
 
 const key = () => crypto.randomUUID()
@@ -19,14 +20,15 @@ const PERIODS = ['day', 'week', 'month', 'quarter', 'year']
 /** One venue: its rules with their sources, the routes they allow, the shared limit and its members (STUMP-VENUE-002, -003, -006). */
 export function VenuePage({ venueId }: { venueId: string }) {
   const { data, error, refresh } = useLoaded(async () => {
-    const [who, got, routes, members, team] = await Promise.all([
+    const [who, got, routes, members, team, products] = await Promise.all([
       me(), runAction<Venue & { items: VenueItem[] }>('stump.venues.manage', { action: 'get', venue_id: venueId }),
       runAction<RouteAnswer>('stump.venues.rules', { action: 'routes', venue_id: venueId }),
       runAction<Members>('stump.venues.members', { action: 'list', venue_id: venueId }),
       runAction<Team>('stump.team.manage', { action: 'list' }),
+      runAction<{ items: ProductOption[] }>('stump.brand.manage', { action: 'product_list' }),
     ])
     const { items, ...venue } = got
-    return { who, venue: venue as Venue, items, routes, members, team }
+    return { who, venue: venue as Venue, items, routes, members, team, products: products.items }
   })
   const [editing, setEditing] = useState(false)
   const editor = data ? ['owner', 'admin', 'editor'].includes(data.who.person.role) : false
@@ -44,7 +46,7 @@ export function VenuePage({ venueId }: { venueId: string }) {
         <p className="st-sub"><span className={`st-dot${statusTone(venue.status) === 'ok' ? '' : ' open'}`} aria-hidden="true" style={{ color: 'var(--stump-accent)' }} />{kindLabel(venue.kind, venue.platform, venue.name)} · {statusLabel(venue.status)}{venue.priority ? ` · ${venue.priority.charAt(0).toUpperCase()}${venue.priority.slice(1)} priority` : ''}{venue.archived ? ' · Archived' : ''}
           {venue.url ? <> · <a className="st-venue-link" href={venue.url} target="_blank" rel="noreferrer noopener">{bare(venue.url)} ↗</a></> : null}</p>
         {venue.excluded ? <div className="st-panel" role="note"><strong>Excluded.</strong> {venue.excluded.reason}{venue.excluded.alternative ? ` Instead: ${venue.excluded.alternative}` : ''}</div> : null}
-        {editing ? <VenueForm venue={venue} onDone={() => { setEditing(false); changed() }} onCancel={() => setEditing(false)} /> : null}
+        {editing ? <VenueForm venue={venue} products={data.products} onDone={() => { setEditing(false); changed() }} onCancel={() => setEditing(false)} /> : null}
         {/* Rules is the focal panel; what the company aims here (its products, items, and About when nothing says why it fits)
             follows it in the left column, and the rail holds Routes, Members and Why it fits. At 760 and under the two columns
             open into one, in the order Rules, Routes, Members, Why it fits or About, then Products. */}
@@ -52,7 +54,7 @@ export function VenuePage({ venueId }: { venueId: string }) {
           <div className="st-venue-main">
             <RulesCard venue={venue} editor={editor} onSaved={changed} />
             {venue.why ? null : <WhyCard venue={venue} />}
-            <ProductsCard venue={venue} items={data.items} />
+            <ProductsCard venue={venue} items={data.items} editor={editor} onChanged={changed} />
           </div>
           <div className="st-aside">
             <RoutesCard venue={venue} routes={data.routes} editor={editor} onChanged={changed}
@@ -222,14 +224,16 @@ function howToWords(venue: Venue): string {
 }
 
 /** Each product the venue serves, with its fit and how many items aim here, then those items with what holds them (STUMP-VENUE-001.6). */
-function ProductsCard({ venue, items }: { venue: Venue; items: VenueItem[] }) {
+function ProductsCard({ venue, items, editor, onChanged }: { venue: Venue; items: VenueItem[]; editor: boolean; onChanged(): void }) {
   if (!venue.products.length && !items.length) return null
   const names = new Map(venue.products.map(product => [product.product_id, product.name ?? 'Product']))
   return <section className="st-card st-venue-products" aria-labelledby="products-title">
     <h2 className="st-panel-title" id="products-title"><Disc icon="chart" />{venue.products.length ? 'Products' : 'Items aimed here'}</h2>
     {venue.products.length ? <ul className="st-list">{venue.products.map(product => <li className="st-row" key={product.product_id}>
       <div className="st-row-main"><div className="st-name">{product.name ?? 'Product'}</div>
-        <div className="st-meta">{[product.fit !== null ? `fit ${product.fit}` : null, `${product.items} ${product.items === 1 ? 'item' : 'items'} here`].filter(Boolean).join(' · ')}</div></div>
+        <div className="st-meta">{product.items} {product.items === 1 ? 'item' : 'items'} here</div>
+        {product.ranking ? <ProductFit venue={venue} productId={product.product_id} ranking={product.ranking} editor={editor} onChanged={onChanged} /> : null}
+      </div>
     </li>)}</ul> : null}
     {items.length ? <>
       {venue.products.length ? <h3 className="st-venue-sub">Items aimed here</h3> : null}
