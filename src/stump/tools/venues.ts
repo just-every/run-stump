@@ -1,12 +1,13 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
-import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
+import { ADMINS, EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
 import { FIT_FACTORS, fitSettings, setFitWeights, type FitWeights } from '../venues/fit.ts'
 import { holdOverLimit, usage } from '../venues/limits.ts'
 import { eligibility, memberOf, type MemberRow } from '../venues/members.ts'
-import { PERIODS, readVenue, rulesOf, venueHistory, venueOrRefuse, type VenueRow } from '../venues/model.ts'
+import { PERIODS, RULE_KEYS, readVenue, rulesOf, venueHistory, venueOrRefuse, type VenueRow } from '../venues/model.ts'
 import { answer, changeFitOverride, manageActions, productId, venueId } from '../venues/register.ts'
+import { checkRulePage, currentRuleChange, rulePage, ruleReview, saveRuleSchedule } from '../venues/review.ts'
 import { mergeRules, refreshItems, routesFor, ruleChanges, RULES_SCHEMA } from '../venues/rules.ts'
 
 // The venue register (STUMP-VENUE-001 to -006): records, rules and routes,
@@ -21,17 +22,52 @@ const handle = { type: 'string', minLength: 1, maxLength: 120 }
 const day = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
 
 /** Writes a venue column under its revision, refreshes the items there, and answers the venue. */
-async function saveVenue(ctx: ActionContext, venue: VenueRow, action: string, column: 'rules' | 'shared_limit', value: string | null, detail: Record<string, unknown>, changes: string[] = []) {
+async function saveVenue(ctx: ActionContext, venue: VenueRow, action: string, column: 'rules' | 'shared_limit', value: string | null, detail: Record<string, unknown>, changes: string[] = [], review?: Awaited<ReturnType<typeof currentRuleChange>>) {
+  const now = ctx.now()
+  const guard = review ? `AND EXISTS (
+    SELECT 1 FROM stump_venue_rule_reviews r
+    JOIN stump_venue_rule_pages p ON p.venue_id=r.venue_id AND p.source_url=r.source_url
+    JOIN stump_venue_rule_sources s ON s.venue_id=r.venue_id AND s.source_url=r.source_url
+    WHERE r.id=? AND p.review_id=? AND r.venue_id=stump_venues.id AND r.reviewed_at IS NULL
+  )` : ''
   const [updated] = await ctx.db.batch([
-    ctx.db.prepare(`UPDATE stump_venues SET ${column}=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?`).bind(value, ctx.now(), venue.id, venue.revision),
-    venueHistory(ctx.db, venue.id, action, mover(ctx), detail),
+    ctx.db.prepare(`UPDATE stump_venues SET ${column}=?,revision=revision+1,updated_at=? WHERE id=? AND revision=? ${guard}`)
+      .bind(value, now, venue.id, venue.revision, ...(review ? [review.id, review.latest_id] : [])),
+    ...(review ? [ctx.db.prepare('UPDATE stump_venue_rule_reviews SET reviewed_at=?,reviewed_by=? WHERE id=? AND changes()=1')
+      .bind(now, ctx.person.id, review.id)] : []),
+    venueHistory(ctx.db, venue.id, action, mover(ctx), detail, true),
   ])
+  if (!updated!.meta.changes && review) {
+    const current = await currentRuleChange(ctx.db, venue, review.id)
+    if (current.latest_id !== review.latest_id) refuse('conflict', { review_id: review.id, reason: 'The page changed again. Reload the venue to review its changes.' })
+  }
   if (!updated!.meta.changes) refuse('revision_conflict', { current_revision: (await readVenue(ctx.db, venue.id))?.revision ?? null })
   const next = (await readVenue(ctx.db, venue.id))!
   const follow = column === 'rules' ? await refreshItems(ctx.db, next, mover(ctx), changes) : await holdOverLimit(ctx.db, next, mover(ctx))
   if (follow.length) await ctx.db.batch(follow)
   ctx.emit(`venue.${action}`, `stump://venues/${venue.id}`)
   return next
+}
+
+async function saveRules(args: Args, ctx: ActionContext, reviewId?: string) {
+  const venue = await venueOrRefuse(ctx.db, args.venue_id)
+  const review = reviewId ? await currentRuleChange(ctx.db, venue, reviewId) : null
+  const before = rulesOf(venue)
+  const edits = (args.rules as Record<string, unknown> | undefined) ?? {}
+  const rules = mergeRules(before, edits)
+  // Only confirming the latest change attests to reading the current snapshot.
+  if (review && review.id === review.latest_id) {
+    const readAt = new Date(ctx.now()).toISOString().slice(0, 10)
+    for (const key of RULE_KEYS) {
+      const rule = rules[key]
+      if (rule?.source_url?.trim() === review.source_url) rules[key] = { ...rule, read_at: readAt, sourced: true }
+    }
+  }
+  const changes = ruleChanges(before, rules)
+  const value = JSON.stringify(Object.fromEntries(Object.entries(rules).filter(([, rule]) => rule !== null)))
+  const next = await saveVenue(ctx, venue, review ? 'rule_change_reviewed' : 'rules', 'rules', value,
+    { rules: Object.keys(edits), changes, routes_before: routesFor(venue).routes, ...(review ? { review_id: review.id } : {}) }, changes, review ?? undefined)
+  return { venue: (await answer(ctx, [next]))[0], routes: routesFor(next) }
 }
 
 async function teammate(ctx: ActionContext, id: unknown) {
@@ -66,20 +102,43 @@ export const venueTools: StumpTool[] = [{
   scope: 'stump:venues', classes: ['standard'], clauses: ['STUMP-VENUE-001'],
   actions: manageActions,
 }, {
-  name: 'stump.venues.rules', title: 'Record venue rules and read routes',
-  description: 'Record a venue\'s rules (posting, AI text, self-promotion, links, disclosure line, gates), each with the page it comes from and the date it was read, and read the routes those rules allow: publish, hand off with a draft, or hand off with a brief.',
-  scope: 'stump:venues', classes: ['standard'], clauses: ['STUMP-VENUE-002'],
+  name: 'stump.venues.rules', title: 'Record and review venue rules',
+  description: 'Record rules with their sources, read posting routes, check public rule pages, review their changes, and set the company rule-check schedule.',
+  scope: 'stump:venues', classes: ['standard', 'external'], clauses: ['STUMP-VENUE-002', 'STUMP-VENUE-005'],
   actions: {
     set: {
       roles: EDITORS, properties: { venue_id: venueId, rules: RULES_SCHEMA }, required: ['venue_id', 'rules'],
       classify: () => standard(), summary, target, revision,
-      async run(args, ctx) {
+      run: (args, ctx) => saveRules(args, ctx),
+    },
+    review: {
+      roles: READERS, read: true, properties: { venue_id: venueId }, required: ['venue_id'],
+      classify: () => standard(0), target,
+      async run(args, ctx) { return ruleReview(ctx.db, await venueOrRefuse(ctx.db, args.venue_id), ctx.now()) },
+    },
+    check_page: {
+      roles: EDITORS, properties: { venue_id: venueId, source_url: { type: 'string', minLength: 1, maxLength: 2048 } }, required: ['venue_id', 'source_url'],
+      async classify(args, ctx) {
         const venue = await venueOrRefuse(ctx.db, args.venue_id)
-        const before = routesFor(venue).routes, rules = mergeRules(rulesOf(venue), args.rules as Record<string, unknown>)
-        const changes = ruleChanges(rulesOf(venue), rules)
-        const next = await saveVenue(ctx, venue, 'rules', 'rules', JSON.stringify(Object.fromEntries(Object.entries(rules).filter(([, rule]) => rule !== null))),
-          { rules: Object.keys(args.rules as object), changes, routes_before: before }, changes)
-        return { venue: (await answer(ctx, [next]))[0], routes: routesFor(next) }
+        await rulePage(ctx.db, venue.id, String(args.source_url))
+        return [...standard(), { class: 'external', facts: { measure: 1, counterparty: 'known', provider: venue.name } }]
+      },
+      summary, target,
+      async run(args, ctx) { return checkRulePage(ctx.env, await venueOrRefuse(ctx.db, args.venue_id), String(args.source_url), ctx.now()) },
+    },
+    accept_change: {
+      roles: EDITORS, properties: { venue_id: venueId, review_id: personId, rules: RULES_SCHEMA }, required: ['venue_id', 'review_id'],
+      classify: () => standard(), summary, target, revision,
+      run: (args, ctx) => saveRules(args, ctx, String(args.review_id)),
+    },
+    set_check_schedule: {
+      roles: ADMINS, properties: {
+        check_every_hours: { type: 'integer', minimum: 1, maximum: 720 },
+        max_rule_age_days: { type: 'integer', minimum: 1, maximum: 365 },
+      }, required: ['check_every_hours', 'max_rule_age_days'],
+      classify: () => standard(),
+      async run(args, ctx) {
+        return saveRuleSchedule(ctx.db, { check_every_hours: Number(args.check_every_hours), max_rule_age_days: Number(args.max_rule_age_days) })
       },
     },
     routes: {

@@ -142,7 +142,7 @@ test('a venue that keeps self-promotion to its weekly thread holds an item outsi
   const { owner } = records
   const venue = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'subreddit', name: 'r/smallclinics', url: 'https://www.reddit.com/r/smallclinics', platform: 'reddit', status: 'ready' }))
   const thread = 'https://www.reddit.com/r/smallclinics/comments/wk44/weekly_self_promotion_thread/', source = 'https://www.reddit.com/r/smallclinics/wiki/rules'
-  ok(await app.action('owner', 'stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { self_promotion: { value: 'thread', thread_url: thread, source_url: source, read_at: '2026-10-28' } } }))
+  ok(await app.action('owner', 'stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { self_promotion: { value: 'thread', thread_url: thread, source_url: source, read_at: new Date().toISOString().slice(0, 10) } } }))
   const outside = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, venue_id: venue.id, network: 'reddit', text: 'I made a scheduling tool for front desks.' }))
   assert.equal(outside.state, 'held'); assert.equal(outside.hold.reason, 'self_promotion'); assert.equal(outside.hold.source_url, source)
   const refused = await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: outside.id })

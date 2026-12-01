@@ -36,7 +36,7 @@
     {"name": "stump.venues.fit", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-003"]},
     {"name": "stump.venues.manage", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-001"]},
     {"name": "stump.venues.members", "scope": "stump:venues", "readOnly": false, "classes": ["standard", "gated"], "clauses": ["STUMP-VENUE-006"]},
-    {"name": "stump.venues.rules", "scope": "stump:venues", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-VENUE-002"]},
+    {"name": "stump.venues.rules", "scope": "stump:venues", "readOnly": false, "classes": ["standard", "external"], "clauses": ["STUMP-VENUE-002", "STUMP-VENUE-005"]},
     {"name": "stump.watches.manage", "scope": "stump:watches", "readOnly": false, "classes": ["standard", "external", "security"], "clauses": ["STUMP-WATCH-001", "STUMP-WATCH-002", "STUMP-WATCH-003", "STUMP-WATCH-004", "STUMP-WATCH-013"], "sponsorEscalation": false}
   ],
   "notTools": [
@@ -57,7 +57,8 @@
     {"id": "ledger", "tool": "stump.ledger.search", "args": {"action": "search"}, "expect": [{"class": "standard"}]},
     {"id": "ledger-report", "tool": "stump.results.read", "args": {"action": "report", "period": "week"}, "expect": [{"class": "standard"}]},
     {"id": "venue-create", "tool": "stump.venues.manage", "args": {"action": "create", "kind": "forum", "name": "Synthetic builders forum", "url": {"$fixture": "venue_url", "pointer": ""}, "status": "candidate"}, "expect": [{"class": "standard"}]},
-    {"id": "venue-rules", "tool": "stump.venues.rules", "args": {"action": "set", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "rules": {"posting": {"value": "members_only", "source_url": "https://example.com/rules", "read_at": "2026-10-30"}, "gates": {"value": {"approval": true}, "source_url": "https://example.com/rules", "read_at": "2026-10-30"}}}, "expect": [{"class": "standard"}]},
+    {"id": "venue-rules", "tool": "stump.venues.rules", "args": {"action": "set", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "rules": {"posting": {"value": "members_only", "source_url": "https://rules.synthetic-stump.example/forum", "read_at": "2026-10-30"}, "gates": {"value": {"approval": true}, "source_url": "https://rules.synthetic-stump.example/forum", "read_at": "2026-10-30"}}}, "expect": [{"class": "standard"}]},
+    {"id": "venue-rule-page", "tool": "stump.venues.rules", "args": {"action": "check_page", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "source_url": "https://rules.synthetic-stump.example/forum"}, "expect": [{"class": "standard"}, {"class": "external", "facts": {"measure": 1, "counterparty": "known", "provider": "Synthetic builders forum"}}]},
     {"id": "venue-limit", "tool": "stump.venues.fit", "args": {"action": "set_limit", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "limit": {"posts": 1, "per": "week"}}, "expect": [{"class": "standard"}]},
     {"id": "venue-apply", "tool": "stump.venues.members", "args": {"action": "apply", "venue_id": {"$from": "venue-create", "pointer": "/id"}, "handle": {"$fixture": "venue_handle", "pointer": ""}}, "expect": [{"class": "gated", "facts": {"step": "join application"}}]},
     {"id": "venue-approve", "tool": "stump.venues.members", "args": {"action": "approve_application", "application_id": {"$from": "venue-apply", "pointer": "/application/id"}}, "expect": [{"class": "standard"}]},
@@ -121,6 +122,6 @@
   "verification": {
     "owner": {"bindings": {"INSTALLATION_KEY": {"module": "tests/agent/installation-key.mjs"}, "AI_ENABLED": {"module": "tests/agent/ai-enabled.mjs"}, "AI_BASE_URL": {"module": "tests/agent/ai-base-url.mjs"}, "AI_API_KEY": {"module": "tests/agent/ai-key.mjs"}, "AI_MODEL": {"module": "tests/agent/ai-model.mjs"}}},
     "fixtures": {"module": "tests/agent/fixtures.mjs"},
-    "network": {"module": "tests/agent/network.mjs", "origins": ["https://ai.synthetic-stump.example", "https://api.x.com", "https://public.api.bsky.app"]}
+    "network": {"module": "tests/agent/network.mjs", "origins": ["https://ai.synthetic-stump.example", "https://api.x.com", "https://public.api.bsky.app", "https://rules.synthetic-stump.example"]}
   }
 }

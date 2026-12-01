@@ -7,6 +7,7 @@ import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.ts
 import { Icon } from '../stump/ui/icons.tsx'
 import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
+import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { itemView } from '../stump/drafting/items.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
 import { EDITORS, type Role } from '../stump/people/roles.ts'
@@ -125,6 +126,9 @@ function ComposePage() {
   // A variant already scheduled or sent is not offered again: the bar acts on the rest, and says what already went out.
   const gone = allVariants.filter(variant => GONE[variant.state])
   const variants = allVariants.filter(variant => !GONE[variant.state])
+  const warningsFor = (variant: Variant) =>
+    (data?.checks.find(check => check.item_id === variant.item_id)?.flags ?? variant.flags).filter(flag => isRuleWarning(flag.code))
+  const ruleWarnings = new Map(variants.flatMap(warningsFor).map(flag => [`${flag.code}:${String(flag.venue_id)}`, flag]))
   const held = variants.filter(variant => blocking(variant.flags).length)
   // Every variant has gone out: the page reads as the record of what went, with nothing left to edit.
   const sent = open && allVariants.length > 0 && !variants.length
@@ -217,7 +221,8 @@ function ComposePage() {
     setNote(null)
     try {
       for (const variant of variants.filter(variant => variant.state === 'draft' && !blocking(variant.flags).length)) {
-        await runAction('stump.drafts.revise', { action: 'mark_ready', item_id: variant.item_id, idempotency_key: key() })
+        await runAction('stump.drafts.revise', { action: 'mark_ready', item_id: variant.item_id, idempotency_key: key(),
+          ...(warningsFor(variant).length ? { acknowledge_rule_warnings: true } : {}) })
       }
       setNote({ text: 'Marked ready for an editor to schedule.', error: false })
     } catch (cause) { setNote({ text: explain(cause), error: true }) }
@@ -276,6 +281,11 @@ function ComposePage() {
         ? <li><Disc icon="check" /><span>Disclosure · {disclosure ? 'in place' : 'company accounts'}</span></li> : null}
       {variants.length && !repeats ? <li><Disc icon="check" /><span>No near-duplicates</span></li> : null}
     </ul>
+    {ruleWarnings.size ? <ul className="st-check-list st-rule-warnings" aria-label="Venue rule warnings">
+      {[...ruleWarnings].map(([id, flag]) => <li key={id}><Disc icon="alert" tone="held" /><span>
+        {flagLine(flag)}{' '}<Link className="st-quiet-link" to="/app/venues/$venueId" params={{ venueId: String(flag.venue_id) }}>Review venue rules</Link>
+      </span></li>)}
+    </ul> : null}
   </section>
 
   const variantCards = allVariants.map(variant => <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} initiallyOpen={!!alone} claims={claimRanges(variant)}
@@ -376,7 +386,7 @@ function ComposePage() {
           ? <span className="st-pill held st-bar-held">{variants.length === 1
             ? <><span className="st-held-long">The {networkName(held[0]!.network)} variant holds until fixed</span><span className="st-held-short" aria-hidden="true">{networkName(held[0]!.network)} held until fixed</span></>
             : <><span className="st-held-long">{variants.length === 2 ? 'Both variants hold' : `All ${variants.length} variants hold`} until fixed</span><span className="st-held-short" aria-hidden="true">{variants.length === 2 ? 'Both' : `All ${variants.length}`} held until fixed</span></>}</span>
-          : !schedules ? <button className="st-button ink" type="button" disabled={busy} onClick={() => void markReady()}>Mark ready <Icon name="arrowRight" /></button>
+          : !schedules ? <button className="st-button ink" type="button" disabled={busy} onClick={() => void markReady()}>{ruleWarnings.size ? 'Mark ready with warnings' : 'Mark ready'} <Icon name="arrowRight" /></button>
           : <button className="st-button ink" type="button" disabled={busy} onClick={() => void schedule('schedule_master')}>
             {alone ? 'Schedule' : held.length ? `Schedule ${variants.length - held.length} ${variants.length - held.length === 1 ? 'post' : 'posts'}` : 'Schedule all'} <Icon name="arrowRight" />
           </button>}

@@ -9,6 +9,7 @@ import { kindLabel, limitWords, nextOpenWords, pitched, routeLabel, statusLabel,
 import { openingWords } from '../../today/sections.ts'
 import { STATE as HANDOFF_STATE } from '../../handoffs/ui/words.ts'
 import { HandoffStart } from '../../handoffs/ui/HandoffStart.tsx'
+import type { RuleReviewView } from './RuleReview.tsx'
 import { RulesCard, threadWords } from './RulesCard.tsx'
 import { ProductFit } from './Fit.tsx'
 import type { Members, ProductOption, RouteAnswer, Venue, VenueItem } from './types.ts'
@@ -20,15 +21,16 @@ const PERIODS = ['day', 'week', 'month', 'quarter', 'year']
 /** One venue: its rules with their sources, the routes they allow, the shared limit and its members (STUMP-VENUE-002, -003, -006). */
 export function VenuePage({ venueId }: { venueId: string }) {
   const { data, error, refresh } = useLoaded(async () => {
-    const [who, got, routes, members, team, products] = await Promise.all([
+    const [who, got, routes, review, members, team, products] = await Promise.all([
       me(), runAction<Venue & { items: VenueItem[] }>('stump.venues.manage', { action: 'get', venue_id: venueId }),
       runAction<RouteAnswer>('stump.venues.rules', { action: 'routes', venue_id: venueId }),
+      runAction<RuleReviewView>('stump.venues.rules', { action: 'review', venue_id: venueId }),
       runAction<Members>('stump.venues.members', { action: 'list', venue_id: venueId }),
       runAction<Team>('stump.team.manage', { action: 'list' }),
       runAction<{ items: ProductOption[] }>('stump.brand.manage', { action: 'product_list' }),
     ])
     const { items, ...venue } = got
-    return { who, venue: venue as Venue, items, routes, members, team, products: products.items }
+    return { who, venue: venue as Venue, items, routes, review, members, team, products: products.items }
   })
   const [editing, setEditing] = useState(false)
   const editor = data ? ['owner', 'admin', 'editor'].includes(data.who.person.role) : false
@@ -52,7 +54,8 @@ export function VenuePage({ venueId }: { venueId: string }) {
             open into one, in the order Rules, Routes, Members, Why it fits or About, then Products. */}
         <div className="st-columns">
           <div className="st-venue-main">
-            <RulesCard venue={venue} editor={editor} onSaved={changed} />
+            <RulesCard venue={venue} review={data.review} editor={editor} admin={['owner', 'admin'].includes(data.who.person.role)}
+              names={new Map(data.team.items.map(person => [person.id, person.display_name]))} onSaved={changed} />
             {venue.why ? null : <WhyCard venue={venue} />}
             <ProductsCard venue={venue} items={data.items} editor={editor} onChanged={changed} />
           </div>

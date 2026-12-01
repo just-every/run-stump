@@ -13,6 +13,7 @@
 const AI = 'https://ai.synthetic-stump.example'
 const X = 'https://api.x.com'
 const APPVIEW = 'https://public.api.bsky.app'
+const RULES = 'https://rules.synthetic-stump.example'
 const COMPANY = { id: '1500000000000000099', username: 'synthetic_company', name: 'Synthetic Company', public_metrics: { followers_count: 2400, following_count: 12, tweet_count: 40, listed_count: 1 } }
 const MEMBER = { id: '1600000000000000099', username: 'synthetic_member', name: 'Synthetic Member' }
 const posts = new Map()
@@ -75,6 +76,7 @@ export default {
     if (url.origin === AI) return ai(request, url)
     if (url.origin === X) return x(request, url)
     if (url.origin === APPVIEW) return appview(url)
+    if (url.origin === RULES && url.pathname === '/forum' && request.method === 'GET') return new Response('Only approved members may post.')
     return new Response('Not declared', { status: 404 })
   },
 }

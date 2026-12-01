@@ -2667,8 +2667,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 30 | 7 | 50 |
-| Target and push further | 11 | 42 | 77 | 130 |
-| All | 24 | 72 | 84 | 180 |
+| Target and push further | 12 | 42 | 76 | 130 |
+| All | 25 | 72 | 83 | 180 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2722,7 +2722,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-TRUTH-002` | Disclosure enforced | published | done | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A17 | |
 | `STUMP-TRUTH-003` | No features for platform-banned acts | published | partial | `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; `agent-surface.json`; held-out acceptance A18 | Launch plans (point 3) are not built, and the docs give each refusal's source without its read date (point 6). |
 | `STUMP-TRUTH-004` | Near-duplicate blocking | published | partial | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A18 | The labelled near-duplicate fixture and its measured rates in docs/measures.md (point 7) are not built. |
-| `STUMP-VENUE-005` | Rules freshness and change review | target | missing | | Not built: rule pages are not re-read or reviewed. |
+| `STUMP-VENUE-005` | Rules freshness and change review | target | done | `tests/stump/venues.test.mjs` "rule pages follow the company schedule and each observed change opens one editor review"; `agent-surface.json` journey step venue-rule-page. The fixture covers changes across rule sections, unchanged pages, overlapping polls, ordered editor reviews, the company schedule, failed checks, and warnings before ready. | |
 | `STUMP-VENUE-007` | Reception and venue history | target | partial | `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; held-out acceptance A15 | A venue's history lists its posts and removals (part of point 3). Moderator warnings, lowering fit and holding a warned venue's items (points 1, 2 and 4) are not built. |
 | `STUMP-BRAND-005` | Media library with rights and alt text | target | partial | `tests/stump/drafting.test.mjs` "an avoided word and an image without alt text keep an item from ready, each named, until they are fixed"; held-out acceptance A10; `src/stump/tools/items.ts` | No media library: rights and recorded permission (point 3 and the rights in point 1) and where each image was used (point 4) are not built; the size refusal (point 5) is built and not proven. |
 | `STUMP-BRAND-006` | AI-made images and short video | target | missing | | Not built: no AI-made images or video. |

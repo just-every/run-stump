@@ -17,6 +17,7 @@ import { personDoorResponse } from './stump/http/routes.ts'
 import { readCapped } from './stump/http/body.ts'
 import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
+import { pollDueRulePages } from './stump/venues/review.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
 
@@ -51,7 +52,10 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     finally {
       // Hand-offs never wait in silence: review dates, rule changes and lapses (src/stump/handoffs/lapse.ts).
       try { await tickHandoffs(runtimeBindings(env), controller.scheduledTime) }
-      finally { await pollDueWatches(runtimeBindings(env), controller.scheduledTime) }
+      finally {
+        try { await pollDueWatches(runtimeBindings(env), controller.scheduledTime) }
+        finally { await pollDueRulePages(runtimeBindings(env), controller.scheduledTime) }
+      }
     }
   },
   async fetch(request, env, execution) {

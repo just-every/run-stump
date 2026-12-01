@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 import { runAction } from '../../ui/api.ts'
 import { Disc, Outcome, sourceName, useRun, SelectField } from '../../ui/kit.tsx'
+import { RuleReview, type RuleReviewView } from './RuleReview.tsx'
 import { readOn } from './labels.ts'
 import type { Rule, RuleKey, Venue } from './types.ts'
 
@@ -37,7 +38,9 @@ export function threadWords(rule: Pick<Rule, 'detail' | 'thread_url'>): string {
 const key = () => crypto.randomUUID()
 
 /** A venue's six rules, each with its source and read date; each value edits in place and saves as you go (STUMP-VENUE-002.5). */
-export function RulesCard({ venue, editor, onSaved }: { venue: Venue; editor: boolean; onSaved(): void }) {
+export function RulesCard({ venue, review, editor, admin, names, onSaved }: {
+  venue: Venue; review: RuleReviewView; editor: boolean; admin: boolean; names: Map<string, string>; onSaved(): void
+}) {
   const [editing, setEditing] = useState<RuleKey | null>(null)
   return <section className="st-card" aria-labelledby="rules-title">
     <h2 className="st-panel-title" id="rules-title"><Disc icon="list" />Rules</h2>
@@ -58,11 +61,14 @@ export function RulesCard({ venue, editor, onSaved }: { venue: Venue; editor: bo
           </span>
           <span className="st-rule-source">{rule ? rule.sourced
             ? <><a href={rule.source_url!} target="_blank" rel="noreferrer noopener">{sourceName(rule.source_url!)} ↗</a> · read {readOn(rule.read_at)}</>
-            : <span className="st-chip held">unsourced</span> : null}</span>
+            : <span className="st-chip held">unsourced</span> : null}
+            {review.stale_rules.includes(name) ? <> <span className="st-chip held">stale</span></> : null}
+          </span>
         </div>
         {editing === name ? <RuleEditor venue={venue} name={name} rule={rule} onSaved={onSaved} onClose={() => setEditing(null)} /> : null}
       </div>
     })}
+    <RuleReview venue={venue} review={review} editor={editor} admin={admin} names={names} onSaved={onSaved} />
   </section>
 }
 
