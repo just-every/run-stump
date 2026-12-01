@@ -48,14 +48,15 @@ export const stackTools: StumpTool[] = [{
         const signupGoal = (args.signup_goal as string | undefined)?.trim()
         if ((secret && /\s/.test(secret)) || (which === 'orbit' && (!secret || secret.length < 32))) refuse('invalid_arguments', { field: 'secret', reason: which === 'orbit' ? 'Orbit signal secrets are at least 32 characters.' : 'Use the site\'s annotation secret exactly as Vane showed it.' })
         if (which === 'orbit' && (statsKey || args.signup_goal !== undefined)) refuse('invalid_arguments', { field: 'seed', reason: 'Stats keys and signup goals belong to Vane.' })
-        if (which === 'vane' && !secret && !statsKey) refuse('invalid_arguments', { field: 'stats_key', reason: 'Enter a Vane Stats API key or annotation secret.' })
         if (statsKey && /\s/.test(statsKey)) refuse('invalid_arguments', { field: 'stats_key', reason: 'Use the site\'s Stats API key as Vane showed it.' })
         if (args.signup_goal !== undefined && (!signupGoal || /[\u0000-\u001f\u007f]/.test(signupGoal))) refuse('invalid_arguments', { field: 'signup_goal', reason: 'Enter the signup goal as it appears in Vane.' })
+        if (!secret && !statsKey && !signupGoal) refuse('invalid_arguments', { field: 'stats_key', reason: 'Enter a Vane Stats API key or annotation secret.' })
         let connection
         try { connection = await saveConnection(ctx.env, { seed: which, origin, id, secret, statsKey, signupGoal, by: ctx.person.id, now: ctx.now() }) } catch (error) {
           if (error instanceof SealError) refuse('installation_key_missing', { reason: error.message })
           throw error
         }
+        if (!connection) refuse('invalid_arguments', { field: 'stats_key', reason: 'Enter a Stats API key or annotation secret for this Vane site.' })
         ctx.emit('stack.connected', `stump://stack/${which}`, { seed: which })
         return connection
       },

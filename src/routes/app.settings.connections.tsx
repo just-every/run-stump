@@ -89,9 +89,10 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
           <label className="st-field">Signup goal<input name="signup_goal" required maxLength={100} defaultValue={connection?.signup_goal ?? 'signup'} autoComplete="off" /></label>
         </> : null}
       </div>
+      {editing && connection?.stats_key_set ? <p className="st-meta">You can change the signup goal without re-entering the Stats API key for this site.</p> : null}
       <Outcome message={message} />
       <div className="st-actions">
-        <button className="st-button primary" type="submit" disabled={busy}>Connect {NAMES[seed]}</button>
+        <button className="st-button primary" type="submit" disabled={busy}>{editing ? 'Save changes' : `Connect ${NAMES[seed]}`}</button>
         {editing ? <button className="st-button" type="button" onClick={() => setEditing(false)}>Cancel</button> : null}
       </div>
     </form> : <Outcome message={message} />}
