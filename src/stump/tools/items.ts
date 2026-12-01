@@ -67,7 +67,8 @@ async function resumable(ctx: ActionContext, args: Args): Promise<{ row: FullIte
   return { row, plan: null }
 }
 
-interface MasterPlan { plans: Plan[]; held: Array<{ item_id: string; reason: string; flag?: unknown; fields?: Record<string, unknown> }> }
+interface MasterHold { item_id: string; reason: string; flag?: unknown; fields?: Record<string, unknown> }
+interface MasterPlan { plans: Plan[]; held: MasterHold[] }
 
 /** Each variant of a master: checked on its own; one that fails a check holds alone (STUMP-DRAFT-010.6). */
 async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
@@ -88,6 +89,21 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
     }
   }
   return { plans, held }
+}
+
+async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: MasterHold) {
+  const reason = typeof hold.fields?.reason === 'string' ? hold.fields.reason : hold.reason
+  const next = typeof hold.fields?.next_open_at === 'string' ? hold.fields.next_open_at : null
+  const value = JSON.stringify({ owner_id: ctx.person.id, reason, next_attempt_at: next,
+    kind: hold.reason === 'shared_limit' ? 'shared_limit' : 'check',
+    ...(hold.flag ? { flag: hold.flag } : {}), ...(hold.fields ? { fields: hold.fields } : {}) })
+  const where = { sql: 'scheduled_at IS ? AND account_id IS ?', values: [row.scheduled_at, row.account_id] }
+  if (row.state === 'held') {
+    await ctx.db.prepare('UPDATE stump_items SET hold=?,updated_at=? WHERE id=? AND state=? AND revision=? AND ' + where.sql)
+      .bind(value, ctx.now(), row.id, row.state, row.revision, ...where.values).run()
+  } else if (SCHEDULABLE.includes(row.state)) {
+    await ctx.db.batch(moveItem(mover(ctx), row, 'held', `held: ${reason}`, { hold: value }, { revision: row.revision, where }))
+  }
 }
 
 /**
@@ -201,15 +217,23 @@ export const itemTools: StumpTool[] = [{
       async summary(args, ctx) { return summary((await masterPlan(ctx, args)).plans, 'Schedule every variant') },
       target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
       async run(args, ctx) {
-        const plan = await masterPlan(ctx, args), now = ctx.now()
+        const plan = await masterPlan(ctx, args)
         for (const hold of plan.held) {
-          const row = (await readItem(ctx.db, hold.item_id))!
-          const value = JSON.stringify({ owner_id: ctx.person.id, reason: hold.reason, next_attempt_at: null, kind: 'check', ...(hold.flag ? { flag: hold.flag } : {}), ...(hold.fields ? { fields: hold.fields } : {}) })
-          if (row.state === 'held') await ctx.db.prepare('UPDATE stump_items SET hold=?,updated_at=? WHERE id=?').bind(value, now, row.id).run()
-          else await ctx.db.batch(moveItem(mover(ctx), row, 'held', `held: ${hold.reason}`, { hold: value }))
+          const row = await readItem(ctx.db, hold.item_id)
+          if (row) await holdMasterVariant(ctx, row, hold)
         }
         const scheduled = []
-        for (const variant of plan.plans) scheduled.push(await commit(ctx, variant))
+        for (const variant of plan.plans) {
+          try {
+            scheduled.push(await commit(ctx, variant))
+          } catch (error) {
+            // A sibling variant or another request can take the last place before this write.
+            if (!(error instanceof ToolRefusal) || error.code !== 'shared_limit') throw error
+            const hold = { item_id: variant.item.id, reason: error.code, fields: error.details }
+            await holdMasterVariant(ctx, variant.item, hold)
+            plan.held.push(hold)
+          }
+        }
         return { master_id: String(args.master_id), scheduled, held: plan.held.map(hold => ({ item_id: hold.item_id, reason: hold.reason, ...(hold.flag ? { flag: hold.flag } : {}) })) }
       },
     },

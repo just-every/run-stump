@@ -80,6 +80,35 @@ test('the calendar action applies date bounds and combined filters inside the si
   const placed = await read('owner', { venue_id: f.venue.id })
   assert.equal(placed.filter(item => item.at === iso(openWeek)).length, 1)
   assert.equal(placed.find(item => item.at !== iso(openWeek)).at, iso(moves[0].status === 200 ? f.blocked : f.original))
+  const winner = moves[0].status === 200 ? [f.moved, 'field-account', f.original] : [f.reserved, 'weather-account', f.blocked]
+  const stale = await app.action('owner', scheduler, {
+    action: 'schedule', item_id: winner[0], account_id: winner[1], at: iso(openWeek + DAY), previous_at: iso(winner[2]),
+  })
+  assert.equal(stale.body.code, 'conflict')
+  assert.deepEqual(await read('owner', { venue_id: f.venue.id }), placed)
+})
+
+test('a master schedules the variant with a venue place and reports the variant it holds', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  const f = await seed(app)
+  await f.act('stump.venues.rules', { action: 'set', venue_id: f.venue.id, rules: { posting: { value: 'api' } } })
+  const account_ids = ['field-account', 'weather-account']
+  const { master, variants } = await f.act('stump.drafts.write', {
+    action: 'master', text: 'A new collection opens today.', account_ids,
+    venues: account_ids.map(account_id => ({ account_id, venue_id: f.venue.id })),
+  })
+  const at = iso(f.blocked + 7 * DAY)
+  const result = await f.act(scheduler, { action: 'schedule_master', master_id: master.id, at })
+  assert.equal(result.scheduled.length, 1)
+  assert.equal(result.scheduled[0].scheduled_at, at)
+  assert.equal(result.held.length, 1)
+  assert.equal(result.held[0].reason, 'shared_limit')
+  assert.deepEqual([result.scheduled[0].id, result.held[0].item_id].sort(), variants.map(item => item.id).sort())
+  const held = await f.act('stump.drafts.revise', { action: 'get', item_id: result.held[0].item_id })
+  assert.equal(held.state, 'held')
+  assert.equal(held.hold.fields.rule, 'shared_limit')
+  assert.equal(held.hold.next_attempt_at, day(f.blocked + 13 * DAY) + 'T00:00:00.000Z')
 })
 
 for (const width of [1440, 390]) {
@@ -170,7 +199,8 @@ for (const width of [1440, 390]) {
     }
     const before = await state()
     await move(f.blocked)
-    const limitMessage = 'Weekly forum takes 1 post a week from the whole company, and this week is full.'
+    const nextOpening = new Intl.DateTimeFormat('en-US', { dateStyle: 'medium', timeZone: 'UTC' }).format(f.blocked + 6 * DAY)
+    const limitMessage = `Weekly forum takes 1 post a week from the whole company, and this week is full. Next opening is ${nextOpening} at 12:00 AM UTC.`
     await expect(page.getByText(limitMessage, { exact: true })).toBeVisible()
     assert.deepEqual(await state(), before)
     await expect(target(f.original).locator(`[data-calendar-entry="${keys.moved}"]`)).toBeVisible()

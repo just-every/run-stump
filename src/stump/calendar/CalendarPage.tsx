@@ -1,5 +1,5 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
-import { runAction } from '../ui/api.ts'
+import { ActionError, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Outcome, Parts, SelectField, useLoaded, useRun } from '../ui/kit.tsx'
 import { periodOf } from '../venues/period.ts'
@@ -107,6 +107,7 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
   const { data, error, refresh } = useLoaded(() => loadRange(dateOf(start), dateOf(end)))
   const { busy, message, run } = useRun()
   const [editing, setEditing] = useState<CalendarEntry | null>(null)
+  const [nextOpen, setNextOpen] = useState<string | null>(null)
   const items = data ?? []
   const shown = items.filter(item => FILTER_FIELDS.every(field => !filters[field] || item[field] === filters[field]))
   const days = Array.from({ length: (end - start) / DAY }, (_, index) => start + index * DAY)
@@ -116,10 +117,15 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
   async function move(entry: CalendarEntry, at: string) {
     if (!entry.can_reschedule || busy) return
     if (Date.parse(at) === Date.parse(entry.at)) { setEditing(null); return }
+    setNextOpen(null)
     await run(async () => {
       const { item } = await runAction<{ item: { state: string } }>('stump.items.schedule', {
         action: 'schedule', item_id: entry.id, account_id: entry.account_id, at,
         previous_at: entry.at, expected_revision: entry.revision,
+      }).catch(error => {
+        if (error instanceof ActionError && error.code === 'shared_limit' && typeof error.fields.next_open_at === 'string')
+          setNextOpen(error.fields.next_open_at)
+        throw error
       })
       setEditing(null)
       await refresh()
@@ -147,7 +153,9 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
     </div>
     <div className="st-calendar-info">
       <span className="st-meta"><Icon name="clock" /> Times in UTC</span>
-      <Outcome message={message} />
+      <Outcome message={message && nextOpen ? {
+        ...message, text: `${message.text} Next opening is ${weekName.format(Date.parse(nextOpen))} at ${time.format(Date.parse(nextOpen))} UTC.`,
+      } : message} />
     </div>
     {editing ? <form key={entryKey(editing)} className="st-panel st-calendar-edit" aria-label="Reschedule item" onSubmit={submit}>
       <h3>{editing.text?.trim() || 'Reschedule item'}</h3>

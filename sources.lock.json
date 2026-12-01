@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "549f425801126d9a8793c29ef6bcc77512c1b2b655c2dcc7c9b5be806276a1da",
+      "sha256": "471103818978796a4cba253a6a69f9fa6382b5b00b9ff00fc10fcb22d8561899",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "096e755c8c06ededa018ed9720b2d3f0348d1234bf2a080fe50555317201be7d",
+      "sha256": "d217ebc69d6373cfe061a4d7419c2924c48577465d2c59b59c74eb5f93a84989",
       "executable": false
     },
     "deploy-demo.json": {
@@ -3758,7 +3758,7 @@
       "executable": false
     },
     "src/stump/calendar/CalendarPage.tsx": {
-      "sha256": "49ba6e45f663d065cbf72a5d516159ed72ed3bedaade72540fc9c7d2502a78a0",
+      "sha256": "9a3e06549b9f76f8daae1d8334f949bddeeee4f58a819286f5975ab9b3074fcd",
       "executable": false
     },
     "src/stump/calendar/range.ts": {
@@ -4670,7 +4670,7 @@
       "executable": false
     },
     "src/stump/tools/items.ts": {
-      "sha256": "da1b6c30dc75fb89f5d0b2202fd1310c044f9b364ac9aa985341feb2687cc382",
+      "sha256": "2b5868c9437b083cfe3cf647bc4c59d9ac31c3f5501f916617d16c3755f6e861",
       "executable": false
     },
     "src/stump/tools/ledger.ts": {
@@ -4914,11 +4914,11 @@
       "executable": false
     },
     "tests/stump/calendar.test.mjs": {
-      "sha256": "d4abcbcb6bcfa2576607d45b469e638816440c687b399be0c8becfeefb7cf3ad",
+      "sha256": "b15011bedc153b9a015d087a2344bd17de27d7cde5e6bd840032686c83eccab7",
       "executable": false
     },
     "tests/stump/data.test.mjs": {
-      "sha256": "3ea8848c2e27a02fd9d88c1c46cb6cf1eeec1260b2087c62d497cd7848283e59",
+      "sha256": "dd1666728e13809d9190d0f38352e4f9374ad312620947b157bfe9042ceb7ab5",
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {

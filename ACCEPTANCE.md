@@ -611,7 +611,7 @@ Core · published · **done** · From new · Rules D-3
 6. A variant that fails a check holds with its flag, and the other variants are scheduled.
 7. Each variant reads back from its network with the text its preview showed.
 
-**Evidence.** `agent-surface.json` journey steps x-master, x-master-schedule; held-out acceptance A12
+**Evidence.** `agent-surface.json` journey steps x-master, x-master-schedule; `tests/stump/calendar.test.mjs` proves a variant that loses the last venue place holds while another schedules; held-out acceptance A12
 **Gap.** None.
 
 #### STUMP-DRAFT-001 — Formats and network limits
@@ -706,8 +706,8 @@ Core · published · **partial** · From new · Register R-11, R-12
 4. Dragging an item to an allowed time reschedules it and records the change.
 5. Rescheduling from an item's date and time fields, without dragging, runs the same checks and gives the same result as a drag.
 
-**Evidence.** `tests/stump/calendar.test.mjs` covers view agreement, all five filters, shared-limit refusal, persistent rescheduling and schedule history at 1440 and 390.
-**Gap.** Exact-candidate Verify judgement with failing-mutation evidence is pending.
+**Evidence.** `tests/stump/calendar.test.mjs` covers view agreement, all five filters, shared-limit refusal with the next open time, persistent rescheduling and schedule history at 1440 and 390, plus stale and competing moves through the person door.
+**Gap.** Exact-candidate Fleet Verify judgement is pending.
 
 #### STUMP-PLAN-002 — Posting slots and good times
 
