@@ -1594,7 +1594,7 @@ Core · target · **done** · From new · Rules D-7
 4. A rate-limit response is honoured, and the watch shows when it will poll next.
 5. A category that needs sign-in is never read, and the watch says so.
 
-**Evidence.** `tests/stump/watches.test.mjs` "public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required". RER Verify passed at commit 7785aa93815c8f326a2db741633a9c1d8afa6c24. The journey failed with each deliberate change to a post link, category filter, tag filter, term filter, deduplication key, retry wait and private-category check.
+**Evidence.** `tests/stump/watches.test.mjs` "public Discourse watches match topics and posts, deduplicate by post ID, wait for the forum and show when sign-in is required". The fixture covers empty searches, clipped search blurbs, tag slugs and nested public categories.
 **Gap.** None.
 
 #### STUMP-WATCH-018 — Web and news search

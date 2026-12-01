@@ -169,11 +169,19 @@ test('public Discourse watches match topics and posts, deduplicate by post ID, w
   const searched = forum.state.requests.find(request => request.path === '/search.json')
   assert.match(searched.query, /"orbit crm".*category:1.*tags:integrations/i)
 
+  assert.ok(forum.state.requests.some(request => request.path === '/t/30/posts.json'), 'search checks the full text when the blurb is clipped')
+  const empty = await create({ name: 'Discourse watch without a match', terms: { all: ['no-such-match'] }, sources: [source] })
+  assert.equal(empty.last_error, null, 'Discourse omits topics from an empty search result')
+  assert.equal(empty.poll.sources[0].status, 'ok')
+  assert.equal((await read(empty.id)).total, 0)
+
+  const browseStart = forum.state.requests.length
   const browse = await manage({ action: 'create', name: 'Latest Discourse topics', terms: { none: ['hiring'] }, sources: [{ ...source, category: '1' }] })
   assert.equal(browse.last_error, null)
   assert.deepEqual((await read(browse.id)).items.map(item => item.author).sort(), ['michelle', 'off-topic', 'sam'])
-  assert.ok(forum.state.requests.some(request => request.path === '/c/support/1/l/latest.json'))
-  assert.ok(forum.state.requests.some(request => request.path === '/t/30/posts.json'))
+  const browsePaths = forum.state.requests.slice(browseStart).map(request => request.path)
+  assert.ok(browsePaths.includes('/c/community/support/1/l/latest.json'), 'a subcategory uses its full path')
+  assert.ok(browsePaths.includes('/t/30/posts.json'))
   assert.ok(!forum.state.requests.some(request => /^\/t\/(31|32|34)\.json$/.test(request.path)), 'filtered topics are never opened')
 
   const listening = await app.request('owner', `/app/listening?watch=${watch.id}`)

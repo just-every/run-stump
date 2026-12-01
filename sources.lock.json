@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1df5ebd82cff30d985ee56fdc13c941577d5f00d6b0476b1003bdb75c9b620c3",
+      "sha256": "03877aa739e5f615d07f2c9e0116c93c16413141d6ee9a20b8cb2997506b2f86",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "4e64b163a1aa098f034dfbf1fb82e7eaff5751870c59c7ac9fb185983ca735ee",
+      "sha256": "041378f16143ca4087b7c119ae78112f5f0e4abfb676a5a52f60cfca9f4d2e44",
       "executable": false
     },
     "deploy-demo.json": {
@@ -4154,7 +4154,7 @@
       "executable": false
     },
     "src/stump/lib/discovery/discourse.ts": {
-      "sha256": "ad28d83e258c979e0bb2a1c0b20f95a0d78ba3a3e917078a8ea804b56da28447",
+      "sha256": "77c8a7ae141f830af7cfd74afdaff1dbd8461bb561900511ff6135ef46df352c",
       "executable": false
     },
     "src/stump/lib/discovery/errors.ts": {
@@ -4910,7 +4910,7 @@
       "executable": false
     },
     "tests/stump/discourse-edge.mjs": {
-      "sha256": "1d0b619322a1bf01a5eb3d831e12bef28b03a476ff96a35c268c277e943755aa",
+      "sha256": "f315db676f3860f5a8b794f5610d208b1cfe1a14c591d7591f8257831a2f387f",
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {
@@ -4958,7 +4958,7 @@
       "executable": false
     },
     "tests/stump/watches.test.mjs": {
-      "sha256": "7ffa6382046ad3fc7ce21ccbeb7717b074e90c97dccac23d860e2805fc1534a5",
+      "sha256": "89eccd6dd5212ea477e6d1ea707798e24e5186d4d5e68572dea3e37af966bd4b",
       "executable": false
     },
     "tsconfig.json": {

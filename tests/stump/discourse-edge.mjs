@@ -3,12 +3,14 @@ export function discourseEdge() {
   const url = 'https://forum.example.test'
   const at = new Date(Date.now() - 60_000).toISOString()
   const categories = [
-    { id: 1, slug: 'support', name: 'Support', read_restricted: false },
+    { id: 4, slug: 'community', name: 'Community', read_restricted: false, subcategory_list: [
+      { id: 1, slug: 'support', name: 'Support', read_restricted: false },
+    ] },
     { id: 2, slug: 'lounge', name: 'Lounge', read_restricted: false },
     { id: 3, slug: 'team-only', name: 'Team only', read_restricted: true },
   ]
   const topics = [
-    { id: 30, slug: 'crm-setup', title: 'CRM setup', category_id: 1, tags: [{ id: 1, name: 'integrations' }] },
+    { id: 30, slug: 'crm-setup', title: 'CRM setup', category_id: 1, tags: [{ id: 1, name: 'Integrations & setup', slug: 'integrations' }] },
     { id: 31, slug: 'crm-chat', title: 'CRM in the lounge', category_id: 2, tags: ['integrations'] },
     { id: 32, slug: 'crm-sales', title: 'CRM sales', category_id: 1, tags: ['sales'] },
     { id: 33, slug: 'summer-plans', title: 'Summer plans', category_id: 1, tags: ['integrations'] },
@@ -34,10 +36,17 @@ export function discourseEdge() {
     if (address.pathname === '/categories.json') return Response.json({ category_list: { categories } })
     if (address.pathname === '/search.json') {
       if (state.retryAfter) return Response.json({ error_type: 'rate_limit' }, { status: 429, headers: { 'retry-after': state.retryAfter } })
+      if (address.searchParams.get('q').startsWith('no-such-match ')) {
+        return Response.json({ posts: [], users: [], categories: [], tags: [], groups: [], grouped_search_result: {} })
+      }
       // Return extra hits so the test has to exercise Stump's own category, tag and term checks.
-      return Response.json({ topics, posts, grouped_search_result: { more_posts: false } })
+      const blurbs = new Map([[102, 'Here is what worked for us...'], [107, '<mark>Orbit CRM</mark> support&hellip;']])
+      return Response.json({ topics, posts: posts.map(item => ({ ...item, blurb: blurbs.get(item.id) ?? item.blurb })), grouped_search_result: { more_posts: false } })
     }
-    if (address.pathname === '/c/support/1/l/latest.json' || address.pathname === '/latest.json') {
+    if (address.pathname === '/c/support/1/l/latest.json') {
+      return new Response(null, { status: 301, headers: { location: '/c/community/support/1/l/latest.json' } })
+    }
+    if (address.pathname === '/c/community/support/1/l/latest.json' || address.pathname === '/latest.json') {
       return Response.json({ topic_list: { topics } })
     }
     if (address.pathname === '/t/30.json' || address.pathname === '/t/33.json') {

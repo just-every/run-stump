@@ -25,12 +25,13 @@ interface Category {
   read_restricted?: boolean
   subcategory_list?: Category[]
 }
+interface PublicCategory extends Category { path: string }
 interface Topic {
   id: number
   slug: string
   title: string
   category_id: number
-  tags?: Array<string | { name: string }>
+  tags?: Array<string | { name: string; slug?: string }>
   reply_count?: number
   like_count?: number
   archetype?: string
@@ -85,18 +86,26 @@ async function forumJson<T>(options: DiscourseOptions, path: string, params?: UR
   return data as T
 }
 
-function publicCategories(categories: Category[]): Category[] {
-  return categories.flatMap(category => category.read_restricted ? [] : [category, ...publicCategories(category.subcategory_list ?? [])])
+function publicCategories(categories: Category[], parentPath = ''): PublicCategory[] {
+  return categories.flatMap(category => {
+    if (category.read_restricted) return []
+    const path = parentPath + '/' + encodeURIComponent(category.slug)
+    return [{ ...category, path }, ...publicCategories(category.subcategory_list ?? [], path)]
+  })
 }
 
 function matchesTopic(topic: Topic, category: Category | undefined, tag: string | undefined): boolean {
   return Number.isSafeInteger(topic.id) && topic.id > 0 && topic.archetype !== 'private_message'
     && (!category || topic.category_id === category.id)
-    && (!tag || (topic.tags ?? []).some(value => (typeof value === 'string' ? value : value.name).toLowerCase() === tag))
+    && (!tag || (topic.tags ?? []).some(value => {
+      const names = typeof value === 'string' ? [value] : [value.name, value.slug]
+      return names.some(name => name?.toLowerCase() === tag)
+    }))
 }
 
 function toFinding(options: DiscourseOptions, post: Post, topic: Topic, category: Category): Finding | null {
   if (!Number.isSafeInteger(post.id) || post.id <= 0 || !Number.isSafeInteger(post.post_number) || post.post_number <= 0
+    || (post.topic_id !== undefined && post.topic_id !== topic.id)
     || post.hidden || post.deleted_at || !post.username || typeof topic.title !== 'string') return null
   const published = Date.parse(post.created_at)
   if (!Number.isFinite(published) || published < options.since) return null
@@ -115,21 +124,34 @@ function toFinding(options: DiscourseOptions, post: Post, topic: Topic, category
   }
 }
 
+async function readPosts(options: DiscourseOptions, topic: Topic, ids: number[]): Promise<Post[]> {
+  const params = new URLSearchParams(ids.map(id => ['post_ids[]', String(id)]))
+  const result = await forumJson<{ post_stream?: { posts: Post[] } }>(options, `/t/${topic.id}/posts.json`, params)
+  if (!Array.isArray(result.post_stream?.posts)) {
+    throw new SourceError('bad_response', 'discourse', 'Discourse did not return the requested posts')
+  }
+  const requested = new Set(ids)
+  return result.post_stream.posts.filter(post => requested.has(post.id))
+}
+
+function excerptIsIncomplete(post: Post): boolean {
+  return typeof post.cooked !== 'string' && (typeof post.blurb !== 'string' || /(?:\.\.\.|…)$/u.test(htmlToText(post.blurb)))
+}
+
 export async function pollDiscourse(options: DiscourseOptions): Promise<Results> {
   const listing = await forumJson<{ category_list?: { categories: Category[] } }>(options, '/categories.json', new URLSearchParams({ include_subcategories: 'true' }))
   if (!Array.isArray(listing.category_list?.categories)) {
     throw new SourceError('bad_response', 'discourse', 'The Discourse forum did not return a category list')
   }
-  const categories = publicCategories(listing.category_list.categories)
+  const byId = new Map(publicCategories(listing.category_list.categories).map(item => [item.id, item]))
   const wanted = options.category
-  let category: Category | undefined
+  let category: PublicCategory | undefined
   if (wanted) {
-    const candidates = categories.filter(item => String(item.id) === wanted || item.slug.toLowerCase() === wanted)
+    const candidates = [...byId.values()].filter(item => /^\d+$/.test(wanted) ? String(item.id) === wanted : item.slug.toLowerCase() === wanted)
     if (!candidates.length) throw signInRequired('This Discourse category is unavailable when signed out. Check its slug or ID. Private categories require sign-in')
     if (candidates.length > 1) throw new SourceError('invalid_request', 'discourse', 'More than one public Discourse category has this slug. Use its category ID')
     category = candidates[0]
   }
-  const byId = new Map(categories.map(item => [item.id, item]))
   const findings: Finding[] = []
   function add(post: Post, topic: Topic) {
     const place = byId.get(topic.category_id)
@@ -146,18 +168,32 @@ export async function pollDiscourse(options: DiscourseOptions): Promise<Results>
     for (const query of queries) {
       const q = [query, category && `category:${category.id}`, options.tag && `tags:${options.tag}`, `after:${after}`, 'order:latest'].filter(Boolean).join(' ')
       const result = await forumJson<{ posts?: Post[]; topics?: Topic[]; grouped_search_result?: { more_posts?: boolean } }>(options, '/search.json', new URLSearchParams({ q }))
-      if (!Array.isArray(result.posts) || !Array.isArray(result.topics)) {
+      if (!Array.isArray(result.posts) || (result.posts.length > 0 && !Array.isArray(result.topics))) {
         throw new SourceError('bad_response', 'discourse', 'Discourse search did not return posts and topics')
       }
-      const topics = new Map(result.topics.map(topic => [topic.id, topic]))
+      const topics = new Map((result.topics ?? []).map(topic => [topic.id, topic]))
+      const incomplete = new Map<Topic, number[]>()
       for (const post of result.posts) {
         const topic = topics.get(post.topic_id ?? 0)
-        if (topic) add(post, topic)
+        if (!topic || !byId.has(topic.category_id) || !matchesTopic(topic, category, options.tag)) continue
+        if (!excerptIsIncomplete(post)) {
+          add(post, topic)
+        } else if (Number.isSafeInteger(post.id) && post.id > 0) {
+          const ids = incomplete.get(topic) ?? []
+          ids.push(post.id)
+          incomplete.set(topic, ids)
+        }
+      }
+      // Search blurbs can omit both the matching terms and excluded terms. Screen the full post in that case.
+      for (const [topic, ids] of incomplete) {
+        for (let start = 0; start < ids.length; start += RECENT_POST_LIMIT) {
+          for (const post of await readPosts(options, topic, ids.slice(start, start + RECENT_POST_LIMIT))) add(post, topic)
+        }
       }
       truncated ||= result.grouped_search_result?.more_posts === true
     }
   } else {
-    const path = category ? `/c/${encodeURIComponent(category.slug)}/${category.id}/l/latest.json`
+    const path = category ? `/c${category.path}/${category.id}/l/latest.json`
       : options.tag ? `/tag/${encodeURIComponent(options.tag)}/l/latest.json` : '/latest.json'
     const latest = await forumJson<{ topic_list?: { topics: Topic[]; more_topics_url?: string } }>(options, path, options.tag && category ? new URLSearchParams({ tags: options.tag }) : undefined)
     if (!Array.isArray(latest.topic_list?.topics)) throw new SourceError('bad_response', 'discourse', 'Discourse did not return a latest topics list')
@@ -172,13 +208,7 @@ export async function pollDiscourse(options: DiscourseOptions): Promise<Results>
       const loaded = new Set(firstBatch.map(post => post.id))
       const stream = detail.post_stream.stream ?? []
       const recent = stream.slice(-RECENT_POST_LIMIT).filter(id => Number.isSafeInteger(id) && !loaded.has(id))
-      if (recent.length) {
-        const params = new URLSearchParams(recent.map(id => ['post_ids[]', String(id)]))
-        const result = await forumJson<{ post_stream?: { posts: Post[] } }>(options, `/t/${topic.id}/posts.json`, params)
-        if (!Array.isArray(result.post_stream?.posts)) throw new SourceError('bad_response', 'discourse', 'Discourse did not return recent posts for this topic')
-        const requested = new Set(recent)
-        for (const post of result.post_stream.posts) if (requested.has(post.id)) add(post, current)
-      }
+      if (recent.length) for (const post of await readPosts(options, current, recent)) add(post, current)
       truncated ||= stream.length > loaded.size + recent.length
     }
     truncated ||= topics.length > LATEST_TOPIC_LIMIT || !!latest.topic_list.more_topics_url
