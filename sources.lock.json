@@ -554,7 +554,7 @@
       "executable": false
     },
     "examples/atlas-robotics/atlas.patch": {
-      "sha256": "8b22ebeab9d625df38787f1ea6129c7ab0a79b729d1c4e25259425904ad23126",
+      "sha256": "9880cce8e3c1926d425510e31b1bba17aaaa21755cd2655c2d94c29945c09f4f",
       "executable": false
     },
     "examples/atlas-robotics/README.md": {
@@ -4590,7 +4590,7 @@
       "executable": false
     },
     "src/stump/README.md": {
-      "sha256": "7ddaeef8ca8bc15a241366d63b68d0602a5fae2b7a85aa670d56b9f2a5bc204a",
+      "sha256": "676699282668b3eadd2daf74cc1183d9e7f74cbd45698ce6478f3bb41bfd619d",
       "executable": false
     },
     "src/stump/stack/connections.ts": {

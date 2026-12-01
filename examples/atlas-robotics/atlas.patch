@@ -32,18 +32,19 @@ index 46bdfee..a58a5af 100644
    // The run site `rer deploy --site` publishes (deploy-site.json).
    runSite: `https://${site.domain}`,
 diff --git a/src/routes/app.compose.tsx b/src/routes/app.compose.tsx
-index 32fd6ed..a726edb 100644
+index 32fd6ed..4a79b79 100644
 --- a/src/routes/app.compose.tsx
 +++ b/src/routes/app.compose.tsx
-@@ -39,6 +39,7 @@ const blocking = (flags: Flag[]) => flags.filter(flag => flag.blocking)
+@@ -38,6 +38,8 @@ const blocking = (flags: Flag[]) => flags.filter(flag => flag.blocking)
+
  const graphemes = (value: string) => [...new Intl.Segmenter().segment(value)].length
 
- /** States in which a variant has left Compose, in the words its card shows. */
 +const DEFAULT_SCHEDULE_ZONE = 'Europe/Berlin'
++
+ /** States in which a variant has left Compose, in the words its card shows. */
  const GONE: Record<string, string> = { scheduled: 'Scheduled', posting: 'Posting', posted: 'Posted', partly_posted: 'Partly posted', uncertain: 'Sent, not confirmed', cancelled: 'Cancelled' }
  /** What already went out, for the bar: "Already posted", or "2 already scheduled or posted". */
- function goneWords(gone: Variant[]): string {
-@@ -100,8 +101,8 @@ function ComposePage() {
+@@ -100,8 +102,8 @@ function ComposePage() {
    // A draft that names no account yet (an agent's, say) goes out from the account the person picks here.
    const [postFrom, setPostFrom] = useState('')
    // When it goes out: a wall-clock time in the zone the person schedules in (zones.ts), next hour by default.
@@ -54,7 +55,7 @@ index 32fd6ed..a726edb 100644
    const [queueZones, setQueueZones] = useState<string[]>([])
    const zoneSet = useRef(false)
    function pickZone(next: string, remember = true) {
-@@ -377,7 +378,7 @@ function ComposePage() {
+@@ -377,7 +379,7 @@ function ComposePage() {
            : <button className="st-button ink" type="button" disabled={busy} onClick={() => void schedule('schedule_master')}>
              {alone ? 'Schedule' : held.length ? `Schedule ${variants.length - held.length} ${variants.length - held.length === 1 ? 'post' : 'posts'}` : 'Schedule all'} <Icon name="arrowRight" />
            </button>}
@@ -146,7 +147,7 @@ index a67a6f4..f291bf2 100644
      {field('competitors', 'Compared with', 'comma separated')}{field('words_use', 'Words to use', 'comma separated')}{field('words_avoid', 'Words to avoid', 'comma separated')}
      <button className="st-button primary" type="submit" disabled={busy || !form.name.trim()}>Add product</button>
 diff --git a/src/routes/app.setup.tsx b/src/routes/app.setup.tsx
-index c2e660f..2f1a2f2 100644
+index c2e660f..2c51aaf 100644
 --- a/src/routes/app.setup.tsx
 +++ b/src/routes/app.setup.tsx
 @@ -1,3 +1,4 @@
@@ -154,6 +155,15 @@ index c2e660f..2f1a2f2 100644
  import { createFileRoute } from '@tanstack/react-router'
  import { useState, type ReactNode } from 'react'
  import { HydrationUnit } from '../base/hydration/unit'
+@@ -9,7 +10,7 @@ import { Outcome, Saved, accountWord, useLoaded, useRun, useSaved } from '../stu
+ // /setup, Stump asks only what must be answered (L6): the company, its product,
+ // one account and the venues. The company site prefills the names (L5); every
+ // value stays editable and saves as you go.
+-export const Route = createFileRoute('/app/setup')({ head: () => ({ meta: [{ title: 'Set up Stump' }] }), component: SetupPage })
++export const Route = createFileRoute('/app/setup')({ head: () => ({ meta: [{ title: `Set up ${branding.name}` }] }), component: SetupPage })
+
+ const key = () => crypto.randomUUID()
+ interface Product { id: string; name: string; urls: string[] }
 @@ -82,9 +83,9 @@ function SetupPage() {
 
    return <HydrationUnit>
@@ -162,7 +172,7 @@ index c2e660f..2f1a2f2 100644
 +      <a className="st-setup-brand" href="/app"><img src="/brand/stump-mark.svg" alt="" width="40" height="40" />{branding.name}</a>
        <img className="st-setup-plate" src="/art/stump-small.webp" alt="" width="180" height="116" />
 -      <h1>Set up Stump</h1>
-+      <h1>Set up {branding.name}</h1>
++      <h1>{`Set up ${branding.name}`}</h1>
        <section className="st-setup-card" aria-label="Setup steps">
          <ol className="st-setup-steps">
            <li>
@@ -312,7 +322,7 @@ index 0000000..6aedaca
 +  assert.equal((await product({ action: 'product_list', product_query: 'tug' })).body.result.items[0].id, id)
 +})
 diff --git a/tests/stump/setup.test.mjs b/tests/stump/setup.test.mjs
-index 8af651b..daa64a0 100644
+index 8af651b..8ac49f8 100644
 --- a/tests/stump/setup.test.mjs
 +++ b/tests/stump/setup.test.mjs
 @@ -25,7 +25,7 @@ test('first-run setup goes on to Stump\'s steps, and the company site names the
@@ -320,7 +330,7 @@ index 8af651b..daa64a0 100644
    const page = await app.request('owner', '/app/setup')
    assert.equal(page.status, 200)
 -  assert.match(await page.text(), /Set up Stump/)
-+  assert.match(await page.text(), /Set up Atlas Robotics/)
++  assert.ok((await page.text()).includes('<h1>Set up Atlas Robotics</h1>'))
 
    // URL first: the site's own name prefills the company and the product; the owner saves them as they stand.
    const read = await app.action('owner', 'stump.brand.manage', { action: 'site_read', url: 'synthetic-stump-1.example' })
