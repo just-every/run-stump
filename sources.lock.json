@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "2147b3c9f2aed8e206a9ecfffb470a3fb5236944e314170edd0ab1d7f7d4e352",
+      "sha256": "b6b216747890b5f79167f46490b96974b438e642e47fd46cd8c17cd146f06754",
       "executable": false
     },
     "agent-surface.json": {
@@ -422,7 +422,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "122441ac8a98c8d714cc76bab79f2f27814eed7a501ad74f791233b0fbb21f71",
+      "sha256": "836eda06524afc2dd2885acc08a8f1309535e6eb1ff2a4d885d9509bd04cfdda",
       "executable": false
     },
     "deploy-demo.json": {
@@ -787,6 +787,10 @@
     },
     "migrations/core/0737_stump_business_retired.sql": {
       "sha256": "1bfc79bfe6432e03a4eba9843ab10fae6a501e7ac5b9fd98caf42054c9f36c0c",
+      "executable": false
+    },
+    "migrations/core/0738_stump_ledger_performance.sql": {
+      "sha256": "1facebe5b9054cfe3fc5b9f96cd882300703d2828c1fedc68079986b7d7d123c",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -4013,6 +4017,10 @@
       "sha256": "62178fb701346aa7505250dbce57493e523c8d546bec3669ec9de1afd0b70155",
       "executable": false
     },
+    "src/stump/ledger/performance.ts": {
+      "sha256": "3f593b685a5b1d78bf71b2f369b518f21f9759890ac162c05f7a459a76f90d38",
+      "executable": false
+    },
     "src/stump/ledger/query.ts": {
       "sha256": "6d8c54bc4c79bb3bbfbcff818c71fd8df02a5212bff565f1121ed422a64ce3bd",
       "executable": false
@@ -4914,7 +4922,11 @@
       "executable": false
     },
     "tests/stump/instance.mjs": {
-      "sha256": "49253f1e79e7828eee3bd4a307debcd74eb472173e507bbd11012ef1011c00f0",
+      "sha256": "d7ff8f99c338e20ec9f256e44b912010e5a25639f25795d7b7d236d624b49c0b",
+      "executable": false
+    },
+    "tests/stump/ledger-performance.test.mjs": {
+      "sha256": "90a8fe057b17c61aefffb1d94de2e6c3c6fa06973e9f88258efab8df7db1594b",
       "executable": false
     },
     "tests/stump/ledger-stack.test.mjs": {
@@ -4954,7 +4966,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "ccf6c46f11f2f779b719e1da534acf17fae6cf4a023f5cf094f2fdb5ef9f88b7",
+      "sha256": "175a9f9714dbf91caf57c0ba7a593e8cd883bd6e273b85250a1f24478f9928bd",
       "executable": false
     },
     "VERIFY-WORKFLOW.md": {
