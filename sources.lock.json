@@ -398,7 +398,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "cf11d1e484f62cf67108dee4f7b72de62af15e6609f7890f2d403f0c1b61c541",
+      "sha256": "ccc07d56a832251811f16f01683293184bc6a18d6b757174b020c4c22d70d7bb",
       "executable": false
     },
     "AGENTS.md": {
@@ -4902,7 +4902,7 @@
       "executable": false
     },
     "tests/agent/network.mjs": {
-      "sha256": "c047e8b180c641df709aa3fdb53689eb3140c3560c00da734dcfd54defdbfdb1",
+      "sha256": "883164c1c52908e85e5317e81cf1c1cddc3f849469c23d44c22aa313e48b95dc",
       "executable": false
     },
     "tests/runtime.mjs": {
