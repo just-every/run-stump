@@ -78,23 +78,26 @@ async function loadReview(ctx: ActionContext, args: Args) {
   return { item, accountId, path, review }
 }
 
-async function remainingPeople(ctx: ActionContext, step: SignoffStep, signed: string[]) {
-  return (await listPeople(ctx.db)).filter(person => person.status === 'active' && CONTRIBUTORS.includes(person.role)
-    && ('role' in step ? person.role === step.role : step.person_ids.includes(person.id)) && !signed.includes(person.id))
+async function waitingFor(ctx: ActionContext, step: SignoffStep, signed: string[]) {
+  const people = await listPeople(ctx.db)
+  const required = 'role' in step ? people.filter(person => person.role === step.role && person.status === 'active').map(person => person.id) : step.person_ids
+  const remaining = required.filter(id => !signed.includes(id))
+  const eligible = people.filter(person => remaining.includes(person.id) && person.status === 'active' && CONTRIBUTORS.includes(person.role))
+  return { remaining, eligible }
 }
 
 export async function reviewStatus(ctx: ActionContext, args: Args): Promise<SignoffStatus> {
   const { item, accountId, path, review } = await loadReview(ctx, args)
   const step = review && !review.comment ? path?.steps[review.next_step - 1] : null
-  const remaining = step ? await remainingPeople(ctx, step, JSON.parse(review!.signed_by) as string[]) : []
+  const waiting = step ? await waitingFor(ctx, step, JSON.parse(review!.signed_by) as string[]) : null
   const canAct = REVIEWABLE.includes(item.state)
   return {
     account_id: accountId, revision: item.revision, review_id: review?.id ?? null,
     state: !path ? 'off' : !review ? 'unsubmitted' : review.comment ? 'returned' : step ? 'pending' : 'approved',
     next_step: step ? review!.next_step : null, total_steps: path?.steps.length ?? 0,
-    remaining: remaining.map(person => person.display_name),
+    remaining: waiting?.eligible.map(person => person.display_name) ?? [],
     may_submit: !!path && !review && canAct && (item.person_id === ctx.person.id || ctx.person.role !== 'contributor'),
-    may_sign: canAct && remaining.some(person => person.id === ctx.person.id), comment: review?.comment ?? null,
+    may_sign: canAct && !!waiting?.eligible.some(person => person.id === ctx.person.id), comment: review?.comment ?? null,
   }
 }
 
@@ -145,8 +148,8 @@ export async function decideReview(ctx: ActionContext, args: Args) {
   const step = path.steps[review.next_step - 1]
   if (!step || review.next_step !== args.step) refuse('signoff_out_of_order', { item_id: item.id, next_step: step ? review.next_step : null, reason: 'Sign-off steps must be completed in order.' })
   const signed = JSON.parse(review.signed_by) as string[]
-  const remaining = await remainingPeople(ctx, step, signed)
-  if (!remaining.some(person => person.id === ctx.person.id)) refuse('signoff_out_of_order', {
+  const { remaining, eligible } = await waitingFor(ctx, step, signed)
+  if (!eligible.some(person => person.id === ctx.person.id)) refuse('signoff_out_of_order', {
     item_id: item.id, next_step: review.next_step, reason: 'A reviewer assigned to the current step must sign off.',
   })
   const comment = typeof args.comment === 'string' ? args.comment.trim() : null
@@ -154,9 +157,10 @@ export async function decideReview(ctx: ActionContext, args: Args) {
   const advanced = !comment && (step.mode === 'one' || remaining.length === 1)
   const [changed] = await ctx.db.batch([
     ctx.db.prepare(`UPDATE stump_item_signoff SET next_step=?,signed_by=?,comment=?
-      WHERE item_id=? AND id=? AND next_step=? AND signed_by=? AND comment IS NULL AND ${currentItem} AND ${currentPath}`)
+      WHERE item_id=? AND id=? AND next_step=? AND signed_by=? AND comment IS NULL AND ${currentItem} AND ${currentPath}
+      AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status='active' AND role=?)`)
       .bind(review.next_step + Number(advanced), JSON.stringify(advanced ? [] : [...signed, ctx.person.id]), comment,
-        item.id, review.id, review.next_step, review.signed_by, ...itemGuard(item), accountId, path.id),
+        item.id, review.id, review.next_step, review.signed_by, ...itemGuard(item), accountId, path.id, ctx.person.id, ctx.person.role),
     reviewHistory(ctx, item, comment ? `returned revision ${item.revision} for changes` : `signed off revision ${item.revision}, step ${review.next_step}`),
   ])
   if (!changed!.meta.changes) refuse('conflict', { reason: 'The review changed. Reload and try again.' })

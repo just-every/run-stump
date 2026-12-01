@@ -21,7 +21,13 @@ export interface DraftRow { key: string; name: string; meta: string; to: { maste
 
 /** A draft its check stops reads "Held", the word Today uses; one marked ready reads "Ready"; a plain draft says nothing (H16). */
 const held = (item: ItemRecord) => item.state === 'held' || (item.state === 'draft' && (item.flags as Array<{ blocking?: boolean }> | null ?? []).some(flag => flag.blocking))
-const stateWord = (items: ItemRecord[]) => items.some(held) ? 'Held' : items.every(item => item.state === 'ready') ? 'Ready' : null
+function stateWord(items: ItemRecord[]) {
+  if (items.some(item => item.signoff_state === 'returned')) return 'Changes requested'
+  if (items.some(item => item.signoff_state === 'pending')) return 'In review'
+  if (items.some(held)) return 'Held'
+  if (items.every(item => item.signoff_state === 'approved')) return 'Signed off'
+  return items.every(item => item.state === 'ready') ? 'Ready' : null
+}
 const ago = (iso: string | null, now: number) => {
   if (!iso) return ''
   const minutes = Math.round((now - Date.parse(iso)) / 60_000)

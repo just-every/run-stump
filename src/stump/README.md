@@ -12,6 +12,7 @@ and are never edited in place.
 | `http/` | The person door under `/app/api` and the `/app` document gate. |
 | `people/` | Roles, connections, invitations and the person behind a session. |
 | `items/` | The item state machine (`state.ts`) and the Pause fence. |
+| `signoff/` | Company account sign-off paths, review of one revision in Compose, and the scheduling and publishing checks. |
 | `publish/` | The scheduler tick, scheduling checks, queue slots and one publisher per network (Bluesky, Mastodon, X, LinkedIn). |
 | `accounts/` | Connected accounts and the company's network apps: consent, sealed credentials (`seal.ts`), refresh and disconnect. |
 | `ledger/` | Reading, searching, correcting and exporting ledger entries (`query.ts`, `correct.ts`, `csv.ts`); `record.ts` is the one writer of `stump_ledger` and `stump_ledger_versions`. |

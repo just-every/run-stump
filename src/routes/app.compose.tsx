@@ -284,8 +284,11 @@ function ComposePage() {
     return <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} claims={claimRanges(variant)}
       select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
       onSave={next => void saveVariant(variant, next)}>
-      {accountId && data?.canReview && !GONE[variant.state] ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision}
-        canMarkReady={!schedules && variant.state === 'draft' && !blocking(variant.flags).length} /> : null}
+      {({ open, onOpen, dirty }) => accountId && data?.canReview && !GONE[variant.state]
+        ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision} open={open} onOpen={onOpen}
+          editing={busy || dirty || !!preview && text !== preview.master.text} onReady={refresh}
+          canMarkReady={!schedules && variant.state === 'draft' && !blocking(variant.flags).length} />
+        : null}
     </VariantCard>
   })
 
@@ -385,8 +388,8 @@ function ComposePage() {
           : <button className="st-button ink" type="button" disabled={busy} onClick={() => void schedule('schedule_master')}>
             {alone ? 'Schedule' : held.length ? `Schedule ${variants.length - held.length} ${variants.length - held.length === 1 ? 'post' : 'posts'}` : 'Schedule all'} <Icon name="arrowRight" />
           </button>}
-        {schedules ? <WhenPicker value={when} zone={zone} zones={[...new Set([...queueZones, deviceZone(), ...US_ZONES.map(([id]) => id)])]} onChange={setWhen} onZone={pickZone} /> : null}
-        {held.length === variants.length || !schedules ? null : held.length
+        <WhenPicker value={when} zone={zone} zones={[...new Set([...queueZones, deviceZone(), ...US_ZONES.map(([id]) => id)])]} onChange={setWhen} onZone={pickZone} />
+        {held.length === variants.length ? null : held.length
           ? <span className="st-pill held">{held.length === 1 ? `${networkName(held[0]!.network)} variant holds alone` : `${held.length} variants hold`}</span>
           : <button className="st-button quiet" type="button" disabled={busy} onClick={() => void schedule('queue')}>Add to queue</button>}
       </div> : null}
@@ -395,7 +398,7 @@ function ComposePage() {
   </HydrationUnit>
 }
 
-function VariantCard({ variant, claims, select, onSelected, onSave, children }: { children?: ReactNode; variant: Variant; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void }) {
+function VariantCard({ variant, claims, select, onSelected, onSave, children }: { children?(input: { open: boolean; onOpen(): void; dirty: boolean }): ReactNode; variant: Variant; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void }) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
   const [open, setOpen] = useState(flags.length > 0 || !!GONE[variant.state])
@@ -432,7 +435,7 @@ function VariantCard({ variant, claims, select, onSelected, onSave, children }: 
         <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={!!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
     </div>
-    {children}
+    {children?.({ open, onOpen: () => setOpen(true), dirty: text !== (variant.sent_text ?? variant.text) })}
   </article>
 }
 

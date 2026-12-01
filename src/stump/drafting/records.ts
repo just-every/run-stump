@@ -62,6 +62,7 @@ export interface Flag { code: string; blocking: boolean; [fact: string]: unknown
 export const itemRecord = (row: Row) => ({
   id: String(row.id), format: row.format, network: row.network ?? null, account_id: row.account_id ?? null, venue_id: row.venue_id ?? null,
   person_id: row.person_id, product_id: row.product_id ?? null, master_id: row.master_id ?? null, state: row.state, revision: Number(row.revision),
+  ...(typeof row.signoff_state === 'string' ? { signoff_state: row.signoff_state } : {}),
   text: row.text ?? null, parts: parse(row.parts, null), flags: parse<Flag[]>(row.flags, []), routes: parse(row.routes, []),
   claims_used: parse<string[]>(row.claims_used, []), sources: parse(row.sources, []), ai: parse(row.ai, null), url: row.url ?? null,
   network_id: row.network_id ?? null, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone ?? null, hold: parse(row.hold, null),

@@ -144,7 +144,12 @@ export const draftTools: StumpTool[] = [{
         if (typeof args.q === 'string') { const has = (column: string) => `instr(lower(COALESCE(${column},'')),lower(?))>0`; filters.push(`(${has('text')} OR ${has('parts')} OR ${has('subject')})`); values.push(args.q, args.q, args.q) }
         if (ctx.person.role === 'poster') { filters.push('person_id=?'); values.push(ctx.person.id) }
         const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
-        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT * FROM stump_items${where} ORDER BY updated_at DESC,id LIMIT 200`).bind(...values), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
+        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*, (SELECT CASE
+          WHEN review.comment IS NOT NULL THEN 'returned'
+          WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
+          FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
+          WHERE review.item_id=i.id AND review.revision=i.revision) AS signoff_state
+          FROM stump_items i${where} ORDER BY updated_at DESC,id LIMIT 200`).bind(...values), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
         return { items: (rows!.results as Row[]).map(itemRecord), total: Number((total!.results as Row[])[0]?.n ?? 0) }
       },
     },

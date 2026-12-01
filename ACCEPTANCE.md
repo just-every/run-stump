@@ -2103,7 +2103,7 @@ Core · target · **partial** · From new · Cites BASE-ROLE-001
 6. Sending back with comments returns the item to its author.
 7. A contributor's submission enters the path that covers its account, and a contributor cannot schedule or publish.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "company account sign-off follows the ordered path for the exact draft revision through the app and MCP"; `agent-surface.json` journey steps signoff-get, signoff-set
+**Evidence.** `tests/stump/accounts.test.mjs` "company account sign-off follows the ordered path for the exact draft revision through the app and MCP"; `tests/stump/signoff.browser.mjs` owner settings and Compose; `agent-surface.json` journey steps signoff-get, signoff-set
 **Gap.** Setup and venue, campaign and role-based targeting still need implementation. Account isolation is tested on two X accounts.
 
 #### STUMP-TEAM-003 — Account delegation and per-account grants

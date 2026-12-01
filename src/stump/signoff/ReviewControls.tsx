@@ -5,7 +5,9 @@ import type { SignoffStatus } from './store.ts'
 
 const tool = 'stump.drafts.revise'
 
-export function ReviewControls({ itemId, accountId, revision, canMarkReady }: { itemId: string; accountId: string; revision: number; canMarkReady: boolean }) {
+export function ReviewControls({ itemId, accountId, revision, canMarkReady, open, onOpen, editing, onReady }: {
+  itemId: string; accountId: string; revision: number; canMarkReady: boolean; open: boolean; onOpen(): void; editing: boolean; onReady(): Promise<void>
+}) {
   const target = { item_id: itemId, account_id: accountId }
   const { data, error, refresh } = useLoaded(() => runAction<SignoffStatus>(tool, { action: 'review', ...target }))
   const { busy, message, run } = useRun()
@@ -22,7 +24,11 @@ export function ReviewControls({ itemId, accountId, revision, canMarkReady }: { 
     }), () => ({
       submit: 'Submitted for review.', sign_off: 'Sign-off recorded.', request_changes: 'Returned to the author.', mark_ready: 'Marked ready for an editor to schedule.',
     })[action])
-    if (result) { setReturning(false); setComment('') }
+    if (result) {
+      setReturning(false)
+      setComment('')
+      if (action === 'mark_ready') await onReady()
+    }
     await refresh()
   }
 
@@ -33,19 +39,20 @@ export function ReviewControls({ itemId, accountId, revision, canMarkReady }: { 
       ? `Waiting for ${status.remaining.join(', ')}` : 'No available reviewer'}</p> : null}
     {status?.state === 'approved' ? <p className="st-meta">Revision {revision} signed off.</p> : null}
     {status?.state === 'returned' ? <p className="st-note">Changes requested. {status.comment}</p> : null}
-    {status?.may_submit ? <button type="button" className="st-button outline" disabled={busy} onClick={() => void act('submit')}>Submit for review</button> : null}
-    {status?.state === 'off' && canMarkReady ? <button type="button" className="st-button outline" disabled={busy} onClick={() => void act('mark_ready')}>Mark ready</button> : null}
-    {status?.may_sign && !returning ? <div className="st-actions">
-      <button type="button" className="st-button primary" disabled={busy} onClick={() => void act('sign_off')}>Sign off revision {revision}</button>
-      <button type="button" className="st-button quiet" disabled={busy} onClick={() => setReturning(true)}>Request changes</button>
+    {status?.may_submit ? <button type="button" className="st-button outline" disabled={busy || editing} onClick={() => void act('submit')}>Submit for review</button> : null}
+    {status?.state === 'off' && canMarkReady ? <button type="button" className="st-button outline" disabled={busy || editing} onClick={() => void act('mark_ready')}>Mark ready</button> : null}
+    {status?.may_sign && !open ? <button type="button" className="st-button outline" onClick={onOpen}>Review revision {revision}</button> : null}
+    {status?.may_sign && open && !returning ? <div className="st-actions">
+      <button type="button" className="st-button primary" disabled={busy || editing} onClick={() => void act('sign_off')}>Sign off revision {revision}</button>
+      <button type="button" className="st-button quiet" disabled={busy || editing} onClick={() => setReturning(true)}>Request changes</button>
     </div> : null}
-    {status?.may_sign && returning ? <div>
+    {status?.may_sign && open && returning ? <div>
       <label className="st-field">Changes requested
         <textarea className="st-textarea" value={comment} onChange={event => setComment(event.target.value)} maxLength={2000} />
       </label>
       <div className="st-actions">
-        <button type="button" className="st-button outline" disabled={busy || !comment.trim()} onClick={() => void act('request_changes')}>Return to author</button>
-        <button type="button" className="st-button quiet" disabled={busy} onClick={() => setReturning(false)}>Cancel</button>
+        <button type="button" className="st-button outline" disabled={busy || editing || !comment.trim()} onClick={() => void act('request_changes')}>Return to author</button>
+        <button type="button" className="st-button quiet" disabled={busy || editing} onClick={() => setReturning(false)}>Cancel</button>
       </div>
     </div> : null}
     {message ? <Outcome message={message} /> : null}
