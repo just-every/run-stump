@@ -9,13 +9,18 @@ export type InboxQueue = typeof INBOX_QUEUES[number]
 
 const iso = (stamp: number | null) => stamp === null ? null : new Date(stamp).toISOString()
 
+function stateOf(row: InboxRow, now: number): Exclude<InboxQueue, 'mine'> {
+  if (row.done_at !== null) return 'done'
+  return row.snoozed_until !== null && row.snoozed_until > now ? 'snoozed' : 'active'
+}
+
 function triageView(row: InboxRow, now: number) {
-  const snoozed = row.snoozed_until !== null && row.snoozed_until > now
+  const state = stateOf(row, now)
   return {
-    state: row.done_at !== null ? 'done' as const : snoozed ? 'snoozed' as const : 'active' as const,
+    state,
     assignee_id: row.assignee_id,
     labels: JSON.parse(row.labels) as string[],
-    snoozed_until: snoozed ? iso(row.snoozed_until) : null,
+    snoozed_until: state === 'snoozed' ? iso(row.snoozed_until) : null,
     done_at: iso(row.done_at),
   }
 }
@@ -40,7 +45,7 @@ export async function listQueue(ctx: ActionContext, view: InboxQueue, accountId?
       SELECT * FROM visible i ORDER BY ${order}`).bind(...filterArgs, ...args, selectedId ?? ''),
     db.prepare(`SELECT MIN(i.snoozed_until) AS at ${from}${accountFilter} AND ${queues.snoozed}${view === 'mine' ? ' AND i.assignee_id=?' : ''}`)
       .bind(...filterArgs, now, ...(view === 'mine' ? [person.id] : [])),
-    db.prepare(`SELECT i.* ${from} AND i.assignee_id=? AND i.assignment_unread_at IS NOT NULL
+    db.prepare(`SELECT i.id,i.account_id,i.author_handle,i.text,i.assignment_unread_at ${from} AND i.assignee_id=? AND i.assignment_unread_at IS NOT NULL
       ORDER BY i.assignment_unread_at DESC,i.id DESC LIMIT 50`).bind(person.id),
     db.prepare('SELECT polled_at,last_error FROM stump_inbox_cursors WHERE account_id=?').bind(accountId ?? null),
   ])
@@ -58,10 +63,11 @@ export async function listQueue(ctx: ActionContext, view: InboxQueue, accountId?
   const items = new Map<string, InboxView>(hydrated.map(item => [item.id, item]))
   const last = cursor!.results[0] as { polled_at: number; last_error: string | null } | undefined
   const next = wake!.results[0] as { at: number | null } | undefined
+  const notices = unread!.results as unknown as Pick<InboxRow, 'id' | 'account_id' | 'author_handle' | 'text' | 'assignment_unread_at'>[]
   return {
     items: rows.map(row => ({ ...items.get(row.id)!, ...triageView(row, now) })),
-    notifications: (unread!.results as unknown as InboxRow[]).map(row => ({
-      inbox_item_id: row.id, account_id: row.account_id, author: row.author_handle, text: row.text, state: triageView(row, now).state,
+    notifications: notices.map(row => ({
+      inbox_item_id: row.id, account_id: row.account_id, author: row.author_handle, text: row.text,
       assigned_at: iso(row.assignment_unread_at),
     })),
     checked_at: new Date(now).toISOString(),
@@ -118,8 +124,8 @@ export async function changeTriage(ctx: ActionContext, itemId: string, change: C
     }
     case 'snooze': {
       const until = Date.parse(change.until)
-      if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,3})?)?(?:Z|[+-]\d{2}:\d{2})$/.test(change.until) || !Number.isFinite(until) || until <= now) {
-        refuse('invalid_arguments', { field: 'until', reason: 'Choose a snooze time in the future with a time zone.' })
+      if (!Number.isFinite(until) || until <= now) {
+        refuse('invalid_arguments', { field: 'until', reason: 'Choose a snooze time in the future.' })
       }
       row = await update(ctx, itemId, 'snoozed_until=?', [until], ' AND done_at IS NULL')
       if (!row) {
@@ -142,5 +148,5 @@ export async function changeTriage(ctx: ActionContext, itemId: string, change: C
 export async function acknowledgeAssignment(ctx: ActionContext, itemId: string) {
   const row = await update(ctx, itemId, 'assignment_unread_at=NULL', [], ' AND assignee_id=?', [ctx.person.id])
   if (!row) refuse('not_found', { inbox_item_id: itemId })
-  return { inbox_item_id: row.id }
+  return { inbox_item_id: row.id, state: stateOf(row, ctx.now()) }
 }

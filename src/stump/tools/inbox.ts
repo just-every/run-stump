@@ -111,7 +111,7 @@ export const inboxTools: StumpTool[] = [{
     },
     snooze: {
       ...triageWrite,
-      properties: { inbox_item_id: id, until: { type: 'string', minLength: 16, maxLength: 40 } }, required: ['inbox_item_id', 'until'],
+      properties: { inbox_item_id: id, until: { type: 'string', format: 'date-time', maxLength: 40 } }, required: ['inbox_item_id', 'until'],
       run: (args, ctx) => changeTriage(ctx, String(args.inbox_item_id), { action: 'snooze', until: String(args.until) }),
     },
     done: {

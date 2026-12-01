@@ -3566,7 +3566,7 @@
       "executable": false
     },
     "src/routes/app.inbox.tsx": {
-      "sha256": "0bca68ceac635a554c0d2b17d5e064dadc46094bc929feecf65425c019e2dfd2",
+      "sha256": "1ef6bcd8670359dd6e9bab4f6c8e9ffa10c59093e6f54c3126abdf28f0a1b5f6",
       "executable": false
     },
     "src/routes/app.index.tsx": {
@@ -4002,7 +4002,7 @@
       "executable": false
     },
     "src/stump/inbox/triage.ts": {
-      "sha256": "2103bd083f2111728add33d7b33322547b15ce694e735fd2249dbecd2fc0b4ca",
+      "sha256": "bf0ec944a29394c5ee52b79861d6feb00484f03b5824014c1acb2de16fa122f4",
       "executable": false
     },
     "src/stump/items/state.ts": {
@@ -4658,7 +4658,7 @@
       "executable": false
     },
     "src/stump/tools/inbox.ts": {
-      "sha256": "1d295937d9da2db31566a77035c81ad65d44d2a5957cbfb2445fffb877c2ed96",
+      "sha256": "9a0a32738b0205ba6171cf2adf6c50a2457f8e00e44f9a83c41ccf33fad789c1",
       "executable": false
     },
     "src/stump/tools/index.ts": {
@@ -4918,7 +4918,7 @@
       "executable": false
     },
     "tests/stump/inbox.test.mjs": {
-      "sha256": "5f637e0defcc98be0d7284815c8b6b89e6019d4a77316fd78de19bbf6692f8d1",
+      "sha256": "8e24749dc5d02ec40d18351d6c267b8cd02b692af59fc5f2e0778eb65c609cf1",
       "executable": false
     },
     "tests/stump/instance.mjs": {

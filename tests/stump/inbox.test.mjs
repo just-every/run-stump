@@ -215,7 +215,7 @@ test('an assignment reaches its teammate, labels persist, and snooze and Done co
   assert.equal(has(owners, item), false)
   assert.deepEqual(owners.notifications, [])
   assert.equal((await triage('owner', { action: 'acknowledge_assignment', ...itemArgs })).status, 404)
-  ok(await triage('editor', { action: 'acknowledge_assignment', ...itemArgs }))
+  assert.equal(ok(await triage('editor', { action: 'acknowledge_assignment', ...itemArgs })).state, 'active')
   ok(await triage('owner', assign))
   assert.deepEqual((await queue('editor', 'mine')).notifications, [])
 
@@ -228,6 +228,9 @@ test('an assignment reaches its teammate, labels persist, and snooze and Done co
   assert.equal(waiting.next_wake_at, wakeAt)
   assert.equal(has(await queue('owner'), item), false)
   assert.ok(has(await queue('editor', 'snoozed'), item))
+  ok(await triage('owner', { ...assign, assignee_id: null }))
+  ok(await triage('owner', assign))
+  assert.equal((await queue('editor', 'mine')).notifications.length, 1)
 
   clock = until - 1
   assert.equal(has(await queue('editor', 'mine'), item), false)
@@ -235,6 +238,7 @@ test('an assignment reaches its teammate, labels persist, and snooze and Done co
   assert.equal(has(await queue('editor', 'snoozed'), item), false)
   const returned = (await queue('editor', 'mine')).items.filter(row => row.id === item.id)
   assert.deepEqual(returned.map(row => [row.state, row.labels]), [['active', ['Support', 'Booking']]])
+  assert.equal(ok(await triage('editor', { action: 'acknowledge_assignment', ...itemArgs })).state, 'active')
   assert.equal((await triage('editor', { action: 'snooze', ...itemArgs, until: wakeAt })).status, 400)
 
   assert.equal(ok(await triage('editor', { action: 'done', ...itemArgs })).state, 'done')

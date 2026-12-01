@@ -64,7 +64,7 @@ function InboxPage() {
     return { who, accounts: accounts.items.filter(account => account.network === 'x'), teammates: teammates?.items ?? [] }
   })
   const accounts = context.data?.accounts ?? []
-  const account = accounts.find(item => item.id === search.account) ?? accounts[0] ?? null
+  const account = accounts.find(item => item.id === search.account) ?? accounts.find(item => item.state === 'connected') ?? accounts[0] ?? null
   const scopedAccount = view === 'active' ? account?.id : undefined
   const scope = `${view}:${scopedAccount ?? ''}`
   const inbox = useLoaded(async () => account ? {
@@ -72,13 +72,21 @@ function InboxPage() {
     queue: await runAction<QueueResult>(triageTool, { action: 'list', view, account_id: scopedAccount, inbox_item_id: search.item }),
   } : null)
   const refreshInbox = inbox.refresh
-  useEffect(() => { void refreshInbox() }, [scope, account?.id, search.item, refreshInbox])
+  const accountId = account?.id
+  useEffect(() => { void refreshInbox() }, [scope, accountId, search.item, refreshInbox])
   const queue = inbox.data?.scope === scope ? inbox.data.queue : null
   useEffect(() => {
-    const wake = queue?.next_wake_at ? Date.parse(queue.next_wake_at) - Date.parse(queue.checked_at) : Infinity
-    const timer = window.setTimeout(() => void refreshInbox(), Math.min(30_000, Math.max(50, wake)))
+    if (!accountId) return
+    const timer = window.setInterval(() => void refreshInbox(), 30_000)
+    return () => window.clearInterval(timer)
+  }, [accountId, refreshInbox])
+  useEffect(() => {
+    if (!queue?.next_wake_at || view === 'done') return
+    const wait = Date.parse(queue.next_wake_at) - Date.parse(queue.checked_at)
+    if (wait > 30_000) return
+    const timer = window.setTimeout(() => void refreshInbox(), Math.max(50, wait))
     return () => window.clearTimeout(timer)
-  }, [queue, refreshInbox, inbox.error])
+  }, [queue, view, refreshInbox])
   const { busy, message, run } = useRun()
   const mayAct = mayTriage(context.data?.who.person.role ?? 'viewer')
   const teammates = context.data?.teammates ?? []
@@ -97,9 +105,14 @@ function InboxPage() {
     return Boolean(result)
   }
 
-  function openAssignment(note: QueueResult['notifications'][number]) {
-    void navigate({ search: { account: note.account_id, item: note.inbox_item_id, view: note.state === 'active' ? 'mine' : note.state } })
-    void triage(note.inbox_item_id, 'acknowledge_assignment', {}, '')
+  async function openAssignment(note: QueueResult['notifications'][number]) {
+    const result = await run(() => runAction<{ state: QueueItem['state'] }>(triageTool, {
+      action: 'acknowledge_assignment', inbox_item_id: note.inbox_item_id, idempotency_key: key(),
+    }))
+    if (result) void navigate({ search: {
+      account: note.account_id, item: note.inbox_item_id, view: result.state === 'active' ? 'mine' : result.state,
+    } })
+    await refreshInbox()
   }
 
   async function poll() {
@@ -133,7 +146,7 @@ function InboxPage() {
         {queue?.notifications.length ? <details className="st-inbox-notices">
           <summary>New assignments ({queue.notifications.length})</summary>
           <ul>{queue.notifications.map(note => <li key={note.inbox_item_id}>
-            <button type="button" className="st-button quiet" disabled={busy} onClick={() => openAssignment(note)}>
+            <button type="button" className="st-button quiet" disabled={busy} onClick={() => void openAssignment(note)}>
               {handle(note.author)} · {shown(note.text).slice(0, 90)}
             </button>
           </li>)}</ul>
