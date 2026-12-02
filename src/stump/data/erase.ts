@@ -15,6 +15,8 @@ import { readAccount } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
+import { HOOTSUITE_NETWORKS, matchesHistoryRecord } from '../imports/hootsuite-identities.ts'
+import { eraseHootsuiteCustody, hootsuiteErasureScope, type HootsuiteScope } from '../imports/hootsuite-erasure.ts'
 import { eraseSproutCustody } from '../imports/sprout-erasure.ts'
 import { brand24FindingsByAuthor, eraseBrand24Custody } from '../imports/brand24-custody.ts'
 import { eraseIdeaSources } from '../ideas/erasure.ts'
@@ -33,7 +35,7 @@ const sql = (text: string, ...params: unknown[]): D1Sql => ({ sql: text, params 
 
 export type SubjectKind = 'journalist' | 'engager'
 /** Where a handle names a person: the networks Stump publishes to and the sources findings come from. */
-export const HANDLE_KEYS = ['x', 'bluesky', 'mastodon', 'linkedin', 'hn', 'rss', 'discourse', 'brand24'] as const
+export const HANDLE_KEYS = ['x', 'bluesky', 'mastodon', 'linkedin', 'facebook', 'instagram', 'hn', 'rss', 'discourse', 'brand24'] as const
 export type HandleKey = typeof HANDLE_KEYS[number]
 /** An engager's handles, each on its own network or source: erasing X's @alice never touches a different HN alice. */
 export type Handles = Partial<Record<HandleKey, string[]>>
@@ -146,6 +148,7 @@ export interface SentOffer { offer_id: string; seed: string; sent_at: string | n
 /** Every record the erasure touches, found before anything changes. */
 export interface Scope {
   subject: Subject
+  hootsuite?: HootsuiteScope
   contact: { id: string; name: string } | null
   pitches: string[]
   venues: string[]
@@ -188,6 +191,10 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
     names = entry => (entry.text !== null && named.test(entry.text)) || (entry.recipient !== null && (JSON.parse(entry.recipient) as { contact_id?: string }).contact_id === contact.id)
   } else {
     const handles = subject.handles
+    if (HOOTSUITE_NETWORKS.some(network => handles[network]?.length)) {
+      scope.hootsuite = await hootsuiteErasureScope(ctx, handles)
+      scope.other.hootsuite_history = scope.hootsuite.native.length
+    }
     // Each source's findings by their author on that source, each network's offers by the handle on that network.
     for (const [source, list] of Object.entries(handles)) {
       if (source === 'x' || source === 'linkedin') continue
@@ -267,7 +274,12 @@ function traceOf(scope: Scope): Trace {
   const handles = Object.values(scope.subject.handles).flat()
   const ids = [...scope.findings, ...scope.offers, ...scope.inbox.items, ...scope.inbox.offers]
   const forms = handles.flatMap(handle => { const at = handle.indexOf('@'); return at > 0 ? [handle, handle.slice(0, at)] : [handle] })
-  return { ids, words: handleWords(handles), tied: null, needles: [...new Set([...ids, ...forms].map(text => text.toLowerCase()))] }
+  const refs = scope.hootsuite?.refs
+  // Hootsuite IDs can be short numbers. Match them only in the labelled fields
+  // of a history record kept in an agent result.
+  return { ids, words: handleWords(handles), tied: null,
+    record: refs?.size ? row => matchesHistoryRecord(row, refs) : undefined,
+    needles: [...new Set([...ids, ...forms, ...(refs?.size ? ['"fields"'] : [])].map(text => text.toLowerCase()))] }
 }
 
 export async function erase(ctx: ActionContext, scope: Scope) {
@@ -328,6 +340,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   const attribution = (post: SproutPost, value: string) => scope.contact
     ? !!trace.words?.test(value)
     : !!handleWords(on(scope.subject.handles, post.network))?.test(value)
+  const historyRecords = scope.hootsuite ? await eraseHootsuiteCustody(ctx, id, scope.hootsuite, scope.subject.handles) : 0
   const sproutRecords = await eraseSproutCustody(ctx, id,
     post => attribution(post, post.profile) || (!!post.author && attribution(post, post.author)) ||
       (scope.contact ? !!trace.words?.test([post.text, post.url].filter(Boolean).join('\n'))
@@ -335,7 +348,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
     attribution, text => !!trace.words?.test(text))
   const counts: Record<string, number> = { ...scope.other, press_contacts: scope.contact ? 1 : 0, pitches_anonymised: scope.pitches.length, venues_anonymised: scope.venues.length, findings: scope.findings.length,
     alert_deliveries: scope.deliveries, offers: scope.offers.length, ledger_entries: scope.entries.length, sent_to_seeds: scope.sent.length,
-    agent_records: residue.agent_records, refusal_records: residue.refusal_records, import_records: sproutRecords }
+    agent_records: residue.agent_records, refusal_records: residue.refusal_records, import_records: sproutRecords + historyRecords }
   // The audit names the kind of person, the counts and references, never who they were.
   const audited = deletion_requests.map(({ ledger_id, network, outcome }) => ({ ledger_id, network, outcome }))
   const sent_to_seeds = scope.sent.map(sent => ({ ...sent, outcome: 'manual' as const }))

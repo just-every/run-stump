@@ -7,6 +7,7 @@ import type { Json } from '../../modules/import-kit/src/types.ts'
 import { mapRecord, REJECTED_KIND, toRecords, type ImportRecord } from '../lib/imports/records.ts'
 import { parseHootsuiteInboxCsv, type HootsuiteFields, type HootsuiteHistoryKind, type HootsuiteInboxKind } from '../lib/imports/hootsuite-inbox.ts'
 import { ImportInputError } from '../lib/imports/types.ts'
+import { containsErasedParticipant, csvParticipants } from './hootsuite-identities.ts'
 import type { PlanRow } from '../venues/import/changes.ts'
 
 interface HistoryValue { fields: HootsuiteFields; notes: string[] }
@@ -23,8 +24,6 @@ const changedAt = (value: HistoryValue) => {
   // Compare only instants whose offsets the source specified.
   return /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:?\d{2})$/iu.test(date) ? Date.parse(date) : NaN
 }
-
-export const hootsuiteHistoryDestination = (kind: HootsuiteInboxKind) => `stump-hootsuite-inbox-${kind}`
 
 /** Import-kit writes the historical records directly. They have no live Inbox state or delivery path. */
 export function hootsuiteHistoryTargets(kind: HootsuiteInboxKind): D1TargetAdapter {
@@ -69,6 +68,7 @@ export function hootsuiteHistoryTargets(kind: HootsuiteInboxKind): D1TargetAdapt
 
 export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind) {
   let failure: string | null = null
+  let erased = false
   let omissions: string[] | null = null
   let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, HistoryValue>()
@@ -105,6 +105,10 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
           try { assertNoCredentials(cells.map((value, index) => [csv.header[index] ?? '', value])) }
           catch { throw new ImportInputError('bad_format', 'Remove credential fields or private URL parameters from the CSV and export it again.') }
         }
+        if (kind !== 'user' && await containsErasedParticipant(db, csvParticipants(csv))) {
+          erased = true
+          throw new ImportInputError('bad_format', 'The CSV includes an erased Inbox participant. Exclude their records and export it again.')
+        }
         read = parseHootsuiteInboxCsv(csv, kind)
       } catch (error) {
         if (error instanceof ImportInputError) failure = error.message
@@ -124,7 +128,7 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
     },
   }
   return {
-    source, failure: () => failure, rejected: () => rejected, existing: () => [],
+    source, erased: () => erased, failure: () => failure, rejected: () => rejected, existing: () => [],
     summary: () => omissions ? { fieldOmissions: omissions } : null,
     async changes(rows: PlanRow[]) {
       if (!rows.length) return []

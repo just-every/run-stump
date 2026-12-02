@@ -17,7 +17,7 @@ async function call(app, source, verb, body, expectedStatus = 200) {
   return answer.body
 }
 
-async function plan(app, source, name, bytes) {
+async function upload(app, source, name, bytes) {
   bytes ??= await fixture(name)
   const chunkSize = 65_536, totalChunks = Math.ceil(bytes.length / chunkSize)
   const bundleSha256 = sha(bytes)
@@ -28,7 +28,11 @@ async function plan(app, source, name, bytes) {
       totalChunks, index, chunkSha256: sha(chunk), base64: chunk.toString('base64') })
     uploadId = uploaded.uploadId
   }
-  return call(app, source, 'plan', { uploadId })
+  return uploadId
+}
+
+async function plan(app, source, name, bytes) {
+  return call(app, source, 'plan', { uploadId: await upload(app, source, name, bytes) })
 }
 
 async function finish(app, source, verb, reviewed) {
@@ -133,6 +137,16 @@ test('Hootsuite Inbox CSVs reconcile against private history without changing te
   assert.equal(await app.signIn('editor', editor), 303)
   assert.equal((await readHistory(app, 'contact', {}, 'editor')).status, 403)
   assert.equal((await app.json('editor', route(contacts, 'status'), {})).status, 403)
+  assert.equal(outgoing, 1)
+
+  const erased = await app.action('owner', 'stump.data.erase', {
+    action: 'erase', subject: { kind: 'engager', handles: { x: 'customer04@example.com' } },
+  })
+  assert.equal(erased.status, 200, JSON.stringify(erased.body))
+  assert.equal(erased.body.result.removed.hootsuite_history, 9)
+  for (const [kind, total] of [['contact', 71], ['conversation', 82], ['message', 246]]) {
+    assert.equal((await readHistory(app, kind)).body.result.total, total)
+  }
   assert.equal(outgoing, 1)
 })
 
@@ -282,6 +296,28 @@ test('erasure removes linked Hootsuite history, preserves other contacts and fen
     'm2,c2,LinkedIn,Inbound,p2,,,2026-11-01T00:00:00Z,,',
   ))
   await finish(app, messageSource, 'apply', messagePlan)
+  const conversations = 'hootsuite-inbox-conversations'
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true },
+    rules: [{ id: 'owner-reads', class: '*', do: 'autonomous' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'History reader' })).body
+  const cachedRead = kind => app.mcp(agent.token, 'stump.inbox.read', {
+    action: 'hootsuite_history', kind, idempotency_key: 'erasure-history-read-' + kind,
+  }).then(answer => JSON.stringify(answer.result.structuredContent))
+  assert.match(await cachedRead('message'), /Personal text/u)
+  assert.match(await cachedRead('contact'), /p1/u)
+  // Only a pending conversation export links p1 to c3. The scheduled message has no contact fields.
+  const pending = await plan(app, conversations, 'open.csv', Buffer.from(
+    'Conversation ID,Contact Profile ID,Medium,Current Status\nc3,p1,X,Pending'))
+  const scheduled = await plan(app, messageSource, 'scheduled.csv', Buffer.from(
+    'Message ID,Conversation ID,Medium,Direction\nm3,c3,X,Inbound'))
+  await finish(app, messageSource, 'apply', scheduled)
+  const original = sha(bytes)
+  const originals = () => app.db.prepare(`SELECT o.bytes AS inline_bytes,
+    (SELECT COUNT(*) FROM ik_d1_original_chunks c WHERE c.job_id=o.job_id AND c.original_key=o.original_key) AS chunks
+    FROM ik_originals o WHERE sha256=?`).bind(original).all()
+  assert.ok((await originals()).results.some(row => row.inline_bytes || row.chunks > 0))
+
   const erased = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@customer' } } })
   assert.equal(erased.status, 200)
   const contactIds = (await readHistory(app, 'contact')).body.result.items.map(row => row.id)
@@ -293,6 +329,32 @@ test('erasure removes linked Hootsuite history, preserves other contacts and fen
   const replayPlan = await app.json('owner', route(contacts, 'plan'), { uploadId: replay.body.uploadId })
   assert.deepEqual({ contactIds, messageIds, priorReceipt: priorPlan.status, replay: replayPlan.status },
     { contactIds: ['p2'], messageIds: ['m2'], priorReceipt: 410, replay: 409 })
+  const cachedContacts = await cachedRead('contact')
+  assert.doesNotMatch(cachedContacts, /"p1"/u)
+  assert.match(cachedContacts, /"p2"/u)
+  const cached = await cachedRead('message')
+  assert.doesNotMatch(cached, /Personal text/u)
+  assert.match(cached, /m2/u)
+  assert.equal(replayPlan.body.error, 'source_erased')
+  assert.equal((await app.json('owner', route(contacts, 'plan'), { uploadId: replay.body.uploadId })).status, 404)
+  assert.ok((await originals()).results.every(row => row.inline_bytes === null && row.chunks === 0))
+  assert.equal((await app.json('owner', route(conversations, 'apply'), {
+    planId: pending.planId, reviewedFingerprint: pending.fingerprint,
+  })).status, 410)
+  const changed = [
+    [contacts, 'Contact Profile ID,Medium,Primary Identifier,Number of Conversations\np3,Twitter,@CUSTOMER,1'],
+    [messageSource, 'Message ID,Conversation ID,Medium,Direction\nnew-id,c3,X,Inbound'],
+    [messageSource, 'Message ID,Conversation ID,Medium,Direction,Contact Profile ID\n,c4,X,Inbound,p1'],
+  ]
+  for (const [source, csv] of changed) {
+    const uploadId = await upload(app, source, 'changed.csv', Buffer.from(csv))
+    const review = await call(app, source, 'plan', { uploadId }, 409)
+    assert.equal(review.error, 'source_erased')
+    await call(app, source, 'uploads', { uploadId }, 404)
+  }
+  const again = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@customer' } } })
+  assert.equal(again.status, 200)
+  assert.equal(again.body.result.removed.hootsuite_history, 0)
 })
 
 test('a scheduled Messages export without Content keeps an on-demand body and accounts for the row', async t => {
@@ -308,4 +370,24 @@ test('a scheduled Messages export without Content keeps an on-demand body and ac
   assert.ok(review.changes.some(row => row.source_id === 'm1' && row.conflict && row.reason))
   const record = (await readHistory(app, 'message', { source_id: 'm1' })).body.result.items[0]
   assert.equal(new Map(record.fields).get('Content'), 'Full message')
+})
+
+test('erasure preserves a message attributed to a different profile in the same conversation', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const messages = messageFile(
+    'm1,c1,X,Inbound,p1,@first,First message,2026-11-01T01:00:00Z,,',
+    'm2,c1,X,Inbound,p2,@second,Second message,2026-11-01T02:00:00Z,,',
+  )
+  await finish(app, messageSource, 'apply', await plan(app, messageSource, 'messages.csv', messages))
+  const erased = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@first' } } })
+  assert.equal(erased.status, 200)
+  assert.deepEqual((await readHistory(app, 'message')).body.result.items.map(row => row.id), ['m2'])
+  const later = messageFile('m3,c1,X,Inbound,p2,@second,Later message,2026-11-01T03:00:00Z,,')
+  await finish(app, messageSource, 'apply', await plan(app, messageSource, 'later.csv', later))
+  const again = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@first' } } })
+  assert.equal(again.status, 200)
+  assert.equal(again.body.result.removed.hootsuite_history, 0)
+  assert.deepEqual((await readHistory(app, 'message')).body.result.items.map(row => row.id), ['m2', 'm3'])
 })

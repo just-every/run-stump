@@ -8,7 +8,7 @@ Stump reads English-language X post history and treats timestamps without a time
 
 ## Import Inbox history
 
-**Landing blocker.** Erasing a person from Stump currently leaves their imported Hootsuite history readable. The same CSV can be reviewed again after erasure. Use synthetic data for rehearsals until the erasure regression passes.
+Erasing an engager by their identifier on the matching network removes their imported contact, conversations and linked messages. Stump withdraws affected CSVs and import snapshots. A later review refuses a file containing the erased identifier or a linked record ID. Exclude those rows from the next export.
 
 1. In Hootsuite, open **Nest → Exports**. Download the Contacts, Open conversations, Resolved conversations and Messages CSVs for the company. Choose an on-demand Messages export to include the content Hootsuite makes available. Use consistent dates, channels and time zones across the reports. [Hootsuite's Inbox export guide](https://help.hootsuite.com/s/article/export-inbox-data)
 2. In **Settings → Import**, select the matching Hootsuite report type and file. Review the source row count, edits, duplicates and rows Stump could not carry. Apply the reviewed plan. Open and resolved exports share the same Conversation ID. A record with an older **Last Updated** timestamp and an explicit offset cannot replace a newer one.
