@@ -5,6 +5,7 @@ import type { Account, Flag } from '../stump/drafting/view.ts'
 import { flagLine, networkName } from '../stump/drafting/view.ts'
 import type { InboxQueue, QueueItem, QueueResult } from '../stump/inbox/triage.ts'
 import { inboxStyles } from '../stump/inbox/styles.ts'
+import { HootsuiteHistory } from '../stump/inbox/HootsuiteHistory.tsx'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Chip, Empty, Initials, Outcome, Tip, useLoaded, useRun } from '../stump/ui/kit.tsx'
@@ -15,9 +16,10 @@ const isQueue = (value: unknown): value is InboxQueue => typeof value === 'strin
 const triageTool = 'stump.inbox.triage'
 
 export const Route = createFileRoute('/app/inbox')({
-  validateSearch: (search: Record<string, unknown>): { account?: string; item?: string; view?: InboxQueue } => ({
+  validateSearch: (search: Record<string, unknown>): { account?: string; item?: string; view?: InboxQueue; history?: boolean } => ({
     ...(typeof search.account === 'string' ? { account: search.account } : {}), ...(typeof search.item === 'string' ? { item: search.item } : {}),
     ...(isQueue(search.view) ? { view: search.view } : {}),
+    ...(search.history === true ? { history: true } : {}),
   }),
   component: InboxPage,
 })
@@ -136,6 +138,11 @@ function InboxPage() {
       <h1 id="inbox-title">Inbox</h1>
       <p className="st-lead">Replies and mentions across your accounts</p>
       {context.error ? <p className="st-error">{context.error}</p> : null}
+      {context.data?.who.person.role === 'owner' ? <div className="st-actions">
+        {search.history ? <a href="/app/inbox" className="st-button">Live inbox</a>
+          : <a href="/app/inbox?history=true" className="st-button">Hootsuite history</a>}
+      </div> : null}
+      {search.history && context.data?.who.person.role === 'owner' ? <HootsuiteHistory /> : <>
       {context.data && !account ? <Empty title="Connect the company's X account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
         Mentions of the account and replies to its posts arrive here, and you answer the people who engaged first.</Empty> : null}
       {account ? <>
@@ -183,6 +190,7 @@ function InboxPage() {
             triage={<Triage item={current} teammates={teammates} mayAct={mayAct} busy={busy} onChange={triage} />} /> : null}
         </div> : null}
       </> : null}
+      </>}
     </section>
   </HydrationUnit>
 }

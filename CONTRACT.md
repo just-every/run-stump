@@ -1856,12 +1856,13 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 *Tier:* Core · *From:* new · *Cites:* BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports Hootsuite's bulk-composer files and its post-performance report exports: scheduled posts, published posts and their results, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001.
+**Requirement.** Stump imports Hootsuite's bulk-composer files and its post-performance report exports: scheduled posts, published posts and their results, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Hootsuite Inbox Contacts, Open conversations, Resolved conversations and Messages CSVs are available to the owner as history with their source IDs and states. The Users CSV reports any access that cannot be carried.
 
 **Acceptance.** Through the import screen, against Hootsuite fixtures:
 1. A bulk-composer file arrives as paused scheduled items.
 2. A post-performance export brings published posts and results into the ledger.
 3. Running the import again changes nothing.
+4. Inbox review reconciles source rows to private history or names the reason each row could not be carried. Hidden and deleted messages keep their dates without displaying their bodies. The migration creates no team access and sends nothing to the exported people.
 
 #### STUMP-IMPORT-004 — Postiz
 
@@ -2268,7 +2269,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.calendar.pacing` | Set posting budgets and intervals | STUMP-PLAN-005 | live | planned |
 | `stump.calendar.bulk` | Schedule items from a CSV or bulk-composer file | STUMP-PLAN-006 | external (+ money) | planned |
 | `stump.calendar.pause` | Pause or resume publishing | STUMP-PLAN-007 | live | planned |
-| `stump.inbox.read` | Read replies, mentions and quotes | STUMP-INBOX-001 | standard (+ money) | planned |
+| `stump.inbox.read` | Read replies, mentions, quotes and Hootsuite history | STUMP-INBOX-001, STUMP-IMPORT-003, STUMP-SURFACE-015 | standard (+ money, sensitive) | planned |
 | `stump.inbox.reply` | Answer someone who engaged first | STUMP-INBOX-002, STUMP-TRUTH-003, STUMP-TRUTH-004 | external (+ money · gated) | planned |
 | `stump.inbox.triage` | Assign, snooze, hide or route an inbox item, and keep saved replies and response times | STUMP-INBOX-003, STUMP-INBOX-004 | standard or external | planned |
 | `stump.reviews.watch` | Read reviews and their ratings | STUMP-REVIEW-001 | standard | planned |
@@ -2807,7 +2808,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-TEAM-003` | Account delegation and per-account grants | target | missing | | Not built: no account delegation or per-account grants. |
 | `STUMP-TEAM-004` | Client workspaces for agencies | target | missing | | Not built: no client workspaces. |
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
-| `STUMP-IMPORT-003` | Hootsuite | target | partial | `tests/stump/hootsuite.test.mjs` exercises owner-only review, reported omissions, X Post performance ZIP and CSV, Ledger results and export, reconciliation, repeat import, and Undo. | Bulk Composer scheduled posts and Post performance exports for other networks remain missing. |
+| `STUMP-IMPORT-003` | Hootsuite | target | partial | `tests/stump/hootsuite.test.mjs` exercises X Post performance ZIP and CSV. `tests/stump/hootsuite-history.test.mjs` exercises Inbox CSV review, reconciliation, no-contact repeat import, field comparisons, moderation and Undo. `tests/stump/hootsuite-runner.browser.mjs` reconciles a repeated file against the stored history. | Bulk Composer and Calendar scheduled posts, Post performance exports for other networks, Inbox live routing and transfer of active team access remain missing. |
 | `STUMP-IMPORT-004` | Postiz | target | missing | | Not built: no Postiz import. |
 | `STUMP-IMPORT-005` | Sprout Social | target | partial | `tests/stump/sprout-import.test.mjs` | Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending. |
 | `STUMP-IMPORT-008` | Common Room | target | missing | | Not built: no Common Room import. |
@@ -2815,7 +2816,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
 | `STUMP-IMPORT-007` | Your own post history | target | missing | | Not built: no import of a person's own post archives. |
 | `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.; `docs/data.md` "Rehearse an upgrade" |  |
-| `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
+| `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `tests/stump/hootsuite-history.test.mjs` exercises erasure across contacts, conversations, messages, retained CSVs and repeat uploads; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |
 | `STUMP-MOBILE-001` | Native iOS and Android apps | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-MOBILE-002` | Compose, schedule and sign off on the phone | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-BOOST-001` | Boosting the company's posts | target | missing | | Not built: no paid boosting. |
@@ -2828,7 +2829,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-SURFACE-006` | Commitments and outside accounts | target | partial | `src/stump/tools/accounts.ts` | Embargoes and paid listings (points 1 and 2) are not built. Connecting computes accounts for every network, not only a new Mastodon instance (point 3). |
 | `STUMP-SURFACE-007` | Access and security | target | partial | `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set, signoff-set and refusal self-signoff; held-out acceptance A22 | Delegation and per-account grants (parts of points 1 and 3) are not built. |
 | `STUMP-SURFACE-008` | Destructive and live | target | partial | `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save, link-change-destination; `tests/stump/short-links.test.mjs`; held-out acceptance A20 | Pacing (part of point 3) is not built. |
-| `STUMP-SURFACE-015` | Personal data computes sensitive | target | partial | `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager; held-out acceptance A16, A20 | Sending to HubSpot, Attio, Pipedrive or webhooks (part of point 1), reading a member's profile (part of point 2) and the full export as an agent call (part of point 4) are not built. |
+| `STUMP-SURFACE-015` | Personal data computes sensitive | target | partial | `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager, hootsuite-history; `tests/stump/hootsuite-history.test.mjs` exercises a sensitive-data policy for owner-agent reads; held-out acceptance A16, A20 | Sending to HubSpot, Attio, Pipedrive or webhooks (part of point 1), reading a member's profile (part of point 2) and the full export as an agent call (part of point 4) are not built. |
 | `STUMP-SURFACE-009` | Saved items under company policy | target | done | `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; held-out acceptance A06 | |
 | `STUMP-SURFACE-010` | Product refusals under every policy | target | done | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; held-out acceptance A14, A17, A18 | |
 | `STUMP-SURFACE-011` | Events and handoffs across the stack | target | missing | | Not built: Stump declares no resources or events, and has no Penny or Mango hand-offs. |
