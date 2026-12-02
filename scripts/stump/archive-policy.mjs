@@ -70,7 +70,7 @@ export default {
   // Consents, Business relay bindings and each Mastodon app registration stay with this installation.
   excludeTables: [
     'rer_dependency_keys', 'rer_dependency_pending', 'rer_dependency_codes', 'stump_connections', 'stump_mastodon_apps',
-    'agent_door_relay', 'agent_door_replay_aliases', 'agent_door_retired_refs', 'bs_retired',
+    'agent_door_relay', 'agent_door_replay_aliases', 'agent_door_retired_refs', 'bs_retired', 'rer_first_run',
   ],
   secretColumns: { stump_accounts: ['credentials'], stump_network_apps: ['client_id', 'client_secret'] },
   exportRow: (table, row) => Object.hasOwn(rows, table) ? rows[table](row) : row,

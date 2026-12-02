@@ -1,4 +1,4 @@
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { operatorInstaller, developmentTarget, previewTarget } from '@runeditrun/rer/operator-installer';
 import { selectLocalState } from '@runeditrun/rer/local/state';
@@ -15,7 +15,11 @@ const lifecycle = operatorInstaller({
   // export and import run prepare without answers; the saved branding stays.
   if (input.APP_NAME === undefined && input.PRIMARY_COLOR === undefined) return;
   await store.step('Saving application branding');
-  await writeFile(join(root, 'src/branding.json'), JSON.stringify({ name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n');
+  // The shared company step may already have written locale and contact fields.
+  const path = join(root, 'src/branding.json');
+  const before = await readFile(path, 'utf8');
+  const next = JSON.stringify({ ...JSON.parse(before), name: input.APP_NAME, primaryColor: input.PRIMARY_COLOR }, null, 2) + '\n';
+  if (next !== before) await writeFile(path, next);
  },
 });
 export const adapter = lifecycle;
@@ -37,5 +41,5 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  // scans for the dev layer.
  devIdentity: { entry: 'src/server.dev.ts', output: ['dist'] },
  localOnlyKeys: ['RER_DEV_ORIGIN', 'RER_DEV_IDENTITY', ...LOCAL_ONLY],
- product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const { readFile } = await import('node:fs/promises'); const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
+ product: model.product.name, input: { names: { email: 'OWNER_EMAIL', name: 'displayName' }, async defaults(root) { const branding = JSON.parse(await readFile(join(root, 'src/branding.json'), 'utf8')); return { APP_NAME: branding.name, PRIMARY_COLOR: branding.primaryColor }; } },
 });

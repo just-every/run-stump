@@ -1,0 +1,7 @@
+{
+  "opens": "the company home at / and the signed-in outreach desk at /app",
+  "takes": {
+    "about": { "label": "public company introduction" },
+    "offers": { "label": "public offers and staff Brand profiles" }
+  }
+}

@@ -1,4 +1,6 @@
 import { withDemo } from './modules/demo/index.mjs'
+import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
+import firstRun from './first-run.json'
 import { rejectedResponse } from './base/rejected-response'
 import start from '@tanstack/react-start/server-entry'
 import { Hono } from 'hono'
@@ -25,6 +27,8 @@ import { pollDueChangelogs } from './stump/changelogs/feeds.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
 import { snapshotDuePosts } from './stump/ledger/performance.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
+import { applyFirstRun } from './stump/first-run.ts'
+import { companyHomeResponse } from './stump/http/company-home.ts'
 
 const api = new Hono<{ Bindings: Bindings }>()
 api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth(context.env) }))
@@ -50,7 +54,7 @@ async function agentDoorRequest(request: Request, path: string): Promise<Request
   return new Request(request.url, { method: request.method, headers, body: bytes })
 }
 
-export default withDemo<Bindings, ExportedHandler<Bindings>>({
+const worker: ExportedHandler<Bindings> = {
   // The scheduler tick: due items go out unless a Pause covers them (src/stump/publish/tick.ts).
   async scheduled(controller, env) {
     const bindings = runtimeBindings(env), now = controller.scheduledTime
@@ -106,12 +110,19 @@ export default withDemo<Bindings, ExportedHandler<Bindings>>({
     // A network's consent screen returns here; the server finishes the connection (src/stump/accounts/callback.ts).
     const consent = await consentCallback(request, env)
     if (consent) return consent
-    // The installed variant: the Lobby at / and the public claim state it reads.
+    // Company installs open their public home. Other installs keep the shared Lobby.
     // Local dev serves the saved origin's data at its own port (RER_DEV_ORIGIN).
     const state = await setupStateResponse(request, runtimeBindings(env))
     if (state) return state
+    const home = await companyHomeResponse(request, runtimeBindings(env))
+    if (home) return home
     const lobby = await lobbyResponse(request, runtimeBindings(env), identity, undefined, request => operatorAuth(runtimeBindings(env)).getSession(request))
     if (lobby) return lobby
     return rejectedResponse(request, await dispatch(request, () => api.fetch(request, env, execution), async () => noTransform(await start.fetch(request))))
   },
-} satisfies ExportedHandler<Bindings>, { seed: seedStumpDemo })
+}
+
+export default withDemo<Bindings, ExportedHandler<Bindings>>(withFirstRun<Bindings, typeof worker>(worker, {
+  content: (firstRun as { content?: FirstRunContent }).content,
+  apply: applyFirstRun,
+}), { seed: seedStumpDemo })

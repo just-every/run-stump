@@ -2,6 +2,7 @@ import { rejectedResponse } from './base/rejected-response'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
+import { admitted } from './base/setup-state'
 import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
@@ -126,9 +127,27 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
   return fontDocumentResponse(rememberSent(await createAuthHandler(operatorAuth(env))(request), email, request))
  }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
-  const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
-  // Once the owner confirms on Base's /setup, Stump's own setup steps follow (src/routes/app.setup.tsx).
-  if (setup && request.method === 'POST' && url.pathname === '/setup' && setup.status === 303 && setup.headers.get('location') === '/app') {
+  const auth = operatorAuth(env)
+  let companyReady = false
+  if (env.RER_DEMO !== '1' && admitted(request, env.AUTH_ORIGIN)) {
+   try {
+    // The installed home is the company setup receipt. The desk still checks
+    // the session and team membership through its usual document and API gates.
+    companyReady = await env.DB.prepare(`SELECT 1 FROM stump_company_home WHERE id=1
+     AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE singleton=1)`).first() !== null
+    if (companyReady && url.pathname !== '/setup') return null
+    if (companyReady && (request.method === 'GET' || request.method === 'HEAD')) {
+     const session = await auth.getSession(request)
+     const location = session ? '/app' : '/signin?returnTo=%2Fsetup'
+     return new Response(null, { status: 303, headers: { ...privateHeaders, location } })
+    }
+   } catch {
+    return Response.json({ error: 'setup_unavailable' }, { status: 503, headers: privateHeaders })
+   }
+  }
+  const setup = await firstRunResponse(request, env, auth, { theme })
+  // Manual confirmation on an unconfigured desk still opens Stump's own setup steps.
+  if (!companyReady && setup && request.method === 'POST' && url.pathname === '/setup' && setup.status === 303 && setup.headers.get('location') === '/app') {
    const headers = new Headers(setup.headers); headers.set('location', '/app/setup')
    return new Response(null, { status: 303, headers })
   }

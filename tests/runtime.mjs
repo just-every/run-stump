@@ -3,9 +3,9 @@ const queued=await queuedEntrypoint(import.meta.url,'verify:runtime');if(queued!
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
 import { stripVTControlCharacters } from 'node:util'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, relative, sep } from 'node:path'
 import { chromium, expect } from '@playwright/test'
 import { stump } from './stump/instance.mjs'
 import { watchEdge } from './stump/watch-edge.mjs'
@@ -170,3 +170,33 @@ try {
   await listening.stop()
 }
 console.log('Listening saves and reloads a finding mark and shows the effect of team feedback on similar findings.')
+
+// The name rer setup saves in src/branding.json, not the seed's, heads the signed-in shell: build a copy of this
+// checkout under another company's name and read the setup page and the app shell it serves.
+const name = 'Ashgrove Commercial Joinery and Fit-out', root = process.cwd(), branded = await mkdtemp(join(tmpdir(), 'stump-branding-'))
+try {
+  await cp(root, branded, { recursive: true, filter: source => {
+    const top = relative(root, source).split(sep)[0]
+    return !top.startsWith('.') && !['dist', 'node_modules', 'exports'].includes(top)
+  } })
+  await symlink(join(root, 'node_modules'), join(branded, 'node_modules'), 'dir')
+  const file = join(branded, 'src/branding.json')
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, 'utf8')), name }))
+  execFileSync(process.execPath, [join(branded, 'node_modules/vite/bin/vite.js'), 'build', '--logLevel', 'warn'], { cwd: branded, stdio: 'pipe', env: { ...process.env, WRANGLER_SEND_METRICS: 'false' } })
+  const app = await stump({ checkout: branded })
+  try {
+    await app.owner()
+    const shell = []
+    for (const path of ['/app/setup', '/app']) {
+      const html = await (await app.request('owner', path)).text()
+      shell.push([html.match(/<title>([^<]*)<\/title>/)?.[1], ...[...html.matchAll(/<span data-rer-name="true">([^<]*)<\/span>/g)].map(match => match[1])])
+    }
+    // Setup's title and wordmark, then the shell's title, sidebar wordmark and narrow top-bar wordmark.
+    assert.deepEqual(shell, [[`Set up ${name}`, name], [name, name, name]])
+  } finally {
+    await app.stop()
+  }
+} finally {
+  await rm(branded, { recursive: true, force: true })
+}
+console.log('A build under another company name shows that name, not the seed\'s, in the signed-in shell and its browser titles.')

@@ -1,3 +1,4 @@
+import branding from '../../branding.json'
 import { completeOAuth, createBlueskyClient, createSession, discoverOAuth, resolveIdentity, resolveIdentityAtServer, startOAuth, type BlueskyAuth, type PendingOAuth } from '../lib/bluesky/index.ts'
 import { buildLinkedInAuthorizeUrl, exchangeLinkedInCode, getLinkedInMember } from '../lib/linkedin/index.ts'
 import { buildAuthorizeUrl, createMastodonClient, createPkce, exchangeCode, normalizeInstance, randomToken, registerApp, revokeToken, type RegisteredApp } from '../lib/mastodon/index.ts'
@@ -127,7 +128,7 @@ function networkError(network: Network, error: { message: string; code?: string 
 async function mastodonApp(ctx: ActionContext, origin: string, redirectUri: string): Promise<RegisteredApp> {
   const stored = await ctx.db.prepare('SELECT registration FROM stump_mastodon_apps WHERE origin=? AND redirect_uri=?').bind(origin, redirectUri).first<{ registration: string }>()
   if (stored) return unseal<RegisteredApp>(ctx.env, `mastodon-app:${origin}`, stored.registration)
-  const registered = await registerApp({ fetch: stumpFetch(ctx.env, undefined, { named: [origin] }) }, origin, { clientName: 'Stump', redirectUris: [redirectUri], website: ctx.env.AUTH_ORIGIN })
+  const registered = await registerApp({ fetch: stumpFetch(ctx.env, undefined, { named: [origin] }) }, origin, { clientName: branding.name, redirectUris: [redirectUri], website: ctx.env.AUTH_ORIGIN })
   if (!registered.ok) networkError('mastodon', registered.error)
   await ctx.db.prepare('INSERT INTO stump_mastodon_apps(origin,redirect_uri,registration,created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
     .bind(origin, redirectUri, await seal(ctx.env, `mastodon-app:${origin}`, registered.value), ctx.now()).run()

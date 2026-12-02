@@ -5,6 +5,45 @@ sign-in link and finish owner setup if prompted. Stop the server with
 `rer dev --stop` before changing or testing the edition. The [local launch
 guide](../README.md#run-locally) covers pinned tools and Linux containers.
 
+## Set up from company answers
+
+From a fresh checkout, provide the owner email separately from the company's
+public contact email. Save the answers as a private JSON file inside the
+checkout, then run `rer setup --answers .seed/company-answers.json --non-interactive`
+and `rer dev`. This example sets up a bike workshop.
+
+```json
+{
+  "OWNER_EMAIL": "owner@example.com",
+  "company": {
+    "name": "Daybreak Cycle Workshop",
+    "website": "https://daybreak-cycle.example",
+    "email": "hello@daybreak-cycle.example",
+    "about": "We repair commuter bikes in Portland.",
+    "offers": [
+      { "name": "Commuter Tune-up", "description": "Brake and gear adjustments for daily riders." }
+    ]
+  }
+}
+```
+
+The installed home at `/` shows the company name, about text, offer names and
+descriptions, website and public contact email when supplied. Use customer-ready
+copy in those fields. The staff sign-in link opens the private outreach desk.
+The claimed owner reaches Today directly and can review the imported offers
+under Settings → Brand. Each supplied offer gets its own profile when the Brand
+catalog is empty. The company website's domain also initializes link tagging
+if it qualifies as an owned domain.
+
+The installer records the first content in one transaction and only fills an
+unset company name, empty product catalog and unset link rules. Repeating setup
+preserves the installed home and subsequent staff edits. The home keeps a copy
+of the supplied public text so edits to internal Brand profiles stay private.
+Phone, address, prices, hours and team details are outside the public home.
+Venues, social accounts and voice guides are managed through the signed-in
+desk. Setup without company answers uses the regular owner confirmation and
+Stump setup pages.
+
 ## Take a business from trial to handover
 
 A trial `rer dev` saves a test owner and a database in that checkout. For

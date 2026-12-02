@@ -99,3 +99,11 @@ body:has(> a.skip + header) main th, body:has(> a.skip + header) main td, body:h
   body:has(> a.skip + header) main h1 { font-size: 26px; line-height: 32px; }
   body:has(> a.skip + header) main section { padding: 20px 16px; }
 }
+
+html.rer-themed body > .st-company-home { max-width: 640px; }
+html.rer-themed body > .st-company-home > h1 { text-align: start; }
+.st-company-home section { margin-block: 24px; }
+.st-company-home ul { padding-inline-start: 1.25rem; }
+.st-company-home li + li { margin-block-start: 8px; }
+html.rer-themed .st-company-home li p { margin: 0; }
+.st-company-home footer { border-top: 1px solid var(--rer-border); padding-top: 18px; }

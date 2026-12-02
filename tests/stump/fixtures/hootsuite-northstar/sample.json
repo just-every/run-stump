@@ -1,0 +1,597 @@
+[
+  {
+    "kind": "contact",
+    "id": "ct-0001",
+    "fields": [
+      [
+        "Contact Profile ID",
+        "ct-0001"
+      ],
+      [
+        "Medium",
+        "Facebook"
+      ],
+      [
+        "Primary Identifier",
+        "Zoë Álvarez Briar"
+      ],
+      [
+        "Secondary Identifier",
+        "customer01@example.com"
+      ],
+      [
+        "Created At",
+        "2026-10-25T01:20:00+01:00"
+      ],
+      [
+        "Number of Conversations",
+        "2"
+      ],
+      [
+        "Number of Inbound Messages",
+        "4"
+      ],
+      [
+        "Number of Outbound Messages",
+        "2"
+      ],
+      [
+        "Last Updated",
+        "2026-11-09T10:15:00Z"
+      ]
+    ],
+    "notes": []
+  },
+  {
+    "kind": "conversation",
+    "id": "cv-0001",
+    "fields": [
+      [
+        "Conversation ID",
+        "cv-0001"
+      ],
+      [
+        "Medium",
+        "Facebook"
+      ],
+      [
+        "Channel",
+        "northstar-facebook"
+      ],
+      [
+        "Channel Display Name",
+        "Northstar Trail"
+      ],
+      [
+        "Contact Profile ID",
+        "ct-0001"
+      ],
+      [
+        "Contact Primary Identifier",
+        "Zoë Álvarez Briar"
+      ],
+      [
+        "Contact Secondary Identifier",
+        "customer01@example.com"
+      ],
+      [
+        "Created at",
+        "2026-10-25T01:20:00+01:00"
+      ],
+      [
+        "Last Status Change Agent ID",
+        "agent-001"
+      ],
+      [
+        "Last Status Change Agent Name",
+        "Zoë Álvarez"
+      ],
+      [
+        "Last Status Change Agent Reference",
+        "NS-001"
+      ],
+      [
+        "Last Status Change Team ID",
+        "team-01"
+      ],
+      [
+        "Last Status Change Team Name",
+        "Customer care"
+      ],
+      [
+        "Current Status",
+        "Pending"
+      ],
+      [
+        "Resolved By",
+        ""
+      ],
+      [
+        "Resolved At",
+        ""
+      ],
+      [
+        "Resolved Agent ID",
+        ""
+      ],
+      [
+        "Resolved Agent Name",
+        ""
+      ],
+      [
+        "Resolved Agent Reference",
+        ""
+      ],
+      [
+        "Number of Inbound Messages",
+        "2"
+      ],
+      [
+        "Number of Outbound Messages",
+        "1"
+      ],
+      [
+        "First Response Times",
+        "78"
+      ],
+      [
+        "Handle Times",
+        "214"
+      ],
+      [
+        "No-Reply Times",
+        "0"
+      ],
+      [
+        "Cherry-Picking Times",
+        "0"
+      ],
+      [
+        "Resolution Times",
+        ""
+      ],
+      [
+        "Topic IDs",
+        "topic-01"
+      ],
+      [
+        "Topic Names",
+        "Care, repairs"
+      ],
+      [
+        "Conversation URL",
+        "https://inbox.example.com/conversations/cv-0001"
+      ],
+      [
+        "Last Updated",
+        "2026-11-07T19:32:00Z"
+      ],
+      [
+        "Language",
+        "English"
+      ],
+      [
+        "Sentiment",
+        "Positive"
+      ]
+    ],
+    "notes": []
+  },
+  {
+    "kind": "conversation",
+    "id": "cv-0040",
+    "fields": [
+      [
+        "Conversation ID",
+        "cv-0040"
+      ],
+      [
+        "Medium",
+        "X"
+      ],
+      [
+        "Channel",
+        "northstar-x"
+      ],
+      [
+        "Channel Display Name",
+        "Northstar Trail"
+      ],
+      [
+        "Contact Profile ID",
+        "ct-0040"
+      ],
+      [
+        "Contact Primary Identifier",
+        "Amina El-Sayed Harbour"
+      ],
+      [
+        "Contact Secondary Identifier",
+        "customer40@example.com"
+      ],
+      [
+        "Created at",
+        "2026-11-01T01:35:00-08:00"
+      ],
+      [
+        "Last Status Change Agent ID",
+        "agent-016"
+      ],
+      [
+        "Last Status Change Agent Name",
+        "Amina El-Sayed"
+      ],
+      [
+        "Last Status Change Agent Reference",
+        "NS-016"
+      ],
+      [
+        "Last Status Change Team ID",
+        "team-01"
+      ],
+      [
+        "Last Status Change Team Name",
+        "Customer care"
+      ],
+      [
+        "Current Status",
+        "Resolved"
+      ],
+      [
+        "Resolved By",
+        "Agent"
+      ],
+      [
+        "Resolve Reason",
+        "Question answered"
+      ],
+      [
+        "Resolve Comment",
+        "Sent the care guide, customer confirmed."
+      ],
+      [
+        "Resolve Trigger",
+        "Human agent"
+      ],
+      [
+        "Resolved At",
+        "2026-11-07T19:32:00Z"
+      ],
+      [
+        "Resolved Agent ID",
+        "agent-016"
+      ],
+      [
+        "Resolved Agent Name",
+        "Amina El-Sayed"
+      ],
+      [
+        "Resolved Agent Reference",
+        "NS-016"
+      ],
+      [
+        "Number of Inbound Messages",
+        "2"
+      ],
+      [
+        "Number of Outbound Messages",
+        "1"
+      ],
+      [
+        "First Response Times",
+        "78"
+      ],
+      [
+        "Handle Times",
+        "214"
+      ],
+      [
+        "No-Reply Times",
+        "0"
+      ],
+      [
+        "Cherry-Picking Times",
+        "0"
+      ],
+      [
+        "Resolution Times",
+        "600"
+      ],
+      [
+        "Topic IDs",
+        "topic-01"
+      ],
+      [
+        "Topic Names",
+        "Care, repairs"
+      ],
+      [
+        "Conversation URL",
+        "https://inbox.example.com/conversations/cv-0040"
+      ],
+      [
+        "Last Updated",
+        "2026-11-07T19:32:00Z"
+      ],
+      [
+        "Language",
+        "English"
+      ],
+      [
+        "CSAT Score",
+        "5"
+      ],
+      [
+        "CSAT Completed Status",
+        "Completed"
+      ],
+      [
+        "CSAT Follow-up Question",
+        "Anything else?"
+      ],
+      [
+        "CSAT Follow-up Answer",
+        "Merci, c’est tout."
+      ],
+      [
+        "Sentiment",
+        "Positive"
+      ]
+    ],
+    "notes": []
+  },
+  {
+    "kind": "message",
+    "id": "msg-0001",
+    "fields": [
+      [
+        "Message ID",
+        "msg-0001"
+      ],
+      [
+        "Created at",
+        "2026-10-25T01:20:00+01:00"
+      ],
+      [
+        "Conversation ID",
+        "cv-0001"
+      ],
+      [
+        "Medium",
+        "Facebook"
+      ],
+      [
+        "Channel",
+        "northstar-facebook"
+      ],
+      [
+        "Channel Display Name",
+        "Northstar Trail"
+      ],
+      [
+        "Contact Profile ID",
+        "ct-0001"
+      ],
+      [
+        "Contact Primary Identifier",
+        "Zoë Álvarez Briar"
+      ],
+      [
+        "Contact Secondary identifier",
+        "customer01@example.com"
+      ],
+      [
+        "Message Type",
+        "Attachment"
+      ],
+      [
+        "Origin",
+        "Native"
+      ],
+      [
+        "Outbound Message Type",
+        ""
+      ],
+      [
+        "Direction",
+        "Inbound"
+      ],
+      [
+        "Agent ID",
+        ""
+      ],
+      [
+        "Agent Name",
+        ""
+      ],
+      [
+        "Agent Reference",
+        ""
+      ],
+      [
+        "Team ID",
+        ""
+      ],
+      [
+        "Team Name",
+        ""
+      ],
+      [
+        "System User Type",
+        ""
+      ],
+      [
+        "Tag IDs",
+        ""
+      ],
+      [
+        "Tag Names",
+        ""
+      ],
+      [
+        "Content",
+        "  Zürich, 東京 and Montréal 🌿\nI’m following up on your \"Trail Repair\" kit.\nThe thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability. The thread was friendly, but our group is still comparing the pack repair instructions, sizing and availability.\nThanks for reading!  "
+      ],
+      [
+        "Conversation URL",
+        "https://inbox.example.com/conversations/cv-0001"
+      ],
+      [
+        "Post URL",
+        "https://media.example.com/unavailable/zipper-photo"
+      ],
+      [
+        "Last Updated",
+        "2026-10-25T01:20:00+01:00"
+      ],
+      [
+        "Hidden At",
+        ""
+      ],
+      [
+        "Deleted At",
+        ""
+      ],
+      [
+        "Previous Message ID",
+        ""
+      ],
+      [
+        "Time Since Previous Messages",
+        ""
+      ],
+      [
+        "Sentiment",
+        "Positive"
+      ]
+    ],
+    "notes": [
+      "The CSV includes no attachment file. URLs are kept as text."
+    ]
+  },
+  {
+    "kind": "message",
+    "id": "msg-0003",
+    "fields": [
+      [
+        "Message ID",
+        "msg-0003"
+      ],
+      [
+        "Created at",
+        "2026-11-07T17:35:00Z"
+      ],
+      [
+        "Conversation ID",
+        "cv-0001"
+      ],
+      [
+        "Medium",
+        "Facebook"
+      ],
+      [
+        "Channel",
+        "northstar-facebook"
+      ],
+      [
+        "Channel Display Name",
+        "Northstar Trail"
+      ],
+      [
+        "Contact Profile ID",
+        "ct-0001"
+      ],
+      [
+        "Contact Primary Identifier",
+        "Zoë Álvarez Briar"
+      ],
+      [
+        "Contact Secondary identifier",
+        "customer01@example.com"
+      ],
+      [
+        "Message Type",
+        "Private Message"
+      ],
+      [
+        "Origin",
+        "Native"
+      ],
+      [
+        "Outbound Message Type",
+        ""
+      ],
+      [
+        "Direction",
+        "Inbound"
+      ],
+      [
+        "Agent ID",
+        ""
+      ],
+      [
+        "Agent Name",
+        ""
+      ],
+      [
+        "Agent Reference",
+        ""
+      ],
+      [
+        "Team ID",
+        ""
+      ],
+      [
+        "Team Name",
+        ""
+      ],
+      [
+        "System User Type",
+        ""
+      ],
+      [
+        "Tag IDs",
+        ""
+      ],
+      [
+        "Tag Names",
+        ""
+      ],
+      [
+        "Conversation URL",
+        "https://inbox.example.com/conversations/cv-0001"
+      ],
+      [
+        "Post URL",
+        "https://social.example.com/msg-0003"
+      ],
+      [
+        "Last Updated",
+        "2026-11-07T17:35:00Z"
+      ],
+      [
+        "Hidden At",
+        ""
+      ],
+      [
+        "Deleted At",
+        "2026-11-09T11:11:00-08:00"
+      ],
+      [
+        "Previous Message ID",
+        "msg-0002"
+      ],
+      [
+        "Time Since Previous Messages",
+        "77"
+      ],
+      [
+        "Sentiment",
+        "Positive"
+      ]
+    ],
+    "notes": [
+      "Message body withheld because the source marks the message hidden or deleted."
+    ]
+  }
+]

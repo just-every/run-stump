@@ -97,7 +97,8 @@ function Nothing({ children }: { children: ReactNode }) {
 function Quiet({ role, venues, product }: { role: Role; venues: number; product: string | null }) {
   const venue = ['owner', 'admin', 'editor'].includes(role) ? <a className={venues ? 'st-button outline' : 'st-button primary'} href="/app/venues?add=1" key="venue">Add a venue</a> : null
   const post = CONTRIBUTORS.includes(role) ? <Link className={venues ? 'st-button primary' : 'st-button outline'} to="/app/compose" key="post">Write a post</Link> : null
-  const actions = (venues ? [post, venue] : [venue, post]).filter(Boolean)
+  const brand = product ? <Link className="st-button outline" to="/app/settings/brand" key="brand">Review products</Link> : null
+  const actions = (venues ? [post, venue, brand] : [venue, post, brand]).filter(Boolean)
   return <Empty title="Nothing due today" actions={actions.length ? <>{actions}</> : undefined}>
     {!actions.length ? 'Hand-offs and posts that need you show up here.' : venues ? 'Write your next post for the venues worth showing up in.'
       : `${product ? `${product} is set up. ` : ''}Add the venues worth showing up in, then write your first post.`}

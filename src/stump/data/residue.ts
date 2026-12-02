@@ -11,6 +11,7 @@ import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 export interface Trace {
   /** Ids of the records the erasure removes, matched exactly. */
   ids: string[]
+  record?: (value: Record<string, unknown>) => boolean
   /** The person's handles or whole name as words, without case: what names them in any record. */
   words: RegExp | null
   /**
@@ -47,7 +48,7 @@ const testOf = (trace: Trace, record: string, ids = true) => {
  * an object holding a matching string (directly, or in an array of its own)
  * is that person's record, so it goes whole, with its other fields.
  */
-export function redact(value: unknown, names: (text: string) => boolean, marker: unknown): { value: unknown; changed: boolean } {
+export function redact(value: unknown, names: (text: string) => boolean, marker: unknown, record?: Trace['record']): { value: unknown; changed: boolean } {
   let changed = false
   const walk = (item: unknown): { value: unknown; hit: boolean } => {
     if (typeof item === 'string') return { value: item, hit: names(item) }
@@ -56,6 +57,7 @@ export function redact(value: unknown, names: (text: string) => boolean, marker:
       return { value: walked.map(entry => entry.value), hit: walked.some(entry => entry.hit) }
     }
     if (item && typeof item === 'object') {
+      if (record?.(item as Record<string, unknown>)) { changed = true; return { value: marker, hit: false } }
       const walked = Object.entries(item).map(([key, entry]) => [key, walk(entry)] as const)
       if (walked.some(([, entry]) => entry.hit)) { changed = true; return { value: marker, hit: false } }
       return { value: Object.fromEntries(walked.map(([key, entry]) => [key, entry.value])), hit: false }
@@ -92,7 +94,7 @@ export async function residueStatements(db: D1Database, trace: Trace, erasureId:
   const parts = (text: unknown, keys: string[], record: string) => {
     const value = json(text) as Record<string, unknown>, names = testOf(trace, record)
     let changed = false
-    for (const key of keys) if (Object.hasOwn(value, key)) { const next = redact(value[key], names, marker); if (next.changed) { value[key] = next.value; changed = true } }
+    for (const key of keys) if (Object.hasOwn(value, key)) { const next = redact(value[key], names, marker, trace.record); if (next.changed) { value[key] = next.value; changed = true } }
     return { value, changed }
   }
   const whole = (row: Record<string, unknown>, columns: string[]) => columns.map(column => String(row[column] ?? '')).join('\n')

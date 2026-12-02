@@ -85,14 +85,17 @@ If `/setup` asks you to review the local owner, check the confirmation box and
 choose **Finish setup**. Stump then opens its app setup screen, where you can
 choose **Open Today** to start working.
 
-The installed `/` is Base's shared Lobby. `RER_SITE` names the separate static
+The installed `/` serves the company home after setup with company answers.
+Other installations serve Base's shared Lobby. `RER_SITE` names the separate static
 site with its homepage, `/run` and `/contract`. `rer dev` serves it beside the
 app, `rer build --site` writes it to its folder, and `rer deploy --site`
 publishes it on your Cloudflare account.
 
-This checkout pins `@runeditrun/rer` **0.2.141**, Node **22.20.0** and pnpm **10.12.4**. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
+This checkout pins `@runeditrun/rer` **0.2.174**, Node **22.20.0** and pnpm **10.12.4**. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
 
 ## Adapt Stump to your business
+
+For setup from an agent’s company answers, see the [company setup guide](docs/adapt-stump.md#set-up-from-company-answers).
 
 Use the [adaptation guide](docs/adapt-stump.md) to set the app name and color, organize the venue register around a category your team uses, and choose how app hand-offs lapse. The [Fernleaf Field Services example](examples/fernleaf-field-services/README.md) shows all three in a Portland landscaping company's outreach desk.
 

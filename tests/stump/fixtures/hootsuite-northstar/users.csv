@@ -1,0 +1,25 @@
+User ID,User Name,User Email Address,User Reference,Available Times,Away Times,Contacts Helped,Avg. Handle Times,Handle Times,No-Reply Times,Cherry-Picking Times,Replies,Resolves - With Reply,Resolves - No Reply,Tags Added,Topics Added,Utilization (%),CSAT with Score 1,CSAT with Score 2,CSAT with Score 3,CSAT with Score 4,CSAT with Score 5
+agent-001,Zoë Álvarez Briar,agent01@example.com,NS-001,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-002,François Bérubé Briar,agent02@example.com,NS-002,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-003,山田 葵 Briar,agent03@example.com,NS-003,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-004,Amina El-Sayed Briar,agent04@example.com,NS-004,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-005,Inês Costa Briar,agent05@example.com,NS-005,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-006,Noa Cohen Briar,agent06@example.com,NS-006,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-007,Vikram Shah Briar,agent07@example.com,NS-007,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-008,Maja Novak Briar,agent08@example.com,NS-008,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-009,Tariq Bello Briar,agent09@example.com,NS-009,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-010,Sofía Reyes Briar,agent10@example.com,NS-010,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-011,Aneta Kowalska Briar,agent11@example.com,NS-011,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-012,Linh Nguyễn Briar,agent12@example.com,NS-012,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-013,Zoë Álvarez Rill,agent13@example.com,NS-013,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-014,François Bérubé Rill,agent14@example.com,NS-014,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-015,山田 葵 Rill,agent15@example.com,NS-015,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-016,Amina El-Sayed Rill,agent16@example.com,NS-016,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-017,Inês Costa Rill,agent17@example.com,NS-017,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-018,Noa Cohen Rill,agent18@example.com,NS-018,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-019,Vikram Shah Rill,agent19@example.com,NS-019,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-020,Maja Novak Rill,agent20@example.com,NS-020,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-021,Tariq Bello Rill,agent21@example.com,NS-021,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-022,Sofía Reyes Rill,agent22@example.com,NS-022,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-023,Aneta Kowalska Rill,agent23@example.com,NS-023,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
+agent-024,Linh Nguyễn Rill,agent24@example.com,NS-024,24000,3200,14,53,742,60,0,22,13,1,10,3,61,0,0,1,4,5
