@@ -446,7 +446,7 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "dfb9fc05a86bce0599a615c83a2efa09d8850d84bb19aad0eb92ac94d2804ac3",
+      "sha256": "c769816e6e7e81eb40b6dd958f693f947cc704d018bc9724905150d3280197c7",
       "executable": false
     },
     "docs/agents.md": {
@@ -1282,7 +1282,7 @@
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "936ad22362bec0ad2fa7bc911b96ac5445ca8f7819985adcc1c6e4bd578c80a4",
+      "sha256": "97c2fce48124052007ca43a070a38e47412ce6d5b50d0505840b031c7a9a35c3",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -4090,7 +4090,7 @@
       "executable": false
     },
     "src/stump/first-run.ts": {
-      "sha256": "3654a2cdb14b85ca8c91eb5be288a5b6837519dfa857ca8e7b36aa27dd11e3a8",
+      "sha256": "6607e3d10fb6d82ac1e9c644a521e71b1e4e37cf49bfd86ca7e65bb1659b8d37",
       "executable": false
     },
     "src/stump/handoffs/brief.ts": {
@@ -5282,7 +5282,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "61754eaf602168f10b89dae6397fcd5d5d3dfd82cda5fe42c969963247aa7544",
+      "sha256": "d99e1a64cdc9d17522b2beff3d2e474c7f3b357a2c43d7f9fa2db0f4eb1d33e4",
       "executable": false
     },
     "tests/agent/ai-base-url.mjs": {
@@ -5346,7 +5346,7 @@
       "executable": false
     },
     "tests/stump/first-run.test.mjs": {
-      "sha256": "6e2c259874286add2a007a33885fb15b3b7c3d8a84a064f9a96ddad4ab90abe2",
+      "sha256": "48a4df289608003f55355e6a1d790afde4a3275821550b92b2cfb594a02499f7",
       "executable": false
     },
     "tests/stump/fixtures/brand24-mentions.xlsx": {

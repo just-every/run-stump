@@ -31,9 +31,9 @@ The installed home at `/` shows the company name, about text, offer names and
 descriptions, website and public contact email when supplied. Use customer-ready
 copy in those fields. The staff sign-in link opens the private outreach desk.
 The claimed owner reaches Today directly and can review the imported offers
-under Settings → Brand. Brand takes offer names of up to 120 characters. The
-company website's domain also initializes link tagging, if it qualifies as an
-owned domain.
+under Settings → Brand. Each supplied offer gets its own profile when the Brand
+catalog is empty. The company website's domain also initializes link tagging
+if it qualifies as an owned domain.
 
 The installer records the first content in one transaction and only fills an
 unset company name, empty product catalog and unset link rules. Repeating setup

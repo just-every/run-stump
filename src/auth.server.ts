@@ -128,20 +128,26 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
  }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const auth = operatorAuth(env)
-  // Company answers finish the workspace setup. Record completion for the
-  // already-claimed owner when they arrive at the normal signed-in setup door.
-  if (url.pathname === '/setup' && request.method === 'GET' && env.RER_DEMO !== '1' && admitted(request, env.AUTH_ORIGIN)) {
-   const session = await auth.getSession(request)
-   if (session?.operator.role === 'owner') {
-    await env.DB.prepare(`INSERT INTO oa_first_run(singleton,completed_by,completed_at)
-     SELECT 1,?,? WHERE EXISTS (SELECT 1 FROM stump_company_home WHERE id=1)
-      AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE singleton=1) ON CONFLICT(singleton) DO NOTHING`)
-     .bind(session.operator.id, Date.now()).run()
+  let companyReady = false
+  if (env.RER_DEMO !== '1' && admitted(request, env.AUTH_ORIGIN)) {
+   try {
+    // The installed home is the company setup receipt. The desk still checks
+    // the session and team membership through its usual document and API gates.
+    companyReady = await env.DB.prepare(`SELECT 1 FROM stump_company_home WHERE id=1
+     AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE singleton=1)`).first() !== null
+    if (companyReady && url.pathname !== '/setup') return null
+    if (companyReady && (request.method === 'GET' || request.method === 'HEAD')) {
+     const session = await auth.getSession(request)
+     const location = session ? '/app' : '/signin?returnTo=%2Fsetup'
+     return new Response(null, { status: 303, headers: { ...privateHeaders, location } })
+    }
+   } catch {
+    return Response.json({ error: 'setup_unavailable' }, { status: 503, headers: privateHeaders })
    }
   }
   const setup = await firstRunResponse(request, env, auth, { theme })
-  // Once the owner confirms on Base's /setup, Stump's own setup steps follow (src/routes/app.setup.tsx).
-  if (setup && request.method === 'POST' && url.pathname === '/setup' && setup.status === 303 && setup.headers.get('location') === '/app') {
+  // Manual confirmation on an unconfigured desk still opens Stump's own setup steps.
+  if (!companyReady && setup && request.method === 'POST' && url.pathname === '/setup' && setup.status === 303 && setup.headers.get('location') === '/app') {
    const headers = new Headers(setup.headers); headers.set('location', '/app/setup')
    return new Response(null, { status: 303, headers })
   }

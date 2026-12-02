@@ -48,15 +48,35 @@ test('company setup opens a public home and gives the claimed owner a populated 
   assert.equal(await app.db.prepare('SELECT 1 FROM oa_first_run').first(), null)
 
   assert.equal((await app.claimOwner()).status, 303)
+  const today = await app.request('owner', '/app')
+  const setupHead = await app.request('owner', '/setup', { method: 'HEAD' })
   const setup = await app.request('owner', '/setup')
-  assert.equal(setup.status, 303)
-  assert.equal(setup.headers.get('location'), '/app')
-  assert.equal((await app.request('owner', '/app')).status, 200)
+  const confirmedByGet = await app.db.prepare('SELECT 1 FROM oa_first_run').first() !== null
+  const confirmed = await app.request('owner', '/setup', {
+    method: 'POST', type: 'application/x-www-form-urlencoded', body: 'confirm=yes',
+  })
+  assert.deepEqual({
+    today: today.status,
+    head: [setupHead.status, setupHead.headers.get('location')],
+    get: [setup.status, setup.headers.get('location')],
+    confirmedByGet,
+    post: [confirmed.status, confirmed.headers.get('location')],
+  }, { today: 200, head: [303, '/app'], get: [303, '/app'], confirmedByGet: false, post: [303, '/app'] })
+  assert.match(await today.text(), /<h1[^>]*>Today<\/h1>/)
   const list = () => app.action('owner', 'stump.brand.manage', { action: 'product_list' })
   const { items, company_names } = (await list()).body.result
   assert.deepEqual(company_names, [company.name])
   assert.deepEqual(items.map(({ name, description }) => ({ name, description })),
     company.offers.map(({ name, description }) => ({ name, description })))
+  assert.equal((await app.action('visitor', 'stump.brand.manage', { action: 'product_list' })).status, 401)
+  const editorEmail = app.email('editor')
+  assert.equal((await app.action('owner', 'stump.team.manage', {
+    action: 'invite', email: editorEmail, display_name: 'Synthetic Editor', role: 'editor', connection: 'employee',
+    idempotency_key: 'first-run-editor',
+  })).status, 200)
+  assert.equal(await app.signIn('editor', editorEmail), 303)
+  assert.equal((await app.request('editor', '/app')).status, 200)
+  assert.deepEqual((await app.action('editor', 'stump.brand.manage', { action: 'product_list' })).body.result.items, items)
   assert.deepEqual((await app.action('owner', 'stump.links.manage', { action: 'rules' })).body.result.own_domains, ['daybreak-cycle.example'])
   assert.deepEqual((await app.db.prepare('SELECT created_by FROM stump_company_home').first()), { created_by: 'installer' })
   assert.equal(await app.db.prepare("SELECT count(*) AS count FROM stump_products WHERE created_by='installer'").first('count'), 2)
@@ -92,4 +112,30 @@ test('company setup leaves existing Brand and link decisions in place', async t 
   assert.deepEqual(own_domains, ['owner.example'])
   assert.equal(mediums.handoff, 'press')
   assert.equal(await app.db.prepare('SELECT count(*) AS count FROM stump_company_home').first('count'), 1)
+})
+
+
+test('company setup preserves every offered entry and its text on the public home and in Brand', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  const offers = [
+    { name: 'Tune-up', description: 'For touring bikes.' },
+    { name: 'Tune-up', description: 'For commuter bikes.' },
+    { name: 'Restoration for ' + 'tandems and cargo bikes '.repeat(5) + 'on request',
+      description: 'We will inspect the condition and agree on the work before starting. '.repeat(16).trim() + 'Contact the workshop.' },
+  ]
+  await runHook(app.db, { ...company, offers })
+
+  const home = await app.request('visitor', '/')
+  assert.equal(home.status, 200)
+  const html = await home.text()
+  await app.owner()
+  const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
+  assert.equal(brand.status, 200)
+  const { items, total } = brand.body.result
+  const outcome = offers.map(({ name, description }) => ({
+    onHome: html.includes(`<strong>${name}</strong><p>${description}</p>`),
+    inBrand: items.some(item => item.name === name && item.description === description),
+  }))
+  assert.deepEqual({ total, outcome }, { total: offers.length, outcome: offers.map(() => ({ onHome: true, inBrand: true })) })
 })
