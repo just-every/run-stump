@@ -8,10 +8,10 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 25 | 57 | 62 | 144 |
+| Core | 24 | 58 | 62 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 8 | 8 |
-| Full target | 30 | 76 | 74 | 180 |
+| Full target | 29 | 77 | 74 | 180 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -2141,8 +2141,8 @@ Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 3. Running the import again changes nothing.
 4. Inbox review reconciles source rows to private history or names the reason each row could not be carried. Hidden and deleted messages keep their dates without displaying their bodies. The migration creates no team access and sends nothing to the exported people.
 
-**Evidence.** `tests/stump/hootsuite.test.mjs` exercises X Post performance ZIP and CSV. `tests/stump/hootsuite-history.test.mjs` exercises Inbox CSV review, reconciliation, no-contact repeat import, field comparisons and Undo.
-**Gap.** Bulk Composer and Calendar scheduled posts, Post performance exports for other networks, Inbox live routing and transfer of active team access remain missing.
+**Evidence.** `tests/stump/hootsuite.test.mjs` exercises X Post performance ZIP and CSV. `tests/stump/hootsuite-history.test.mjs` exercises Inbox CSV review, reconciliation, no-contact repeat import, field comparisons, moderation and Undo. `tests/stump/hootsuite-runner.browser.mjs` reconciles a repeated file against the stored history.
+**Gap.** Landing is blocked on STUMP-DATA-002 for imported Inbox history. Bulk Composer and Calendar scheduled posts, Post performance exports for other networks, Inbox live routing and transfer of active team access remain missing.
 
 #### STUMP-IMPORT-004 — Postiz
 
@@ -2253,7 +2253,7 @@ Core · target · **done** · From new · Cites BASE-DATA-001, BASE-BACKUP-001
 
 #### STUMP-DATA-002 — Erasure of a person
 
-Core · target · **done** · From new · Cites BASE-DATA-003, BASE-DATA-006
+Core · target · **partial** · From new · Cites BASE-DATA-003, BASE-DATA-006
 
 **Requirement.** An operator erases a person outside the company (an engager, a journalist, a finding's author) or a former team member. Their personal data leaves findings, the inbox, venue records and voice guides; ledger entries keep the post and an anonymised reference. Posts the company made on outside networks that name the person are listed for deletion at each network, each with its outcome, because a post already read or copied cannot be recalled.
 
@@ -2264,7 +2264,7 @@ Core · target · **done** · From new · Cites BASE-DATA-003, BASE-DATA-006
 4. A ledger entry under legal hold keeps its data and shows the hold.
 
 **Evidence.** `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `agent-surface.json` journey steps erase-engager; held-out acceptance A20
-**Gap.** None.
+**Gap.** The Hootsuite Inbox regression in `tests/stump/hootsuite-history.test.mjs` demonstrates that erasing an engager leaves the imported contact and linked message readable and permits replay.
 
 ### Mobile apps
 
@@ -2793,7 +2793,7 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE
 4. The full export computes sensitive with the data kind "whole archive" and its people count, and erasing a person computes sensitive and destructive.
 5. A venue edit or a draft with no personal data carries no sensitive, and an argument claiming no personal data leaves a computed sensitive in place.
 
-**Evidence.** `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager; held-out acceptance A16, A20
+**Evidence.** `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager, hootsuite-history; `tests/stump/hootsuite-history.test.mjs` exercises a sensitive-data policy for owner-agent reads; held-out acceptance A16, A20
 **Gap.** Sending to HubSpot, Attio, Pipedrive or webhooks (part of point 1), reading a member's profile (part of point 2) and the full export as an agent call (part of point 4) are not built.
 
 #### STUMP-SURFACE-009 — Saved items under company policy

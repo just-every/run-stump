@@ -34,25 +34,48 @@ export async function moveHootsuite(page, { origin, report, file, apply }) {
 
   const plan = await next('plan', () => panel.getByRole('button', { name: 'Review import' }).click())
   const reviewedMs = Math.round(performance.now() - started)
-  let reconciled = null
-  if (apply && (plan.summary.created || plan.summary.updated) && !plan.applied) {
+  const wrote = Boolean(apply && (plan.summary.created || plan.summary.updated) && !plan.applied)
+  if (wrote) {
     await panel.getByRole('button', { name: 'Apply import' }).click()
     await panel.getByRole('status').filter({ hasText: 'Import complete' }).waitFor()
-    reconciled = await next('reconcile', () => panel.getByRole('button', { name: /^Check against/u }).click())
-    if (!reconciled.ok) throw new Error('Stump could not reconcile the import with its stored records.')
   }
 
   const { sourceRecords, created, updated, gone, fieldOmissions, omittedColumns, skippedFiles } = plan.summary
-  const counts = reconciled?.counts
-  if (counts && counts.sourceRecords !== sourceRecords + gone) {
-    throw new Error('Stump could not account for every row in the export.')
+  const existing = [...new Map((plan.existing ?? []).map(row => [row.source_id, row])).values()]
+  let reconciled = null
+  if (apply && (wrote || plan.applied)) {
+    const response = await page.request.post(new URL(`/api/operator/import/reconcile?source=${source}`, origin).href, {
+      headers: { origin: new URL(origin).origin }, data: { planId: plan.planId }, maxRedirects: 0,
+    })
+    if (!response.ok()) throw new Error(`Hootsuite reconcile returned HTTP ${response.status()}.`)
+    const receipt = await response.json()
+    if (!receipt.ok || receipt.planId !== plan.planId || receipt.fingerprint !== plan.fingerprint) {
+      throw new Error('Stump could not reconcile the reviewed import with its stored records.')
+    }
+    // A repeat of an earlier subset reconciles against the currently applied head.
+    // Its prior/gone rows can be in this file and its newest rows can be outside it.
+    const verified = new Map(receipt.sourceIds.map(row => [JSON.stringify([row.kind, row.sourceId]), row.status]))
+    const skipped = new Set([
+      ...plan.differences.conflicts,
+      ...plan.rejected.map(row => JSON.stringify([row.kind, row.sourceId])),
+      ...existing.map(row => JSON.stringify(['ledger_entry', row.source_id])),
+    ])
+    const carried = [...plan.differences.additions, ...plan.differences.replacements, ...plan.differences.unchanged]
+      .filter(key => !skipped.has(key))
+    if (carried.length + skipped.size !== sourceRecords || carried.some(key => {
+      const status = verified.get(key)
+      return status !== 'present' && !(plan.applied && status === 'explained')
+    })) {
+      throw new Error('Stump could not account for every row in the export.')
+    }
+    reconciled = { present: carried.length, reportedNotCarried: skipped.size, priorSourceRowsAbsent: gone }
   }
   return {
-    report, sourceRecords, created, updated, gone, alreadyApplied: Boolean(plan.applied), applied: Boolean(reconciled),
+    report, sourceRecords, created, updated, gone, alreadyApplied: Boolean(plan.applied), applied: wrote,
     unchanged: plan.differences.unchanged.filter(key => JSON.parse(key)[0] !== 'rejected').length,
     rejected: plan.rejected, conflicts: plan.changes.filter(change => change.conflict).map(({ source_id, reason }) => ({ source_id, reason })),
     fieldOmissions, omittedColumns, skippedFiles,
-    reconciled: counts ? { present: counts.present, reportedNotCarried: counts.explained - gone, priorRowsRetained: gone } : null,
+    existing, reconciled,
     reviewedMs, elapsedMs: Math.round(performance.now() - started),
   }
 }

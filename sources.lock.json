@@ -394,7 +394,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "030716cc17740153abe0a185566839199931a0be7a2761c6fe28cdc05bc61520",
+      "sha256": "f701224c4e5a65c4363b20a3bc22f897a3ef8a19aeb067cf8862c0f5fc0453a9",
       "executable": false
     },
     "ADAPTING.md": {
@@ -402,7 +402,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "1df06915522c6ceb5805a8f328c8ef799a7ff9a69e0af7ca55416e5cce51c2f3",
+      "sha256": "b708d0d890bc66fb815540ed32a312f2148fcc022864c2b99b68b816c2b59f59",
       "executable": false
     },
     "AGENTS.md": {
@@ -426,7 +426,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "cb52942e3c8d1645db5f9f46126031b7912fdb82ac8d3f153ce5ba03a6163f2a",
+      "sha256": "91a5995fbf491a2099a70c1cf44f619010a853660cc78ec49b089330e5c9038e",
       "executable": false
     },
     "deploy-demo.json": {
@@ -550,7 +550,7 @@
       "executable": false
     },
     "docs/switch-from-hootsuite.md": {
-      "sha256": "002c60ba4c27e2364c3344787d9670bc401e5afe4e7e42c4a6ea4d67134a454e",
+      "sha256": "f0688d23a98a15bb0970f97d9fa458bb5fb578255539dff92f866894a3b83724",
       "executable": false
     },
     "docs/switch-from-sprout-social.md": {
@@ -1250,7 +1250,7 @@
       "executable": false
     },
     "scripts/stump/move-hootsuite.mjs": {
-      "sha256": "dc080b28dff5b170db357230ce04c0138c5ce6fb273c33edfa2e6adda6915c0b",
+      "sha256": "a8dedb9fecb76595f108f47da7eb80fd7e5e8b1040459cbf10a569c3734afadb",
       "executable": false
     },
     "scripts/test-budget-reporter.mjs": {
@@ -4218,11 +4218,11 @@
       "executable": false
     },
     "src/stump/imports/door.ts": {
-      "sha256": "2ef8ee14204d9f6119feb50787b4aa00ac91cd617cb9cf847b826356b4891b3f",
+      "sha256": "4210ecce6d0e01e5aeeeec2ac52a258d1b0d7903813a0651715648ccf41e1da7",
       "executable": false
     },
     "src/stump/imports/hootsuite-history.ts": {
-      "sha256": "caa6610a423e30b99a4a050c8c10f9d01b3af2c70d7d5b61e8086237613335b3",
+      "sha256": "a6247ec12c75dc5fd9be16ced14c2efbb6955d96c8e72276063e99e7c65a2512",
       "executable": false
     },
     "src/stump/imports/hootsuite.ts": {
@@ -4550,7 +4550,7 @@
       "executable": false
     },
     "src/stump/lib/imports/hootsuite-inbox.ts": {
-      "sha256": "77156eb271235b5a9f3fc9825b14c99b370f2aff7bfc72c700cf72703619ba9c",
+      "sha256": "97ac1427284a02cb8e26733aae1de105934784cf53edf6013b92d56674c60236",
       "executable": false
     },
     "src/stump/lib/imports/hootsuite.ts": {
@@ -5010,7 +5010,7 @@
       "executable": false
     },
     "src/stump/tools/inbox.ts": {
-      "sha256": "a5b1ea339bee7f7a280ab8a329b7aeeec5896268838249311e04600023b7e87d",
+      "sha256": "ae23e34e15016fb8117e0e3ae55e8a6001d885f118379ac0ffa78e238a60376e",
       "executable": false
     },
     "src/stump/tools/index.ts": {
@@ -5286,7 +5286,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "d99e1a64cdc9d17522b2beff3d2e474c7f3b357a2c43d7f9fa2db0f4eb1d33e4",
+      "sha256": "f17dd8231570a6de799eff296907ab5b108beeb15e0e5193c37d841f6c3700cb",
       "executable": false
     },
     "tests/agent/ai-base-url.mjs": {
@@ -5394,7 +5394,11 @@
       "executable": false
     },
     "tests/stump/hootsuite-history.test.mjs": {
-      "sha256": "2d1acf3c4abbf0cbdd20bfebb8b76e3695eaa30a8279fbf3a5eb454e977a452d",
+      "sha256": "783883334a5ff123645e132fe6d5f355b899c282536625b7eca17f4219e09cc2",
+      "executable": false
+    },
+    "tests/stump/hootsuite-runner.browser.mjs": {
+      "sha256": "52a85a5406317adf88a9f663b2be7da98ace2cd9901c5c6269f8551d361ed4b1",
       "executable": false
     },
     "tests/stump/hootsuite.test.mjs": {

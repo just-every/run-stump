@@ -151,9 +151,20 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
   const bytes = request.method === 'POST' ? await readCapped(request, CALL_BYTES) : null
   if (!bytes && request.method === 'POST') return refused('request_too_large', 413)
   const action = url.pathname.slice(PREFIX.length), body = bytes ? new TextDecoder().decode(bytes) : null, input = parsed(body)
-  const kit = (verb: string, text: string | null) => {
+  const kit = async (verb: string, text: string | null) => {
     const copied = new Headers(request.headers); copied.delete('content-length')
-    return handler(new Request(new URL(PREFIX + verb, url.origin), { method: request.method, headers: copied, body: text })) as Promise<Response>
+    const response = await handler(new Request(new URL(PREFIX + verb, url.origin), { method: request.method, headers: copied, body: text })) as Response
+    if (!response.ok && name.startsWith('hootsuite-inbox-') && entry.failure() && typeof input?.uploadId === 'string') {
+      // Raw-source refusals can occur before the kit has a record to screen.
+      const guard = ownerSession(session.id)
+      const where = `id=? AND installation_id=? AND namespace=? AND ${guard.sql}`
+      const scope = [input.uploadId, IMPORT_DOOR_KEY, name, ...guard.params ?? []]
+      await env.DB.batch([
+        env.DB.prepare(`DELETE FROM ik_door_chunks WHERE upload_id IN (SELECT id FROM ik_door_uploads WHERE ${where})`).bind(...scope),
+        env.DB.prepare(`DELETE FROM ik_door_uploads WHERE ${where}`).bind(...scope),
+      ])
+    }
+    return response
   }
   const lineage = () => env.DB.prepare('SELECT head_id,pending_id FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(IMPORT_DOOR_KEY, name)
     .first<{ head_id: string | null; pending_id: string | null }>().then(row => row ?? { head_id: null, pending_id: null })

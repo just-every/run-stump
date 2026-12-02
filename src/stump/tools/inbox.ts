@@ -37,7 +37,7 @@ const NO_MESSAGES = { dm: NO_DM, direct_message: NO_DM, send_dm: NO_DM, message:
 export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.read', title: 'Read the inbox',
   description: 'Read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
-  scope: 'stump:inbox', classes: ['standard', 'money'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003'], refused: NO_MESSAGES, untrusted: true,
+  scope: 'stump:inbox', classes: ['standard', 'money', 'sensitive'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003', 'STUMP-SURFACE-015'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     poll: {
       roles: EDITORS,
@@ -66,7 +66,15 @@ export const inboxTools: StumpTool[] = [{
       properties: { kind: { enum: HOOTSUITE_HISTORY_KINDS }, source_id: { type: 'string', minLength: 1, maxLength: 128 },
         offset: { type: 'integer', minimum: 0, maximum: 100_000 } },
       required: ['kind'],
-      classify: standard,
+      async classify(args, ctx) {
+        const page = await listHootsuiteHistory(ctx.db, args.kind as HootsuiteHistoryKind, Number(args.offset ?? 0), args.source_id as string | undefined)
+        const people = new Set(page.items.map(item => {
+          const profile = item.fields.find(([label]) => label.toLowerCase() === 'contact profile id')?.[1]
+          return profile ? `profile:${profile}` : `record:${item.id}`
+        }))
+        return [{ class: 'standard', facts: { measure: page.items.length } },
+          { class: 'sensitive', facts: { measure: people.size, kind: 'Hootsuite Inbox history' } }]
+      },
       run(args, ctx) {
         return listHootsuiteHistory(ctx.db, args.kind as HootsuiteHistoryKind, Number(args.offset ?? 0), args.source_id as string | undefined)
       },

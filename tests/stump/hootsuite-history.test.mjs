@@ -186,3 +186,126 @@ test('Hootsuite X reports count a delimited row with missing post data', async t
   await finish(app, source, 'apply', replay)
   assert.deepEqual(await app.action('owner', 'stump.ledger.search', { action: 'search' }), applied)
 })
+
+const messageSource = 'hootsuite-inbox-messages'
+const messageFile = (...rows) => Buffer.from([
+  'Message ID,Conversation ID,Medium,Direction,Contact Profile ID,Contact Primary Identifier,Content,Last Updated,Hidden At,Deleted At',
+  ...rows,
+].join('\n'))
+
+test('history reads follow the owner’s sensitive-data policy on MCP', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const initial = await plan(app, messageSource, 'messages.csv', messageFile(
+    'm1,c1,X,Inbound,p1,@customer,Example text,2026-11-01T00:00:00Z,,',
+  ))
+  await finish(app, messageSource, 'apply', initial)
+  const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'private', class: 'sensitive', do: 'blocked' }]
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const { body: agent } = await app.json('owner', '/app/api/agent-credentials', { name: 'Import reviewer' })
+  const history = await app.mcp(agent.token, 'stump.inbox.read', { action: 'hootsuite_history', kind: 'message' })
+  assert.equal(history.error?.code, 'policy_blocked')
+  assert.equal(history.result.isError, true)
+  assert.doesNotMatch(JSON.stringify(history.result), /Example text/u)
+  assert.equal((await readHistory(app, 'message')).body.result.total, 1)
+
+  const other = await stump()
+  t.after(() => other.stop())
+  await other.owner()
+  const separate = await plan(other, messageSource, 'messages.csv', messageFile(
+    'm1,c1,X,Inbound,p1,@customer,Separate installation,2026-11-01T00:00:00Z,,',
+  ))
+  await finish(other, messageSource, 'apply', separate)
+  for (const [company, expected] of [[app, 'Example text'], [other, 'Separate installation']]) {
+    const record = (await readHistory(company, 'message', { source_id: 'm1' })).body.result.items[0]
+    assert.equal(new Map(record.fields).get('Content'), expected)
+  }
+  assert.equal((await other.json('owner', route(messageSource, 'reconcile'), { planId: initial.planId })).status, 404)
+})
+
+test('credential checks also cover the original bytes of review-only Inbox rows', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const source = 'hootsuite-inbox-users'
+  const bytes = Buffer.from('User ID,User Name,User Email Address,User Reference,Password\nu1,User,local@example.test,01,fixture-value\n')
+  const hash = sha(bytes)
+  const { uploadId } = await call(app, source, 'uploads', { name: 'contacts.csv', bundleSha256: hash,
+    totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: hash, base64: bytes.toString('base64') })
+  const review = await app.json('owner', route(source, 'plan'), { uploadId })
+  assert.equal(review.status, 422)
+  assert.doesNotMatch(JSON.stringify(review.body), /fixture-value/u)
+  const retry = await app.json('owner', route(source, 'plan'), { uploadId })
+  assert.equal(retry.status, 404)
+  assert.equal((await readHistory(app, 'contact')).body.result.total, 0)
+})
+
+test('message updates and conflicting duplicates respect the source’s moderation state', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const visible = 'm1,c1,X,Inbound,p1,@customer,Previous body,2026-11-01T00:00:00Z,,'
+  const removed = 'm1,c1,X,Inbound,p1,@customer,Removed body,2026-11-01T00:00:00Z,,2026-11-02T00:00:00Z'
+  const initial = await plan(app, messageSource, 'visible.csv', messageFile(visible))
+  await finish(app, messageSource, 'apply', initial)
+  const change = await plan(app, messageSource, 'deletion.csv', messageFile(removed))
+  assert.equal(change.summary.updated, 1)
+  assert.doesNotMatch(JSON.stringify(change.changes), /Previous body|Removed body/u)
+  await finish(app, messageSource, 'apply', change)
+  const replay = await plan(app, messageSource, 'visible.csv', messageFile(visible))
+  assert.equal(replay.summary.updated, 0)
+  assert.ok(replay.changes.some(row => row.conflict && row.reason))
+  assert.doesNotMatch(JSON.stringify(replay.changes), /Previous body/u)
+  assert.doesNotMatch(JSON.stringify((await readHistory(app, 'message')).body.result), /Previous body|Removed body/u)
+
+  const duplicate = await plan(app, messageSource, 'duplicates.csv', messageFile(visible.replace('m1', 'm2'), removed.replace('m1', 'm2')))
+  assert.equal(duplicate.summary.sourceRecords, 2)
+  assert.equal(duplicate.rejected.length, 1)
+  await finish(app, messageSource, 'apply', duplicate)
+  const record = (await readHistory(app, 'message', { source_id: 'm2' })).body.result.items[0]
+  assert.ok(record.fields.some(([k, v]) => k === 'Deleted At' && v))
+  assert.equal(record.fields.some(([k]) => k === 'Content'), false)
+})
+
+test('erasure removes linked Hootsuite history, preserves other contacts and fences replay', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const contacts = 'hootsuite-inbox-contacts'
+  const bytes = Buffer.from('Contact Profile ID,Medium,Primary Identifier,Number of Conversations\np1,X,@customer,1\np2,LinkedIn,@customer,1')
+  const contactPlan = await plan(app, contacts, 'contacts.csv', bytes)
+  await finish(app, contacts, 'apply', contactPlan)
+  const messagePlan = await plan(app, messageSource, 'messages.csv', messageFile(
+    'm1,c1,X,Inbound,p1,,Personal text,2026-11-01T00:00:00Z,,',
+    'm2,c2,LinkedIn,Inbound,p2,,,2026-11-01T00:00:00Z,,',
+  ))
+  await finish(app, messageSource, 'apply', messagePlan)
+  const erased = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@customer' } } })
+  assert.equal(erased.status, 200)
+  const contactIds = (await readHistory(app, 'contact')).body.result.items.map(row => row.id)
+  const messageIds = (await readHistory(app, 'message')).body.result.items.map(row => row.id)
+  const priorPlan = await app.json('owner', route(contacts, 'reconcile'), { planId: contactPlan.planId })
+  const replay = await app.json('owner', route(contacts, 'uploads'), { name: 'contacts.csv', bundleSha256: sha(bytes),
+    totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: sha(bytes), base64: bytes.toString('base64') })
+  assert.equal(replay.status, 200)
+  const replayPlan = await app.json('owner', route(contacts, 'plan'), { uploadId: replay.body.uploadId })
+  assert.deepEqual({ contactIds, messageIds, priorReceipt: priorPlan.status, replay: replayPlan.status },
+    { contactIds: ['p2'], messageIds: ['m2'], priorReceipt: 410, replay: 409 })
+})
+
+test('a scheduled Messages export without Content keeps an on-demand body and accounts for the row', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const bytes = messageFile('m1,c1,X,Inbound,p1,@customer,Full message,2026-11-01T00:00:00Z,,')
+  await finish(app, messageSource, 'apply', await plan(app, messageSource, 'on-demand.csv', bytes))
+  const scheduled = Buffer.from('Message ID,Conversation ID,Medium,Direction,Last Updated\nm1,c1,X,Inbound,2026-11-02T00:00:00Z')
+  const review = await plan(app, messageSource, 'scheduled.csv', scheduled)
+  assert.equal(review.summary.sourceRecords, 1)
+  assert.equal(review.summary.updated, 0)
+  assert.ok(review.changes.some(row => row.source_id === 'm1' && row.conflict && row.reason))
+  const record = (await readHistory(app, 'message', { source_id: 'm1' })).body.result.items[0]
+  assert.equal(new Map(record.fields).get('Content'), 'Full message')
+})

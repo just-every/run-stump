@@ -1,4 +1,4 @@
-import { parseCsv } from './csv.ts'
+import type { CsvTable } from './csv.ts'
 import { ImportInputError, type ImportRow, type RejectedRow } from './types.ts'
 
 // Hootsuite Inbox export definitions: https://help.hootsuite.com/s/article/export-inbox-data
@@ -17,8 +17,7 @@ const headers: Record<HootsuiteInboxKind, readonly string[]> = {
 export const HOOTSUITE_USER_OMISSION =
   'The Inbox Users export reports agent activity. It does not establish current membership, sign-in identity or permissions in Stump.'
 
-export function parseHootsuiteInboxCsv(input: string, kind: HootsuiteInboxKind, maxRows: number) {
-  const { header, rows: inputRows } = parseCsv(input, maxRows)
+export function parseHootsuiteInboxCsv({ header, rows: inputRows }: CsvTable, kind: HootsuiteInboxKind) {
   const normalized = header.map(label => label.toLowerCase())
   const required = headers[kind]
   if (!required.every(label => normalized.includes(label.toLowerCase()))) {
@@ -36,10 +35,20 @@ export function parseHootsuiteInboxCsv(input: string, kind: HootsuiteInboxKind, 
   const messageType = normalized.indexOf('message type')
   const rows: ImportRow[] = [], rejected: RejectedRow[] = [], omissions: string[] = []
   const seen = new Set<string>()
+  const moderated = new Map<string, { line: number; priority: number }>()
+  if (kind === 'message') {
+    for (const { line, cells } of inputRows) {
+      if (cells.length !== header.length) continue
+      const id = cells[rowId]!.trim()
+      const priority = cells[deleted]?.trim() ? 2 : cells[hidden]?.trim() ? 1 : 0
+      if (priority > (moderated.get(id)?.priority ?? 0)) moderated.set(id, { line, priority })
+    }
+  }
   for (const { line, cells } of inputRows) {
     const id = cells[rowId]?.trim() ?? ''
     const reason = cells.length !== header.length ? 'The row has a different number of columns than the header.'
       : !/^[a-z\d][a-z\d_.:-]{0,127}$/iu.test(id) ? `${required[0]} is missing or invalid.`
+        : moderated.has(id) && moderated.get(id)!.line !== line ? `Duplicate ID ${id}. The hidden or deleted row was kept.`
         : seen.has(id) ? `Duplicate ID ${id}. The first valid row was kept.`
           : kind === 'user' ? `User ID ${id}. ${HOOTSUITE_USER_OMISSION}` : null
     if (reason) {

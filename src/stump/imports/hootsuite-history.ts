@@ -1,4 +1,6 @@
 import { canonicalJson, type D1TargetAdapter } from '../../modules/import-kit/src/d1/index.ts'
+import { assertNoCredentials } from '../../modules/import-kit/src/provenance/credentials.ts'
+import { parseCsv } from '../lib/imports/csv.ts'
 import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
@@ -12,6 +14,10 @@ interface Row { source_id: string; revision: string; value_json: string }
 
 const table = 'stump_hootsuite_history'
 const key = 'kind=? AND source_id=?'
+const bodyOf = (value: HistoryValue) => value.fields.find(([label]) => label.toLowerCase() === 'content')?.[1]
+const withheld = (value: HistoryValue) => value.fields.some(([label, text]) =>
+  ['hidden at', 'deleted at'].includes(label.toLowerCase()) && text.trim())
+
 const changedAt = (value: HistoryValue) => {
   const date = value.fields.find(([label]) => label.toLowerCase() === 'last updated')?.[1].trim() ?? ''
   // Compare only instants whose offsets the source specified.
@@ -66,7 +72,7 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
   let omissions: string[] | null = null
   let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, HistoryValue>()
-  const storedDates = new Map<string, number>()
+  const stored = new Map<string, HistoryValue>()
   const source: ImportDoorRawSource = {
     format: 'raw',
     mapping: {
@@ -76,7 +82,14 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
         if (record.kind !== kind || kind === 'user') return { effects: [], rejection: 'Unsupported Hootsuite Inbox record.' }
         const value = record.payload as unknown as HistoryValue
         mapped.set(record.sourceId, value)
-        if ((storedDates.get(record.sourceId) ?? NaN) > changedAt(value)) {
+        const previous = stored.get(record.sourceId)
+        if (kind === 'message' && previous && withheld(previous) && !withheld(value)) {
+          return { effects: [], rejection: 'Stump kept the hidden or deleted message. A second export cannot restore its body.' }
+        }
+        if (kind === 'message' && previous && bodyOf(previous) && !bodyOf(value) && !withheld(value)) {
+          return { effects: [], rejection: 'The export omitted the message body. Stump kept the existing record.' }
+        }
+        if (previous && changedAt(previous) > changedAt(value)) {
           return { effects: [], rejection: 'Stump already has a newer Last Updated timestamp for this record. The newer record was kept.' }
         }
         return { effects: [{ targetKind: kind, targetId: record.sourceId, value: record.payload }] }
@@ -86,7 +99,13 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
       let read: ReturnType<typeof parseHootsuiteInboxCsv>
       try {
         const text = new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)
-        read = parseHootsuiteInboxCsv(text, kind, limits.maxRecords)
+        const csv = parseCsv(text, limits.maxRecords)
+        // Import-kit retains the original. Inspect rows before removing bodies or rejecting activity rows.
+        for (const { cells } of csv.rows) {
+          try { assertNoCredentials(cells.map((value, index) => [csv.header[index] ?? '', value])) }
+          catch { throw new ImportInputError('bad_format', 'Remove credential fields or private URL parameters from the CSV and export it again.') }
+        }
+        read = parseHootsuiteInboxCsv(csv, kind)
       } catch (error) {
         if (error instanceof ImportInputError) failure = error.message
         if (error instanceof TypeError) failure = 'Choose a UTF-8 Hootsuite Inbox CSV.'
@@ -95,7 +114,7 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
       for (const ids of jsonChunks(read.rows.map(row => row.sourceId))) {
         const { results } = await db.prepare(`SELECT source_id,value_json FROM ${table} WHERE kind=? AND source_id IN (SELECT value FROM json_each(?))`)
           .bind(kind, ids).all<Pick<Row, 'source_id' | 'value_json'>>()
-        for (const row of results) storedDates.set(row.source_id, changedAt(JSON.parse(row.value_json) as HistoryValue))
+        for (const row of results) stored.set(row.source_id, JSON.parse(row.value_json) as HistoryValue)
       }
       omissions = read.omissions
       const records = toRecords(read)
@@ -113,7 +132,13 @@ export function hootsuiteHistorySource(db: D1Database, kind: HootsuiteInboxKind)
         .bind(kind, JSON.stringify(rows.map(row => row.sourceId))).all<Row>()
       const previous = new Map(results.map(row => [row.source_id, JSON.parse(row.value_json) as HistoryValue]))
       return rows.map(row => {
-        const before = new Map(previous.get(row.sourceId)?.fields), after = new Map(mapped.get(row.sourceId)?.fields)
+        const oldValue = previous.get(row.sourceId), newValue = mapped.get(row.sourceId)
+        const before = new Map(oldValue?.fields), after = new Map(newValue?.fields)
+        if (kind === 'message' && ((oldValue && withheld(oldValue)) || (newValue && withheld(newValue)))) {
+          for (const fields of [before, after]) {
+            for (const name of fields.keys()) if (name.toLowerCase() === 'content') fields.delete(name)
+          }
+        }
         const fields = [...new Set([...before.keys(), ...after.keys()])].flatMap(field => before.get(field) === after.get(field) ? [] : [{
           field, before: before.get(field) ?? null, after: after.get(field) ?? null,
         }])
