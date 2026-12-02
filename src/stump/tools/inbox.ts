@@ -5,7 +5,9 @@ import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
 import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
 import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, listQueue, type InboxQueue } from '../inbox/triage.ts'
-import { EDITORS, READERS } from '../people/roles.ts'
+import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
+import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
+import { EDITORS, OWNER, READERS } from '../people/roles.ts'
 
 // stump.inbox.read and stump.inbox.reply: the company's X mentions and replies,
 // read at the company's read price and stored once, and answers to the people
@@ -35,7 +37,7 @@ const NO_MESSAGES = { dm: NO_DM, direct_message: NO_DM, send_dm: NO_DM, message:
 export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.read', title: 'Read the inbox',
   description: 'Read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
-  scope: 'stump:inbox', classes: ['standard', 'money'], clauses: ['STUMP-INBOX-001'], refused: NO_MESSAGES,
+  scope: 'stump:inbox', classes: ['standard', 'money'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     poll: {
       roles: EDITORS,
@@ -58,6 +60,16 @@ export const inboxTools: StumpTool[] = [{
       properties: { account_id: id }, required: ['account_id'],
       async classify(args, ctx) { await account(ctx, args); return [{ class: 'standard' as const, facts: { measure: await countInbox(ctx.db, String(args.account_id)) } }] },
       async run(args, ctx) { return listInbox(ctx.db, (await account(ctx, args)).id) },
+    },
+    hootsuite_history: {
+      roles: OWNER, read: true,
+      properties: { kind: { enum: HOOTSUITE_HISTORY_KINDS }, source_id: { type: 'string', minLength: 1, maxLength: 128 },
+        offset: { type: 'integer', minimum: 0, maximum: 100_000 } },
+      required: ['kind'],
+      classify: standard,
+      run(args, ctx) {
+        return listHootsuiteHistory(ctx.db, args.kind as HootsuiteHistoryKind, Number(args.offset ?? 0), args.source_id as string | undefined)
+      },
     },
     check: {
       roles: EDITORS, read: true,

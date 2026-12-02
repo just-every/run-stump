@@ -1,6 +1,7 @@
 // The browser side of the import door: Base's 64 KiB chunk upload, the saved
 // dry run, the reviewed apply and Undo, at /api/operator/import/*?source=<id>.
 export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'buffer' | 'hootsuite' | 'sprout-social' | 'brand24'
+  | 'hootsuite-inbox-contacts' | 'hootsuite-inbox-conversations' | 'hootsuite-inbox-messages' | 'hootsuite-inbox-users'
 const CHUNK = 65_536
 
 export class ImportError extends Error {
@@ -23,7 +24,7 @@ function base64(bytes: Uint8Array) {
 }
 
 export interface Change {
-  kind: 'venue' | 'product' | 'entry'; source_id: string; id: string; name: string | null
+  kind: 'venue' | 'product' | 'entry' | 'contact' | 'conversation' | 'message'; source_id: string; id: string; name: string | null
   conflict: boolean; cause: string | null; reason: string | null; fields: Array<{ field: string; before: unknown; after: unknown }>
 }
 export interface Plan {
@@ -33,7 +34,7 @@ export interface Plan {
   changes: Change[]
   /** Rows of the file already in Stump as its own records: the import keeps them as they are. */
   existing?: Array<{ kind: 'venue' | 'product' | 'entry'; source_id: string; id: string; name: string | null; reason: string }>
-  summary: { sourceRecords: number; created: number; updated: number; unchanged: number; gone: number; venues?: number; entries?: number; excluded?: number; omittedColumns?: string[]; skippedFiles?: string[] }
+  summary: { sourceRecords: number; created: number; updated: number; unchanged: number; gone: number; venues?: number; entries?: number; excluded?: number; omittedColumns?: string[]; skippedFiles?: string[]; fieldOmissions?: string[] }
   rejected: Array<{ kind: string; sourceId: string; reason: string }>
   differences: { additions: string[]; replacements: string[]; unchanged: string[]; gone: string[]; conflicts: string[] }
 }

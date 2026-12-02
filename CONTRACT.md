@@ -1856,12 +1856,13 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 *Tier:* Core · *From:* new · *Cites:* BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports Hootsuite's bulk-composer files and its post-performance report exports: scheduled posts, published posts and their results, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001.
+**Requirement.** Stump imports Hootsuite's bulk-composer files and its post-performance report exports: scheduled posts, published posts and their results, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Hootsuite Inbox Contacts, Open conversations, Resolved conversations and Messages CSVs are available to the owner as history with their source IDs and states. The Users CSV reports any access that cannot be carried.
 
 **Acceptance.** Through the import screen, against Hootsuite fixtures:
 1. A bulk-composer file arrives as paused scheduled items.
 2. A post-performance export brings published posts and results into the ledger.
 3. Running the import again changes nothing.
+4. Inbox review reconciles source rows to private history or names the reason each row could not be carried. Hidden and deleted messages keep their dates without displaying their bodies. The migration creates no team access and sends nothing to the exported people.
 
 #### STUMP-IMPORT-004 — Postiz
 
@@ -2807,7 +2808,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-TEAM-003` | Account delegation and per-account grants | target | missing | | Not built: no account delegation or per-account grants. |
 | `STUMP-TEAM-004` | Client workspaces for agencies | target | missing | | Not built: no client workspaces. |
 | `STUMP-TEAM-005` | Disclosed team advocacy | target | missing | | Not built: no advocacy programme. |
-| `STUMP-IMPORT-003` | Hootsuite | target | partial | `tests/stump/hootsuite.test.mjs` exercises owner-only review, reported omissions, X Post performance ZIP and CSV, Ledger results and export, reconciliation, repeat import, and Undo. | Bulk Composer scheduled posts and Post performance exports for other networks remain missing. |
+| `STUMP-IMPORT-003` | Hootsuite | target | partial | `tests/stump/hootsuite.test.mjs` exercises X Post performance ZIP and CSV. `tests/stump/hootsuite-history.test.mjs` exercises Inbox CSV review, reconciliation, no-contact repeat import, field comparisons and Undo. | Bulk Composer and Calendar scheduled posts, Post performance exports for other networks, Inbox live routing and transfer of active team access remain missing. |
 | `STUMP-IMPORT-004` | Postiz | target | missing | | Not built: no Postiz import. |
 | `STUMP-IMPORT-005` | Sprout Social | target | partial | `tests/stump/sprout-import.test.mjs` | Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending. |
 | `STUMP-IMPORT-008` | Common Room | target | missing | | Not built: no Common Room import. |

@@ -18,6 +18,8 @@ import { rowChanges, type PlanRow } from '../venues/import/changes.ts'
 import { keptAfterUndo, releaseKept } from '../venues/import/kept.ts'
 import { BUFFER_DESTINATION, bufferSource, checkImportedItems } from './buffer.ts'
 import { HOOTSUITE_DESTINATION, hootsuiteSource } from './hootsuite.ts'
+import { hootsuiteHistoryDestination, hootsuiteHistorySource, hootsuiteHistoryTargets } from './hootsuite-history.ts'
+import type { HootsuiteInboxKind } from '../lib/imports/hootsuite-inbox.ts'
 import { releaseSocialKept, socialKept } from './social-changes.ts'
 import { BUFFER_IMPORT_TABLE, HOOTSUITE_IMPORT_TABLE, bufferTargets, hootsuiteTargets } from './social-targets.ts'
 import { sproutSource } from './sprout.ts'
@@ -91,6 +93,11 @@ const hootsuite: SourceFactory = async db => ({
   settle: async () => {},
 })
 
+const hootsuiteInbox = (kind: HootsuiteInboxKind): SourceFactory => async db => ({
+  ...hootsuiteHistorySource(db, kind), destination: hootsuiteHistoryDestination(kind), targets: hootsuiteHistoryTargets(kind),
+  kept: async () => [], release: async () => {}, settle: async () => {},
+})
+
 /** The server-owned allow-list of import sources. */
 const SOURCES: Record<string, SourceFactory> = {
   brand24,
@@ -103,6 +110,10 @@ const SOURCES: Record<string, SourceFactory> = {
     settle: async () => {},
   }),
   hootsuite,
+  'hootsuite-inbox-contacts': hootsuiteInbox('contact'),
+  'hootsuite-inbox-conversations': hootsuiteInbox('conversation'),
+  'hootsuite-inbox-messages': hootsuiteInbox('message'),
+  'hootsuite-inbox-users': hootsuiteInbox('user'),
 }
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' }

@@ -5,3 +5,23 @@
 3. Open **Ledger** to see each post's message, date, X link, and imported metrics. Ledger CSV includes the imported results. On the import screen, **Check against Ledger** reconciles the latest batch and **Undo last import** reverses it while keeping entries edited in Stump.
 
 Stump reads English-language X post history and treats timestamps without a time zone as GMT. Blank or unavailable metrics stay empty. Review names columns such as author and tags that Stump leaves out. Re-uploading the same report keeps one entry per X post. If a ZIP contains multiple X post tables, upload each CSV separately. Bulk Composer schedules and reports from other networks are outside this import.
+
+## Import Inbox history
+
+1. In Hootsuite, open **Nest → Exports**. Download the Contacts, Open conversations, Resolved conversations and Messages CSVs for the company. Choose an on-demand Messages export to include the content Hootsuite makes available. Use consistent dates, channels and time zones across the reports. [Hootsuite's Inbox export guide](https://help.hootsuite.com/s/article/export-inbox-data)
+2. In **Settings → Import**, select the matching Hootsuite report type and file. Review the source row count, edits, duplicates and rows Stump could not carry. Apply the reviewed plan. Open and resolved exports share the same Conversation ID. A record with an older **Last Updated** timestamp and an explicit offset cannot replace a newer one.
+3. Open **Inbox → Hootsuite history** to find contacts, conversations and messages by their original IDs. Each record keeps the exported fields and timestamps as text. Hidden or deleted messages keep the source dates and omit bodies. Hootsuite omits LinkedIn message bodies and the CSVs carry URL references without media files.
+4. Use **Check against Hootsuite history** for a receipt. **Undo last import** reverses the latest applied file of the selected report type. Uploading the same report again keeps the records as they are.
+
+History is private to the Stump owner. Stump preserves statuses such as Pending or Resolved in history. Imported history does not run queues or reply to conversations. The Inbox Users CSV reports activity, so the Users review shows each row with the reason Stump cannot use it to transfer active membership or grant access. No invitations or customer messages are sent during import. Hootsuite's content calendar, account credentials and reports outside the types above have no move-in path here.
+
+## Run the import as the company's agent
+
+Use the same reviewed owner-session door as the screen. Given an existing approved owner browser state and a local export file, the helper drives the file picker and prints counts, reasons and timings. Use `--apply` to authorize applying this run's review. Keep the browser state private. For Conversations, run once per exported CSV.
+
+```sh
+node scripts/stump/move-hootsuite.mjs --origin http://127.0.0.1:8787 \
+  --owner-state "$owner_browser_state" --report messages --file "$hootsuite_messages"
+```
+
+The report names are `posts`, `contacts`, `conversations`, `messages` and `users`. For an integration that already has the owner's session, the screen uses `POST /api/operator/import/{uploads,plan,apply,reconcile,undo}?source=<source>` with the app's exact Origin. The source names are `hootsuite`, `hootsuite-inbox-contacts`, `hootsuite-inbox-conversations`, `hootsuite-inbox-messages` and `hootsuite-inbox-users`. The file is uploaded in SHA-256-checked 64 KiB chunks. Apply supplies the plan ID and reviewed fingerprint.

@@ -89,7 +89,6 @@ export function parseHootsuiteCsv(input: string, maxRows: number) {
   const rows: ImportRow[] = [], rejected: RejectedRow[] = []
   const seen = new Set<string>()
   for (const { line, cells } of records.slice(header + 1)) {
-    if (cells.every(cell => !cell.trim())) continue
     const get = (index: number) => cells[index]?.trim() ?? ''
     const id = get(fields.id), text = cells[fields.text] ?? '', at = postedAt(get(fields.date))
     const url = get(fields.url)

@@ -2133,15 +2133,16 @@ Core · target · **missing** · From new · Cites BASE-ROLE-001, BASE-ACCESS-00
 
 Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports Hootsuite's bulk-composer files and its post-performance report exports: scheduled posts, published posts and their results, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001.
+**Requirement.** Stump imports Hootsuite's bulk-composer files and its post-performance report exports: scheduled posts, published posts and their results, with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Hootsuite Inbox Contacts, Open conversations, Resolved conversations and Messages CSVs are available to the owner as history with their source IDs and states. The Users CSV reports any access that cannot be carried.
 
 **Acceptance.** Through the import screen, against Hootsuite fixtures:
 1. A bulk-composer file arrives as paused scheduled items.
 2. A post-performance export brings published posts and results into the ledger.
 3. Running the import again changes nothing.
+4. Inbox review reconciles source rows to private history or names the reason each row could not be carried. Hidden and deleted messages keep their dates without displaying their bodies. The migration creates no team access and sends nothing to the exported people.
 
-**Evidence.** `tests/stump/hootsuite.test.mjs` exercises owner-only review, reported omissions, X Post performance ZIP and CSV, Ledger results and export, reconciliation, repeat import, and Undo.
-**Gap.** Bulk Composer scheduled posts and Post performance exports for other networks remain missing.
+**Evidence.** `tests/stump/hootsuite.test.mjs` exercises X Post performance ZIP and CSV. `tests/stump/hootsuite-history.test.mjs` exercises Inbox CSV review, reconciliation, no-contact repeat import, field comparisons and Undo.
+**Gap.** Bulk Composer and Calendar scheduled posts, Post performance exports for other networks, Inbox live routing and transfer of active team access remain missing.
 
 #### STUMP-IMPORT-004 — Postiz
 
