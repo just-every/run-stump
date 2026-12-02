@@ -2,6 +2,7 @@ import { rejectedResponse } from './base/rejected-response'
 import { createDependencies } from './modules/dependencies/index.mjs'
 import { createIdpOwnerClaimHandler, createOwnerClaimHandler } from './modules/owner-claim/index.mjs'
 import { firstRunResponse } from './base/setup'
+import { admitted } from './base/setup-state'
 import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
@@ -126,7 +127,19 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
   return fontDocumentResponse(rememberSent(await createAuthHandler(operatorAuth(env))(request), email, request))
  }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
-  const setup = await firstRunResponse(request, env, operatorAuth(env), { theme })
+  const auth = operatorAuth(env)
+  // Company answers finish the workspace setup. Record completion for the
+  // already-claimed owner when they arrive at the normal signed-in setup door.
+  if (url.pathname === '/setup' && request.method === 'GET' && env.RER_DEMO !== '1' && admitted(request, env.AUTH_ORIGIN)) {
+   const session = await auth.getSession(request)
+   if (session?.operator.role === 'owner') {
+    await env.DB.prepare(`INSERT INTO oa_first_run(singleton,completed_by,completed_at)
+     SELECT 1,?,? WHERE EXISTS (SELECT 1 FROM stump_company_home WHERE id=1)
+      AND EXISTS (SELECT 1 FROM oa_bootstrap WHERE singleton=1) ON CONFLICT(singleton) DO NOTHING`)
+     .bind(session.operator.id, Date.now()).run()
+   }
+  }
+  const setup = await firstRunResponse(request, env, auth, { theme })
   // Once the owner confirms on Base's /setup, Stump's own setup steps follow (src/routes/app.setup.tsx).
   if (setup && request.method === 'POST' && url.pathname === '/setup' && setup.status === 303 && setup.headers.get('location') === '/app') {
    const headers = new Headers(setup.headers); headers.set('location', '/app/setup')

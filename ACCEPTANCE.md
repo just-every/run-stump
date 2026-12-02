@@ -546,7 +546,7 @@ Core · published · **done** · From new
 3. A word on the avoid list is flagged in a draft before it can be marked ready.
 4. Changing the profile changes the next draft and leaves existing drafts as they were.
 
-**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; `tests/stump/drafting.test.mjs` "an avoided word and an image without alt text keep an item from ready, each named, until they are fixed"; held-out acceptance A05, A14
+**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; `tests/stump/drafting.test.mjs` "an avoided word and an image without alt text keep an item from ready, each named, until they are fixed"; held-out acceptance A05, A14; `tests/stump/first-run.test.mjs` covers company setup creating the initial Brand profiles
 **Gap.** None.
 
 #### STUMP-BRAND-002 — A real person's voice
