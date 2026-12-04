@@ -26,6 +26,7 @@ import { isLocalCli } from './local-cli.mjs';
 import { devAdmitted } from './dev-admission.mjs';
 import { oneClickAccounts } from './accounts/one-click.mjs';
 import { delegatedAdministration } from './accounts/delegated.mjs';
+import { verifiedLinkMailbox } from './accounts/owner-mailbox.mjs';
 
 export { STEP_UP_ACTIONS, STEP_UP_SECONDS } from './identity/email-link/index.mjs';
 export function createOperatorAuth(options) {
@@ -69,9 +70,11 @@ export function createOperatorAuth(options) {
       revokeLink: (id, now) => store.run('UPDATE oa_tokens SET revoked_at=? WHERE id=?', [now, id]),
       revokeStepUp: id => store.run('UPDATE oa_step_up_challenges SET expires_at=0 WHERE id=?', [id]),
       async consumeLink({ digest, approval, now }) {
-        await requireRoute({ email: approval.link.email, role: approval.link.role, status: approval.link.kind === 'invite' ? 'invited' : 'active' });
+        const { link } = approval;
+        await requireRoute({ email: link.email, role: link.role, status: link.kind === 'invite' ? 'invited' : 'active' });
         const session = await newSession();
-        const record = await store.consume(digest, now, session, config.allowList, approval.issuer);
+        const verifiedOwnerEmail = verifiedLinkMailbox(config, link, link.role === 'owner');
+        const record = await store.consume(digest, now, session, config.allowList, approval.issuer, null, verifiedOwnerEmail);
         return completed(session, record, record?.returnTo);
       },
     } });

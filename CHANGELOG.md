@@ -4,8 +4,8 @@
 
 ## 0.1.7 — 2026-12-04
 
-- Pin `@runeditrun/rer` to 0.2.193 and refresh the recorded Base MCP door conformance checks.
-- This release adds no database migrations.
+- Pin `@runeditrun/rer` to 0.2.193 and refresh the shared agent door.
+- Apply `0761_owner_mail_proof.sql` to the existing D1 database. An existing owner can confirm a new sign-in email after upgrade or restore to enable the managed relay or Cloudflare sender check. Explicit mail-off keeps its existing sign-in method.
 
 ## 0.1.6 — 2026-12-04
 

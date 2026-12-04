@@ -4,10 +4,15 @@
   "date": "2026-12-04",
   "contractChanges": {},
   "extensionPointChanges": [],
-  "migrations": [],
+  "migrations": [
+    {
+      "id": "0761_owner_mail_proof.sql",
+      "buyerSteps": "Apply the migration to the existing D1 database. For enabled mail, confirm a fresh sign-in link sent to the installation owner."
+    }
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Update from v0.1.6. Preserve company content, owner sign-in, mail settings and agent grants. Rehearse the update locally and verify that the owner can open the workspace and a paired Business can discover its authorized tools. Review AGENTS.md for setup, update and restore.",
-  "publicReleaseNotes": "Stump pins @runeditrun/rer to 0.2.193 and refreshes the recorded Base MCP door conformance checks. This release adds no database migrations.",
+  "agentUpdateInstructions": "Back up the existing installation, rehearse the upgrade with its D1 data and keep the v0.1.6 source and frozen lockfile for put-back. Apply 0761 with the matching Worker. When mail is enabled, have the existing owner confirm a fresh sign-in email before running the sender check. Keep explicit mail-off installations on their existing sign-in method.",
+  "publicReleaseNotes": "Stump uses rer 0.2.193 for verified owner mail. An additive migration preserves existing accounts and company content. After upgrade or restore, an existing owner confirms their email on this installation before the managed relay or Cloudflare sender check can deliver.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

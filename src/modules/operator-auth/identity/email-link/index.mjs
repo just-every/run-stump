@@ -86,7 +86,7 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
       if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return accepted;
       const token = await newToken('magic', safeReturnTo(returnTo));
       const { token: _secret, ...record } = token;
-      if (await store.token({ ...record, operatorId: operator.id, expectedVersion: operator.version, now: clock() })) await sendLink(email, token);
+      if (await store.token({ ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
       return accepted;
     },
     async previewLink(request, token) {

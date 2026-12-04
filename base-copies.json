@@ -1916,6 +1916,62 @@
         "modules/import-kit/tests/zendesk.test.ts",
         "modules/import-kit/tests/zendesk/native.test.ts"
       ]
+    },
+    {
+      "path": "src/modules/operator-auth/accounts/owner-mailbox.mjs",
+      "originPath": "modules/operator-auth/accounts/owner-mailbox.mjs",
+      "revision": "8cef83dd4762c378e2e302baf5978967bfd53b93",
+      "files": {
+        "src/modules/operator-auth/accounts/owner-mailbox.mjs": "3d4933fac461301be3c53428cf12cc7dea82b41619946e6552ce6a8a80d8cd14"
+      },
+      "modes": {
+        "src/modules/operator-auth/accounts/owner-mailbox.mjs": "100644"
+      },
+      "originFiles": [
+        "modules/operator-auth/accounts/owner-mailbox.mjs"
+      ]
+    },
+    {
+      "path": "src/modules/operator-auth/accounts/store.mjs",
+      "originPath": "modules/operator-auth/accounts/store.mjs",
+      "revision": "8cef83dd4762c378e2e302baf5978967bfd53b93",
+      "files": {
+        "src/modules/operator-auth/accounts/store.mjs": "41ea536cacfd0048b438f59d9ac92a5785d7006799a7daef6190ae2ff1b40340"
+      },
+      "modes": {
+        "src/modules/operator-auth/accounts/store.mjs": "100644"
+      },
+      "originFiles": [
+        "modules/operator-auth/accounts/store.mjs"
+      ]
+    },
+    {
+      "path": "src/modules/owner-claim/mail-authority.mjs",
+      "originPath": "modules/owner-claim/mail-authority.mjs",
+      "revision": "8cef83dd4762c378e2e302baf5978967bfd53b93",
+      "files": {
+        "src/modules/owner-claim/mail-authority.mjs": "637eca5187047ec3ead6ae81cf21a864479b7ddd2bd1b1590eda737e20f71d56"
+      },
+      "modes": {
+        "src/modules/owner-claim/mail-authority.mjs": "100644"
+      },
+      "originFiles": [
+        "modules/owner-claim/mail-authority.mjs"
+      ]
+    },
+    {
+      "path": "src/modules/owner-claim/transaction.mjs",
+      "originPath": "modules/owner-claim/transaction.mjs",
+      "revision": "8cef83dd4762c378e2e302baf5978967bfd53b93",
+      "files": {
+        "src/modules/owner-claim/transaction.mjs": "61f570e89ec590c1291ebd078ba192ef2515bb6e107b2dcfb6254b14e7b39d5a"
+      },
+      "modes": {
+        "src/modules/owner-claim/transaction.mjs": "100644"
+      },
+      "originFiles": [
+        "modules/owner-claim/transaction.mjs"
+      ]
     }
   ],
   "ignore": [
@@ -1990,7 +2046,6 @@
     "src/modules/operator-auth/scheduled/index.mjs",
     "src/modules/operator-auth/scheduled/runner.mjs",
     "src/modules/owner-claim/idp.mjs",
-    "src/modules/owner-claim/transaction.mjs",
     "src/modules/owner-claim/verify.d.mts",
     "src/modules/owner-claim/verify.mjs"
   ]
