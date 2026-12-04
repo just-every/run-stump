@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.7 — 2026-12-04
+
+- Pin `@runeditrun/rer` to 0.2.193 and refresh the recorded Base MCP door conformance checks.
+- This release adds no database migrations.
+
 ## 0.1.6 — 2026-12-04
 
 - Pin `@runeditrun/rer` to 0.2.191 and refresh the shared MCP door provenance.
