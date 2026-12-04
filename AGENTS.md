@@ -174,5 +174,10 @@ before re-locking, then run `node src/base/contract-docs.mjs check`.
 Lander-Regenerate: node src/base/contract-docs.mjs write
 ```
 
+For recurring updates, monitoring and backups, follow
+[manage-on-schedule](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/manage-on-schedule/SKILL.md).
+
 For unattended Business maintenance, check the current handover and grants
 before acting. Follow [manage-on-schedule](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/manage-on-schedule/SKILL.md#scheduled-authority) for standing authority and local reporting.
+Check a paired Business's access with `app.access` in
+[operate](https://github.com/runeditrun/agent-harness/blob/d988a618fe3654f82ce77114d139969b72731bf5/skills/operate/SKILL.md#the-door).
