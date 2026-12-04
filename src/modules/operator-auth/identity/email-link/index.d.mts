@@ -10,7 +10,7 @@ export interface NativeProofPersistence<R extends string = string> {
   limits(keys: string[], now: number, windowMs: number): Promise<number[]>;
   token(record: LinkRecord): Promise<boolean>;
   preview(digest: string, now: number): Promise<NativeLinkPreview | null>;
-  consumeLink(input: {request: Request; digest: string; person: NativePerson<R>; now: number; returnTo: string}): Promise<CompletedSession<R> | null>;
+  consumeLink(input: {request: Request; digest: string; person: NativePerson<R>; now: number; verifiedOwnerEmail?: string; returnTo: string}): Promise<CompletedSession<R> | null>;
   revokeLink(id: string, now: number): Promise<unknown>;
   stepUpPreview(digest: string, now: number): Promise<{expiresAt: number} | null>;
   stepUpChallenge(record: StepUpChallenge, actor: Session<R>): Promise<boolean>;
@@ -43,6 +43,9 @@ export function createEmailLinkLifecycle<R extends string>(options: {
   config: AuthConfig;
   clock?: () => number; mailSender?: MailSender; clientIp: (request: Request) => string | Promise<string>;
   hash: (purpose: string, token: string) => Promise<string>;
+  deferred?: Omit<import('../../index.mjs').DeferredEmailSignIn, 'consume'> & {
+    consume(digest: string, email: string, now: number): Promise<CompletedSession<R> | null>;
+  };
 } & EmailLinkCompletion<R>): Pick<OperatorAuth<R>, 'requestMagicLink' | 'previewLink' | 'confirmLink' | 'requestStepUp' | 'requireStepUp'> & {
   requireFreshProof(actor: Session<R>): Promise<void>;
 };
