@@ -29,7 +29,6 @@
           "README.md",
           "RUN-LOCALLY.md",
           "SEED-COMMAND-CONTRACT.md",
-          "VERIFY-WORKFLOW.md",
           "base-copies.json",
           "composition.lock.json",
           "deploy-site.json",

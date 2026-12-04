@@ -275,12 +275,7 @@ or fixed validation gate is changed by this extension.
 ## Regenerate before locking
 
 An edition carrying the edition-authoring tool and source lock runs generation
-before its lock command. Put these lines in its `AGENTS.md`, using actual paths:
-
-```text
-Lander-Regenerate: node src/base/contract-docs.mjs write
-Lander-Regenerate: node scripts/edition-authoring/cli.mjs lock
-```
+before its lock command. Stump uses `pnpm run source:lock`.
 
 Then run the generator's `check` and the edition's source check. Foundation
 initialization stamps `BASE_COMMIT` and `BASE_DATE` consistently in the contract

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "parent": null,
   "edition": "just-every/stump",
-  "manifest": "54c4d789a20aba9258c9f7c51e29e2b8326aede7d99df4ca7104acde311eefda",
+  "manifest": "e73ada1c436bd080fd46346272314802f34fe5484877a912e0732bff326f0a49",
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
@@ -29,7 +29,6 @@
           "README.md",
           "RUN-LOCALLY.md",
           "SEED-COMMAND-CONTRACT.md",
-          "VERIFY-WORKFLOW.md",
           "base-copies.json",
           "composition.lock.json",
           "deploy-site.json",
@@ -406,7 +405,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "8c47b8e43b02015071db37eb2f9fbd1bfb0239af697bccac0f9779ebbf4f539a",
+      "sha256": "e5541ce0e869256f075dc0a51ae6c7bc11df92d394e7ab08cf7bdb9fa6214257",
       "executable": false
     },
     "base-copies.json": {
@@ -414,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "9fdc22bcaf2a03134f4cc3813ae259f0559aa9cf2519d48cedc8198dc540ef6a",
+      "sha256": "4667a1e9fb3429b0f23f10346b5de32a02c89fff7fee09dd29e4bf8f1bdb4758",
       "executable": false
     },
     "CLAUDE.md": {
@@ -422,7 +421,7 @@
       "executable": false
     },
     "composition.lock.json": {
-      "sha256": "6d48c8e73882f64fd9b635552f8ead1837c097abfd1d8fa6823a48a11d8bac57",
+      "sha256": "7ca19e67b75b8cc6d8f46ffc2a618da41f0726ab6a0ed9487f52b7c957a643ea",
       "executable": false
     },
     "CONTRACT.md": {
@@ -566,7 +565,7 @@
       "executable": false
     },
     "edition.json": {
-      "sha256": "54c4d789a20aba9258c9f7c51e29e2b8326aede7d99df4ca7104acde311eefda",
+      "sha256": "e73ada1c436bd080fd46346272314802f34fe5484877a912e0732bff326f0a49",
       "executable": false
     },
     "examples/fernleaf-field-services/branding.json": {
@@ -962,7 +961,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "fb50d38d93f13c1a42f307f743cc374b4d92d2745c24488046eec7866046b103",
+      "sha256": "ff171c5a05e641d12cf0faca31335d5f17f4da8b605e7f1db39d81100247d5a5",
       "executable": false
     },
     "packaging.json": {
@@ -1106,7 +1105,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "fdec69c7b8a555aae3e887ac327e3d0e07a0768ee2b13d16c3bbcb7a60d0634e",
+      "sha256": "8b8ea933d81c442b630d7c05725e3a6fa601987f6efa939c5a73840325bdc703",
       "executable": false
     },
     "rer-project.json": {
@@ -1302,11 +1301,11 @@
       "executable": false
     },
     "SEED-COMMAND-CONTRACT.md": {
-      "sha256": "76deaa1a6fee939115a8e14cd541cafbd41bdb48d0590df5da9237b1d45c6ca3",
+      "sha256": "477a3f9adeb14464d2bb4f663836ea39fa7e92b41394cadfc7a1c914edd26fa5",
       "executable": false
     },
     "seed.json": {
-      "sha256": "4deef759e5bd6781f33d4041e5f21b6afdfa1142fed6c8ca8ba827a601171d00",
+      "sha256": "2cc2f0dc97bb8974894f25ae80ce35d9249d1f8ed1830bb915044f9c2b50a0df",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -1326,7 +1325,7 @@
       "executable": false
     },
     "src/base/CONTRACT-DOCS.md": {
-      "sha256": "1ca51564a25c360c20d82350bd11a93eee766a9b168bcab730c6f2280926fa6c",
+      "sha256": "9e8c3780d2c51eb6a55dddb07453b1df9990fb0161f471246878173a6e32e9b3",
       "executable": false
     },
     "src/base/contract-docs.mjs": {
@@ -1474,7 +1473,7 @@
       "executable": false
     },
     "src/first-run.json": {
-      "sha256": "78904ac3b7be77a190f6a1dd763013bf6fe48eb3aadc9bfcb64dc2d1e146bca0",
+      "sha256": "e637ab44e00e9bf05d1822499e5e476b6050adab4432d37179c7015da3494740",
       "executable": false
     },
     "src/identity.ts": {
@@ -5543,10 +5542,6 @@
     },
     "verification.json": {
       "sha256": "b2f8e315212ff9565f6c5902014fbfe269a7735c3b213a5e832ecdf362e62557",
-      "executable": false
-    },
-    "VERIFY-WORKFLOW.md": {
-      "sha256": "43e45861e961f89f6e048e5199838eb9d534e50c12de0ad6b91fa7b4faf4d03e",
       "executable": false
     },
     "vite.config.ts": {

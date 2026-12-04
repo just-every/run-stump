@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.5 — 2026-12-04
+
+- Give `rer setup --answers` a company name, introduction and offers. Stump opens a public company page and starts the signed-in desk with staff Brand profiles.
+- Connect an agent to `/mcp` to discover Stump's tools under the company's policy.
+- Follow the inherited instructions in `AGENTS.md` to adapt Stump and take updates. The database migrations since 0.1.4 are listed in `RELEASE.json`.
+
 ## 0.1.4 — 2026-12-02
 
 Stump's signed-in screens carry the company's name. The sidebar and narrow top-bar wordmark, the setup page's wordmark, heading and browser title, the sidebar's accessible label, the browser title of every page, the import panels' "Already in" headings and the name Bluesky and Mastodon show when a person connects an account all read the name `rer setup` saves in `src/branding.json`, as sign-in already did. A long name wraps instead of widening the screen, and dev and demo keep their suffix. Stump moves its pinned `@runeditrun/rer` from 0.2.141 to 0.2.158, and its agent connection now refuses a Business token until a signed policy binds the Business, as rer 0.2.153 and later check. AGENTS.md now says to run the changed files' tests and `rer build` before a deploy; `rer verify` is CI's whole suite. There are no new migrations.
