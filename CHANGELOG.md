@@ -6,6 +6,8 @@
 
 - Pin `@runeditrun/rer` to 0.2.193 and refresh the shared agent door.
 - Apply `0761_owner_mail_proof.sql` to the existing D1 database. An existing owner can confirm a new sign-in email after upgrade or restore to enable the managed relay or Cloudflare sender check. Explicit mail-off keeps its existing sign-in method.
+- For a mail-off put-back to v0.1.6, keep 0761 and its tables on the same D1 database.
+- Team invitations show definite mail refusal and let the owner copy the original one-time link. When delivery is unconfirmed, Team says so.
 
 ## 0.1.6 — 2026-12-04
 

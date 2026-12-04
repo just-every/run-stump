@@ -5,6 +5,7 @@ import { agentOverview } from '../agent-door/overview.ts'
 import { policyAnswersResponse } from '../agent-door/policy-answers.ts'
 import type { StumpEnv } from '../env.ts'
 import type { StumpTool } from '../actions/types.ts'
+import type { InvitationDelivery } from '../people/invite.ts'
 import { stumpTools } from '../tools/index.ts'
 import { readJsonObject } from './body.ts'
 import { answer, json, personContext, refusal, signedIn } from './person.ts'
@@ -53,7 +54,12 @@ export async function personDoorResponse(request: Request, original: StumpEnv): 
       const args = await readJsonObject(request, bodyLimit(tool))
       if (args === 'too_large') return refusal('request_too_large', { max_bytes: bodyLimit(tool) })
       if (!args) return refusal('invalid_arguments')
-      return json({ result: await runAsPerson(tool, args, personContext(request, env, person)) })
+      // The native owner handoff belongs only to this response, outside the shared tool result.
+      const invite = tool.name === 'stump.team.manage' && args.action === 'invite'
+      let invitationDelivery: InvitationDelivery | undefined
+      const context = personContext(request, env, person, invite ? delivery => { invitationDelivery = delivery } : undefined)
+      const result = await runAsPerson(tool, args, context)
+      return json({ result, invitationDelivery })
     }
     if (path === '/app/api/agent-credentials') {
       if (request.method === 'GET') {

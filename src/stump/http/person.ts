@@ -2,7 +2,7 @@ import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import type { ActionContext } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
-import { baseInvite } from '../people/invite.ts'
+import { baseInvite, type InvitationDelivery } from '../people/invite.ts'
 import { resolvePerson, type StumpPerson } from '../people/store.ts'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
@@ -27,12 +27,13 @@ export async function signedIn(request: Request, env: StumpEnv): Promise<{ perso
 }
 
 /** The native context for an action a person runs themselves. */
-export function personContext(request: Request, original: StumpEnv, person: StumpPerson): ActionContext {
+export function personContext(request: Request, original: StumpEnv, person: StumpPerson, invitation?: (delivery: InvitationDelivery) => void): ActionContext {
   const env = runtimeBindings(original)
   return {
     db: env.DB, env, person, agent: null, door: 'person', approvers: [], operationId: crypto.randomUUID(), now: Date.now,
     emit() {},
-    admin: baseInvite(env, { invite: input => operatorAuth(env).invite(request, input) }),
+    admin: baseInvite(env, { invite: input => operatorAuth(env).invite(request, input) },
+      invitation && { owner: person.role === 'owner', receive: invitation }),
   }
 }
 

@@ -1,7 +1,7 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
-import { me, runAction } from '../stump/ui/api.ts'
+import { inviteTeamMember, me, runAction, type TeamInvitation } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Chip, Initials, MoreMenu, Outcome, PanelTitle, useLoaded, useRun, when, words, SelectField } from '../stump/ui/kit.tsx'
 import { rowTitle, shortWhen, type Handoff } from '../stump/handoffs/ui/words.ts'
@@ -16,8 +16,9 @@ const key = () => crypto.randomUUID()
 function TeamPage() {
   const { data, error, refresh } = useLoaded(async () => ({ me: await me(), team: await runAction<Team>('stump.team.manage', { action: 'list' }) }))
   const [inviting, setInviting] = useState(false)
+  const [invitation, setInvitation] = useState<TeamInvitation | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const changed = (text: string) => { setNote(text); void refresh() }
+  const changed = (text: string) => { setInvitation(null); setNote(text); void refresh() }
   const manage = data ? ['owner', 'admin'].includes(data.me.person.role) : false
   const members = data?.team.items.filter(person => person.status === 'active') ?? []
   const invited = data?.team.items.filter(person => person.status === 'invited') ?? []
@@ -30,11 +31,10 @@ function TeamPage() {
       <div className="st-panel">
         <div className="st-panel-head">
           <PanelTitle icon="people" id="people-title">People</PanelTitle>
-          {manage && !inviting ? <button className="st-button primary" type="button" onClick={() => { setNote(null); setInviting(true) }}><Icon name="plus" />Invite</button> : null}
+          {manage && !inviting ? <button className="st-button primary" type="button" onClick={() => { setNote(null); setInvitation(null); setInviting(true) }}><Icon name="plus" />Invite</button> : null}
         </div>
-        {manage && inviting ? <Invite onDone={person => { setInviting(false); changed(person.invitation?.by === 'this_computer'
-          ? `${person.display_name} is invited. Mail is not sent on this computer: they sign in at /signin here and choose Sign in as ${person.display_name}.`
-          : `Invitation sent to ${person.email}.`) }} onCancel={() => setInviting(false)} /> : null}
+        {manage && inviting ? <Invite onDone={answer => { setInviting(false); setInvitation(answer); void refresh() }} onCancel={() => setInviting(false)} /> : null}
+        {manage && invitation ? <InvitationOutcome answer={invitation} onDismiss={() => setInvitation(null)} /> : null}
         <table className="st-table" aria-labelledby="people-title">
           <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Connection</th>{manage ? <th scope="col"><span className="st-sr">Actions</span></th> : null}</tr></thead>
           <tbody>{data ? members.map(person => <Person key={person.id} person={person} manage={manage} owner={data.me.person.role === 'owner'} self={person.id === data.me.person.id} onChange={changed} label={label} />) : null}</tbody>
@@ -51,13 +51,13 @@ function TeamPage() {
   </HydrationUnit>
 }
 
-function Invite({ onDone, onCancel }: { onDone(person: TeamPerson): void; onCancel(): void }) {
+function Invite({ onDone, onCancel }: { onDone(answer: TeamInvitation): void; onCancel(): void }) {
   const { busy, message, run } = useRun()
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const line = String(form.get('disclosure') ?? '').trim()
-    const invited = await run(() => runAction<TeamPerson>('stump.team.manage', { action: 'invite', idempotency_key: key(), email: form.get('email'), display_name: form.get('name'),
+    const invited = await run(() => inviteTeamMember({ idempotency_key: key(), email: form.get('email'), display_name: form.get('name'),
       role: form.get('role'), connection: form.get('connection'), ...(line ? { disclosure_lines: [line] } : {}) }))
     if (invited) onDone(invited)
   }
@@ -75,6 +75,45 @@ function Invite({ onDone, onCancel }: { onDone(person: TeamPerson): void; onCanc
       <button className="st-button" type="button" onClick={onCancel}>Cancel</button>
     </div>
   </form>
+}
+
+function InvitationOutcome({ answer: { result: person, invitationDelivery: delivery }, onDismiss }: { answer: TeamInvitation; onDismiss(): void }) {
+  if (delivery?.state === 'refused') return 'handoff' in delivery
+    ? <InvitationHandoff email={person.email} handoff={delivery.handoff} onDismiss={onDismiss} />
+    : <p className="st-error" role="status">Email could not be sent to {person.email}.</p>
+  const message = delivery?.state === 'existing'
+    ? `${person.display_name} can sign in with their existing account or invitation.`
+    : person.invitation?.by === 'this_computer'
+      ? `${person.display_name} is invited. Mail is off on this computer. At /signin, choose Sign in as ${person.display_name}.`
+      : delivery?.state === 'none'
+        ? `Invitation created for ${person.email}. No email was sent.`
+        : `Invitation created for ${person.email}. Email delivery is unconfirmed.`
+  return <p className="st-note" role="status">{message}</p>
+}
+
+function InvitationHandoff({ email, handoff, onDismiss }: { email: string; handoff: { url: string; expiresAt: number }; onDismiss(): void }) {
+  const field = useRef<HTMLInputElement>(null)
+  const [notice, setNotice] = useState('')
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(handoff.url)
+      setNotice('Invitation link copied.')
+    } catch {
+      field.current?.focus()
+      field.current?.select()
+      setNotice('Link selected. Copy it with your keyboard or touch menu.')
+    }
+  }
+  return <section className="st-panel side" aria-label="Invitation handoff">
+    <p className="st-error" role="status">Email could not be sent to {email}.</p>
+    <p className="st-note">Share this one-time link privately with {email}. It expires {when(new Date(handoff.expiresAt).toISOString())}.</p>
+    <label className="st-field">One-time invitation link<input ref={field} value={handoff.url} readOnly autoComplete="off" /></label>
+    <div className="st-actions">
+      <button className="st-button primary" type="button" onClick={() => void copy()}>Copy invitation link</button>
+      <button className="st-button" type="button" onClick={onDismiss}>Dismiss</button>
+    </div>
+    <p className="st-note" role="status">{notice}</p>
+  </section>
 }
 
 /** What a removal left to answer, read from the removed person's record. */

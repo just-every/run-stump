@@ -1,3 +1,6 @@
+import type { InvitationDelivery } from '../people/invite.ts'
+import type { TeamPerson } from './types.ts'
+
 // The UI calls the same person door an integration does: /app/api/actions/<tool>.
 export class ActionError extends Error {
   constructor(readonly code: string, readonly fields: Record<string, unknown>, readonly status: number) { super(code); this.name = 'ActionError' }
@@ -10,8 +13,15 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return body as T
 }
 
+const action = <T>(tool: string, args: Record<string, unknown>) =>
+  call<T>(`/app/api/actions/${tool}`, { method: 'POST', body: JSON.stringify(args) })
+
 export const runAction = async <T>(tool: string, args: Record<string, unknown>) =>
-  (await call<{ result: T }>(`/app/api/actions/${tool}`, { method: 'POST', body: JSON.stringify(args) })).result
+  (await action<{ result: T }>(tool, args)).result
+
+export type TeamInvitation = { result: TeamPerson; invitationDelivery?: InvitationDelivery }
+export const inviteTeamMember = (args: Record<string, unknown>) =>
+  action<TeamInvitation>('stump.team.manage', { ...args, action: 'invite' })
 
 export interface Me { person: { id: string; email: string; display_name: string; role: string; connection: string | null }; actions: string[] }
 export const me = () => call<Me>('/app/api/me')

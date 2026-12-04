@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "86ad25b17ba1e1415e7e25dd0ebc2c4456ede27ae4248cbf70bb797bcd641c93",
+      "sha256": "5c4fbf432a9c917406833b7844ae08257ed000f418e0d397613d61fddd295a63",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1109,7 +1109,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "523a26ebe7a4a4a3f9c96cb14f5e5c2ac8ece1f2458dd47063d27bdc78adba58",
+      "sha256": "3bea23994922a95aeedcdcf4ebf847714e092e500d1ed34422d23239c611866a",
       "executable": false
     },
     "rer-project.json": {
@@ -3857,7 +3857,7 @@
       "executable": false
     },
     "src/routes/app.settings.team.tsx": {
-      "sha256": "162a1076386c37e86e1b343b263f876d9d2c904107be4ea9defb0f15c208324b",
+      "sha256": "d4112893f75b1b719287b1a1728b6201c76f2b9dc95132411f3ef62fc905cded",
       "executable": false
     },
     "src/routes/app.setup.tsx": {
@@ -4269,11 +4269,11 @@
       "executable": false
     },
     "src/stump/http/person.ts": {
-      "sha256": "7994bf1d9074e6df5e9f093675bfd8566981bc86734a0a4a546ddbc3f57e862c",
+      "sha256": "7bc91af931c7bba3c287bb1eb7c8e7f97853a014f9ac4cc4d22cf0e1da510f25",
       "executable": false
     },
     "src/stump/http/routes.ts": {
-      "sha256": "4b3e6742fdf6dc1bc73dda693a0f42a88acefeb33a028530199b47181607c37a",
+      "sha256": "be62c02918e293e1b18973b487bdc35642be39a5ae39567588a8035d811ad45f",
       "executable": false
     },
     "src/stump/ideas/erasure.ts": {
@@ -4933,7 +4933,7 @@
       "executable": false
     },
     "src/stump/people/invite.ts": {
-      "sha256": "fe6473ca9c7e04efa1fb15658e7831000821f596470bb52729c90f8bcd51a932",
+      "sha256": "1de5c4d79b765b7c9224ea5155eae38a839d4d2f884dad8f86ff8b6057a9dacf",
       "executable": false
     },
     "src/stump/people/policy.ts": {
@@ -5165,7 +5165,7 @@
       "executable": false
     },
     "src/stump/ui/api.ts": {
-      "sha256": "53e1fbb9d160ecb143bec6713bf218f4eb97fd612baec62c37bbadcae3bdb72c",
+      "sha256": "926501d4d7458d73d6a9a2c20e6d3ae7f64c958946f53bcc43c8a9067376cff1",
       "executable": false
     },
     "src/stump/ui/download.ts": {
@@ -5574,6 +5574,10 @@
     },
     "tests/stump/sprout-import.test.mjs": {
       "sha256": "cf99ce69a26ed0a076799ca07a8af3430641457fe89ce1280992afd58d397574",
+      "executable": false
+    },
+    "tests/stump/team-invite.browser.mjs": {
+      "sha256": "7b0d7ed5c60650d204b9ad57af7f5b58c929f4061a61d1d373d7893919de718f",
       "executable": false
     },
     "tests/stump/team.test.mjs": {
