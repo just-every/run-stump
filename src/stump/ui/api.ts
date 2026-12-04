@@ -39,6 +39,8 @@ export function explain(error: unknown): string {
     self_escalation: 'You cannot widen your own access.', not_found: 'That no longer exists.', invalid_arguments: 'Check the fields and try again.',
     act_refused: 'Stump never does that.', origin_refused: 'Reload the page and try again.', unauthenticated: 'Sign in again to continue.',
     revision_conflict: 'This record changed. Reopen it to see the latest version.',
+    mail_unavailable: 'Invitation email could not be sent.',
+    previous_invitation_refused: 'The previous invitation email could not be sent. No automatic resend was attempted.',
   }
   // A refusal that says why in plain words (a provider's error, a teammate who has not joined yet) shows that reason.
   const reason = typeof error.fields.reason === 'string' && error.fields.reason.trim() ? error.fields.reason.trim() : null

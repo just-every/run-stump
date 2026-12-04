@@ -3857,7 +3857,7 @@
       "executable": false
     },
     "src/routes/app.settings.team.tsx": {
-      "sha256": "d4112893f75b1b719287b1a1728b6201c76f2b9dc95132411f3ef62fc905cded",
+      "sha256": "dcd17635710809775d39d51eab1de3014b05a3b38fe95439533f96bbeb2c1d97",
       "executable": false
     },
     "src/routes/app.setup.tsx": {
@@ -4269,7 +4269,7 @@
       "executable": false
     },
     "src/stump/http/person.ts": {
-      "sha256": "7bc91af931c7bba3c287bb1eb7c8e7f97853a014f9ac4cc4d22cf0e1da510f25",
+      "sha256": "dd2369010fbfb5224e98d82a73ce7df12a45a721c9bed5390731d7fc4573dcd5",
       "executable": false
     },
     "src/stump/http/routes.ts": {
@@ -4933,7 +4933,7 @@
       "executable": false
     },
     "src/stump/people/invite.ts": {
-      "sha256": "1de5c4d79b765b7c9224ea5155eae38a839d4d2f884dad8f86ff8b6057a9dacf",
+      "sha256": "3f20d1f332b210eee8b7a505516bec56085bf34fdedcc8309dedf4bd439b51c7",
       "executable": false
     },
     "src/stump/people/policy.ts": {
@@ -5165,7 +5165,7 @@
       "executable": false
     },
     "src/stump/ui/api.ts": {
-      "sha256": "926501d4d7458d73d6a9a2c20e6d3ae7f64c958946f53bcc43c8a9067376cff1",
+      "sha256": "4e6dda4325859658b20a3267291781fd30f76d28ace7eee89efeea57d169bcf2",
       "executable": false
     },
     "src/stump/ui/download.ts": {
@@ -5577,7 +5577,7 @@
       "executable": false
     },
     "tests/stump/team-invite.browser.mjs": {
-      "sha256": "7b0d7ed5c60650d204b9ad57af7f5b58c929f4061a61d1d373d7893919de718f",
+      "sha256": "09b6d973190f21bce2a87733233d6d76935ae07341c55d6716c23b555167c43c",
       "executable": false
     },
     "tests/stump/team.test.mjs": {

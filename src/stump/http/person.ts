@@ -1,4 +1,5 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { AuthError } from '../../modules/operator-auth/index.mjs'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import type { ActionContext } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
@@ -12,7 +13,7 @@ export const refusal = (code: string, fields: Record<string, unknown> = {}) => j
 const STATUS: Record<string, number> = {
   unauthenticated: 401, not_a_member: 403, forbidden: 403, origin_refused: 403, act_refused: 403, self_escalation: 403,
   not_found: 404, unknown_tool: 404, method_not_allowed: 405, revision_conflict: 409, conflict: 409, owner_protected: 409, already_member: 409,
-  request_too_large: 413,
+  previous_invitation_refused: 409, request_too_large: 413, mail_unavailable: 503,
 }
 
 /** The signed-in Stump person behind a request, or the refusal to send. */
@@ -32,7 +33,13 @@ export function personContext(request: Request, original: StumpEnv, person: Stum
   return {
     db: env.DB, env, person, agent: null, door: 'person', approvers: [], operationId: crypto.randomUUID(), now: Date.now,
     emit() {},
-    admin: baseInvite(env, { invite: input => operatorAuth(env).invite(request, input) },
+    admin: baseInvite(env, { async invite(input) {
+      try { return await operatorAuth(env).invite(request, input) }
+      catch (error) {
+        if (error instanceof AuthError && error.code === 'mail_unavailable') throw new ToolRefusal(error.code)
+        throw error
+      }
+    } },
       invitation && { owner: person.role === 'owner', receive: invitation }),
   }
 }

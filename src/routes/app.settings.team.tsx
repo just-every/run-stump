@@ -82,7 +82,7 @@ function InvitationOutcome({ answer: { result: person, invitationDelivery: deliv
     ? <InvitationHandoff email={person.email} handoff={delivery.handoff} onDismiss={onDismiss} />
     : <p className="st-error" role="status">Email could not be sent to {person.email}.</p>
   const message = delivery?.state === 'existing'
-    ? `${person.display_name} can sign in with their existing account or invitation.`
+    ? `No new invitation email was sent to ${person.email}.`
     : person.invitation?.by === 'this_computer'
       ? `${person.display_name} is invited. Mail is off on this computer. At /signin, choose Sign in as ${person.display_name}.`
       : delivery?.state === 'none'

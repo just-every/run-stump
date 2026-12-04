@@ -1,3 +1,4 @@
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import type { TeamAdmin } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
 
@@ -32,6 +33,15 @@ export function baseInvite(env: StumpEnv, sender: Sender, notice?: { owner: bool
     async invite({ email, displayName }) {
       const existing = await operator(email)
       if (existing && existing.status !== 'inactive') {
+        if (notice && existing.status === 'invited') {
+          // Reissue revokes older rows and cancellation changes the operator version.
+          // Base revokes the newest unconsumed invitation of a pending operator when delivery fails.
+          const previous = await env.DB.prepare(`SELECT t.revoked_at IS NOT NULL AND t.consumed_at IS NULL AS refused
+            FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id AND o.version=t.operator_version
+            WHERE o.id=? AND o.status='invited' AND t.kind='invite'
+            ORDER BY t.rowid DESC LIMIT 1`).bind(existing.id).first<{ refused: number }>()
+          if (previous?.refused) throw new ToolRefusal('previous_invitation_refused')
+        }
         notice?.receive({ state: 'existing' })
         return existing.id
       }
