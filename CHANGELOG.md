@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.6 — 2026-12-04
+
+- Use the shared owner-mail proof in `rer smoke` to verify sender acceptance for the recorded Worker. Explicitly disabled mail leaves the check unrun.
+- Follow `AGENTS.md` for local company setup, update rehearsal, and backup and restore. This release adds no database migrations.
+
 ## 0.1.5 — 2026-12-04
 
 - Pin `@runeditrun/rer` to 0.2.190 and refresh the shared MCP door.

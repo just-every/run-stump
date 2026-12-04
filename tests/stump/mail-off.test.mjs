@@ -5,12 +5,20 @@ import { ownerSigninDigest } from '../../src/modules/operator-auth/owner-signin-
 import { stump } from './instance.mjs'
 
 test('a mail-off installation refuses email and accepts a one-time owner sign-in link', async t => {
-  const app = await stump({ bindings: { MAIL_PROVIDER: 'none', MAIL_FROM: undefined, MAIL_API_KEY: undefined } })
+  const app = await stump({ bindings: {
+    MAIL_PROVIDER: 'none', MAIL_FROM: undefined, MAIL_API_KEY: undefined,
+    RER_DEPLOY_FINGERPRINT: 'synthetic-fingerprint', RER_DEPLOY_VERSION: '0.1.6', RER_VERSION: { id: randomUUID() },
+  } })
   t.after(() => app.stop())
   const owner = await app.owner()
   const email = 'synthetic-stump-owner@example.com'
   const cannotSend = { status: 409, body: { error: 'mail_off' } }
   const headers = { 'CF-Connecting-IP': '192.0.2.1' }
+
+  const proof = await app.request('visitor', '/auth/rer-mail-proof', { method: 'HEAD' })
+  assert.equal(proof.status, 200)
+  assert.equal(proof.headers.get('rer-mail-proof-availability'), 'none')
+  assert.equal(await proof.text(), '')
 
   const signIn = await app.request('visitor', '/signin?notice=sent')
   assert.equal(signIn.status, 200)

@@ -1,110 +1,13 @@
 {
-  "version": "0.1.5",
-  "previousVersion": "0.1.4",
+  "version": "0.1.6",
+  "previousVersion": "0.1.5",
   "date": "2026-12-04",
   "contractChanges": {},
   "extensionPointChanges": [],
-  "migrations": [
-    {
-      "id": "0738_stump_sprout_import.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0739_stump_hootsuite_import.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0740_stump_brand24_import.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0741_stump_venue_fit.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0742_stump_ideas.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0743_stump_show_hn.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0744_stump_venue_rule_reviews.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0745_stump_venue_rule_review_order.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0746_stump_account_signoff.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0747_stump_ledger_performance.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0748_stump_ledger_performance_retry.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0749_stump_findings_mention_dates.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0750_stump_draft_review_links.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0751_stump_short_links.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0752_stump_inbox_triage.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0753_stump_changelog_feeds.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0754_stump_discourse_watches.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0755_stump_finding_feedback.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0756_stump_venue_category.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0757_stump_watch_category.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0758_stump_campaigns.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0759_stump_campaign_launches.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0760_stump_company_home.sql",
-      "buyerSteps": "None."
-    },
-    {
-      "id": "0760_stump_hootsuite_history.sql",
-      "buyerSteps": "None."
-    }
-  ],
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up data and source changes before adopting. Rehearse the listed migrations on a restored copy, then deploy with the same owner-approved inputs. Keep the applied migrations and their order, the installer receipt, staff edits and existing agent policy and grants. Put only approved public copy in the optional company introduction and offers.",
-  "publicReleaseNotes": "Set up Stump for a company with its name, introduction and offers. The public company page opens at /, and the signed-in desk starts with Brand profiles for those offers. Stump pins rer 0.2.190 and refreshes the shared MCP door. The door exposes Stump jobs under the company’s policy. AGENTS.md now follows Base’s setup, adaptation and update instructions. The release includes the listed database migrations for imports, outreach and the company page.",
+  "agentUpdateInstructions": "Update from v0.1.5. Preserve the existing mail settings, owner sign-in, agent grants and company content. Rehearse the update locally and use an isolated recorder to check the owner sender proof. Review AGENTS.md for the setup, update and restore steps.",
+  "publicReleaseNotes": "Stump exposes the shared owner-mail proof so rer smoke can check the deployed sender against the recorded Worker version. An installation with mail turned off reports that the mail check did not run. The inherited agent guide provides local company setup, update rehearsal, and backup and restore steps. This release adds no database migrations.",
   "sourceRepository": "https://github.com/just-every/run-stump",
   "screenshots": [
     {
@@ -113,6 +16,16 @@
       "caption": "Today shows what is due, what is held and why, and the threads worth answering.",
       "width": 1600,
       "height": 1000
+    }
+  ],
+  "proseChanges": [
+    {
+      "document": "AGENTS.md",
+      "change": "changed",
+      "date": "2026-12-04",
+      "summary": "The inherited instructions include local steps for company setup, update rehearsal, and backup and restore.",
+      "was": "The seed listed setup commands and sent agents to separate guides for handover, updates, and backup and restore.",
+      "now": "The seed explains where to keep approved answers, how to rehearse a tagged update in a separate worktree, and how to verify a restored installation before cutover."
     }
   ]
 }

@@ -405,7 +405,7 @@
       "executable": false
     },
     "AGENTS.md": {
-      "sha256": "e5541ce0e869256f075dc0a51ae6c7bc11df92d394e7ab08cf7bdb9fa6214257",
+      "sha256": "5e995788477912af04fd75b58fd4956901e1b46ee1b6e1f6b3fc4be66bdafc44",
       "executable": false
     },
     "base-copies.json": {
@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "eb0bf536c93ae747c934b73c3e48216e4a36aea6f6e2fe54b1e18178a65668d5",
+      "sha256": "a249a36377fac42d1e8bb8a00174e9c10bceac61c84772050782c89a2c6bb752",
       "executable": false
     },
     "CLAUDE.md": {
@@ -961,7 +961,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "aea3aa43a119289a05ea5e1f1c35f63b141264b171b12babc577bcab312171f5",
+      "sha256": "ae364a3eb1d5960b8663b538832d92c70085740e69568773cf07d69923a8a8cb",
       "executable": false
     },
     "packaging.json": {
@@ -1105,7 +1105,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "29a15948639c4c13b9809c7306d179d4c40f3c8d6c7c45775e99dda316e8b61b",
+      "sha256": "ff46b0a7e79e89d84f80172dda6dffcece5c7741ebe8740174a96dd681aa921c",
       "executable": false
     },
     "rer-project.json": {
@@ -1305,11 +1305,11 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "2cc2f0dc97bb8974894f25ae80ce35d9249d1f8ed1830bb915044f9c2b50a0df",
+      "sha256": "f22d31ffeb262d180347058f99d0f1ed7711b0c99ad95fab69d0391cd2bb984e",
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "97c2fce48124052007ca43a070a38e47412ce6d5b50d0505840b031c7a9a35c3",
+      "sha256": "a3741be7828ce5e476db6a33dcb4b4cd4c0834e112f81e4c8cf1c1e91050d381",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -5477,7 +5477,7 @@
       "executable": false
     },
     "tests/stump/mail-off.test.mjs": {
-      "sha256": "dd0137dd79b6e060f106a34a6fd18831cdfb17008927b5cbe27c44d91f4e3b62",
+      "sha256": "184b264c56b557c8bb94688c32a9d1825dfd0abacda34ef57f53bcb6f58c1b2d",
       "executable": false
     },
     "tests/stump/mail-relay.test.mjs": {
