@@ -39,7 +39,7 @@ npm registry, use the exact versions in this checkout's `package.json`.
 For the current pin, run this from the checkout root:
 
 ```sh
-npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 --package=@runeditrun/rer@0.2.141 -- rer dev
+npm exec --yes --package=node@22.20.0 --package=pnpm@10.12.4 --package=@runeditrun/rer@0.2.190 -- rer dev
 ```
 
 To bring existing data into a seed, sign in as the owner and use its import

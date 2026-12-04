@@ -6,7 +6,7 @@
   "toolchain": {
     "id": "runeditrun/edition-authoring",
     "version": "1.1.0",
-    "sha256": "9d3d2c3da185c87145cf5c4be73407cef3c62a260c352e25545b53d2cfec01de"
+    "sha256": "3aae0151097531470467da142f7ead1207d547a97c92a00631cac0b891b7f096"
   },
   "components": [
     {
@@ -409,11 +409,11 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "a96122bb6c153669a2632cee29df41b413b28ac79b3ce054f58dbd0d1f531ad3",
+      "sha256": "38132475688df56450ac90732f904720245967318f5460b7981547ae04fab29e",
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "4667a1e9fb3429b0f23f10346b5de32a02c89fff7fee09dd29e4bf8f1bdb4758",
+      "sha256": "eb0bf536c93ae747c934b73c3e48216e4a36aea6f6e2fe54b1e18178a65668d5",
       "executable": false
     },
     "CLAUDE.md": {
@@ -961,7 +961,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "ff171c5a05e641d12cf0faca31335d5f17f4da8b605e7f1db39d81100247d5a5",
+      "sha256": "aea3aa43a119289a05ea5e1f1c35f63b141264b171b12babc577bcab312171f5",
       "executable": false
     },
     "packaging.json": {
@@ -969,7 +969,7 @@
       "executable": false
     },
     "pnpm-lock.yaml": {
-      "sha256": "9d9064fabaa3de7c9f943f6a9811b150b0471087e50903f704c61769a27c5bdb",
+      "sha256": "0f35eb3adf3d64863a8eeccc84ae3bd3151e9772ed3a4f9225fd4ef70570cbb5",
       "executable": false
     },
     "public/apple-touch-icon.png": {
@@ -1101,11 +1101,11 @@
       "executable": false
     },
     "README.md": {
-      "sha256": "2682d46e9dc4327e1a5de9e073ae9023247a88ef2a4bfcf6f4269b296e7cc30a",
+      "sha256": "36b90a48e51d8b221adbf1b94c3cccb40d2f182bc746a632fa3ea47a1e5a96ea",
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "8b8ea933d81c442b630d7c05725e3a6fa601987f6efa939c5a73840325bdc703",
+      "sha256": "29a15948639c4c13b9809c7306d179d4c40f3c8d6c7c45775e99dda316e8b61b",
       "executable": false
     },
     "rer-project.json": {
@@ -1117,7 +1117,7 @@
       "executable": false
     },
     "RUN-LOCALLY.md": {
-      "sha256": "6679de08fba30f5336bbc5990fb998ae766f91c6b0f42947c460f99ec02319c8",
+      "sha256": "902012e870263b9227fdaa1368fb0374ffe2ed09bf97b6470637bc4645fd26d7",
       "executable": false
     },
     "scripts/delivery/base/artifact.mjs": {
@@ -1521,7 +1521,7 @@
       "executable": false
     },
     "src/modules/agent-door/CLAUSES.md": {
-      "sha256": "62281acddb1dccf99acc264b1415ea83d2d9716bbffbd3f2c5fd9868764be4e6",
+      "sha256": "403180752aaf21591740d2e484e3ccc998914de0207d7e29a5ca3e8685a5b323",
       "executable": false
     },
     "src/modules/agent-door/company-policy.ts": {
@@ -1673,7 +1673,7 @@
       "executable": false
     },
     "src/modules/agent-door/counting.ts": {
-      "sha256": "5e16fcc366488fd14d90363bfed618d682c6974f8810734cb03780772c77317a",
+      "sha256": "cf6d83d0530afe97aca7cb0b8de3e916d8ff75fa02379f1070edcd7572890b79",
       "executable": false
     },
     "src/modules/agent-door/credentials.ts": {
@@ -1725,7 +1725,7 @@
       "executable": false
     },
     "src/modules/agent-door/pages.ts": {
-      "sha256": "1969f324c7471c01bdcf0d2ce8878a7b92b168bc3367af679e33101a2d42a9e9",
+      "sha256": "3dea8b2dbd2e7bdc239f87ebfe77d53cf3db1ef29eba939a714353fb6d363741",
       "executable": false
     },
     "src/modules/agent-door/people.ts": {
@@ -1745,7 +1745,7 @@
       "executable": false
     },
     "src/modules/agent-door/policy-store.ts": {
-      "sha256": "90a18297f44ce1264a5dd1c7462fe30f5643a0d87ed839d3853926d786cf13c4",
+      "sha256": "03c07139694eb58bbe25b87486ea03309f96a83f5257f1d89fdb64db7dac6c09",
       "executable": false
     },
     "src/modules/agent-door/policy/catalogue.ts": {
@@ -1777,7 +1777,7 @@
       "executable": false
     },
     "src/modules/agent-door/README.md": {
-      "sha256": "dd854afd1e1de7cf1201c9450295fbe1745616129ede066454d9bfe9d6da3478",
+      "sha256": "dd69771e93b19508693f4aa79e217bbd9209354172084d60e26a102866f75faa",
       "executable": false
     },
     "src/modules/agent-door/registry.ts": {

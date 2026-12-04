@@ -4,6 +4,7 @@
 
 ## 0.1.5 — 2026-12-04
 
+- Pin `@runeditrun/rer` to 0.2.190 and refresh the shared MCP door.
 - Give `rer setup --answers` a company name, introduction and offers. Stump opens a public company page and starts the signed-in desk with staff Brand profiles.
 - Connect an agent to `/mcp` to discover Stump's tools under the company's policy.
 - Follow the inherited instructions in `AGENTS.md` to adapt Stump and take updates. The database migrations since 0.1.4 are listed in `RELEASE.json`.

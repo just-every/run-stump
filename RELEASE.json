@@ -104,7 +104,7 @@
   ],
   "breaking": false,
   "agentUpdateInstructions": "Back up data and source changes before adopting. Rehearse the listed migrations on a restored copy, then deploy with the same owner-approved inputs. Keep the applied migrations and their order, the installer receipt, staff edits and existing agent policy and grants. Put only approved public copy in the optional company introduction and offers.",
-  "publicReleaseNotes": "Set up Stump for a company with its name, introduction and offers. The public company page opens at /, and the signed-in desk starts with Brand profiles for those offers. The MCP door exposes Stump jobs under the company’s policy. AGENTS.md now follows Base’s setup, adaptation and update instructions. The release includes the listed database migrations for imports, outreach and the company page.",
+  "publicReleaseNotes": "Set up Stump for a company with its name, introduction and offers. The public company page opens at /, and the signed-in desk starts with Brand profiles for those offers. Stump pins rer 0.2.190 and refreshes the shared MCP door. The door exposes Stump jobs under the company’s policy. AGENTS.md now follows Base’s setup, adaptation and update instructions. The release includes the listed database migrations for imports, outreach and the company page.",
   "sourceRepository": "https://github.com/just-every/run-stump",
   "screenshots": [
     {
