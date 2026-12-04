@@ -8,7 +8,6 @@
   "breaking": false,
   "agentUpdateInstructions": "Update from v0.1.5. Preserve the existing mail settings, owner sign-in, agent grants and company content. Rehearse the update locally and use an isolated recorder to check the owner sender proof. Review AGENTS.md for the setup, update and restore steps.",
   "publicReleaseNotes": "Stump exposes the shared owner-mail proof so rer smoke can check the deployed sender against the recorded Worker version. An installation with mail turned off reports that the mail check did not run. The inherited agent guide provides local company setup, update rehearsal, and backup and restore steps. This release adds no database migrations.",
-  "sourceRepository": "https://github.com/just-every/run-stump",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",
