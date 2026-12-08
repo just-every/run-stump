@@ -5393,7 +5393,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "dc539d78a2941c16dfc7441d92ecb49db820e428bbd62778cbac62d7e42f3419",
+      "sha256": "5cfe98d2a81e13ea3735c424a26d9d7ce541885347cfee51b121979b15fc46c2",
       "executable": false
     },
     "tests/agent/ai-base-url.mjs": {
