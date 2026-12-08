@@ -663,6 +663,7 @@ Core · published · **partial** · From new
 2. A comment mentioning a colleague notifies them and links the revision.
 3. Restoring revision 1 makes revision 4 with revision 1's text.
 4. The ledger entry names the exact revision that went out.
+5. Discarding a draft, ready or held item ends it as cancelled with its history kept, and it leaves Compose's list of drafts; a scheduled or sent item cannot be discarded.
 
 **Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A06
 **Gap.** Comments and mentions on revisions (point 2) are not built.
