@@ -1,13 +1,13 @@
 {
-  "version": "0.1.8",
-  "previousVersion": "0.1.7",
-  "date": "2026-12-08",
+  "version": "0.1.9",
+  "previousVersion": "0.1.8",
+  "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.8, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.7 on the same D1 database. After the update, open each draft an agent or the AI provider wrote for a venue whose AI text rule is \"allowed with disclosure\": it now shows the venue's disclosure line as missing until the text carries it. Drafts with links to the company's own site may now show over the network limit where they did not before; shorten them before scheduling.",
-  "publicReleaseNotes": "A venue whose rules allow AI-written text only with disclosure, such as mastodon.social, now gets that disclosure. Text an agent or the AI provider wrote for it cannot be marked ready or scheduled until it carries the venue's disclosure line, through the app and MCP alike; a person's own words need none. There are no migrations. A draft's network count now includes the UTM tags Stump adds to links to the company's own site, so a post Compose shows as fitting also fits when it is scheduled.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.9, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.8 on the same D1 database. After the update, the daily rule-page check reads a venue's rules from a JSON page such as /api/v1/instance/rules, so a venue_rule_check_failed warning that came from such a page clears on its next check. A draft can now be discarded with stump.drafts.revise discard (item_id).",
+  "publicReleaseNotes": "The daily rule-page check now reads a rules page that comes as JSON, such as a Mastodon server's /api/v1/instance/rules, so mastodon.social's rules are checked and the daily \"rule page could not be checked\" warning stops. A draft, ready or held post can now be discarded, from Compose and through the agent door: it ends as cancelled with its history kept and leaves the list of drafts. The deploy settings now declare MAIL_ACCOUNT_ID, which sending mail through Cloudflare needs. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

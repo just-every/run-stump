@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.9 — 2026-12-09
+
+- The daily rule-page check reads a rules page served as JSON, such as a Mastodon server's `/api/v1/instance/rules`, as numbered text. Before, mastodon.social's rules could not be checked and Stump warned `venue_rule_check_failed` every day.
+- A draft, ready or held item can be discarded from Compose or with `stump.drafts.revise` `discard`. It ends as cancelled with its history kept and leaves the list of drafts. Found setting up Stump for Run Edit Run's own first use.
+- `deploy.json` declares `MAIL_ACCOUNT_ID`, which `MAIL_PROVIDER=cloudflare` needs, so a Cloudflare mail deploy can supply it.
+- There are no migrations; put-back is v0.1.8 on the same D1 database.
+
 ## 0.1.8 — 2026-12-08
 
 - A venue whose rules allow AI-written text only with disclosure (mastodon.social, for one) now gets it: text an agent or the AI provider wrote for that venue cannot be marked ready or scheduled until it carries the venue's disclosure line. A person's own words need none. Found setting up Stump for Run Edit Run's own first use.
