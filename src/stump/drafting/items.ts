@@ -34,7 +34,7 @@ export const draftOf = (row: Row, next?: { text: string | null; parts: string[] 
   id: String(row.id), format: String(row.format), network: row.network as string | null, account_id: row.account_id as string | null, venue_id: row.venue_id as string | null,
   person_id: String(row.person_id), product_id: row.product_id as string | null, master_id: row.master_id as string | null,
   text: next ? next.text : row.text as string | null, parts: next ? next.parts : parse<string[] | null>(row.parts, null),
-  reply_to: parse(row.reply_to, null), options: parse(row.options, {}),
+  reply_to: parse(row.reply_to, null), options: parse(row.options, {}), ai: parse(row.ai, null), agent: parse(row.agent, null),
 })
 
 /** The draft check of an item as it stands now. */
@@ -84,9 +84,9 @@ export interface NewItem extends Draft {
 /** Statements that insert one new item at revision 1 with its check, and the check itself. */
 export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewItem): Promise<{ statements: D1PreparedStatement[]; check: CheckResult; state: ItemState }> {
   const person = await readPerson(ctx.db, item.person_id), now = ctx.now()
-  const check = await checkDraft(ctx.db, brand, item, person, now)
-  const state = nextState('draft', check, false)
   const agent = ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null
+  const check = await checkDraft(ctx.db, brand, { ...item, agent }, person, now)
+  const state = nextState('draft', check, false)
   // An item at a venue carries the routes its rules allow from its first revision (STUMP-VENUE-002.1, .4).
   const venue = item.venue_id ? await readVenue(ctx.db, item.venue_id) : null
   const routes = venue ? routesFor(venue).routes : []

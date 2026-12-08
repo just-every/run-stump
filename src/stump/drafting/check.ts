@@ -44,6 +44,8 @@ export interface Draft {
   /** Where the item is aimed inside its venue: the post it answers, or options.thread_url / options.post_url. */
   reply_to?: unknown; options?: Record<string, unknown> | null
   media?: ImageSummary[]
+  /** Who wrote the text: the AI provider's record and the agent that prepared it, when either did. */
+  ai?: unknown; agent?: unknown
 }
 export interface Account { id: string; network: string; handle: string; display_name: string | null; owner_kind: 'person' | 'company'; owner_person_id: string | null }
 
@@ -174,6 +176,14 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
     lines, terms: brandTerms(brand), ...(cut ? { cut } : {}) })
   if (disclosure.status === 'missing') flags.push({ code: 'disclosure_missing', blocking: true, rule: 'D-2', because: disclosure.because, connection: person?.connection ?? null, ...(venueDisclosureLine(venue) ? { venue_line: venueDisclosureLine(venue) } : {}) })
   if (disclosure.status === 'below_cut') flags.push({ code: 'disclosure_below_cut', blocking: true, rule: 'D-2', cut, network })
+
+  // AI text where the venue allows it only with disclosure (STUMP-VENUE-002.7): text the AI provider or an agent wrote carries the venue's line.
+  const aiRule = venue ? rulesOf(venue).ai_text : null
+  if ((draft.ai || draft.agent) && aiRule?.value === 'allowed_with_disclosure') {
+    const line = venueDisclosureLine(venue)
+    if (!line || !text.toLowerCase().includes(line.toLowerCase())) flags.push({ code: 'ai_disclosure_missing', blocking: true, rule: 'ai_text', venue_id: venue!.id,
+      source_url: aiRule.source_url ?? null, ...(line ? { venue_line: line } : {}) })
+  }
 
   // An image without alt text (STUMP-PUBLISH-002.5).
   for (const media of unlabelled) flags.push({ code: 'alt_text_missing', blocking: true, media_id: media.id, name: media.name, type: media.type })

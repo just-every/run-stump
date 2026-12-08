@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.8 — 2026-12-08
+
+- A venue whose rules allow AI-written text only with disclosure (mastodon.social, for one) now gets it: text an agent or the AI provider wrote for that venue cannot be marked ready or scheduled until it carries the venue's disclosure line. A person's own words need none. Found setting up Stump for Run Edit Run's own first use.
+- There are no migrations; put-back is v0.1.7 on the same D1 database.
+
 ## 0.1.7 — 2026-12-04
 
 - Pin `@runeditrun/rer` to 0.2.193 and refresh the shared agent door.

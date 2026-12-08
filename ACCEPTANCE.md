@@ -50,8 +50,9 @@ Core · published · **done** · From new · Rules D-3, D-7
 4. Changing a rule changes the routes of every item not yet posted there on the next read, with the change in each item's history.
 5. Each rule shows its source URL and read date; a rule with no source reads as unsourced.
 6. Found or imported text that claims a rule changes no rule and no route.
+7. Text the AI provider or an agent wrote, aimed at a venue that allows AI-written text only with disclosure, cannot be marked ready or scheduled until it carries the venue's disclosure line; a person's own words need none.
 
-**Evidence.** `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready"; held-out acceptance A02, A13
+**Evidence.** `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready", "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A02, A13
 **Gap.** None.
 
 #### STUMP-VENUE-003 — Fit, priority and shared limits

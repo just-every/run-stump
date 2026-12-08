@@ -112,6 +112,7 @@ export function flagLine(flag: Flag, span?: string | null): string {
     case 'over_limit': return `${networkName(flag.network)} variant · ${flag.count}\u00a0/\u00a0${flag.limit}`
     case 'disclosure_missing': return 'Disclosure needed before it goes out'
     case 'disclosure_below_cut': return 'Move the disclosure above "see more"'
+    case 'ai_disclosure_missing': return flag.venue_line ? `This venue asks AI-written text to say so: add ${quote(String(flag.venue_line))}` : 'This venue asks AI-written text to say so: record its disclosure line on the venue, then add it'
     case 'near_duplicate': return `Nearly repeats ${flag.matches?.length ?? 1} earlier ${flag.matches?.length === 1 ? 'post' : 'posts'}`
     case 'vote_request': return `${quote(String(flag.text ?? ''))} asks for votes`
     case 'alt_text_missing': return `${String(flag.name ?? 'An image')} needs alt text`

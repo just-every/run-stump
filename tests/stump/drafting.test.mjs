@@ -179,6 +179,18 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
   // Restoring revision 1 makes a new revision with its text, which is held again.
   const restored = ok(await app.action('sam', 'stump.drafts.revise', { action: 'restore', item_id: repeat.id, revision: 1 }))
   assert.equal(restored.revision, 3); assert.equal(restored.text, repeat.text); assert.equal(restored.state, 'held')
+
+  // Where a venue allows AI-written text only with disclosure, the agent's draft carries the venue's line before it is ready; a person's own words need none.
+  const instance = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', name: 'social.example', url: 'https://social.example', platform: 'mastodon', status: 'ready' }))
+  const read_at = new Date().toISOString().slice(0, 10), rulesPage = 'https://social.example/about'
+  ok(await app.action('owner', 'stump.venues.rules', { action: 'set', venue_id: instance.id, rules: { ai_text: { value: 'allowed_with_disclosure', source_url: rulesPage, read_at }, disclosure_line: { value: 'Drafted with AI.', source_url: rulesPage, read_at } } }))
+  const drafted = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', network: 'mastodon', venue_id: instance.id, text: 'Weekly patterns are in.' })).result.structuredContent
+  assert.ok(drafted.flags.some(flag => flag.code === 'ai_disclosure_missing' && flag.venue_line === 'Drafted with AI.'), JSON.stringify(drafted.flags))
+  assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'mark_ready', item_id: drafted.id })).error.code, 'checks_failed')
+  const labelled = (await app.mcp(agent.token, 'stump.drafts.revise', { action: 'save', item_id: drafted.id, text: 'Weekly patterns are in. Drafted with AI.' })).result.structuredContent
+  assert.ok(!labelled.flags.some(flag => flag.code === 'ai_disclosure_missing'), JSON.stringify(labelled.flags))
+  const byHand = ok(await app.action('sam', 'stump.drafts.write', { action: 'create', format: 'post', person_id: sam.id, network: 'mastodon', venue_id: instance.id, text: 'Weekly patterns are in, by hand.' }))
+  assert.ok(!byHand.flags.some(flag => flag.code === 'ai_disclosure_missing'), JSON.stringify(byHand.flags))
 })
 
 test('a draft from a changelog goes through the company\'s AI provider with the voice guide and current claims, and a failure leaves no draft', async () => {

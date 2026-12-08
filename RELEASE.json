@@ -1,18 +1,13 @@
 {
-  "version": "0.1.7",
-  "previousVersion": "0.1.6",
-  "date": "2026-12-04",
+  "version": "0.1.8",
+  "previousVersion": "0.1.7",
+  "date": "2026-12-08",
   "contractChanges": {},
   "extensionPointChanges": [],
-  "migrations": [
-    {
-      "id": "0761_owner_mail_proof.sql",
-      "buyerSteps": "Apply the migration to the existing D1 database. For enabled mail, confirm a fresh sign-in link sent to the installation owner."
-    }
-  ],
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Back up the existing installation, rehearse the upgrade with its D1 data and keep the v0.1.6 source and frozen lockfile for put-back. Apply 0761 with the matching Worker. When mail is enabled, have the existing owner confirm a fresh sign-in email before running the sender check. Keep explicit mail-off installations on their existing sign-in method. For mail-off put-back, run v0.1.6 on the same D1 database and retain 0761 and its tables.",
-  "publicReleaseNotes": "Stump uses rer 0.2.193 for verified owner mail. Apply 0761_owner_mail_proof.sql to the existing D1 database and retain its tables on a mail-off put-back to v0.1.6. After upgrade or restore, an existing owner confirms their email on this installation before the managed relay or Cloudflare sender check can deliver. If invitation mail is refused, the owner can copy the original one-time link from Team.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.8, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.7 on the same D1 database. After the update, open each draft an agent or the AI provider wrote for a venue whose AI text rule is \"allowed with disclosure\": it now shows the venue's disclosure line as missing until the text carries it.",
+  "publicReleaseNotes": "A venue whose rules allow AI-written text only with disclosure, such as mastodon.social, now gets that disclosure. Text an agent or the AI provider wrote for it cannot be marked ready or scheduled until it carries the venue's disclosure line, through the app and MCP alike; a person's own words need none. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",
