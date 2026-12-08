@@ -187,6 +187,12 @@ function ComposePage() {
     await run(async () => { for (const variant of list) await runAction('stump.drafts.revise', { action: 'aim', item_id: variant.item_id, ...change, expected_revision: variant.revision, idempotency_key: key() }) }, () => 'Saved')
     await refresh()
   }
+  // An open draft nobody wants ends as cancelled, with its history kept; Compose then shows the list of drafts again.
+  const discardable = variants.filter(variant => ['draft', 'ready', 'held'].includes(variant.state))
+  async function discard() {
+    const done = await run(async () => { for (const variant of discardable) await runAction('stump.drafts.revise', { action: 'discard', item_id: variant.item_id, expected_revision: variant.revision, idempotency_key: key() }); return true }, () => 'Discarded')
+    if (done) await navigate({ search: {} })
+  }
   /** The product and each variant's venue of an open draft, as the new-post form offers them. */
   function aimForm(list: Variant[]) {
     const productNow = list.find(variant => variant.product_id)?.product_id ?? ''
@@ -405,6 +411,9 @@ function ComposePage() {
         {preview ? checks : drafts}
       </div>}
       {preview && !sent ? variantsPanel : null}
+      {open && discardable.length && !sent ? <div className="st-actions st-discard">
+        <button className="st-button quiet" type="button" disabled={busy} onClick={() => void discard()}>{discardable.length === 1 ? 'Discard draft' : `Discard ${discardable.length} drafts`}</button>
+      </div> : null}
       {open && !(alone && !aloneAccount) && !variants.length ? <div className="st-bar st-bar-done">
         <Link className="st-quiet-link" to="/app/ledger">See the ledger</Link>
       </div> : null}

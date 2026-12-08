@@ -250,6 +250,20 @@ test('an avoided word and an image without alt text keep an item from ready, eac
   assert.equal(ok(await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: item.id })).state, 'ready')
 })
 
+test('a draft is discarded by a person or their agent and leaves the list of drafts', async () => {
+  const { owner } = records
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Owner agent' })).body
+  const mine = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'mastodon', text: 'A stray draft nobody wants.' }))
+  const theirs = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', network: 'mastodon', text: 'Another stray draft.' })).result.structuredContent
+  const gone = ok(await app.action('owner', 'stump.drafts.revise', { action: 'discard', item_id: mine.id, expected_revision: 1 }))
+  assert.equal(gone.state, 'cancelled')
+  assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'discard', item_id: theirs.id })).result.structuredContent.state, 'cancelled')
+  const open = ok(await app.action('owner', 'stump.drafts.revise', { action: 'list', state: 'draft' })).items.map(item => item.id)
+  assert.ok(!open.includes(mine.id) && !open.includes(theirs.id))
+  assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: mine.id, text: 'Back again.' })).status >= 400, true)
+})
+
 test('a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready', async () => {
   const { owner } = records
   const venue = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'subreddit', name: 'r/smallclinics', url: 'https://www.reddit.com/r/smallclinics', platform: 'reddit', status: 'ready' }))

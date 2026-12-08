@@ -598,6 +598,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 2. A comment mentioning a colleague notifies them and links the revision.
 3. Restoring revision 1 makes revision 4 with revision 1's text.
 4. The ledger entry names the exact revision that went out.
+5. Discarding a draft, ready or held item ends it as cancelled with its history kept, and it leaves Compose's list of drafts; a scheduled or sent item cannot be discarded.
 
 #### STUMP-DRAFT-004 — Network previews
 

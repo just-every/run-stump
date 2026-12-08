@@ -129,7 +129,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, approve or return it, mark an item ready, and change a master post.',
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, approve or return it, mark an item ready, discard a draft, and change a master post.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {
@@ -285,6 +285,31 @@ export const draftTools: StumpTool[] = [{
         ])
         if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await readItem(ctx, row.id)).revision })
         ctx.emit('item.ready', `stump://items/${String(row.id)}`, { revision: Number(row.revision) })
+        return itemView(ctx.db, String(row.id))
+      },
+    },
+    discard: {
+      // A draft nobody wants ends as cancelled and stays in its history; one already scheduled or sent is unscheduled or left to its ledger, not discarded.
+      roles: CONTRIBUTORS, properties: { item_id: id, reason: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['item_id'],
+      classify: () => standard(),
+      summary: async (args, ctx) => { const row = await readItem(ctx, args.item_id); return { target: { id: String(row.id), name: `Discard: ${itemText(row).slice(0, 80)}` } } },
+      target: itemTarget, revision: itemRevision,
+      async run(args, ctx) {
+        const row = await readItem(ctx, args.item_id)
+        mayWrite(ctx, row.person_id)
+        if (row.state === 'cancelled') return itemView(ctx.db, String(row.id))
+        if (!['draft', 'ready', 'held'].includes(String(row.state))) refuse('invalid_state', { item_id: row.id, state: row.state })
+        if (await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE item_id=? AND state IN ('open','join_first','held')").bind(row.id).first()) {
+          refuse('invalid_state', { item_id: row.id, state: row.state, reason: 'A hand-off holds this draft; skip the hand-off instead.' })
+        }
+        const now = ctx.now()
+        const [update] = await ctx.db.batch([
+          ctx.db.prepare("UPDATE stump_items SET state='cancelled',hold=NULL,scheduled_at=NULL,updated_at=? WHERE id=? AND state=? AND revision=?").bind(now, row.id, row.state, row.revision),
+          ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,'cancelled',?,?,?,? WHERE changes()=1")
+            .bind(crypto.randomUUID(), row.id, row.state, ctx.person.id, ctx.agent?.id ?? null, typeof args.reason === 'string' ? `discarded: ${args.reason}` : 'discarded', now),
+        ])
+        if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await readItem(ctx, row.id)).revision })
+        ctx.emit('item.discarded', `stump://items/${String(row.id)}`, { revision: Number(row.revision) })
         return itemView(ctx.db, String(row.id))
       },
     },

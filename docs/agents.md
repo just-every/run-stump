@@ -76,7 +76,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared) |
 | `stump.data.erase` | `erase` (subject) |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
-| `stump.drafts.revise` | `get` (item_id), `list`, `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `save_master` (master_id, text) |
+| `stump.drafts.revise` | `get` (item_id), `list`, `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id), `save_master` (master_id, text) |
 | `stump.drafts.check` | `run` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
 | `stump.findings.work` | `list` (watch_id), `dismiss` (finding_id) |

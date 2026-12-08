@@ -2,6 +2,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
 import { AnswerTooLargeError, NotPublicError, publicFetch } from '../net/fetch.ts'
 import { pageText } from '../net/page-text.ts'
+import { jsonRuleText } from './rule-json.ts'
 import { RULE_KEYS, rulesOf, type VenueRow } from './model.ts'
 
 const HOUR = 60 * 60 * 1000
@@ -100,19 +101,21 @@ type Observation = { text: string; error: null } | { text: null; error: string }
 async function readRulePage(env: StumpEnv, url: string): Promise<Observation> {
   try {
     const response = await publicFetch(env, fetch, { maxBytes: PAGE_BYTES })(url, {
-      headers: { accept: 'text/html, application/xhtml+xml, text/plain' }, signal: AbortSignal.timeout(10_000),
+      headers: { accept: 'text/html, application/xhtml+xml, text/plain, application/json;q=0.9' }, signal: AbortSignal.timeout(10_000),
     })
     if (!response.ok) {
       await response.body?.cancel()
       return { text: null, error: `The page answered HTTP ${response.status}.` }
     }
     const type = response.headers.get('content-type') ?? ''
-    if (type && !/^(text\/(html|plain|markdown)|application\/xhtml\+xml)(;|$)/i.test(type)) {
+    if (type && !/^(text\/(html|plain|markdown)|application\/(xhtml\+xml|json))(;|$)/i.test(type)) {
       await response.body?.cancel()
       return { text: null, error: 'The page did not return readable text.' }
     }
     const raw = await response.text()
-    const text = (/html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw, true).text : raw)
+    const json = /^application\/json(;|$)/i.test(type)
+    if (json && jsonRuleText(raw) === null) return { text: null, error: 'The page did not return a list of rules.' }
+    const text = (json ? jsonRuleText(raw)! : /html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw, true).text : raw)
       .replace(/[\t \r\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n+/g, '\n').trim()
     if (!text) return { text: null, error: 'The page had no readable text.' }
     if (text.length > TEXT_LIMIT) return { text: null, error: 'The page text is too long to compare.' }

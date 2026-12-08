@@ -15,7 +15,7 @@
   ],
   "originVar": "AUTH_ORIGIN",
   "publicOriginSetting": "PUBLIC_ORIGIN",
-  "publicSettings": ["MAIL_PROVIDER", "MAIL_FROM"],
+  "publicSettings": ["MAIL_PROVIDER", "MAIL_FROM", "MAIL_ACCOUNT_ID"],
   "vars": {
     "AUTH_LOCAL": "false",
     "MAIL_PROVIDER": "",
@@ -60,6 +60,12 @@
       "environment": "MAIL_FROM",
       "optional": true,
       "verifyStandIn": "auth@example.test"
+    },
+    {
+      "binding": "MAIL_ACCOUNT_ID",
+      "environment": "MAIL_ACCOUNT_ID",
+      "optional": true,
+      "verifyStandIn": "test-only-account-id"
     },
     {
       "binding": "MAIL_RELAY_URL",
