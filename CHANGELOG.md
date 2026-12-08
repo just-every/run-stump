@@ -5,6 +5,7 @@
 ## 0.1.8 — 2026-12-08
 
 - A venue whose rules allow AI-written text only with disclosure (mastodon.social, for one) now gets it: text an agent or the AI provider wrote for that venue cannot be marked ready or scheduled until it carries the venue's disclosure line. A person's own words need none. Found setting up Stump for Run Edit Run's own first use.
+- A draft's network count is now of the text as it goes out, with UTM tags on links to the company's own site. Before, Compose could show a Bluesky post as fitting that scheduling then refused as over the limit.
 - There are no migrations; put-back is v0.1.7 on the same D1 database.
 
 ## 0.1.7 — 2026-12-04

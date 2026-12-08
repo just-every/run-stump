@@ -262,4 +262,12 @@ test('a venue that keeps self-promotion to its weekly thread holds an item outsi
   const inside = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'reply', person_id: owner.id, venue_id: venue.id, network: 'reddit', reply_to: { url: thread }, text: 'I made a scheduling tool for front desks; ask me anything here.' }))
   assert.equal(inside.state, 'draft')
   assert.equal(ok(await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: inside.id })).state, 'ready')
+
+  // A network's limit is counted on the text as it goes out: a link to the company's own site carries its UTM tags.
+  ok(await app.action('owner', 'stump.links.manage', { action: 'set_rules', own_domains: ['brightwell.example'], mediums: { published: 'social', handoff: 'community' } }))
+  const link = 'https://brightwell.example/rooms', words = 'Room booking for clinics. '.repeat(10).trim()
+  const tagged = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'bluesky', campaign: 'weekly', text: `${words} ${link}` }))
+  const count = tagged.flags.find(flag => flag.code === 'over_limit')
+  assert.ok(count && count.count > `${words} ${link}`.length, JSON.stringify(tagged.flags))
+  assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: tagged.id })).body.code, 'checks_failed')
 })

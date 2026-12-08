@@ -632,8 +632,9 @@ Core · published · **partial** · From new
 3. A reply draft carries the thread it answers.
 4. A pitch draft carries its recipient and subject.
 5. Switching a draft's account rechecks its limits.
+6. The count is of the text as it goes out: a link to the company's own site counts with its UTM tags.
 
-**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A06
+**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent", "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready"; held-out acceptance A06
 **Gap.** Rechecking limits when a draft changes account (point 5) is not built as its own step; it happens when the draft is scheduled.
 
 #### STUMP-DRAFT-002 — Drafts from a source

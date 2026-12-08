@@ -34,7 +34,7 @@ export const draftOf = (row: Row, next?: { text: string | null; parts: string[] 
   id: String(row.id), format: String(row.format), network: row.network as string | null, account_id: row.account_id as string | null, venue_id: row.venue_id as string | null,
   person_id: String(row.person_id), product_id: row.product_id as string | null, master_id: row.master_id as string | null,
   text: next ? next.text : row.text as string | null, parts: next ? next.parts : parse<string[] | null>(row.parts, null),
-  reply_to: parse(row.reply_to, null), options: parse(row.options, {}), ai: parse(row.ai, null), agent: parse(row.agent, null),
+  reply_to: parse(row.reply_to, null), options: parse(row.options, {}), ai: parse(row.ai, null), agent: parse(row.agent, null), campaign: (row.campaign as string | null) ?? null,
 })
 
 /** The draft check of an item as it stands now. */

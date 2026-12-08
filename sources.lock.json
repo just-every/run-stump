@@ -393,7 +393,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "3eb0b761ac5bc8f5bbcbfe116fb2729c4a798830e0ad5154c6d73021e539d365",
+      "sha256": "940aa17b0b24be8b9092e1bec2ee4b81267945f593b271df2cff30da841816f1",
       "executable": false
     },
     "ADAPTING.md": {
@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "9dd1e36f3217451d563dfbd81196d64cc138009656429ad5ccea556ec281bcff",
+      "sha256": "15f87042048222ece0dcc11de15bc8c38dc3b44747a3a6fc2b0a737da28c55ff",
       "executable": false
     },
     "CLAUDE.md": {
@@ -425,7 +425,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "15dcefc6e44687c70c9fcc5adceed354ecd051b84e1ea9a1eeb14bf40c340681",
+      "sha256": "4eb123edf9467a5bd7d3ecaf028a096e815444949da6989d91de3534e0101e70",
       "executable": false
     },
     "deploy-demo.json": {
@@ -1109,7 +1109,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "5ec9c03e84c2f069509dabd5cacbec5fee331a0e932ac8105b074272cb2ae7ac",
+      "sha256": "ebf030b4bef5079e68f70a2a857090038e487f9118488dc33c97355005048b63",
       "executable": false
     },
     "rer-project.json": {
@@ -4113,7 +4113,7 @@
       "executable": false
     },
     "src/stump/drafting/check.ts": {
-      "sha256": "0972d72dbc9e0b8a9569be1ab7c07f99186d59b8003f1b7a2a8839cbd84db5e1",
+      "sha256": "74528cf27030292542dd1604bd2fd1b22b9ceed7d53a3a028c6a1565895a7463",
       "executable": false
     },
     "src/stump/drafting/diff.ts": {
@@ -4133,7 +4133,7 @@
       "executable": false
     },
     "src/stump/drafting/items.ts": {
-      "sha256": "d298ec78538ad9798f480ea642ea88d5041dffdd277e19791d5bd295c877dca8",
+      "sha256": "5e5f30ebc2a7f10d44dc248b616febde04a144e7bde014675bd97d6a16bb0849",
       "executable": false
     },
     "src/stump/drafting/media.ts": {
@@ -5449,7 +5449,7 @@
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {
-      "sha256": "dd272baf4a066758791034d4e1ec60d1f44e48506dfc15be49ea2782062ef134",
+      "sha256": "926ad11ed95c03e33f032a0134c385f90847fbd3d327f6ffd371b34a7463a1b9",
       "executable": false
     },
     "tests/stump/first-run.test.mjs": {

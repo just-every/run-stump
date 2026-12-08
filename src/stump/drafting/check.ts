@@ -9,6 +9,8 @@ import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
 import type { ImageSummary } from './media.ts'
 import { ruleWarnings } from '../venues/review.ts'
+import { tagOwnLinks } from '../links/index.ts'
+import { campaignLinkTags } from '../links/tag.ts'
 import { claimRecord, itemText, libClaim, parse, productProfile, productRecord, today, type ClaimRecord, type Flag, type ProductRecord, type Row } from './records.ts'
 
 /** The networks whose counting rule Stump knows (lib/text). */
@@ -46,6 +48,8 @@ export interface Draft {
   media?: ImageSummary[]
   /** Who wrote the text: the AI provider's record and the agent that prepared it, when either did. */
   ai?: unknown; agent?: unknown
+  /** The campaign its links are tagged with. */
+  campaign?: string | null
 }
 export interface Account { id: string; network: string; handle: string; display_name: string | null; owner_kind: 'person' | 'company'; owner_person_id: string | null }
 
@@ -129,6 +133,14 @@ export function countDraft(draft: Pick<Draft, 'network' | 'text' | 'parts'>): { 
   return { counts, flags }
 }
 
+/** The text as it leaves for its network: own links tagged as the send tags them, so a limit is counted on what goes out (STUMP-LINK-001). */
+async function asSent(db: D1Database, draft: Draft, network: string): Promise<Pick<Draft, 'text' | 'parts'>> {
+  if (!draft.id) return { text: draft.text, parts: draft.parts }
+  const tags = await campaignLinkTags(db, 'item', draft.id, draft.campaign ?? null)
+  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: network, ...tags, content: draft.id! })
+  return { text: draft.text === null ? null : await tag(draft.text), parts: draft.parts ? await Promise.all(draft.parts.map(tag)) : null }
+}
+
 /**
  * The full check of one item against the company's records now. A person and
  * an agent submitting the same item get the same result (STUMP-BRAND-004.5,
@@ -166,7 +178,7 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   }
 
   // Network limits, counted the network's way (STUMP-DRAFT-001.1-.2).
-  const counts = countDraft({ network, text: draft.text, parts: draft.parts })
+  const counts = countDraft({ network, ...(counted(network) ? await asSent(db, draft, network) : draft) })
   flags.push(...counts.flags)
 
   // Disclosure (D-2, STUMP-TRUTH-002): a connected person, anywhere but the company's own accounts.
