@@ -12,6 +12,8 @@ A name is recognised whatever its capitals, so "orbit" names Orbit. When the nam
 - **Banned claims**, each with the reason.
 - **Comparative claims** against a named competitor, each with a dated source.
 
+Each claim has **Edit** and **Retire** beside it, for its owner and for editors. **Edit** opens its fields in place: fix the wording, the proof, the product or the review date, then **Save claim**. **Retire** takes a claim that is no longer true, or no longer how you say it, out of the check: it moves under **Retired claims** with the drafts that used it, and a draft still waiting that leaned on it is flagged again at once, so the sentence is backed by another claim or taken out before it goes out. **Bring back** undoes it. Agents do the same with `claim_update` (`every_product: true` moves a claim to every product) and `claim_retire` (`retired: false` brings one back); `claim_list` answers current claims, and `include_retired` adds the retired ones.
+
 ## The claim check
 
 Before a post can be marked ready, Stump finds its factual product claims and matches each one to a current claim:

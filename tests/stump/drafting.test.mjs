@@ -299,3 +299,32 @@ test('a venue that keeps self-promotion to its weekly thread holds an item outsi
   assert.ok(count && count.count > `${words} ${link}`.length, JSON.stringify(tagged.flags))
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: tagged.id })).body.code, 'checks_failed')
 })
+
+test('a claim edited or retired in the app changes what backs the drafts still waiting', async () => {
+  const { owner, product } = records
+  const brandAct = args => app.action('owner', 'stump.brand.manage', args)
+  const claim = ok(await brandAct({ action: 'claim_create', product_id: product.id, owner_id: owner.id, text: 'Sends booking reminders by text', kind: 'allowed', proof: 'https://brightwell.example/reminders: "a text 24 hours before"', review_on: '2099-01-01' }))
+  const draft = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'mastodon', product_id: product.id, text: 'We built Brightwell so it sends booking reminders by text.' }))
+  assert.ok(draft.claims_used.includes(claim.id), JSON.stringify(draft.check.claims))
+  const claimFlags = flags => flags.filter(code => code.startsWith('claim_'))
+
+  // An edit to its proof keeps the draft backed, and says which waiting drafts were checked again.
+  const edited = ok(await brandAct({ action: 'claim_update', claim_id: claim.id, proof: 'https://brightwell.example/reminders' }))
+  assert.equal(edited.proof, 'https://brightwell.example/reminders')
+  assert.deepEqual(edited.drafts.map(item => [item.item_id, claimFlags(item.flags)]), [[draft.id, []]])
+
+  // Retired, it backs nothing: the waiting draft is flagged at once, the claim leaves the list, and it cannot back a sentence.
+  const retired = ok(await brandAct({ action: 'claim_retire', claim_id: claim.id }))
+  assert.ok(retired.retired_at)
+  assert.deepEqual(retired.drafts.map(item => claimFlags(item.flags)), [['claim_unmatched']])
+  const listed = ok(await app.action('owner', 'stump.drafts.revise', { action: 'list', state: 'draft' })).items.find(item => item.id === draft.id)
+  assert.deepEqual(listed.claims_used, [])
+  assert.ok(!ok(await brandAct({ action: 'claim_list' })).items.some(item => item.id === claim.id))
+  assert.ok(ok(await brandAct({ action: 'claim_list', include_retired: true })).items.some(item => item.id === claim.id && item.retired_at))
+  assert.equal((await app.action('owner', 'stump.drafts.check', { action: 'back', item_id: draft.id, claim_id: claim.id })).body.code, 'claim_not_current')
+
+  // Brought back, it backs the draft again.
+  const back = ok(await brandAct({ action: 'claim_retire', claim_id: claim.id, retired: false }))
+  assert.equal(back.retired_at, null)
+  assert.deepEqual(back.drafts.map(item => claimFlags(item.flags)), [[]])
+})

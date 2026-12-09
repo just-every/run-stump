@@ -32,6 +32,17 @@ test('the owner sets an account path and a contributor submits a draft for sign-
   await early.getByRole('button', { name: 'Save draft' }).click()
   await expect(early.getByRole('textbox', { name: 'Bluesky text' })).toHaveValue('Recurring bookings shipped this week.')
   await expect(early.getByText('Connect an account to post it.')).toBeVisible()
+
+  // A claim is edited in place and retired from Settings › Brand.
+  const claim = await app.action('owner', 'stump.brand.manage', { action: 'claim_create', owner_id: owner.id, text: 'Books in two taps', kind: 'allowed', proof: 'https://brightwell.example/taps', review_on: '2099-01-01' })
+  assert.equal(claim.status, 200)
+  await early.goto(`${app.origin}/app/settings/brand`)
+  await early.getByRole('button', { name: 'Edit claim: Books in two taps' }).click()
+  await early.getByLabel('Claim', { exact: true }).fill('Books a visit in two taps')
+  await early.getByRole('button', { name: 'Save claim' }).click()
+  await early.getByRole('button', { name: 'Retire claim: Books a visit in two taps' }).click()
+  await expect(early.locator('.st-claims-retired')).toContainText('Books a visit in two taps')
+  await expect(early.getByRole('button', { name: 'Retire claim: Books a visit in two taps' })).toHaveCount(0)
   await early.close()
 
   // A connected company account, in the same state the network consent flow stores.

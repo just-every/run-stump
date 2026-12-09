@@ -567,6 +567,11 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-adder { margin-top: calc(var(--stump-space) * 2); padding-top: calc(var(--stump-space) * 2); border-top: 1px solid var(--stump-hairline); }
 .st-drafting .st-add { margin-top: calc(var(--stump-space) * 2); }
 .st-drafting .st-span { grid-column: 1 / -1; }
+.st-drafting .st-claim-actions { display: inline-flex; gap: 16px; margin-left: 16px; vertical-align: middle; }
+.st-drafting .st-claim-actions .st-add-words { padding: 0; min-height: 24px; }
+.st-drafting .st-claim-edit { grid-column: 1 / -1; }
+.st-drafting .st-claims-retired { margin-top: calc(var(--stump-space) * 2); }
+.st-drafting .st-claims-retired > summary { cursor: pointer; color: var(--stump-muted); padding: 6px 0; }
 .st-drafting .st-saved { display: flex; justify-content: flex-end; align-items: center; gap: 12px; position: sticky; bottom: 16px; pointer-events: none; }
 .st-drafting .st-saved > * { pointer-events: auto; }
 .st-drafting .st-saved .st-saved-mark:not(:empty) { background: var(--stump-white); border-radius: var(--stump-pill); padding: 4px 12px; }

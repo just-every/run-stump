@@ -531,7 +531,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-BRAND-003 — Fact and claim memory
 
-**Requirement.** The company keeps the claims it may make, each with its proof (a URL, document, number or date), an owner and a review date; the claims it must not make, each with the reason; and comparative claims against named competitors, each with a dated source. A claim past its review date reads as stale until its owner renews it. US truth-in-advertising sits behind this record: a product claim needs evidence before it goes out.
+**Requirement.** The company keeps the claims it may make, each with its proof (a URL, document, number or date), an owner and a review date; the claims it must not make, each with the reason; and comparative claims against named competitors, each with a dated source. A claim past its review date reads as stale until its owner renews it. Its owner or an editor can edit a claim or retire it; a retired claim stays on record with the drafts that used it and backs no draft. US truth-in-advertising sits behind this record: a product claim needs evidence before it goes out.
 
 **Acceptance.** Through the app and MCP:
 1. A claim with proof and a review date reads back with its owner.
@@ -539,6 +539,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 3. A comparative claim without a dated source cannot be saved.
 4. A claim past its review date reads as stale and its owner is notified.
 5. Every draft that used a claim is listed on it.
+6. A claim edited or retired in the app or through MCP changes the check of every draft still waiting that used it: a retired claim backs no draft, so its sentence is flagged again, and bringing it back backs it again.
 
 #### STUMP-BRAND-004 — Claim check on every draft
 

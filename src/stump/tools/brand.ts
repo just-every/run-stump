@@ -5,6 +5,7 @@ import { EDITORS, EVERYONE, type Role } from '../people/roles.ts'
 import { notActiveReason, readPerson } from '../people/store.ts'
 import { readSource } from '../drafting/ai.ts'
 import { claimRecord, libProof, parse, productRecord, today, voiceRecord, type ClaimRecord, type Row } from '../drafting/records.ts'
+import { recheckItems } from '../data/recheck.ts'
 
 // Products and tone, claims with proof, and a real person's voice guide
 // (STUMP-BRAND-001 to -003). Drafting, disclosure and listening read them.
@@ -46,6 +47,25 @@ async function claim(ctx: ActionContext, claimId: unknown) {
 const claimView = (record: ClaimRecord, now: number) => {
   const staleness = claimStaleness({ review_on: record.review_on ?? undefined }, today(now))
   return { ...record, stale: record.kind !== 'banned' && staleness.stale, days_overdue: staleness.days_overdue }
+}
+
+/**
+ * A changed, retired or restored claim changes what backs the drafts still waiting: those that used it, and those holding a claim
+ * flag it may now back, are checked again and keep their new flags, so Today and Compose show it at once (STUMP-BRAND-003.6).
+ * Answers each draft that used the claim before or after, with its flags now.
+ */
+async function recheckUsers(ctx: ActionContext, claimId: string) {
+  const OPEN = "i.state IN ('draft','held','ready','paused','scheduled','failed')"
+  const usedBy = async () => new Set((await ctx.db.prepare(`SELECT DISTINCT i.id FROM stump_items i, json_each(i.claims_used) used WHERE used.value=? AND ${OPEN}`)
+    .bind(claimId).all<{ id: string }>()).results.map(row => row.id))
+  const before = await usedBy()
+  const flagged = (await ctx.db.prepare(`SELECT i.id FROM stump_items i WHERE ${OPEN} AND EXISTS (SELECT 1 FROM json_each(i.flags) f WHERE json_extract(f.value,'$.code') LIKE 'claim\\_%' ESCAPE '\\')`)
+    .all<{ id: string }>()).results.map(row => row.id)
+  await recheckItems(ctx.db, [...new Set([...before, ...flagged])], ctx.now())
+  const touched = [...new Set([...before, ...await usedBy()])]
+  if (!touched.length) return []
+  const rows = await ctx.db.prepare(`SELECT id,network,flags FROM stump_items WHERE id IN (${touched.map(() => '?').join(',')}) ORDER BY id`).bind(...touched).all<Row>()
+  return rows.results.map(row => ({ item_id: String(row.id), network: row.network as string | null, flags: parse<Array<{ code: string }>>(row.flags, []).map(flag => flag.code) }))
 }
 
 /** A claim's own owner and editors keep it. */
@@ -169,19 +189,41 @@ export const brandTools: StumpTool[] = [{
       },
     },
     claim_update: {
-      roles: WRITERS.filter(role => role !== 'poster'), properties: { claim_id: id, ...claimFields }, required: ['claim_id'],
+      // every_product: true moves a claim from one product to all of them.
+      roles: WRITERS.filter(role => role !== 'poster'), properties: { claim_id: id, ...claimFields, every_product: { type: 'boolean' } }, required: ['claim_id'],
       classify: () => standard(),
       target: args => ({ kind: 'claim', id: String(args.claim_id) }),
       async run(args, ctx) {
         const current = await claim(ctx, args.claim_id)
         mayKeepClaim(ctx, current)
         const next = { ...current, ...Object.fromEntries(Object.keys(claimFields).filter(key => args[key] !== undefined).map(key => [key, args[key]])) } as ClaimRecord
+        if (args.every_product === true) next.product_id = null
         await checkClaim(ctx, next)
         // Renewing a stale claim is a new review date from its owner (STUMP-BRAND-003.4).
         await ctx.db.prepare(`UPDATE stump_claims SET product_id=?,text=?,kind=?,proof=?,owner_id=?,review_on=?,reason=?,competitor=?,source_url=?,source_date=?,revision=revision+1,updated_at=? WHERE id=?`)
           .bind(next.product_id, next.text, next.kind, next.proof === null ? null : JSON.stringify(next.proof), next.owner_id, next.review_on, next.reason, next.competitor,
             next.source_url, next.source_date, ctx.now(), current.id).run()
-        return claimView(await claim(ctx, current.id), ctx.now())
+        const drafts = await recheckUsers(ctx, current.id)
+        return { ...claimView(await claim(ctx, current.id), ctx.now()), drafts }
+      },
+    },
+    claim_retire: {
+      // Retiring keeps the claim on record with every draft that used it; it backs no draft from now on. retired: false brings it back.
+      roles: WRITERS.filter(role => role !== 'poster'), properties: { claim_id: id, retired: { type: 'boolean' } }, required: ['claim_id'],
+      classify: () => standard(),
+      async summary(args, ctx) { return { target: { id: String(args.claim_id), name: `${args.retired === false ? 'Bring back' : 'Retire'} claim: ${(await claim(ctx, args.claim_id)).text}` } } },
+      target: args => ({ kind: 'claim', id: String(args.claim_id) }),
+      async run(args, ctx) {
+        const current = await claim(ctx, args.claim_id)
+        mayKeepClaim(ctx, current)
+        const retire = args.retired !== false
+        if (retire !== !!current.retired_at) {
+          await ctx.db.prepare('UPDATE stump_claims SET retired_at=?,retired_by=?,revision=revision+1,updated_at=? WHERE id=?')
+            .bind(retire ? ctx.now() : null, retire ? ctx.person.id : null, ctx.now(), current.id).run()
+          ctx.emit(retire ? 'claim.retired' : 'claim.restored', `stump://claims/${current.id}`)
+        }
+        const drafts = await recheckUsers(ctx, current.id)
+        return { ...claimView(await claim(ctx, current.id), ctx.now()), drafts }
       },
     },
     claim_get: {
@@ -198,10 +240,11 @@ export const brandTools: StumpTool[] = [{
       },
     },
     claim_list: {
-      roles: EVERYONE, read: true, properties: { product_id: id, kind: claimFields.kind },
+      // Current claims only; include_retired adds the retired ones, each with its retired_at.
+      roles: EVERYONE, read: true, properties: { product_id: id, kind: claimFields.kind, include_retired: { type: 'boolean' } },
       classify: () => standard(0),
       async run(args, ctx) {
-        const filters: string[] = [], values: unknown[] = []
+        const filters: string[] = args.include_retired === true ? [] : ['retired_at IS NULL'], values: unknown[] = []
         if (typeof args.product_id === 'string') { filters.push('product_id=?'); values.push(args.product_id) }
         if (typeof args.kind === 'string') { filters.push('kind=?'); values.push(args.kind) }
         const rows = await ctx.db.prepare(`SELECT * FROM stump_claims${filters.length ? ` WHERE ${filters.join(' AND ')}` : ''} ORDER BY kind,created_at,id`).bind(...values).all<Row>()

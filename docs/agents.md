@@ -71,7 +71,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | Tool | Actions |
 | --- | --- |
 | `stump.accounts.connect` | `start` (network, owner), `complete`, `list`, `disconnect` (account_id), `reconnect` (account_id), `record_label` (account_id, automated_label) |
-| `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
+| `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_retire` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
 | `stump.calendar.pause` | `pause`, `resume`, `state` |
 | `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared) |
 | `stump.data.erase` | `erase` (subject) |

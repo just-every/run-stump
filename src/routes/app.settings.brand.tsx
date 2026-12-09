@@ -46,7 +46,7 @@ function BrandPage() {
   const navigate = useNavigate()
   const { data, error, refresh } = useLoaded(async () => {
     const [who, products, claims, voices, team, draft] = await Promise.all([
-      me(), runAction<{ items: Product[] }>('stump.brand.manage', { action: 'product_list' }), runAction<{ items: ClaimView[] }>('stump.brand.manage', { action: 'claim_list' }),
+      me(), runAction<{ items: Product[] }>('stump.brand.manage', { action: 'product_list' }), runAction<{ items: ClaimView[] }>('stump.brand.manage', { action: 'claim_list', include_retired: true }),
       runAction<{ items: VoiceView[] }>('stump.brand.manage', { action: 'voice_list' }), runAction<Team>('stump.team.manage', { action: 'list' }),
       item ? runAction<{ product_id: string | null }>('stump.drafts.revise', { action: 'get', item_id: item }) : null,
     ])
@@ -64,6 +64,18 @@ function BrandPage() {
   const editor = data ? ['owner', 'admin', 'editor'].includes(data.who.person.role) : false
   const writer = data ? data.who.person.role !== 'viewer' : false
   const name = (id: string) => data?.team.find(person => person.id === id)?.display_name ?? 'Someone who left'
+  /** A claim's own owner and editors edit and retire it (the server checks the same). */
+  const keeps = (claim: ClaimView) => editor || (writer && claim.owner_id === data?.who.person.id)
+  const current = data?.claims.filter(claim => !claim.retired_at) ?? []
+  const retired = data?.claims.filter(claim => claim.retired_at) ?? []
+  const [editing, setEditing] = useState<string | null>(null)
+  /** Retire a claim (or bring one back), saying what happened to the drafts still waiting that used it. */
+  async function retire(claim: ClaimView, retiredNow: boolean) {
+    const result = await run(() => runAction<{ drafts: Array<{ flags: string[] }> }>('stump.brand.manage', { action: 'claim_retire', claim_id: claim.id, retired: retiredNow, idempotency_key: key() }),
+      value => retiredNow ? retiredLine(claim.text, value.drafts) : `“${claim.text}” is back. Drafts can lean on it again.`)
+    if (result !== undefined) saved()
+    await refresh()
+  }
   /** The product a claim backs, first on its line: one product's name, or "Every product" for a claim recorded for all of them. */
   const productOf = (claim: ClaimView) => claim.product_id === null ? 'Every product' : data?.products.find(product => product.id === claim.product_id)?.name ?? null
 
@@ -91,14 +103,29 @@ function BrandPage() {
       <section className="st-card" aria-labelledby="claims-title">
         <h2 className="st-card-head" id="claims-title"><Disc icon="doc" />Claims</h2>
         {draft ? <p className="st-meta"><Link className="st-quiet-link" to="/app/compose" search={draft}>Back to the draft</Link></p> : null}
-        {data && !data.claims.length ? <p className="st-meta">No claims yet. Drafts flag every product claim until one here backs it.</p> : null}
-        <ul className="st-list">{data?.claims.map(claim => <li className="st-kv" key={claim.id}>
+        {data && !current.length ? <p className="st-meta">No claims yet. Drafts flag every product claim until one here backs it.</p> : null}
+        <ul className="st-list">{current.map(claim => <li className="st-kv" key={claim.id}>
           <div className="st-name">{claim.kind === 'banned' ? <span className="st-pill danger">banned</span> : claim.stale ? <span className="st-pill danger">stale</span> : null}{claim.text}</div>
-          <div className="st-meta">{productOf(claim) ? `${productOf(claim)} · ` : ''}{claim.kind === 'banned' ? `reason: ${claim.reason ?? ''}`
-            : claim.kind === 'comparative' ? `vs ${claim.competitor ?? ''} · source ${shortDate(claim.source_date)} · owner ${name(claim.owner_id)} · review ${shortDate(claim.review_on)}`
-            : <>proof: <Proof proof={claim.proof} /> · owner {name(claim.owner_id)} · review {shortDate(claim.review_on)}</>}</div>
+          <div className="st-meta"><ClaimLine claim={claim} product={productOf(claim)} owner={name(claim.owner_id)} />
+            {keeps(claim) && editing !== claim.id ? <span className="st-claim-actions">
+              <button className="st-add-words" type="button" aria-label={`Edit claim: ${claim.text}`} onClick={() => setEditing(claim.id)}>Edit</button>
+              <button className="st-add-words" type="button" aria-label={`Retire claim: ${claim.text}`} disabled={busy} onClick={() => void retire(claim, true)}>Retire</button>
+            </span> : null}</div>
+          {editing === claim.id && data ? <div className="st-claim-edit"><ClaimFields busy={busy} team={data.team.filter(person => person.status === 'active' || person.id === claim.owner_id)} products={data.products}
+            initial={claimForm(claim)} submit="Save claim" onCancel={() => setEditing(null)}
+            onSave={async args => { const done = await act({ action: 'claim_update', claim_id: claim.id, ...args, ...(args.product_id ? {} : { every_product: true }) }, 'Claim saved') as { drafts: Array<{ flags: string[] }> } | undefined
+              if (done) setEditing(null)
+              return done }} /></div> : null}
         </li>)}</ul>
-        {writer && data ? <ClaimForm key={sentence ?? ''} open={!data.claims.length || !!sentence} busy={busy} team={data.team.filter(person => person.status === 'active')} me={data.who.person.id} products={data.products}
+        {retired.length ? <details className="st-claims-retired"><summary>Retired claims ({retired.length})</summary>
+          <p className="st-meta">A retired claim backs no draft. It stays here with the drafts that used it.</p>
+          <ul className="st-list">{retired.map(claim => <li className="st-kv" key={claim.id}>
+            <div className="st-name"><span className="st-pill">retired</span>{claim.text}</div>
+            <div className="st-meta"><ClaimLine claim={claim} product={productOf(claim)} owner={name(claim.owner_id)} /> · retired {shortDate(claim.retired_at!.slice(0, 10))}
+              {keeps(claim) ? <span className="st-claim-actions"><button className="st-add-words" type="button" aria-label={`Bring back claim: ${claim.text}`} disabled={busy} onClick={() => void retire(claim, false)}>Bring back</button></span> : null}</div>
+          </li>)}</ul>
+        </details> : null}
+        {writer && data ? <ClaimForm key={sentence ?? ''} open={!current.length || !!sentence} busy={busy} team={data.team.filter(person => person.status === 'active')} me={data.who.person.id} products={data.products}
           initial={sentence ? { text: sentence, product_id: data.draftProduct ?? '' } : null}
           onAdd={async args => { const made = await act({ action: 'claim_create', ...args }, 'Claim added') as { id: string } | undefined; if (made && draft) await backAndReturn(made.id); return made }} /> : null}
       </section>
@@ -196,16 +223,53 @@ function ProductForm({ open, busy, onAdd }: { open: boolean; busy: boolean; onAd
   </form>}</Adder>
 }
 
+type ClaimFormValues = { text: string; kind: string; proof: string; owner_id: string; review_on: string; reason: string; competitor: string; source_url: string; source_date: string; product_id: string }
+const emptyClaim = (owner: string): ClaimFormValues => ({ text: '', kind: 'allowed', proof: '', owner_id: owner, review_on: '', reason: '', competitor: '', source_url: '', source_date: '', product_id: '' })
+/** A claim as its form holds it. A proof kept as parts (a number with its unit, a date) is shown in words and saved only when changed. */
+const claimForm = (claim: ClaimView): ClaimFormValues => ({ text: claim.text, kind: claim.kind, proof: proofWords(claim.proof), owner_id: claim.owner_id, review_on: claim.review_on ?? '',
+  reason: claim.reason ?? '', competitor: claim.competitor ?? '', source_url: claim.source_url ?? '', source_date: claim.source_date ?? '', product_id: claim.product_id ?? '' })
+function proofWords(proof: unknown) {
+  if (typeof proof === 'string') return proof
+  if (!proof || typeof proof !== 'object') return ''
+  const { text, document, number, unit, url, date } = proof as Record<string, string | number | undefined>
+  return [text ?? document, number === undefined ? undefined : unit === undefined ? number : `${number} ${unit}`, date, url].filter(item => item !== undefined && item !== '').join(' ')
+}
+
+/** A claim's line under its words: its product, then its reason, comparison or proof, owner and review date. */
+function ClaimLine({ claim, product, owner }: { claim: ClaimView; product: string | null; owner: string }) {
+  return <>{product ? `${product} · ` : ''}{claim.kind === 'banned' ? `reason: ${claim.reason ?? ''}`
+    : claim.kind === 'comparative' ? `vs ${claim.competitor ?? ''} · source ${shortDate(claim.source_date)} · owner ${owner} · review ${shortDate(claim.review_on)}`
+    : <>proof: <Proof proof={claim.proof} /> · owner {owner} · review {shortDate(claim.review_on)}</>}</>
+}
+
+/** "Retired “…”." and what it means for the drafts still waiting that used it. */
+function retiredLine(text: string, drafts: Array<{ flags: string[] }>) {
+  const flagged = drafts.filter(draft => draft.flags.some(code => code.startsWith('claim_'))).length
+  if (!drafts.length) return `Retired “${text}”. No waiting draft used it.`
+  const used = `${drafts.length} waiting ${drafts.length === 1 ? 'draft used' : 'drafts used'} it`
+  return flagged ? `Retired “${text}”. ${used}; ${flagged === drafts.length ? (flagged === 1 ? 'it now needs' : 'each now needs') : `${flagged} now need`} that sentence backed or removed in Compose.`
+    : `Retired “${text}”. ${used}, and another claim still backs ${drafts.length === 1 ? 'it' : 'them'}.`
+}
+
 function ClaimForm({ open, busy, team, me: self, products, initial, onAdd }: { open: boolean; busy: boolean; team: Team['items']; me: string; products: Product[]; initial: { text: string; product_id: string } | null; onAdd: (args: Record<string, unknown>) => Promise<unknown> }) {
-  const empty = { text: '', kind: 'allowed', proof: '', owner_id: self, review_on: '', reason: '', competitor: '', source_url: '', source_date: '', product_id: '' }
-  const [form, setForm] = useState(initial ? { ...empty, ...initial } : empty)
-  const set = (name: keyof typeof form) => (event: { target: { value: string } }) => setForm({ ...form, [name]: event.target.value })
-  return <Adder open={open} label="Add claim">{close => <form className="st-form" onSubmit={async event => {
+  return <Adder open={open} label="Add claim">{close => <ClaimFields busy={busy} team={team} products={products} initial={{ ...emptyClaim(self), ...initial }} submit="Add claim" reset
+    onSave={async args => { const done = await onAdd(args); if (done) close(); return done }} />}</Adder>
+}
+
+/** The claim's fields, to add one or to edit one in place. Only the fields of its kind are sent. */
+function ClaimFields({ busy, team, products, initial, submit, reset = false, onSave, onCancel }: { busy: boolean; team: Team['items']; products: Product[]; initial: ClaimFormValues; submit: string; reset?: boolean; onSave: (args: Record<string, unknown>) => Promise<unknown>; onCancel?: () => void }) {
+  const [form, setForm] = useState(initial)
+  const set = (name: keyof ClaimFormValues) => (event: { target: { value: string } }) => setForm({ ...form, [name]: event.target.value })
+  return <form className="st-form" onSubmit={async event => {
     event.preventDefault()
     const args: Record<string, unknown> = { text: form.text.trim(), kind: form.kind, owner_id: form.owner_id, ...(form.product_id ? { product_id: form.product_id } : {}) }
     if (form.kind === 'banned') args.reason = form.reason.trim()
-    else { args.review_on = form.review_on; if (form.kind === 'allowed') args.proof = form.proof.trim(); else Object.assign(args, { competitor: form.competitor.trim(), source_url: form.source_url.trim(), source_date: form.source_date }) }
-    if (await onAdd(args)) { setForm(empty); close() }
+    else {
+      args.review_on = form.review_on
+      if (form.kind === 'allowed') { if (form.proof !== initial.proof || !initial.proof) args.proof = form.proof.trim() }
+      else Object.assign(args, { competitor: form.competitor.trim(), source_url: form.source_url.trim(), source_date: form.source_date })
+    }
+    if (await onSave(args) && reset) setForm(initial)
   }}>
     <label className="st-field">Claim<input value={form.text} placeholder="Recurring bookings" onChange={set('text')} /></label>
     <SelectField label="Kind" value={form.kind} onChange={set('kind')}><option value="allowed">May say, with proof</option><option value="banned">Must not say</option><option value="comparative">Comparison</option></SelectField>
@@ -219,8 +283,9 @@ function ClaimForm({ open, busy, team, me: self, products, initial, onAdd }: { o
       <label className="st-field">Review on<input type="date" value={form.review_on} onChange={set('review_on')} /></label>
     </>}
     <SelectField label="Owner" value={form.owner_id} onChange={set('owner_id')}>{team.map(person => <option key={person.id} value={person.id}>{person.display_name}</option>)}</SelectField>
-    <button className="st-button primary" type="submit" disabled={busy || !form.text.trim()}>Add claim</button>
-  </form>}</Adder>
+    <div className="st-actions"><button className="st-button primary" type="submit" disabled={busy || !form.text.trim()}>{submit}</button>
+      {onCancel ? <button className="st-button" type="button" onClick={onCancel}>Cancel</button> : null}</div>
+  </form>
 }
 
 function VoiceForm({ open, busy, people, onAdd }: { open: boolean; busy: boolean; people: Team['items']; onAdd: (args: Record<string, unknown>) => Promise<unknown> }) {

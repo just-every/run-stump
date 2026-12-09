@@ -30,7 +30,8 @@ export interface Brand { products: ProductRecord[]; claims: ClaimRecord[]; compa
 export async function loadBrand(db: D1Database): Promise<Brand> {
   const [products, claims, settings] = await db.batch([
     db.prepare('SELECT * FROM stump_products ORDER BY name,id'),
-    db.prepare('SELECT * FROM stump_claims ORDER BY created_at,id'),
+    // A retired claim backs nothing, so a sentence that leaned on it is flagged again (STUMP-BRAND-003.6).
+    db.prepare('SELECT * FROM stump_claims WHERE retired_at IS NULL ORDER BY created_at,id'),
     db.prepare('SELECT company_names,duplicate_window_days FROM stump_drafting_settings WHERE id=1'),
   ])
   const row = (settings!.results as Row[])[0]

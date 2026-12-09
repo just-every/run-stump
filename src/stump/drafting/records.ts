@@ -32,11 +32,14 @@ export const productProfile = (product: ProductRecord): ProductProfile => ({
 export interface ClaimRecord {
   id: string; product_id: string | null; kind: Claim['kind']; text: string; proof: string | (ClaimProof & { unit?: string }) | null; owner_id: string; review_on: string | null
   reason: string | null; competitor: string | null; source_url: string | null; source_date: string | null; aliases: string[]; revision: number
+  /** When it was retired and by whom: a retired claim backs no draft (STUMP-BRAND-003.6). */
+  retired_at: string | null; retired_by: string | null
 }
 export const claimRecord = (row: Row): ClaimRecord => ({
   id: String(row.id), product_id: text(row.product_id), kind: row.kind as Claim['kind'], text: String(row.text), proof: parse(row.proof, null),
   owner_id: String(row.owner_id), review_on: text(row.review_on), reason: text(row.reason), competitor: text(row.competitor), source_url: text(row.source_url),
   source_date: text(row.source_date), aliases: parse(row.aliases, []), revision: Number(row.revision),
+  retired_at: iso(row.retired_at), retired_by: text(row.retired_by),
 })
 /** A stored proof as the claim check reads it: a number with its unit apart becomes one value ($30, 30%, 2x, 40 hours). */
 export function libProof(proof: string | (ClaimProof & { unit?: string }) | null | undefined): string | ClaimProof | undefined {

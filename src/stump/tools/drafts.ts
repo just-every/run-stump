@@ -366,7 +366,7 @@ export const draftTools: StumpTool[] = [{
         if (!claimRow) refuse('not_found', { claim_id: String(args.claim_id) })
         const claim = claimRecord(claimRow)
         // Only a current claim with proof backs a sentence (STUMP-BRAND-004.4).
-        if (claim.kind === 'banned' || !isCurrentRecord(libClaim(claim)) || claimStaleness({ review_on: claim.review_on ?? undefined }, today(ctx.now())).stale) refuse('claim_not_current', { claim_id: claim.id, kind: claim.kind })
+        if (claim.kind === 'banned' || claim.retired_at || !isCurrentRecord(libClaim(claim)) || claimStaleness({ review_on: claim.review_on ?? undefined }, today(ctx.now())).stale) refuse('claim_not_current', { claim_id: claim.id, kind: claim.kind })
         const before = await checkRow(ctx, row)
         // The claim already covers the sentence (recorded with proof after the draft was flagged): the item is backed as it stands.
         const covered = before.claims.filter(finding => finding.status === 'matched' && finding.claim_id === claim.id && (typeof args.text !== 'string' || finding.text === args.text))
