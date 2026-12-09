@@ -57,7 +57,7 @@ function ChangelogFeeds({ admin }: { admin: boolean }) {
 
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    const feed = await run(() => action<FeedSummary>({ action: 'connect_feed', feed_url: url.trim() }))
+    const feed = await run(() => action<FeedSummary>({ action: 'connect_feed', feed_url: url.trim() }), result => result.last_error ? undefined : `Connected ${result.title || result.url}. Its releases are in Compose.`)
     if (feed) { setUrl(''); await refresh() }
   }
 

@@ -110,7 +110,8 @@ export function flagLine(flag: Flag, span?: string | null): string {
     case 'claim_stale': return `${quote(String(flag.text ?? ''))} uses a claim past its review date`
     case 'avoid_word': return `${quote(String(flag.text ?? ''))} is on the avoid list`
     case 'over_limit': return `${networkName(flag.network)} variant · ${flag.count}\u00a0/\u00a0${flag.limit}`
-    case 'disclosure_missing': return 'Disclosure needed before it goes out'
+    // Until the post names whose it is, it is held: in its own words ("we", "our") or by going out from the company's own account.
+    case 'disclosure_missing': return 'Disclosure needed: say it is yours ("we", "our") or post it from the company\'s account'
     case 'disclosure_below_cut': return 'Move the disclosure above "see more"'
     case 'ai_disclosure_missing': return flag.venue_line ? `This venue asks AI-written text to say so: add ${quote(String(flag.venue_line))}` : 'This venue asks AI-written text to say so: record its disclosure line on the venue, then add it'
     case 'near_duplicate': return `Nearly repeats ${flag.matches?.length ?? 1} earlier ${flag.matches?.length === 1 ? 'post' : 'posts'}`
