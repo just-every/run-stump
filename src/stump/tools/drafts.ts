@@ -129,7 +129,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, approve or return it, mark an item ready, discard a draft, and change a master post.',
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft, and change a master post.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {

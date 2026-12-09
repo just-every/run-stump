@@ -1,13 +1,13 @@
 {
-  "version": "0.1.16",
-  "previousVersion": "0.1.15",
+  "version": "0.1.17",
+  "previousVersion": "0.1.16",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.16, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.15 on the same D1 database. Sign-in sessions now last 30 days (Base's default was 7); no route, action, argument or result changes.",
-  "publicReleaseNotes": "Staying signed in: a sign-in now lasts 30 days instead of 7, so using Stump every day is not a new sign-in every week. With mail off, the owner signs back in with their owner key. There are no migrations.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.17, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.16 on the same D1 database.",
+  "publicReleaseNotes": "A post your company's agent drafted now shows on Today, under Held, as waiting for you, and opens in Compose. Before, Today said nothing was held while the draft sat in Compose. The agent door's first answer now says what Stump is for and where its guide is. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

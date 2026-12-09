@@ -116,10 +116,10 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
      * refused act, an unknown action, a forbidden tool or the field its action refuses answers as
      * itself, as the person door answers; otherwise invalid_arguments names the field.
      */
-    const refuseArguments = async (field: string | undefined) => {
+    const refuseArguments = async (field: string | undefined, reason?: 'missing' | 'invalid') => {
       const sent = Object.fromEntries(Object.entries(raw ?? {}).filter(([name]) => !transportArguments.includes(name)))
       try { await nativeTarget(tool, sent, ctx) } catch (cause) { if (cause instanceof ToolRefusal) throw cause }
-      return refuse('invalid_arguments', field === undefined ? undefined : { field })
+      return refuse('invalid_arguments', field === undefined ? undefined : { field, ...(reason ? { reason } : {}) })
     }
     if (!reads && !key) return refuse('idempotency_key_required')
     if (tool.widens === false && row.ignored_arguments.length) return refuse('invalid_arguments')
@@ -145,7 +145,11 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       }
     }
     if (!raw) return refuse('invalid_arguments')
-    if (!validateSchema(tool.inputSchema, declared)) return await refuseArguments(Object.keys(args).find(key => !validateSchema(properties[key]!, args[key])))
+    if (!validateSchema(tool.inputSchema, declared)) {
+      // A missing required argument is named first, else the first invalid one (Base 6fe8dba7).
+      const missing = (tool.inputSchema.required ?? []).find(key => !Object.hasOwn(declared, key))
+      return await refuseArguments(missing ?? Object.keys(args).find(key => !validateSchema(properties[key]!, args[key])), missing ? 'missing' : 'invalid')
+    }
     const cached = previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined
     // Completed mutations retain their effect evidence after preparation is
     // consumed. Native classification must still admit the current sponsor.

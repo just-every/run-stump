@@ -57,10 +57,13 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
   }
 }
 
+/** What a company's agent reads first: what Stump is for, the routine work it does here, where that work waits, and the guide. */
+const INSTRUCTIONS = `the company's earned channels: its posts on Bluesky, Mastodon, X and LinkedIn, the communities and press worth showing up in, and the mentions that come back. Routine work: each week draft a post from what the company shipped (stump.drafts.write from_source with a release from a connected changelog feed, or create with your own text), check it (stump.drafts.check), and leave it as a draft. Drafts wait for the owner in Stump's Compose and on Today; scheduling or publishing is the owner's call under the company policy. Read results with stump.results.read and stump.mentions.report. Guide: ${docsUrl('agents')}.`
+
 export function stumpAgentDoor(original: StumpEnv) {
   const env = runtimeBindings(original)
   return createAgentDoor({
-    seed: 'stump', name: 'Stump', specialist: SPECIALIST, origin: env.AUTH_ORIGIN, db: env.DB, trust: agentDoorTrust(env),
+    seed: 'stump', name: 'Stump', specialist: SPECIALIST, instructions: INSTRUCTIONS, origin: env.AUTH_ORIGIN, db: env.DB, trust: agentDoorTrust(env),
     capabilities: [...capabilities],
     tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
     people: stumpPeople(env),

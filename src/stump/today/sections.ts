@@ -102,13 +102,16 @@ export function heldRows(items: ItemRecord[], queue: Handoff[], personId: string
   const rows = new Map<string, HeldRow & { networks: string[] }>()
   for (const item of items) {
     const flags = blockingOf(item)
-    if (item.state !== 'held' && !(item.state === 'draft' && flags.length)) continue
+    // A clean draft an agent wrote waits for a person as much as a flagged one: it shows here until someone takes it on.
+    const agent = item.state === 'draft' && !flags.length ? (item.agent as { name?: string } | null)?.name ?? null : null
+    if (item.state !== 'held' && !(item.state === 'draft' && flags.length) && !agent) continue
     if (handedOff.has(item.id)) continue
     const flag = flags[0]
     const over = flag?.code === 'over_limit'
     // A claim reads as the claim itself ("'50% faster' differs from proof (30%)"), as Compose quotes it.
     const reason = over ? `${String(flag!.count)}\u00a0/\u00a0${String(flag!.limit)}\u00a0characters`
-      : flag ? flagLine(flag, spanOf(flag)) : String((item.hold as { reason?: string } | null)?.reason ?? 'Held for a person to look at')
+      : flag ? flagLine(flag, spanOf(flag)) : agent ? `Drafted by ${agent} · waiting for you`
+      : String((item.hold as { reason?: string } | null)?.reason ?? 'Held for a person to look at')
     const network = networkName(String(item.network ?? (item.account_id ? accounts.get(String(item.account_id))?.network ?? '' : '')) || null)
     // Every held row has its one action: the draft opens in Compose (its master post, or the item alone), a claim with its span selected.
     const master = typeof item.master_id === 'string' ? item.master_id : null

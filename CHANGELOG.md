@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.17 — 2026-12-09
+
+- A draft an agent wrote shows on **Today** under **Held** as "Drafted by <agent> · waiting for you" and opens in Compose. Today read "Nothing is held. Every draft is clear to go." while the agent's weekly post waited in Compose.
+- The door's `initialize` says what Stump is for, the weekly post an agent drafts from what shipped, that drafts wait for the owner and publishing is the owner's call, and where the guide is.
+- A refused call names a missing argument too (`reason: missing`), not only an invalid one. `stump.drafts.revise` describes its `sign_off` and `request_changes` actions by name. No migrations.
+
 ## 0.1.16 — 2026-12-09
 
 - A sign-in lasts 30 days (Base's default was 7), as on Vane and Pencil, so daily use is not a new sign-in every week. No migrations.
