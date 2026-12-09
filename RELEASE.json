@@ -1,12 +1,12 @@
 {
-  "version": "0.1.11",
-  "previousVersion": "0.1.10",
+  "version": "0.1.12",
+  "previousVersion": "0.1.11",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.11, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.10 on the same D1 database. stump.drafts.write create now takes release_id: a hand-written draft keeps that changelog release as its source and links it. stump.stack.connect list_releases now returns each release's published_at and the start of its notes. connect_feed given a web page connects the RSS or Atom feed the page links to, or refuses invalid_arguments with the reason and saves nothing.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.12, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.11 on the same D1 database. No action, argument or result changes: the disclosure hold's line in Compose and Today now says how it clears, and Connect feed confirms the feed it connected.",
   "publicReleaseNotes": "A post can now be written and saved in Compose before its network's account is connected: pick \"Bluesky · no account yet\" (or Mastodon, X, LinkedIn) and Save draft. The draft is counted and checked like any other, and once the account is connected you choose it under Post from and schedule. The Changelog release list shows each release's date, and the picked release's notes show under it to write from. Pasting a changelog web page as a feed now connects the feed the page links to, or says plainly that it is a web page and saves nothing, instead of saving a broken feed with an XML error. There are no migrations.",
   "screenshots": [
     {

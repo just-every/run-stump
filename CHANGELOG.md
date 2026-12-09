@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.12 — 2026-12-09
+
+- A draft held for disclosure says what clears it, in Compose's checks and on Today: "Disclosure needed: say it is yours ("we", "our") or post it from the company's account". Before, it read "Disclosure needed before it goes out", with no way forward; every post saved before its account is connected (0.1.11) that names the company is held this way until it says so or goes out from the company's account.
+- **Connect feed** confirms the feed it connected, by name.
+- There are no migrations; put-back is v0.1.11 on the same D1 database.
+
 ## 0.1.11 — 2026-12-09
 
 - Compose writes and saves a post before its network's account is connected. With no account on a network, **Accounts** offers "Bluesky · no account yet" (and Mastodon, X, LinkedIn); **Save draft** saves a draft for each network picked, counted and checked like any other, and **Post from** picks the account once it is connected. Before, **Open variants** stayed off until an account was connected, so nobody could write or review the weekly post ahead of the owner's consent click. Found doing the weekly "what shipped" post for JustEvery and 12ui on our live Stump.
