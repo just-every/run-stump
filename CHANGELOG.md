@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.16 — 2026-12-09
+
+- A sign-in lasts 30 days (Base's default was 7), as on Vane and Pencil, so daily use is not a new sign-in every week. No migrations.
+
 ## 0.1.15 — 2026-12-09
 
 - The owner key works from a browser: its pages keep the Origin header on their form posts (Base rer 0.2.217). In 0.1.14 a browser posted `Origin: null` from them and **Make an owner key** and **Sign in** were refused `invalid_origin`; only JSON callers worked. Found proving the key on our live Stump.

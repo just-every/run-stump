@@ -1,13 +1,13 @@
 {
-  "version": "0.1.15",
-  "previousVersion": "0.1.14",
+  "version": "0.1.16",
+  "previousVersion": "0.1.15",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.15, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.14 on the same D1 database. The owner key pages now keep the Origin header on their form posts (Base rer 0.2.217); no route, action, argument or result changes.",
-  "publicReleaseNotes": "The owner key now works from a browser. In 0.1.14 pressing Make an owner key or Sign in on the owner key pages was refused (the browser sent no origin with the form); both now work. Under Settings › Team, Your owner key › Owner key, make a key and keep it in your password manager; Sign in with your owner key on the sign-in page takes it. There are no migrations.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.16, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.15 on the same D1 database. Sign-in sessions now last 30 days (Base's default was 7); no route, action, argument or result changes.",
+  "publicReleaseNotes": "Staying signed in: a sign-in now lasts 30 days instead of 7, so using Stump every day is not a new sign-in every week. With mail off, the owner signs back in with their owner key. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",
