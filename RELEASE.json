@@ -1,13 +1,13 @@
 {
-  "version": "0.1.17",
-  "previousVersion": "0.1.16",
+  "version": "0.1.18",
+  "previousVersion": "0.1.17",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.17, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.16 on the same D1 database.",
-  "publicReleaseNotes": "A post your company's agent drafted now shows on Today, under Held, as waiting for you, and opens in Compose. Before, Today said nothing was held while the draft sat in Compose. The agent door's first answer now says what Stump is for and where its guide is. There are no migrations.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.18, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.17 on the same D1 database. A claimed installation that has the Business pairing trust (RER_OWNER_CLAIM_PUBLIC_KEYS) now answers /health, /signin and its other pages; the signed owner-claim handler is built only for /auth/owner-claim.",
+  "publicReleaseNotes": "A Stump paired to a Run Edit Run Business now keeps working after its owner has claimed it. Before, pairing a claimed Stump made every page, including the sign-in page, answer with an error; it now serves them as usual. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

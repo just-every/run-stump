@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.18 — 2026-12-09
+
+- A Stump paired to a Run Edit Run Business keeps serving its pages once its owner has claimed it. Before, adding the pairing trust to a claimed hosted install made `/health`, `/signin` and every other page answer 500 (Cloudflare 1101): the signed owner-claim handler was built on every request and refuses to build once the setup token is gone. It is now built only for `/auth/owner-claim`, as Vane does. No migrations.
+
 ## 0.1.17 — 2026-12-09
 
 - A draft an agent wrote shows on **Today** under **Held** as "Drafted by <agent> · waiting for you" and opens in Compose. Today read "Nothing is held. Every draft is clear to go." while the agent's weekly post waited in Compose.

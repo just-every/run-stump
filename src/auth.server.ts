@@ -138,7 +138,8 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
  if (proof) return proof
  const url = new URL(request.url)
  // A signed owner claim when its keys are configured (the hosted demo start); a missing part fails closed.
- if (env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
+ // Built only for the claim route: the handler throws once SETUP_TOKEN is gone, which must not reach every other request.
+ if (url.pathname === '/auth/owner-claim' && env.RER_OWNER_CLAIM_PUBLIC_KEYS) {
   const signed = await createOwnerClaimHandler({ db: env.DB, authConfig: authConfig(env), clientIp: req => req.headers.get('CF-Connecting-IP') ?? '', issuer: env.RER_OWNER_CLAIM_ISSUER ?? '', installationId: env.RER_OWNER_CLAIM_INSTALLATION_ID ?? '', appOrigin: env.AUTH_ORIGIN, expectedEmail: env.OWNER_EMAIL, publicKeys: JSON.parse(env.RER_OWNER_CLAIM_PUBLIC_KEYS) })(request)
   if (signed) return signed
  }
