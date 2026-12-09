@@ -1,13 +1,13 @@
 {
-  "version": "0.1.9",
-  "previousVersion": "0.1.8",
+  "version": "0.1.10",
+  "previousVersion": "0.1.9",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.9, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.8 on the same D1 database. After the update, the daily rule-page check reads a venue's rules from a JSON page such as /api/v1/instance/rules, so a venue_rule_check_failed warning that came from such a page clears on its next check. A draft can now be discarded with stump.drafts.revise discard (item_id).",
-  "publicReleaseNotes": "The daily rule-page check now reads a rules page that comes as JSON, such as a Mastodon server's /api/v1/instance/rules, so mastodon.social's rules are checked and the daily \"rule page could not be checked\" warning stops. A draft, ready or held post can now be discarded, from Compose and through the agent door: it ends as cancelled with its history kept and leaves the list of drafts. The deploy settings now declare MAIL_ACCOUNT_ID, which sending mail through Cloudflare needs. There are no migrations.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.10, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.9 on the same D1 database. deploy.json no longer declares PUBLIC_ORIGIN, so Stump's address is always its Worker's workers.dev address and the checkout can deploy isolated; a deploy that set PUBLIC_ORIGIN to a custom address now serves the workers.dev address, so reconnect any social account whose callback named the custom address.",
+  "publicReleaseNotes": "Stump can now be deployed isolated on Run Edit Run's hosting: its deploy settings no longer declare an optional custom public address, which isolated owner sign-in cannot use. Stump's address stays its own workers.dev address, so sign-in links and the Bluesky and Mastodon connections work as before. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

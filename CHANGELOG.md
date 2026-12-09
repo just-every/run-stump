@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.10 — 2026-12-09
+
+- Stump can be deployed isolated on Run Edit Run's hosting. `deploy.json` no longer declares the optional `PUBLIC_ORIGIN` setting, which made rer refuse the isolated owner sign-in ("requires the intended Worker's own workers.dev origin"). Stump's address stays its Worker's workers.dev address, as it already was for every deploy that left `PUBLIC_ORIGIN` unset, so sign-in links and the Bluesky and Mastodon connection callbacks are unchanged. Found when Kettle Ridge's isolated dry run refused v0.1.9.
+- There are no migrations; put-back is v0.1.9 on the same D1 database.
+
 ## 0.1.9 — 2026-12-09
 
 - The daily rule-page check reads a rules page served as JSON, such as a Mastodon server's `/api/v1/instance/rules`, as numbered text. Before, mastodon.social's rules could not be checked and Stump warned `venue_rule_check_failed` every day.
