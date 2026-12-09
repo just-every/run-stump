@@ -1,13 +1,13 @@
 {
-  "version": "0.1.10",
-  "previousVersion": "0.1.9",
+  "version": "0.1.11",
+  "previousVersion": "0.1.10",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.10, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.9 on the same D1 database. deploy.json no longer declares PUBLIC_ORIGIN, so Stump's address is always its Worker's workers.dev address and the checkout can deploy isolated; a deploy that set PUBLIC_ORIGIN to a custom address now serves the workers.dev address, so reconnect any social account whose callback named the custom address.",
-  "publicReleaseNotes": "Stump can now be deployed isolated on Run Edit Run's hosting: its deploy settings no longer declare an optional custom public address, which isolated owner sign-in cannot use. Stump's address stays its own workers.dev address, so sign-in links and the Bluesky and Mastodon connections work as before. There are no migrations.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.11, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.10 on the same D1 database. stump.drafts.write create now takes release_id: a hand-written draft keeps that changelog release as its source and links it. stump.stack.connect list_releases now returns each release's published_at and the start of its notes. connect_feed given a web page connects the RSS or Atom feed the page links to, or refuses invalid_arguments with the reason and saves nothing.",
+  "publicReleaseNotes": "A post can now be written and saved in Compose before its network's account is connected: pick \"Bluesky · no account yet\" (or Mastodon, X, LinkedIn) and Save draft. The draft is counted and checked like any other, and once the account is connected you choose it under Post from and schedule. The Changelog release list shows each release's date, and the picked release's notes show under it to write from. Pasting a changelog web page as a feed now connects the feed the page links to, or says plainly that it is a web page and saves nothing, instead of saving a broken feed with an XML error. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

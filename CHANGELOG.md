@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+## 0.1.11 — 2026-12-09
+
+- Compose writes and saves a post before its network's account is connected. With no account on a network, **Accounts** offers "Bluesky · no account yet" (and Mastodon, X, LinkedIn); **Save draft** saves a draft for each network picked, counted and checked like any other, and **Post from** picks the account once it is connected. Before, **Open variants** stayed off until an account was connected, so nobody could write or review the weekly post ahead of the owner's consent click. Found doing the weekly "what shipped" post for JustEvery and 12ui on our live Stump.
+- The **Changelog release** list shows each release's date, and the picked release's notes show under it, so a person writes from them without leaving Compose or setting an AI provider. `stump.stack.connect list_releases` returns `published_at` and `notes` (the first 2,000 characters).
+- `stump.drafts.write create` takes `release_id`: a hand-written draft keeps the release as its source and links it, as a master post already did.
+- **Connect feed** given a changelog web page connects the RSS or Atom feed the page links to. A page with no feed link is refused with the reason and nothing is saved. Before, the page was saved as a connected feed showing "The feed is not well-formed XML: End tag </style> does not match <ScrollView>".
+- There are no migrations; put-back is v0.1.10 on the same D1 database.
+
 ## 0.1.10 — 2026-12-09
 
 - Stump can be deployed isolated on Run Edit Run's hosting. `deploy.json` no longer declares the optional `PUBLIC_ORIGIN` setting, which made rer refuse the isolated owner sign-in ("requires the intended Worker's own workers.dev origin"). Stump's address stays its Worker's workers.dev address, as it already was for every deploy that left `PUBLIC_ORIGIN` unset, so sign-in links and the Bluesky and Mastodon connection callbacks are unchanged. Found when Kettle Ridge's isolated dry run refused v0.1.9.
