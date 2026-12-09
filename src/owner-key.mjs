@@ -1,6 +1,6 @@
-// From Base modules/operator-auth/owner-key.mjs at 6bc709b473811fb39d7e58d7c3512821c8c68725 (rer 0.2.216), its imports
+// From Base modules/operator-auth/owner-key.mjs at 1147913ef (rer 0.2.217), its imports
 // pointed at this seed's Base operator-auth copy. Import it from @runeditrun/rer/modules/operator-auth instead once the
-// rer pin is 0.2.216 or later, and delete this file.
+// rer pin is 0.2.217 or later, and delete this file.
 // The owner's own way in that does not depend on mail or on whoever deployed the
 // app: an owner key. The signed-in owner makes it once (shown once, kept in their
 // password manager) and later pastes it on the sign-in page. A key never opens a
@@ -72,7 +72,8 @@ export function ownerSigninRequest(request, token) {
  */
 export function createOwnerKeyHandler({ db, config, owner, signIn, clock = Date.now }) {
   const branding = config.branding;
-  const page = (request, heading, content, status = 200) => pageResponse({ branding, heading, content, status, method: request.method });
+  // Its forms post natively: keep the Origin header they need (no-referrer would send Origin: null).
+  const page = (request, heading, content, status = 200) => pageResponse({ branding, heading, content, status, method: request.method, referrer: 'strict-origin' });
   const signInForm = (request, status = 200, notice = '') => page(request, 'Sign in with your owner key', `${notice}<p>Paste the owner key you saved when you made it in this app. It signs in the owner, with or without email.</p>
 <form method="post" action="${OWNER_KEY_SIGNIN_PATH}"><label for="owner-key">Owner key</label><input id="owner-key" name="key" type="password" autocomplete="current-password" required maxlength="80" spellcheck="false"><button type="submit">Sign in</button></form>
 <p class="secondary-link"><a href="${escapeHtml(branding.signInPath)}">Other ways to sign in</a></p>`, status);
