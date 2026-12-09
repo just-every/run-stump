@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.14 — 2026-12-09
+
+- The owner signs in without mail and without a fleet-minted link: under **Settings › Team**, **Your owner key › Owner key** makes an owner key (shown once; keep it in a password manager), and **Sign in with your owner key** on the sign-in page takes it. A new key ends the old one; it works only while its holder is the active owner. It is Base's owner key (rer 0.2.216, `src/owner-key.mjs`) and completes through the same one-time owner grant `rer signin` writes, so nothing new is stored beyond its digest and there is no migration. With mail off, the sign-in page now says the owner signs in with their owner key.
+
 ## 0.1.13 — 2026-12-09
 
 - A claim is edited and retired in the app. In **Settings › Brand** each claim has **Edit** (its fields open in place; **Save claim**) and **Retire**, for its owner and for editors. A retired claim moves under **Retired claims** with the drafts that used it, backs no draft and cannot back a sentence; **Bring back** undoes it. Editing, retiring or bringing back a claim checks again every draft still waiting that used it, so Compose and Today show at once a sentence it no longer backs, and the page says how many waiting drafts that touched. Before, a claim could only be added in the app; fixing a typo in its proof or taking back a claim no longer true meant the agent door, and nothing could retire one. Found keeping JustEvery's and 12ui's claims for the weekly post on our live Stump.

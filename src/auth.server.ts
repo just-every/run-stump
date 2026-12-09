@@ -13,7 +13,7 @@ import { createBusinessSettings } from './modules/business-settings/index.ts'
 import { stumpRolePolicy } from './stump/people/policy.ts'
 import branding from './branding.json'
 import { postedAddress, rememberSent, stumpSignIn } from './signin-page'
-import { createOwnerKeyHandler } from './owner-key.mjs'
+import { createOwnerKeyHandler, OWNER_KEY_PATH, OWNER_KEY_SIGNIN_PATH } from './owner-key.mjs'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -116,6 +116,8 @@ const ownerMailProof = createOwnerMailProofHandler((env: Bindings) => ({
 // The owner key (Base): the signed-in owner makes it at /auth/owner-key and signs in with it at /auth/owner-key/signin,
 // with mail off and no rer signin link. It completes through the same owner grant /auth/owner-signin consumes.
 async function ownerKeyResponse(request: Request, env: Bindings): Promise<Response | null> {
+ const path = new URL(request.url).pathname
+ if (path !== OWNER_KEY_PATH && path !== OWNER_KEY_SIGNIN_PATH) return null
  const auth = operatorAuth(env)
  const handler = createOwnerKeyHandler({ db: env.DB, config: { origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', branding: { ...auth.presentation } },
   async owner(request) { const session = await auth.getSession(request); return session?.operator.role === 'owner' && session.operator.status === 'active' ? session.operator.id : null },

@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "1ea7d262c3d69e800cb9f8ce65179030a71274f2a42b5e657502abe7349c160d",
+      "sha256": "11535055268df191c741c1aae64529ac6860960e3c341a60529c5d06d357adc7",
       "executable": false
     },
     "CLAUDE.md": {
@@ -969,7 +969,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "d577d1e87948f12808e489cc8a3ad33eeee34559140341d011224c43731255cf",
+      "sha256": "c41fdc012309259725581a8c1388f96ab2fbdaaf39512bad5e4117a6580c6ab6",
       "executable": false
     },
     "packaging.json": {
@@ -1113,7 +1113,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "913299c0aa783cb5d93be50feb89c767c7850b199a7651a6b3cb015f7cd67a47",
+      "sha256": "dc45cf876fed54717513cf0a9a020543c85eba25626d2b642d2cc581fd2cfa32",
       "executable": false
     },
     "rer-project.json": {
@@ -1313,11 +1313,11 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "67b1059db5da08ac6e1677e25a389ce5eaab82598ccf1028d98fcaa2bccad9ae",
+      "sha256": "3ac310255618d94b04169b16021bf6a7e50c00bc42dc2d2a08eaf647af4d6ef0",
       "executable": false
     },
     "src/auth.server.ts": {
-      "sha256": "a3741be7828ce5e476db6a33dcb4b4cd4c0834e112f81e4c8cf1c1e91050d381",
+      "sha256": "ccdcb1be07296a5b500aeae9a805b4b2ba1d246ea622beb773e631c880fbbc8f",
       "executable": false
     },
     "src/base/actor.ts": {
@@ -3776,6 +3776,14 @@
       "sha256": "a1cc5094a30415c60f739b67ad2eda40750e8d963d199fad45bdd562f7d0248b",
       "executable": false
     },
+    "src/owner-key.d.mts": {
+      "sha256": "e085df8373740c795d5b9cb3d85332f7ddec1d5450cb5227b0c653806ddbc66a",
+      "executable": false
+    },
+    "src/owner-key.mjs": {
+      "sha256": "23072e6b8c8d484bb04ba50dd5c79081c93078f625b76201545b8e7fbbd03cb6",
+      "executable": false
+    },
     "src/router.tsx": {
       "sha256": "8e28d274af3e0490efcc0de2537d6808583814cc1f18298f2d9516f30cdc1af4",
       "executable": false
@@ -3861,7 +3869,7 @@
       "executable": false
     },
     "src/routes/app.settings.team.tsx": {
-      "sha256": "dcd17635710809775d39d51eab1de3014b05a3b38fe95439533f96bbeb2c1d97",
+      "sha256": "a96c0fd1af9a8aedec7ef600c1b5c8c19a509bf1b6bb4ed969d06027b214943c",
       "executable": false
     },
     "src/routes/app.setup.tsx": {
@@ -3897,7 +3905,7 @@
       "executable": false
     },
     "src/signin-page.ts": {
-      "sha256": "9c9b7c43740ed89a9870a2e880838925402c0daac06f54518c7086b54af8419b",
+      "sha256": "7375c215f5e176b4fae15161990b5c48666d5354d38751a2fb756da0ee5a3d3d",
       "executable": false
     },
     "src/site/docs/Docs.tsx": {
@@ -5545,7 +5553,7 @@
       "executable": false
     },
     "tests/stump/mail-off.test.mjs": {
-      "sha256": "184b264c56b557c8bb94688c32a9d1825dfd0abacda34ef57f53bcb6f58c1b2d",
+      "sha256": "3efce0b4c3f00e00e747df1757d287007deafeff168af0fe94b6d49a2029c6e3",
       "executable": false
     },
     "tests/stump/mail-relay.test.mjs": {
