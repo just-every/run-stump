@@ -409,7 +409,7 @@
       "executable": false
     },
     "base-copies.json": {
-      "sha256": "c781b3562b3e5a6a6c9c2c1c4f235f0d76f0ee5308808e634cb80f06d8bb2577",
+      "sha256": "97039b240a2514fd87f421702d1c20a88b5dbe199f89052d033eb6180ca668b9",
       "executable": false
     },
     "CHANGELOG.md": {
@@ -1833,7 +1833,7 @@
       "executable": false
     },
     "src/modules/agent-door/wire.ts": {
-      "sha256": "7d4f8ce033e7260985e138c462d964a1f308d6cc4f39033b96663a06b89762ec",
+      "sha256": "7e2e94c56a872715362e692993db71900a053a27f63de413b761faa9206a2c00",
       "executable": false
     },
     "src/modules/ai/client.mjs": {
