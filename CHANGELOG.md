@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.13 — 2026-12-09
+
+- A claim is edited and retired in the app. In **Settings › Brand** each claim has **Edit** (its fields open in place; **Save claim**) and **Retire**, for its owner and for editors. A retired claim moves under **Retired claims** with the drafts that used it, backs no draft and cannot back a sentence; **Bring back** undoes it. Editing, retiring or bringing back a claim checks again every draft still waiting that used it, so Compose and Today show at once a sentence it no longer backs, and the page says how many waiting drafts that touched. Before, a claim could only be added in the app; fixing a typo in its proof or taking back a claim no longer true meant the agent door, and nothing could retire one. Found keeping JustEvery's and 12ui's claims for the weekly post on our live Stump.
+- Agents: `stump.brand.manage` gains `claim_retire` (`retired: false` brings a claim back); `claim_update` takes `every_product: true` to move a claim to every product and answers the waiting drafts it rechecked; `claim_list` answers current claims, and `include_retired: true` adds the retired ones with `retired_at`.
+- A changelog feed whose host rate-limits Stump says so in words ("github.com asked Stump to read this feed less often. Stump reads it again by itself; the releases already read stay in Compose.") instead of "Rate limited by https://…".
+- Migration `0762_stump_claim_retired.sql` adds `retired_at` and `retired_by` to claims; nothing is rewritten. Put-back is v0.1.12 on the same D1 database: the two columns stay unused and every claim reads as current.
+
 ## 0.1.12 — 2026-12-09
 
 - A draft held for disclosure says what clears it, in Compose's checks and on Today: "Disclosure needed: say it is yours ("we", "our") or post it from the company's account". Before, it read "Disclosure needed before it goes out", with no way forward; every post saved before its account is connected (0.1.11) that names the company is held this way until it says so or goes out from the company's account.

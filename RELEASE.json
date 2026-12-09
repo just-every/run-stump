@@ -1,13 +1,18 @@
 {
-  "version": "0.1.12",
-  "previousVersion": "0.1.11",
+  "version": "0.1.13",
+  "previousVersion": "0.1.12",
   "date": "2026-12-09",
   "contractChanges": {},
   "extensionPointChanges": [],
-  "migrations": [],
+  "migrations": [
+    {
+      "id": "0762_stump_claim_retired.sql",
+      "buyerSteps": "None. rer deploy applies it to the D1 database; it adds two empty columns to claims and rewrites nothing."
+    }
+  ],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.12, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment. There are no migrations; put-back is v0.1.11 on the same D1 database. No action, argument or result changes: the disclosure hold's line in Compose and Today now says how it clears, and Connect feed confirms the feed it connected.",
-  "publicReleaseNotes": "A post can now be written and saved in Compose before its network's account is connected: pick \"Bluesky · no account yet\" (or Mastodon, X, LinkedIn) and Save draft. The draft is counted and checked like any other, and once the account is connected you choose it under Post from and schedule. The Changelog release list shows each release's date, and the picked release's notes show under it to write from. Pasting a changelog web page as a feed now connects the feed the page links to, or says plainly that it is a web page and saves nothing, instead of saving a broken feed with an XML error. There are no migrations.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.13, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment; it applies migration 0762_stump_claim_retired.sql (two new nullable columns on stump_claims, nothing rewritten). Put-back is v0.1.12 on the same D1 database. stump.brand.manage gains claim_retire (claim_id, retired: false brings it back); a retired claim backs no draft. claim_update takes every_product: true and, like claim_retire, answers drafts: the waiting drafts that used the claim, with their flags after the recheck. claim_list answers current claims only; pass include_retired: true for retired ones too.",
+  "publicReleaseNotes": "Claims can now be edited and retired in Settings › Brand. Each claim has Edit, which opens its fields in place, and Retire, which takes a claim no longer true out of the claim check: it moves under Retired claims with the drafts that used it, and any draft still waiting that leaned on it is flagged at once so the sentence is backed another way or taken out. Bring back undoes it. A changelog feed whose host asks Stump to slow down now says so plainly instead of showing a raw rate-limit line. One migration adds two empty columns to claims.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",
