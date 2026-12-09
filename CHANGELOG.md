@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.15 — 2026-12-09
+
+- The owner key works from a browser: its pages keep the Origin header on their form posts (Base rer 0.2.217). In 0.1.14 a browser posted `Origin: null` from them and **Make an owner key** and **Sign in** were refused `invalid_origin`; only JSON callers worked. Found proving the key on our live Stump.
+
 ## 0.1.14 — 2026-12-09
 
 - The owner signs in without mail and without a fleet-minted link: under **Settings › Team**, **Your owner key › Owner key** makes an owner key (shown once; keep it in a password manager), and **Sign in with your owner key** on the sign-in page takes it. A new key ends the old one; it works only while its holder is the active owner. It is Base's owner key (rer 0.2.216, `src/owner-key.mjs`) and completes through the same one-time owner grant `rer signin` writes, so nothing new is stored beyond its digest and there is no migration. With mail off, the sign-in page now says the owner signs in with their owner key.
