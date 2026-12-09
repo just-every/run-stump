@@ -14,7 +14,6 @@
     "* * * * *"
   ],
   "originVar": "AUTH_ORIGIN",
-  "publicOriginSetting": "PUBLIC_ORIGIN",
   "publicSettings": ["MAIL_PROVIDER", "MAIL_FROM", "MAIL_ACCOUNT_ID"],
   "vars": {
     "AUTH_LOCAL": "false",
