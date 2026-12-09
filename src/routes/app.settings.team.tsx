@@ -40,6 +40,11 @@ function TeamPage() {
           <tbody>{data ? members.map(person => <Person key={person.id} person={person} manage={manage} owner={data.me.person.role === 'owner'} self={person.id === data.me.person.id} onChange={changed} label={label} />) : null}</tbody>
         </table>
       </div>
+      {data?.me.person.role === 'owner' ? <div className="st-panel">
+        <div className="st-panel-head"><PanelTitle icon="people" id="owner-key-title">Your owner key</PanelTitle></div>
+        <p>Sign in without email and without anyone else: make an owner key, keep it in your password manager, and use <strong>Sign in with your owner key</strong> on the sign-in page.</p>
+        <a className="st-button" href="/auth/owner-key">Owner key</a>
+      </div> : null}
       {invited.length ? <div className="st-panel">
         <div className="st-panel-head"><PanelTitle icon="clock" id="waiting-title">Waiting to sign in</PanelTitle></div>
         <table className="st-table" aria-labelledby="waiting-title">

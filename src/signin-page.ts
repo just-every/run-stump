@@ -52,7 +52,7 @@ export async function stumpSignIn(request: Request, page: Response, mailOff: boo
   const headers = new Headers(page.headers)
   headers.delete('content-length')
   if (mailOff) {
-    html = html.replace(/(<\/h1>)(?:<p class="notice" role="[^"]+">[\s\S]*?<\/p>)?/, '$1<p class="notice" role="status">Email sign-in is off. The installation owner can run <code>rer signin</code> from the deployment checkout to get a one-time link.</p>')
+    html = html.replace(/(<\/h1>)(?:<p class="notice" role="[^"]+">[\s\S]*?<\/p>)?/, '$1<p class="notice" role="status">Email sign-in is off. The owner signs in with their owner key. Without one, whoever deployed this installation can run <code>rer signin</code> for a one-time link.</p>')
   } else if (new URL(request.url).searchParams.get('notice') === 'sent') {
     const email = sentAddress(request)
     const line = email
@@ -63,5 +63,7 @@ export async function stumpSignIn(request: Request, page: Response, mailOff: boo
       .replace(/<form method="post" action="\/auth\/magic-link">[\s\S]*?<\/form>/, `${line}<p class="secondary-link"><a href="/signin">Use another email</a></p>`)
     headers.append('set-cookie', `${SENT_COOKIE}=; Path=/signin; Max-Age=0; HttpOnly; SameSite=Lax`)
   }
+  // The owner key (Base owner-key): the owner's way in without mail or anyone else.
+  if (!html.includes('/auth/owner-key/signin')) html = html.replace('</main>', '<p class="secondary-link"><a href="/auth/owner-key/signin">Sign in with your owner key</a></p></main>')
   return new Response(html, { status: page.status, statusText: page.statusText, headers })
 }

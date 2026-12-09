@@ -4,7 +4,7 @@ import { test } from 'node:test'
 import { ownerSigninDigest } from '../../src/modules/operator-auth/owner-signin-grant.mjs'
 import { stump } from './instance.mjs'
 
-test('a mail-off installation refuses email and accepts a one-time owner sign-in link', async t => {
+test('a mail-off installation refuses email and lets its owner in by a one-time owner link or their owner key', async t => {
   const app = await stump({ bindings: {
     MAIL_PROVIDER: 'none', MAIL_FROM: undefined, MAIL_API_KEY: undefined,
     RER_DEPLOY_FINGERPRINT: 'synthetic-fingerprint', RER_DEPLOY_VERSION: '0.1.6', RER_VERSION: { id: randomUUID() },
@@ -43,4 +43,16 @@ test('a mail-off installation refuses email and accepts a one-time owner sign-in
   assert.equal((await app.request('visitor', '/auth/owner-signin', confirm)).status, 303)
   assert.equal((await app.json('visitor', '/app/api/me')).body.person.id, owner.id)
   assert.equal((await app.request('replay', '/auth/owner-signin', confirm)).status, 400)
+
+  // The owner's own way back, with no one minting a link: the owner key made in the app, pasted on the sign-in page.
+  assert.match(await (await app.request('visitor', '/signin')).text(), /href="\/auth\/owner-key\/signin"/)
+  assert.equal((await app.request('stranger', '/auth/owner-key', { method: 'POST', headers, body: '{}' })).status, 403)
+  const made = await app.request('owner', '/auth/owner-key', { method: 'POST', headers, body: '{}' })
+  assert.equal(made.status, 201)
+  const { key } = await made.json()
+  const withKey = (who, value) => app.request(who, '/auth/owner-key/signin', { method: 'POST', headers, body: JSON.stringify({ key: value }) })
+  assert.equal((await withKey('keyed', key)).status, 303)
+  assert.equal((await app.json('keyed', '/app/api/me')).body.person.id, owner.id)
+  assert.equal((await withKey('guess', '0000-0000-0000-0000-0000-0000-0000-0000')).status, 400)
+  assert.equal((await app.json('guess', '/app/api/me')).status, 401)
 })

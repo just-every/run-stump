@@ -7,12 +7,13 @@ import { admitted } from './base/setup-state'
 import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
-import { createOperatorAuth, createAuthHandler, createSignInHandler, AuthError, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { createOperatorAuth, createAuthHandler, createSignInHandler, AuthError, securityHeaders, type AuthConfig } from './modules/operator-auth/index.mjs'
 import { operatorMail } from './mail.server.mjs'
 import { createBusinessSettings } from './modules/business-settings/index.ts'
 import { stumpRolePolicy } from './stump/people/policy.ts'
 import branding from './branding.json'
 import { postedAddress, rememberSent, stumpSignIn } from './signin-page'
+import { createOwnerKeyHandler } from './owner-key.mjs'
 
 // The edition's declared theme (public/rer-theme.css), as Base frames link it.
 const theme = { href: '/rer-theme.css', productName: branding.name, accentColor: branding.primaryColor }
@@ -112,6 +113,23 @@ const ownerMailProof = createOwnerMailProofHandler((env: Bindings) => ({
  mailProofDeployment: env,
 }))
 
+// The owner key (Base): the signed-in owner makes it at /auth/owner-key and signs in with it at /auth/owner-key/signin,
+// with mail off and no rer signin link. It completes through the same owner grant /auth/owner-signin consumes.
+async function ownerKeyResponse(request: Request, env: Bindings): Promise<Response | null> {
+ const auth = operatorAuth(env)
+ const handler = createOwnerKeyHandler({ db: env.DB, config: { origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', branding: { ...auth.presentation } },
+  async owner(request) { const session = await auth.getSession(request); return session?.operator.role === 'owner' && session.operator.status === 'active' ? session.operator.id : null },
+  async signIn(request, token) {
+   const done = await auth.confirmOwnerSignIn!(request, { token })
+   return new Response(null, { status: 303, headers: { ...securityHeaders(), 'set-cookie': done.cookie, location: done.returnTo } })
+  } })
+ try { return await handler(request) }
+ catch (error) {
+  if (error instanceof AuthError) return Response.json({ error: error.code }, { status: error.status, headers: securityHeaders() })
+  throw error
+ }
+}
+
 async function handleAuthResponse(request: Request, original: Bindings): Promise<Response | null> {
  const env = runtimeBindings(original)
  const proof = await ownerMailProof(request, env)
@@ -127,6 +145,8 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
   if (linked) return linked
  }
  if (url.pathname === '/auth/owner-claim') return createIdpOwnerClaimHandler({db:env.DB,authConfig:authConfig(env),clientIp:req=>req.headers.get('CF-Connecting-IP')??''})(request)
+ const keyed = await ownerKeyResponse(request, env)
+ if (keyed) return fontDocumentResponse(keyed)
  // The shared server-rendered sign-in page: plain forms that work before any script.
  if (url.pathname === '/signin') {
   const page = await createSignInHandler(operatorAuth(env), {
