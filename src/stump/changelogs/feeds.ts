@@ -101,7 +101,9 @@ export async function pollChangelog(env: StumpEnv, id: string, now: number, manu
   try {
     fetched = await fetchFeed({ ...feed, now: () => now, fetch: (input, init) => send(input, { ...init, signal: AbortSignal.timeout(15_000) }) })
   } catch (error) {
-    const detail = error instanceof SourceError ? error.message : 'The changelog feed could not be read.'
+    // A rate limit is the host asking Stump to wait, not a broken feed: say so, and that it reads again by itself (Settings › Connections shows this line).
+    const detail = error instanceof SourceError && error.kind === 'rate_limited' ? `${new URL(feed.url).hostname} asked Stump to read this feed less often. Stump reads it again by itself; the releases already read stay in Compose.`
+      : error instanceof SourceError ? error.message : 'The changelog feed could not be read.'
     const retry = error instanceof SourceError ? error.retry_at ?? 0 : 0
     await db.prepare(`UPDATE stump_changelog_feeds SET last_error=?,next_poll_at=?,retry_at=?,lease_until=0,lease_token=NULL
       WHERE id=? AND lease_token=?`).bind(detail, Math.max(now + DEFAULT_MIN_INTERVAL_MS, retry), retry, id, lease).run()
