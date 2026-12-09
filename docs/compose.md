@@ -1,6 +1,6 @@
 Write a post once and Stump opens a variant for each account you pick, side by side. Each variant counts its text the way its network does and is checked against its network's limits and its venue's rules.
 
-Variants open only for connected accounts, so connect one first in **Settings › Accounts** ([Accounts](/docs/accounts)). Until one is connected, **Accounts** in a new post says so with a link there, and **Open variants** stays off.
+Variants open for connected accounts ([Accounts](/docs/accounts)). A network with no account connected yet still takes a draft: pick it under **Accounts** ("Bluesky · no account yet") and **Save draft**. The draft is checked and reviewed like any other, and once its account is connected you choose it under **Post from** and schedule.
 
 ## One post, every network
 
@@ -31,7 +31,7 @@ With nothing open, Compose lists the drafts not yet scheduled, newest first, eac
 
 Point Stump at a changelog entry, a docs page or any URL, and it drafts posts for the accounts and venues you pick, through [your own AI provider](/docs/ai-provider). Each draft links its source and the claims it used. No provider yet? [A model on your own computer](/docs/ai-provider#a-model-on-your-own-computer) works too.
 
-An owner or admin can add a public RSS or Atom feed in **Settings › Connections › Changelog feeds**. Stump checks connected feeds automatically, and **Refresh feed** checks one now. In **Compose**, choose a **Changelog release** and open its source link to read it. Write your own post or leave the text blank to draft from the stored release using your AI provider. If the release's title, text or link changes, Compose marks drafts based on the earlier version with **Source changed**.
+An owner or admin can add a public RSS or Atom feed in **Settings › Connections › Changelog feeds**. A changelog web page works too when it links to its own feed; one that does not is refused with the reason, and nothing is saved. GitHub releases have a feed at `github.com/OWNER/REPO/releases.atom`. Stump checks connected feeds automatically, and **Refresh feed** checks one now. In **Compose**, choose a **Changelog release**: the list shows each release's date, and the release's notes show under it to write from. Write your own post or leave the text blank to draft from the stored release using your AI provider. If the release's title, text or link changes, Compose marks drafts based on the earlier version with **Source changed**.
 
 ## Checks before a post moves on
 

@@ -15,8 +15,12 @@ interface Feed {
 }
 
 export interface FeedSummary { id: string; url: string; title: string | null; last_error: string | null }
-export interface ReleaseSummary { id: string; title: string; url: string; version: number; feed_title: string }
-export interface Release extends ReleaseSummary { text: string; published_at: string | null; sha256: string }
+/** A release as Compose lists it: its date, and the start of its notes to write from. */
+export interface ReleaseSummary { id: string; title: string; url: string; version: number; feed_title: string; published_at: string | null; notes: string }
+export interface Release extends Omit<ReleaseSummary, 'notes'> { text: string; sha256: string }
+
+const NOTES_CHARS = 2000
+const FEED_TYPE = /^application\/(?:rss|atom)\+xml$/i
 
 /** Each Stump installation has one company's D1 database. */
 export async function listFeeds(db: D1Database) {
@@ -25,9 +29,9 @@ export async function listFeeds(db: D1Database) {
 }
 
 export async function listReleases(db: D1Database) {
-  const { results } = await db.prepare(`SELECT r.id,r.title,r.url,r.version,r.published_at,COALESCE(f.title,f.url) AS feed_title
+  const { results } = await db.prepare(`SELECT r.id,r.title,r.url,r.version,r.published_at,substr(r.text,1,${NOTES_CHARS}) AS notes,COALESCE(f.title,f.url) AS feed_title
     FROM stump_changelog_releases r JOIN stump_changelog_feeds f ON f.id=r.feed_id
-    WHERE f.connected=1 ORDER BY COALESCE(r.published_at,strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at/1000.0, 'unixepoch')) DESC,r.id LIMIT 200`).all<ReleaseSummary & Pick<Release, 'published_at'>>()
+    WHERE f.connected=1 ORDER BY COALESCE(r.published_at,strftime('%Y-%m-%dT%H:%M:%fZ', r.updated_at/1000.0, 'unixepoch')) DESC,r.id LIMIT 200`).all<ReleaseSummary>()
   return { items: results }
 }
 
@@ -50,11 +54,33 @@ export async function connectFeed(env: StumpEnv, raw: string, now: number) {
     refuse('invalid_arguments', { field: 'feed_url', reason: error instanceof SourceError ? error.message : 'Enter a public RSS or Atom feed URL.' })
   }
   if (!publicByName(url)) refuse('invalid_arguments', { field: 'feed_url', reason: 'Enter a public RSS or Atom feed URL.' })
+  url = await feedOf(env, url)
   url.hash = ''
   const { id } = (await env.DB.prepare(`INSERT INTO stump_changelog_feeds(id,url) VALUES(?,?)
     ON CONFLICT(url) DO UPDATE SET connected=1 RETURNING id`).bind(crypto.randomUUID(), url.href).first<{ id: string }>())!
   await pollChangelog(env, id, now, true)
   return connectedFeed(env.DB, id)
+}
+
+/**
+ * A changelog web page given as the feed: the RSS or Atom feed the page itself links to, or a refusal in plain words before
+ * anything is saved. Anything that is not a web page, or cannot be read now, goes on to the feed check as it is.
+ */
+async function feedOf(env: StumpEnv, url: URL): Promise<URL> {
+  let response: Response
+  try { response = await publicFetch(env)(url.href, { headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.5' }, signal: AbortSignal.timeout(15_000) }) } catch { return url }
+  if (!response.ok || !/html/i.test(response.headers.get('content-type') ?? '')) { await response.body?.cancel(); return url }
+  const page = (await response.text()).slice(0, 1_000_000)
+  for (const tag of page.match(/<link\b[^>]*>/gi) ?? []) {
+    const attr = (name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag)?.slice(1).find(value => value !== undefined)
+    const href = attr('href')
+    if (!href || !/(^|\s)alternate(\s|$)/i.test(attr('rel') ?? '') || !FEED_TYPE.test(attr('type') ?? '')) continue
+    try {
+      const feed = assertFeedUrlAllowed(new URL(href.replace(/&amp;/g, '&'), response.url || url.href).href)
+      if (publicByName(feed)) return feed
+    } catch { /* a link Stump may not read is passed over */ }
+  }
+  return refuse('invalid_arguments', { field: 'feed_url', reason: 'That address is a web page, not an RSS or Atom feed, and the page links to no feed. Enter the feed\'s own address; a GitHub repository\'s releases are at github.com/OWNER/REPO/releases.atom.' })
 }
 
 export async function disconnectFeed(db: D1Database, id: string) {

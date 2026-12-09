@@ -189,13 +189,14 @@ export async function prepareItem(ctx: ActionContext, args: Args): Promise<NewIt
   // A reply carries the thread it answers; a pitch its recipient and subject (STUMP-DRAFT-001.3-.4, STUMP-PITCH-001).
   if (item.format === 'reply' && typeof (args.reply_to as { url?: unknown } | undefined)?.url !== 'string') refuse('invalid_arguments', { field: 'reply_to', reason: 'A reply names the post it answers.' })
   const recipient = item.format === 'pitch' ? await contactFor(ctx, args.recipient ?? {}) : null
-  const source = args.generate === true && typeof args.source_url === 'string' ? await readSource(ctx.env, args.source_url, ctx.now()) : null
+  // A changelog release is read whether the words are generated or written by hand; a URL only when it is to be drafted from.
+  const source = typeof args.release_id === 'string' || (args.generate === true && typeof args.source_url === 'string') ? await selectedSource(ctx, args) : null
   await screenSource(ctx, 'create', item.speaker, source)
   let drafted: { text: string | null; parts: string[] | null; subject?: string | null; ai?: Drafted['ai'] }
   if (args.generate === true) drafted = linked(await aiDraft(ctx, args, item, source), source)
   else {
     if (typeof args.text !== 'string' && !Array.isArray(args.parts)) refuse('invalid_arguments', { field: 'text', reason: 'Give the text, or ask for a generated draft.' })
-    drafted = { text: (args.text as string | undefined) ?? null, parts: (args.parts as string[] | undefined) ?? null }
+    drafted = linked({ text: (args.text as string | undefined) ?? null, parts: (args.parts as string[] | undefined) ?? null }, source)
   }
   if (item.format === 'thread' && !drafted.parts?.length) drafted = { ...drafted, parts: threadParts(drafted.text ?? '', item.network), text: null }
   if (item.format !== 'thread' && drafted.parts?.length) drafted = { ...drafted, text: drafted.parts.join('\n\n'), parts: null }

@@ -42,6 +42,10 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
 }
 
 const key = () => crypto.randomUUID()
+/** The networks a post can be drafted for before its account is connected. */
+const DRAFT_NETWORKS: Network[] = ['bluesky', 'mastodon', 'x', 'linkedin']
+/** A release's date in the list, "8 Dec". */
+const shortDate = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const blocking = (flags: Flag[]) => flags.filter(flag => flag.blocking)
 
 const graphemes = (value: string) => [...new Intl.Segmenter().segment(value)].length
@@ -105,6 +109,8 @@ function ComposePage() {
   const [source, setSource] = useState('')
   const [releaseId, setReleaseId] = useState('')
   const [picked, setPicked] = useState<string[]>([])
+  // Networks with no connected account yet: a draft for each waits there until an account is connected and picked to post from.
+  const [later, setLater] = useState<Network[]>([])
   // What the new post is for, and the venue each account's variant is aimed at.
   const [product, setProduct] = useState('')
   const [aimed, setAimed] = useState<Record<string, string>>({})
@@ -165,12 +171,19 @@ function ComposePage() {
   const productId = product || (products.length === 1 ? products[0]!.id : '')
   const release = data?.releases.find(entry => entry.id === releaseId)
   const hasSource = !!(release || source.trim())
+  const unconnected = DRAFT_NETWORKS.filter(network => !accounts.some(account => account.network === network))
   async function start() {
     const generate = !text.trim() && hasSource
     const venues = picked.filter(id => aimed[id]).map(id => ({ account_id: id, venue_id: aimed[id]! }))
-    const made = await run(() => runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(productId ? { product_id: productId } : {}), ...(venues.length ? { venues } : {}),
-      ...(generate ? { generate: true } : { text }), ...(release ? { release_id: release.id } : source.trim() ? { source_url: source.trim() } : {}), idempotency_key: key() }))
-    if (made) await navigate({ search: { master: made.master.id } })
+    const common = { ...(productId ? { product_id: productId } : {}), ...(generate ? { generate: true } : { text }), ...(release ? { release_id: release.id } : source.trim() ? { source_url: source.trim() } : {}) }
+    const made = await run(async () => {
+      const master = picked.length ? await runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(venues.length ? { venues } : {}), ...common, idempotency_key: key() }) : null
+      const items: Array<{ id: string }> = []
+      for (const network of later.filter(entry => unconnected.includes(entry))) items.push(await runAction<{ id: string }>('stump.drafts.write', { action: 'create', format: 'post', network, ...common, idempotency_key: key() }))
+      return { master, items }
+    })
+    if (made?.master) await navigate({ search: { master: made.master.master.id } })
+    else if (made?.items[0]) await navigate({ search: { item: made.items[0].id } })
   }
   async function saveMaster() {
     if (!preview || sent || text === preview.master.text || !text.trim()) return
@@ -372,10 +385,10 @@ function ComposePage() {
             : <>
               {data?.releases.length ? <SelectField label="Changelog release" value={release?.id ?? ''} onChange={event => { setReleaseId(event.target.value); setSource('') }}>
                 <option value="">Choose a release</option>
-                {data.releases.map(entry => <option key={entry.id} value={entry.id}>{entry.title || entry.url} · {entry.feed_title}</option>)}
+                {data.releases.map(entry => <option key={entry.id} value={entry.id}>{entry.title || entry.url}{entry.published_at ? ` · ${shortDate(entry.published_at)}` : ''} · {entry.feed_title}</option>)}
               </SelectField> : data && ['owner', 'admin'].includes(data.who.person.role)
                 ? <p className="st-meta"><Link to="/app/settings/connections" hash="conn-changelogs">Connect a changelog feed</Link> to pick a release here.</p> : null}
-              {release ? <ReleaseSource source={release} /> : <div className="st-source">
+              {release ? <><ReleaseSource source={release} />{release.notes ? <blockquote className="st-release-notes" aria-label="Release notes">{release.notes}</blockquote> : null}</> : <div className="st-source">
                 <label className="st-field">From a source
                   <input type="url" value={source} placeholder="Changelog or docs link" onChange={event => { setReleaseId(''); setSource(event.target.value) }} />
                 </label>
@@ -386,12 +399,15 @@ function ComposePage() {
             ? <>No AI provider yet. <Link to="/app/settings/connections">Set one in Settings › Connections</Link> to draft from a source.</>
             : <>No AI provider yet. An owner or admin sets one in Settings › Connections to draft from a source.</>}</p> : null}
           <h3 className="st-sub"><Disc icon="people" />Accounts</h3>
-          {/* Variants open per connected account, so with none the way to connect one is named where it is (docs/compose.md). */}
-          {data && !accounts.length ? <p className="st-meta">No account yet. <Link to="/app/settings/accounts">Connect one in Settings › Accounts</Link> to open variants and post.</p> : null}
+          {/* Variants open per connected account; a network with none yet still takes a draft, posted once an account is connected (docs/compose.md). */}
+          {data && !accounts.length ? <p className="st-meta">No account yet. Draft for a network now, and <Link to="/app/settings/accounts">connect its account in Settings › Accounts</Link> to post it.</p> : null}
           <div className="st-chips">
             {accounts.filter(account => !preview || chosen.includes(account.id)).map(account =>
               <button key={account.id} className="st-chip" type="button" aria-pressed={chosen.includes(account.id)} disabled={!!preview}
                 onClick={() => setPicked(picked.includes(account.id) ? picked.filter(item => item !== account.id) : [...picked, account.id])}>{chosen.includes(account.id) ? <Icon name="check" /> : null}{accountLabel(account)}</button>)}
+            {!preview && data ? unconnected.map(network =>
+              <button key={network} className="st-chip" type="button" aria-pressed={later.includes(network)}
+                onClick={() => setLater(later.includes(network) ? later.filter(item => item !== network) : [...later, network])}>{later.includes(network) ? <Icon name="check" /> : null}{networkName(network)} · no account yet</button>) : null}
           </div>
           {preview ? aimForm(variants) : null}
           {!preview && (products.length > 1 || picked.some(id => venuesFor(data?.venues ?? [], accounts.find(account => account.id === id)).length)) ? <div className="st-form st-compose-aim">
@@ -403,8 +419,8 @@ function ComposePage() {
                   {venue.name}{venue.routes.includes('publish') ? '' : ' (no direct posts)'}</option>)}</SelectField> : null })}
           </div> : null}
           {!preview ? <div className="st-actions st-open">
-            <button className="st-button primary" type="button" disabled={busy || !picked.length || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
-              {!text.trim() && hasSource ? 'Draft from source' : 'Open variants'}
+            <button className="st-button primary" type="button" disabled={busy || (!picked.length && !later.length) || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
+              {!text.trim() && hasSource ? 'Draft from source' : picked.length ? 'Open variants' : later.length > 1 ? 'Save drafts' : 'Save draft'}
             </button>
           </div> : null}
         </section>

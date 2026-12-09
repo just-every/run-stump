@@ -37,7 +37,7 @@ const writeFields = {
   text: body, parts, reply_to: { type: 'object', required: ['url'], additionalProperties: false, properties: { url } },
   recipient: { type: 'object', required: ['contact_id'], additionalProperties: false, properties: { contact_id: id } },
   subject: { type: 'string', minLength: 1, maxLength: 200 }, campaign: { type: 'string', minLength: 1, maxLength: 120 }, voice_id: id,
-  generate: { type: 'boolean' }, source_url: url, prompt: { type: 'string', minLength: 1, maxLength: 4000 },
+  generate: { type: 'boolean' }, source_url: url, release_id: id, prompt: { type: 'string', minLength: 1, maxLength: 4000 },
   poll: { type: 'object', required: ['options'], properties: { options: { type: 'array', minItems: 2, maxItems: 4, items: { type: 'string', minLength: 1, maxLength: 25 } }, duration_minutes: { type: 'integer', minimum: 5, maximum: 10080 } } },
   content_warning: { type: 'string', minLength: 1, maxLength: 500 }, visibility: { enum: ['public', 'unlisted', 'private'] }, recommends: { type: 'boolean' },
 }

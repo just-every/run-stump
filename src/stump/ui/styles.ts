@@ -503,6 +503,8 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-compose > .st-card { margin-bottom: 0; }
 .st-drafting .st-source-chip { display: inline-flex; align-items: center; gap: 12px; margin-top: calc(var(--stump-space) * 2); padding: 10px 18px 10px 12px; border-radius: var(--stump-pill); background: var(--stump-emerald-tint); overflow-wrap: anywhere; }
 .st-drafting .st-source-chip .st-disc { width: 28px; height: 28px; }
+/* The picked release's own notes, to write the post from without leaving Compose. */
+.st-drafting .st-release-notes { margin: calc(var(--stump-space) * 1.5) 0 0; padding: 12px 16px; max-height: 240px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; border-left: 3px solid var(--stump-hairline); color: var(--stump-text); font-size: 0.9375rem; line-height: 1.5; }
 /* Under the master once a variant is edited: which text each account posts. */
 .st-drafting .st-compose-follow { margin: 12px 0 0; max-width: 640px; }
 .st-drafting .st-variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: calc(var(--stump-space) * 2); }

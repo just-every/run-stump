@@ -9,6 +9,8 @@ const CHANGELOG = 'https://brightwell.example/changelog/3-2'
 const RSS = 'https://brightwell.example/changelog.xml'
 const ATOM = 'https://brightwell.example/updates.atom'
 const RSS_RELEASE = 'https://brightwell.example/releases/3-3'
+// A changelog web page that links its own feed, as a marketer pastes it.
+const NEWS = 'https://brightwell.example/news'
 const ATOM_RELEASE = 'https://brightwell.example/releases/3-4'
 let rssBody = 'Booking patterns can repeat weekly.'
 let rssNote = 'Release notes'
@@ -43,6 +45,7 @@ async function edge(request) {
   }
   if (request.url === 'https://api.x.com/2/oauth2/token') return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: 'synthetic-access', refresh_token: 'synthetic-refresh', scope: 'tweet.read tweet.write users.read offline.access media.write' })
   if (request.url.split('?')[0] === 'https://api.x.com/2/users/me') return Response.json({ data: { id: '1500000000000000001', username: 'brightwell', name: 'Brightwell' } })
+  if (request.url === NEWS) return new Response(`<html><head><link rel="alternate" type="application/atom+xml" href="/updates.atom"></head><body>News</body></html>`, { headers: { 'content-type': 'text/html' } })
   if (request.url === CHANGELOG) return new Response('<html><head><title>3.2</title></head><body><main><h1>Brightwell 3.2</h1><p>Recurring bookings: set a pattern once.</p></main></body></html>', { headers: { 'content-type': 'text/html' } })
   return null
 }
@@ -71,10 +74,16 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
   const blocked = await app.action('owner', 'stump.stack.connect', { action: 'connect_feed', feed_url: 'http://127.0.0.1/feed' })
   assert.equal(blocked.body.code, 'invalid_arguments')
 
+  // A changelog page with no feed of its own is refused in plain words and nothing is saved.
+  const page = await app.action('owner', 'stump.stack.connect', { action: 'connect_feed', feed_url: CHANGELOG })
+  assert.equal(page.body.code, 'invalid_arguments')
+  assert.match(page.body.reason, /web page, not an RSS or Atom feed/)
+  assert.deepEqual((await stack('list_feeds')).items, [])
+
   const feed = await stack('connect_feed', { feed_url: RSS })
   assert.equal(feed.last_error, null)
   const [original] = (await stack('list_releases')).items
-  assert.deepEqual([original.title, original.url, original.version, original.feed_title], ['Brightwell 3.3', RSS_RELEASE, 1, 'Brightwell changelog'])
+  assert.deepEqual([original.title, original.url, original.version, original.feed_title, original.notes], ['Brightwell 3.3', RSS_RELEASE, 1, 'Brightwell changelog', rssBody])
   const repoll = () => stack('refresh_feed', { feed_id: feed.id })
   assert.equal((await repoll()).changed, 0)
   assert.equal(conditionalPolls, 1)
@@ -84,7 +93,8 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
   assert.equal((await repoll()).changed, 0)
   assert.deepEqual((await stack('list_releases')).items, [original])
 
-  await stack('connect_feed', { feed_url: ATOM })
+  // A page that links its feed connects that feed.
+  assert.equal((await stack('connect_feed', { feed_url: NEWS })).url, ATOM)
   const atom = (await stack('list_releases')).items.find(release => release.url === ATOM_RELEASE)
   assert.deepEqual([atom.title, atom.version, atom.published_at], ['Brightwell 3.4', 1, '2026-09-01T12:00:00.000Z'])
 
@@ -95,6 +105,10 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
   assert.ok(old.items[0].text.includes(RSS_RELEASE))
   assert.deepEqual(sent.at(-1).source, { url: RSS_RELEASE, title: original.title, text: rssBody })
   const other = await draft(atom.id)
+  // Written by hand for a network with no account yet, a draft keeps its release as its source and links it.
+  const byHand = await act('drafts.write', { action: 'create', format: 'post', network: 'mastodon', text: 'Calendar view is here.', release_id: atom.id, product_id: product.id })
+  assert.equal(byHand.text, `Calendar view is here.\n\n${ATOM_RELEASE}`)
+  assert.equal(byHand.sources[0].release_id, atom.id)
   assert.deepEqual(sent.at(-1).source, { url: ATOM_RELEASE, title: atom.title, text: 'Calendar view added.' })
 
   // Compose opens variants through the master action and shows them through the master preview.
@@ -116,7 +130,7 @@ test('changelog feeds replay one release, and edits flag only drafts using the o
   rssBody = 'Booking patterns can repeat monthly.'
   feedTag = '"3"'
   assert.equal((await repoll()).changed, 1)
-  assert.deepEqual((await stack('list_releases')).items.filter(release => release.url === RSS_RELEASE), [{ ...original, version: 2 }])
+  assert.deepEqual((await stack('list_releases')).items.filter(release => release.url === RSS_RELEASE), [{ ...original, version: 2, notes: rssBody }])
   const fresh = await draft(original.id)
   assert.equal(fresh.source.version, 2)
   assert.equal(sent.at(-1).source.text, rssBody)

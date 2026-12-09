@@ -24,6 +24,16 @@ test('the owner sets an account path and a contributor submits a draft for sign-
     return page
   }
 
+  // Before any account is connected, a post is still written and saved as a draft for its network, to post once one is.
+  const early = await pageFor(owner.email, { width: 1440, height: 900 })
+  await early.goto(`${app.origin}/app/compose`)
+  await early.locator('#master-text').fill('Recurring bookings shipped this week.')
+  await early.getByRole('button', { name: 'Bluesky · no account yet' }).click()
+  await early.getByRole('button', { name: 'Save draft' }).click()
+  await expect(early.getByRole('textbox', { name: 'Bluesky text' })).toHaveValue('Recurring bookings shipped this week.')
+  await expect(early.getByText('Connect an account to post it.')).toBeVisible()
+  await early.close()
+
   // A connected company account, in the same state the network consent flow stores.
   const account = 'signoff-browser-account', now = Date.now()
   await app.db.prepare(`INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,connected_by,connected_at,state,created_at,updated_at)
