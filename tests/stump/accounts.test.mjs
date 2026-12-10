@@ -173,6 +173,45 @@ test('an agent\'s held post goes out only as its approver saw it: words changed 
   assert.deepEqual([attached.item.state, attached.item.revision, attached.item.scheduled_at], ['draft', 3, null])
 })
 
+test('a schedule approval shows the resolved time and refuses a changed account time zone', async () => {
+  await app.owner()
+  const setApp = await app.action('owner', 'stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-client-id', client_secret: randomBytes(20).toString('hex') })
+  assert.equal(setApp.status, 200)
+  const { id: account_id } = await connectX()
+  assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id, automated_label: true, operator_bio: true })).status, 200)
+  const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'publish', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }]
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic time approver test' })).body
+  const draft = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', network: 'x', text: 'The evening class starts in the smaller room.' })).result.structuredContent
+  const day = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10)
+  const request = { action: 'schedule', item_id: draft.id, account_id, at: `${day}T16:00`, expected_revision: draft.revision }
+  const zone = async time_zone => assert.equal((await app.action('owner', 'stump.calendar.plan', { action: 'set_slots', account_id, time_zone, slots: [] })).status, 200)
+  const read = async () => (await app.mcp(agent.token, 'stump.drafts.revise', { action: 'get', item_id: draft.id })).result.structuredContent
+  const requestApproval = async () => {
+    const pending = approvalOf(await app.mcp(agent.token, 'stump.items.schedule', request))
+    assert.ok(pending?.id)
+    return (await app.json('owner', `/agents/api/approvals/${pending.id}`)).body.approval
+  }
+
+  await zone('UTC')
+  const original = await requestApproval()
+  assert.ok(original.summary.items[0].includes(`${day}T16:00:00.000Z (UTC)`))
+  await zone('Asia/Tokyo')
+  const stale = await decide(original.id, 'approve')
+  assert.deepEqual([stale.state, stale.code], ['refused', 'approval_evidence_changed'])
+  const untouched = await read()
+  assert.deepEqual([untouched.id, untouched.revision, untouched.state, untouched.scheduled_at], [draft.id, draft.revision, 'draft', null])
+
+  const fresh = await requestApproval()
+  const resolved = `${day}T07:00:00.000Z`
+  assert.ok(fresh.summary.items[0].includes(`${resolved} (Asia/Tokyo)`))
+  const posts = x.posts.size
+  assert.equal((await decide(fresh.id, 'approve')).state, 'executed')
+  const scheduled = await read()
+  assert.deepEqual([scheduled.id, scheduled.revision, scheduled.state, scheduled.scheduled_at, scheduled.network_id], [draft.id, draft.revision, 'scheduled', resolved, null])
+  assert.equal(x.posts.size, posts)
+})
+
 test('a key an agent hands over through an approval rests sealed while it waits, and is gone once the owner decides', async () => {
   const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'keys', class: 'security', do: 'approval', approver: ['role:owner'], wait: 'P1D' }]
   assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)

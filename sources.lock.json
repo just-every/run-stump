@@ -5153,7 +5153,7 @@
       "executable": false
     },
     "src/stump/tools/items.ts": {
-      "sha256": "cbce8c306d1686e64c7587393582d7a4c8893ff26445b6be9292207665e6a03a",
+      "sha256": "3f46cfd73d40e7700b0eeb58d073e69a08e982afc1ac14c3cf265e6e225e42a4",
       "executable": false
     },
     "src/stump/tools/launches.ts": {
@@ -5461,7 +5461,7 @@
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
-      "sha256": "a93391934493b379ee9d937bcf94e420d424661263b4a99a9258a49342b96b8f",
+      "sha256": "13bf4ef7eb8053fc7c3f328340172804ecf588e92aa8d61ec6c66e39a5516067",
       "executable": false
     },
     "tests/stump/brand24.test.mjs": {

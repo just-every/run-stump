@@ -24,10 +24,14 @@ const id = { type: 'string', minLength: 1, maxLength: 64 }
 const at = { type: 'string', minLength: 10, maxLength: 40 }
 const TOOL = 'stump.items.schedule'
 
-/** What an approver sees and approves: each post's words, revision and content, so an edit before the approval runs asks again. */
-const summary = async (plans: Plan[], verb: string) => ({
+/** Include the resolved schedule so a change to the post or its time needs fresh approval. */
+const summary = async (plans: Plan[], verb: string, includeSchedule = false) => ({
   target: { name: `${verb} ${plans.length === 1 ? `on ${plans[0]!.account.network} ${shownHandle(plans[0]!.account)}` : `${plans.length} posts`}` },
-  items: await Promise.all(plans.map(plan => approvalLine(plan.item, plan.account.id, plan.due))), ...money(plans.reduce((sum, plan) => sum + plan.charge_micro, 0)),
+  items: await Promise.all(plans.map(async plan => {
+    const post = await approvalLine(plan.item, plan.account.id, plan.due)
+    return includeSchedule ? `${post} for ${new Date(plan.at).toISOString()} (${plan.zone})` : post
+  })),
+  ...money(plans.reduce((sum, plan) => sum + plan.charge_micro, 0)),
 })
 /** The revision a call on one item names. */
 const itemRevision = async (args: Args, ctx: ActionContext) => (await item(ctx, args.item_id)).revision
@@ -136,7 +140,7 @@ export const itemTools: StumpTool[] = [{
       roles: EDITORS,
       properties: { item_id: id, account_id: id, at, previous_at: at, time_zone: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['item_id', 'account_id', 'at'],
       async classify(args, ctx) { return scheduleClasses([await prepare(ctx, 'schedule', args)]) },
-      async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post') },
+      async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) { return { item: await commit(ctx, await prepare(ctx, 'schedule', args)) } },
     },
@@ -213,7 +217,7 @@ export const itemTools: StumpTool[] = [{
       roles: EDITORS,
       properties: { master_id: id, at }, required: ['master_id', 'at'],
       async classify(args, ctx) { const plan = await masterPlan(ctx, args); return scheduleClasses(plan.plans, plan.held.length) },
-      async summary(args, ctx) { return summary((await masterPlan(ctx, args)).plans, 'Schedule every variant') },
+      async summary(args, ctx) { return summary((await masterPlan(ctx, args)).plans, 'Schedule every variant', true) },
       target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
       async run(args, ctx) {
         const plan = await masterPlan(ctx, args)
