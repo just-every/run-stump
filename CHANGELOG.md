@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+## 0.1.20 — 2026-12-10
+
+- The approval for an agent's `stump.items.schedule` (`schedule` and `schedule_master`) shows each post's resolved time and time zone. Before, it showed the words and not when they would go out.
+- A time given without an offset is read in the account's time zone. Changing that zone while the approval waited moved the send; now the approval is refused `approval_evidence_changed` and nothing is scheduled. No migrations; put-back is v0.1.19 on the same D1. A schedule request already waiting when you update has to be asked for again.
+
 ## 0.1.19 — 2026-12-10
 
 - `POST /api/rer/owner-claim-status` answers Run Edit Run's signed owner check (Base's door, rer 0.2.223). It was a 404 or a catch-all refusal, so `app.verify_owner` refused every install with `self_host_owner_unverified`.

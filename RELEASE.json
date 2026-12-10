@@ -1,15 +1,13 @@
 {
-  "version": "0.1.19",
-  "previousVersion": "0.1.18",
+  "version": "0.1.20",
+  "previousVersion": "0.1.19",
   "date": "2026-12-10",
   "contractChanges": {},
   "extensionPointChanges": [],
-  "migrations": [
-    "0763_agent_installer_grants.sql"
-  ],
+  "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Move the checkout to v0.1.19, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment and private settings. It applies one migration, 0763_agent_installer_grants.sql (one new empty table); put-back is v0.1.18 on the same D1. Then connect the company's agent as usual: app.verify_owner needs the owner claimed with the OWNER_EMAIL and Business trust already in settings, and no new sign-in.",
-  "publicReleaseNotes": "A company can now connect its own agent to Stump. Run Edit Run's owner check was missing, so connecting was refused with self_host_owner_unverified. One migration, 0763_agent_installer_grants.sql, adds an empty table.",
+  "agentUpdateInstructions": "Move the checkout to v0.1.20, run pnpm install --frozen-lockfile and redeploy with rer deploy for the same environment and private settings. There are no migrations; put-back is v0.1.19 on the same D1 database. An agent's schedule request that was already waiting for approval is refused approval_evidence_changed when it is approved; ask for it again.",
+  "publicReleaseNotes": "Approving a post an agent wants to schedule now shows when it will go out, with the time zone. If that time moves while the request waits, for example because the account's time zone changed, the approval is refused and has to be asked for again. There are no migrations.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",
