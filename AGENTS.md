@@ -149,6 +149,11 @@ on a hosted backup. A database-only dump leaves object storage behind.
 
 ## Work on Stump
 
+For hosted Stump upgrades and recovery, follow [Hosted Worker recovery](OPERATIONS.md#hosted-worker-recovery)
+before acting. Its launcher checks take precedence over the checkout pin
+convention above and earlier put-back advice. Keep the empty-checkout
+restore drill local.
+
 Use `OWNER_EMAIL` for the first owner and `APP_NAME` for the workspace name.
 A setup answers file can supply `company.name`, `company.about` and
 `company.offers`. The introduction and offers appear on the public company

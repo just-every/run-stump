@@ -91,6 +91,9 @@ a forward migration and verified transition/recovery.
 
 ## Deployment
 
+For an existing hosted Stump, check [Hosted Worker recovery](#hosted-worker-recovery)
+before upgrading or changing settings.
+
 `rer deploy --dry-run` validates the real owner-account
 deployment declaration and builds locally without provider requests. Real
 deployment requires privately supplied `CLOUDFLARE_ACCOUNT_ID` and
@@ -100,3 +103,30 @@ instructions under `node_modules/@runeditrun/rer/modules/deploy-kit`; account sc
 resource ownership, migrations, receipt and health checks are defined there.
 Local validation does not prove hosted acceptance, provider delivery or remote
 health.
+
+## Hosted Worker recovery
+
+This supersedes all earlier hosted put-back advice. Returning to v0.1.19
+on the same D1 can reinstate stale secrets. Never use a pre-fix receipt
+with opaque secrets for a return, even if nothing seems to have changed.
+Installing a newer launcher cannot add missing proof.
+
+1. Before upgrading and before every mutation, retry and restore, run
+   `command -v rer` and `rer --version` in the actual job. Verify that a
+   released launcher qualified for secret inheritance is first on PATH.
+   Do not bypass it with the checkout pin. Record the serving Worker version
+   ID and signed source before the supported forward update.
+2. Use only supported recovery after a completed deployment. Match the
+   receipt's current and previous source revisions and Worker version IDs
+   to the signed sources, serving Worker and recorded predecessor. Require
+   upload acknowledgement that this exact successor inherited every secret
+   from that predecessor without replacement. Matching names prove nothing
+   about the values.
+3. On every attempt recheck the serving deployment, adjacent version history,
+   unchanged settings and bindings, D1 identity and schema compatibility
+   including applied migrations.
+
+If any check is uncertain, stop even during an interrupted recovery.
+Preserve the serving Worker, current settings, data, receipt, journal and
+private backups. Refer privately to the deployment maintainer. Never switch
+versions manually, detach resources or redeploy an old checkout.

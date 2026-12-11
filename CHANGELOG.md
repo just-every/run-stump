@@ -5,7 +5,15 @@
 ## 0.1.20 — 2026-12-10
 
 - The approval for an agent's `stump.items.schedule` (`schedule` and `schedule_master`) shows each post's resolved time and time zone. Before, it showed the words and not when they would go out.
-- A time given without an offset is read in the account's time zone. Changing that zone while the approval waited moved the send; now the approval is refused `approval_evidence_changed` and nothing is scheduled. No migrations; put-back is v0.1.19 on the same D1. A schedule request already waiting when you update has to be asked for again.
+- A time given without an offset is read in the account's time zone. Changing that zone while the approval waited moved the send; now the approval is refused `approval_evidence_changed` and nothing is scheduled. No migrations. A schedule request already waiting when you update has to be asked for again.
+
+**Hosted recovery correction.** This supersedes earlier Stump put-back instructions, including those in signed releases and handoffs. Identifying v0.1.19 on the same D1 cannot rule out restoring stale secrets. Never return using a pre-fix receipt with opaque secrets, even if you believe nothing changed. A newer launcher cannot supply missing upload proof.
+
+Before a hosted upgrade and every mutation, retry or restore, run `command -v rer` and `rer --version` in the actual job. Verify that a released launcher qualified for secret inheritance is first on PATH. Use the supported forward update with the same environment and private settings.
+
+Only use supported recovery after a completed deployment. Match the receipt to both signed source revisions and the serving and previous Worker version IDs. Require upload acknowledgement that the new version inherited all secrets from that exact predecessor without replacement. Recheck adjacent version history, settings, bindings and D1 schema compatibility on every attempt.
+
+If any check fails or proof is missing, stop even mid-retry. Preserve the serving Worker, settings, data, receipt, journal and private backups. Refer privately to the deployment maintainer. Never switch versions manually, detach resources or redeploy an old checkout. The local restore drill in a separate empty checkout is unchanged.
 
 ## 0.1.19 — 2026-12-10
 

@@ -2,6 +2,8 @@ Put Stump on your own Cloudflare account so your team can sign in from anywhere.
 
 ## Deploy
 
+Already running Stump? [Check the launcher before upgrading](#hosted-worker-recovery). Keep the same environment and private settings for a supported forward update.
+
 From your checkout:
 
 ```sh
@@ -36,6 +38,16 @@ Then `rer deploy --dry-run` builds and prints the Worker, its database and migra
 - With mail off, run `rer signin` from the deployment checkout using the Cloudflare credentials that deployed it. Open the one-time link and confirm the owner account. Keep the link private.
 - With mail configured, sign in by email and [invite your team](/docs/team). Email sign-in, email invitations, and email confirmation links require a provider.
 - [Set up each network's app](/docs/accounts) with your own keys, then connect accounts.
+
+## Hosted Worker recovery
+
+**Earlier Stump put-back advice is superseded.** Returning to v0.1.19 on the same D1 could bring back old secrets. Never use a pre-fix receipt with opaque secrets to return, even if you believe nothing changed. Installing a newer launcher cannot supply missing proof.
+
+1. Before upgrading and before every change, retry or restore, run `command -v rer` and `rer --version` in the actual job. Verify that a released launcher qualified for secret inheritance is first on PATH. Record the serving Worker version ID and signed source before upgrading.
+2. Use only supported recovery after a completed deployment. Match the receipt to both signed sources and to the serving and previous Worker version IDs. The upload must acknowledge that the new version inherited every secret from that exact predecessor without replacement.
+3. Each time, confirm the versions are still adjacent in the provider history, settings and bindings are unchanged and the previous Worker supports the current D1 schema.
+
+If you cannot prove all of this, stop. Keep the serving Worker, settings, data, receipt, journal and private backups intact. Contact the deployment maintainer privately. Never switch versions manually, detach resources or redeploy an old checkout.
 
 ## Scheduled posts
 
