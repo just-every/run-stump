@@ -89,25 +89,35 @@ export const teamTools: StumpTool[] = [{
         // Owner authority moves only by transfer (set_role), never by invitation.
         if (args.role === 'owner') refuse('invalid_arguments', { field: 'role', reason: 'Invite as admin, then transfer ownership.' })
         const member = await ctx.db.prepare("SELECT id FROM stump_people WHERE email=? AND status='active'").bind(address).first<{ id: string }>()
-        if (member) refuse('already_member', { person_id: member.id })
-        // The person is Base's operator for this email, invited and holding nothing until they sign in (D-1).
-        // Inviting someone already invited replaces the invitation, so the newest role and connection apply.
-        const id = await ctx.admin.invite({ email: address, displayName: String(args.display_name) }), now = ctx.now()
-        const invited = await ctx.db.prepare(`INSERT INTO stump_people(id,email,display_name,role,connection,disclosure_lines,status,invited_at,invited_by,invited_by_agent)
-          VALUES(?,?,?,?,?,?,'invited',?,?,?)
-          ON CONFLICT(id) DO UPDATE SET email=excluded.email,display_name=excluded.display_name,role=excluded.role,connection=excluded.connection,
-            disclosure_lines=excluded.disclosure_lines,status='invited',invited_at=excluded.invited_at,invited_by=excluded.invited_by,
-            invited_by_agent=excluded.invited_by_agent,joined_at=NULL,removed_at=NULL,revision=stump_people.revision+1
-          WHERE stump_people.status<>'active' RETURNING id`)
-          .bind(id, address, String(args.display_name), String(args.role), (args.connection as string | undefined) ?? null, JSON.stringify(args.disclosure_lines ?? []), now, ctx.person.id, ctx.agent?.id ?? null)
-          .first<{ id: string }>()
-        if (!invited) refuse('already_member', { person_id: id })
-        await (await history(ctx, 'invite', { id, email: address }, { role: args.role, connection: args.connection ?? null })).run()
-        ctx.emit('team.invited', `stump://people/${id}`, { role: args.role })
+        let id: string
+        if (member) {
+          // Restore holds native access only. Never replace a joined person's profile or grant.
+          const person = await readPerson(ctx.db, member.id)
+          if (!person || person.status !== 'active' || person.role === 'owner' || person.email !== address
+            || !await ctx.admin.reinvite(person)) refuse('already_member', { person_id: member.id })
+          id = person.id
+        } else {
+          // The person is Base's operator for this email, invited and holding nothing until they sign in (D-1).
+          // Inviting someone already invited replaces the invitation, so the newest role and connection apply.
+          id = await ctx.admin.invite({ email: address, displayName: String(args.display_name) })
+          const now = ctx.now()
+          const invited = await ctx.db.prepare(`INSERT INTO stump_people(id,email,display_name,role,connection,disclosure_lines,status,invited_at,invited_by,invited_by_agent)
+            VALUES(?,?,?,?,?,?,'invited',?,?,?)
+            ON CONFLICT(id) DO UPDATE SET email=excluded.email,display_name=excluded.display_name,role=excluded.role,connection=excluded.connection,
+              disclosure_lines=excluded.disclosure_lines,status='invited',invited_at=excluded.invited_at,invited_by=excluded.invited_by,
+              invited_by_agent=excluded.invited_by_agent,joined_at=NULL,removed_at=NULL,revision=stump_people.revision+1
+            WHERE stump_people.status<>'active' RETURNING id`)
+            .bind(id, address, String(args.display_name), String(args.role), (args.connection as string | undefined) ?? null, JSON.stringify(args.disclosure_lines ?? []), now, ctx.person.id, ctx.agent?.id ?? null)
+            .first<{ id: string }>()
+          if (!invited) refuse('already_member', { person_id: id })
+          await (await history(ctx, 'invite', { id, email: address }, { role: args.role, connection: args.connection ?? null })).run()
+        }
+        const invitedPerson = (await readPerson(ctx.db, id))!
+        ctx.emit('team.invited', `stump://people/${id}`, { role: invitedPerson.role })
         // How the invitation reaches them: Base emails a sign-in link once deployed; a local installation sends no mail,
         // so they sign in from this computer at /signin.
         const invitation = ctx.env.AUTH_LOCAL === 'true' ? { by: 'this_computer' as const, sign_in: '/signin' } : { by: 'email' as const }
-        return { ...publicPerson((await readPerson(ctx.db, id))!), invitation }
+        return { ...publicPerson(invitedPerson), invitation }
       },
     },
     list: {
@@ -204,14 +214,19 @@ export const teamTools: StumpTool[] = [{
       async run(args, ctx) {
         const target = await teammate(ctx, args.person_id), now = ctx.now()
         mayChange(ctx, target)
-        if (target.status === 'invited') {
+        // A restored person keeps their work and membership while the native link is pending.
+        const pendingRestore = `SELECT 1 FROM oa_operators o
+          JOIN oa_invitation_cancellations c ON c.operator_id=o.id WHERE o.id=? AND o.status='invited'`
+        const reissued = target.status === 'active' && await ctx.db.prepare(pendingRestore).bind(target.id).first()
+        if (target.status === 'invited' || reissued) {
           if (!ctx.admin.cancelInvitation) refuse('person_only', { action: 'cancel_invitation' })
           await ctx.admin.cancelInvitation(target)
           const removed = await readPerson(ctx.db, target.id)
           if (removed?.status !== 'removed') refuse('conflict', { person_id: target.id })
-          ctx.emit('team.removed', `stump://people/${target.id}`)
-          // A pending invitation holds no accounts, hand-offs or scheduled work.
-          return { ...publicPerson(removed), open_handoffs: [], handoffs_answered: [], unscheduled_items: [], disconnected_accounts: [] }
+          if (!reissued) {
+            ctx.emit('team.removed', `stump://people/${target.id}`)
+            return { ...publicPerson(removed), open_handoffs: [], handoffs_answered: [], unscheduled_items: [], disconnected_accounts: [] }
+          }
         }
         const handoffs = (await ctx.db.prepare("SELECT id FROM stump_handoffs WHERE person_id=? AND state IN ('open','join_first','held') ORDER BY due_at,id").bind(target.id).all<{ id: string }>()).results.map(row => row.id)
         // Every item of theirs that could still go out goes back to draft: scheduled, paused, and held (a rate-limit or day-limit hold resumes by itself).
@@ -220,13 +235,18 @@ export const teamTools: StumpTool[] = [{
         const mover = { db: ctx.db, person: ctx.person, agent: ctx.agent, now: () => now }
         // Nothing posts as someone who left: their items return to draft, their agents and sign-in sessions end.
         await ctx.db.batch([
+          // If issuance won since our read, leave the person and link together for native cancellation.
+          ctx.db.prepare(`SELECT CASE WHEN EXISTS(${pendingRestore}) THEN json_extract('[]', '$[stump_invitation_pending') END`).bind(target.id),
           ctx.db.prepare("UPDATE stump_people SET status='removed',removed_at=?,revision=revision+1 WHERE id=? AND status=? AND role<>'owner'").bind(now, target.id, target.status),
           releaseInboxAssignments(ctx.db, target.id),
           ctx.db.prepare('UPDATE stump_agent_credentials SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL').bind(now, target.id),
           ctx.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL').bind(now, target.id),
           ...scheduled.flatMap(item => moveItem(mover, item, 'draft', 'person removed', { scheduled_at: null, queued: 0, hold: null })),
           await history(ctx, 'remove', target, { open_handoffs: handoffs.length, unscheduled_items: scheduled.length }),
-        ])
+        ]).catch(error => {
+          if (String(error).includes('stump_invitation_pending')) refuse('conflict', { person_id: target.id })
+          throw error
+        })
         // Their personal accounts are disconnected (revoked at the network where it allows), never passed to anyone else;
         // company accounts they connected stay the company's (STUMP-CONNECT-001).
         const personal = (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE owner_kind='person' AND owner_person_id=? AND state<>'disconnected' ORDER BY network,handle").bind(target.id).all<AccountRow>()).results

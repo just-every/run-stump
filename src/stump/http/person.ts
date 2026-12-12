@@ -4,7 +4,7 @@ import { operatorAuth, runtimeBindings } from '../../auth.server'
 import type { ActionContext } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
 import { cancelTeamInvitation } from '../people/cancel.ts'
-import { baseInvite, type InvitationDelivery } from '../people/invite.ts'
+import { baseInvite, invitationHooks, type InvitationDelivery } from '../people/invite.ts'
 import { resolvePerson, type StumpPerson } from '../people/store.ts'
 
 const headers = { 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }
@@ -35,8 +35,8 @@ export function personContext(request: Request, original: StumpEnv, person: Stum
     db: env.DB, env, person, agent: null, door: 'person', approvers: [], operationId: crypto.randomUUID(), now: Date.now,
     emit() {},
     admin: {
-      ...baseInvite(env, { async invite(input) {
-        try { return await operatorAuth(env).invite(request, input) }
+      ...baseInvite(env, { async invite(input, restoredId) {
+        try { return await operatorAuth(env, invitationHooks(restoredId)).invite(request, input) }
         catch (error) {
           if (error instanceof AuthError && error.code === 'mail_unavailable') throw new ToolRefusal(error.code)
           throw error

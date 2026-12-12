@@ -198,3 +198,68 @@ test('an agent credential acts for its person with exactly their role, follows r
   assert.equal(revoked.body.revoked, true)
   assert.equal((await app.mcp(issued.body.token)).status, 401)
 })
+
+test('only the owner can invite a joined teammate back after restore, and only a fresh acceptance restores access', async t => {
+  const { restoredStaffHold } = await import('../../node_modules/@runeditrun/rer/modules/portability/restored-staff.mjs')
+  const restored = await stump()
+  t.after(() => restored.stop())
+  const owner = await restored.owner(), email = restored.email('morgan'), tool = 'stump.team.manage'
+  const invite = { action: 'invite', email, display_name: 'Morgan Bell', role: 'editor', connection: 'contractor', disclosure_lines: ['I consult for Meadowline.'] }
+  const manage = (who, args = invite) => restored.action(who, tool, args)
+  const { id } = (await manage('owner')).body.result
+  assert.equal(await restored.signIn('staff', email), 303)
+  const me = who => restored.json(who, '/app/api/me')
+  const original = (await me('staff')).body.person
+  assert.equal(original.id, id)
+  assert.equal((await manage('owner')).body.code, 'already_member')
+  await restored.json('staff', '/auth/magic-link', { email })
+  const old = await restored.signIn('staff', email, body => body)
+  const count = restored.sentTo(email).length
+
+  const columns = (await restored.db.prepare('PRAGMA table_info(oa_operators)').all()).results
+  const hold = await restoredStaffHold(restored.db, [{ name: 'oa_operators', columns }], { oa_operators: 'oa_operators' })
+  assert.equal(hold.held, 1)
+  await restored.db.batch(hold.statements)
+  assert.equal((await me('owner')).body.person.id, owner.id)
+  assert.equal((await me('staff')).status, 401)
+  assert.equal((await restored.json('owner', '/auth/operator/status', { operatorId: id, status: 'active' })).status, 403)
+  const admin = restored.email('admin')
+  await manage('owner', { ...invite, email: admin, role: 'admin' })
+  assert.equal(await restored.signIn('admin', admin), 303)
+  assert.equal((await me('admin')).body.person.role, 'admin')
+  assert.equal((await manage('admin')).body.code, 'already_member')
+  assert.equal((await restored.json('admin', '/auth/invite', { email, displayName: invite.display_name })).status, 409)
+  assert.equal((await manage('stranger')).status, 401)
+  assert.equal((await manage('owner', { ...invite, role: 'owner' })).status, 400)
+  await restored.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')
+  const agent = await restored.json('owner', '/app/api/agent-credentials', { name: 'Planning assistant' })
+  assert.equal((await restored.mcp(agent.body.token, tool, invite)).error?.code, 'already_member')
+  assert.equal(restored.sentTo(email).length, count)
+
+  const sent = await manage('owner', { ...invite, role: 'admin', connection: 'founder', display_name: 'Replacement', disclosure_lines: [] })
+  assert.equal(sent.status, 200)
+  assert.equal(sent.body.result.id, id)
+  assert.equal((await manage('owner')).body.code, 'already_member')
+  assert.equal((await restored.json('visitor', '/auth/magic-link', { email })).status, 202)
+  assert.equal(restored.sentTo(email).length, count + 1)
+  assert.equal((await restored.json('visitor', '/auth/confirm', old)).status, 400)
+  assert.equal((await restored.json('visitor', '/auth/session')).status, 401)
+  assert.equal((await me('staff')).status, 401)
+  assert.equal(await restored.signIn('fresh', email), 303)
+  assert.deepEqual((await me('fresh')).body.person, original)
+  assert.equal((await me('staff')).status, 401)
+  assert.equal(await restored.signIn('replay', email), 400)
+  assert.equal((await manage('owner')).body.code, 'already_member')
+  assert.equal((await me('owner')).body.person.id, owner.id)
+
+  // Their original work still belongs to them while a restored invitation is pending.
+  await restored.db.batch(hold.statements)
+  assert.equal((await manage('owner')).status, 200)
+  const cancelled = await restored.signIn('staff', email, body => body)
+  assert.equal((await manage('owner', { action: 'remove', person_id: id })).body.result.status, 'removed')
+  assert.equal((await restored.json('removed', '/auth/confirm', cancelled)).status, 400)
+  assert.equal((await manage('owner')).body.result.id, id)
+  assert.equal((await restored.json('removed', '/auth/confirm', cancelled)).status, 400)
+  assert.equal((await restored.json('removed', '/auth/session')).status, 401)
+  assert.equal(await restored.signIn('rejoined', email), 303)
+})

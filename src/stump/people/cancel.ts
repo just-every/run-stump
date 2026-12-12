@@ -18,13 +18,13 @@ export async function cancelTeamInvitation(request: Request, env: StumpEnv, pers
       audit({ actorId, subjectId, now }) {
         return [
           [`UPDATE stump_people SET status='removed',removed_at=?,revision=revision+1
-            WHERE id=? AND status='invited' AND role=? AND invited_at=?
+            WHERE id=? AND status=? AND role=? AND invited_at IS ?
             AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status='active' AND role=?)`,
-            [now, subjectId, pending.role, pending.invited_at, actorId, person.role]],
+            [now, subjectId, pending.status, pending.role, pending.invited_at, actorId, person.role]],
           // A stale Team write violates actor_id NOT NULL, rolling back the native cancellation too.
           [`INSERT INTO stump_team_history(id,action,person_id,email,actor_id,detail,at)
             VALUES(?,'cancel_invitation',?,?,CASE WHEN changes()=1 THEN ? END,?,?)`,
-            [crypto.randomUUID(), subjectId, pending.email, actorId, JSON.stringify({ open_handoffs: 0, unscheduled_items: 0 }), now]],
+            [crypto.randomUUID(), subjectId, pending.email, actorId, JSON.stringify(pending.status === 'active' ? { restored: true } : { open_handoffs: 0, unscheduled_items: 0 }), now]],
         ]
       },
     },

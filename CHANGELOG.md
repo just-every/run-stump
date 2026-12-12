@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.22 — 2026-12-12
+
+- After restoring an archive, the signed-in owner can use Settings → Team → Invite with a returning teammate’s email. Their existing name, role, connection, disclosure lines and work stay in place. Only accepting the new invitation restores access.
+- Removing a returning teammate before acceptance cancels the new link. A cancelled link stays unusable after another invitation.
+- No migrations or backfill. Existing links and sessions are unchanged by the update. Follow [Hosted Worker recovery](OPERATIONS.md#hosted-worker-recovery) for upgrades and recovery.
+
 ## 0.1.21 — 2026-12-12
 
 - Removing a pending invitation in Team now cancels the sign-in link at the same time. Even the first use of the cancelled link fails before a session starts. A fresh invitation still lets that person join.

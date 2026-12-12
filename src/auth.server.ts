@@ -7,9 +7,10 @@ import { admitted } from './base/setup-state'
 import { fontHead } from './base/font-head'
 import { fontDocumentResponse } from './base/font-response'
 import { themeFrame } from './base/theme-frame'
-import { createOperatorAuth, createAuthHandler, createSignInHandler, AuthError, securityHeaders, type AuthConfig } from './modules/operator-auth/index.mjs'
+import { createOperatorAuth, createAuthHandler, createSignInHandler, AuthError, securityHeaders, type AuthConfig, type AuthHooks } from './modules/operator-auth/index.mjs'
 import { operatorMail } from './mail.server.mjs'
 import { createBusinessSettings } from './modules/business-settings/index.ts'
+import { invitationHooks } from './stump/people/invite.ts'
 import { stumpRolePolicy } from './stump/people/policy.ts'
 import branding from './branding.json'
 import { postedAddress, rememberSent, stumpSignIn } from './signin-page'
@@ -62,11 +63,11 @@ export interface Bindings {
 export const runtimeBindings = (env: Bindings): Bindings => env.RER_DEV_ORIGIN && env.AUTH_LOCAL === 'true' ? { ...env, AUTH_ORIGIN: env.RER_DEV_ORIGIN } : env
 const mailIsOff = (env: Bindings) => env.MAIL_PROVIDER === 'none' && env.AUTH_LOCAL !== 'true' && env.RER_DEMO !== '1'
 export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, origin: env.AUTH_ORIGIN, local: env.AUTH_LOCAL === 'true', OWNER_EMAIL: env.OWNER_EMAIL, SESSION_SECRET: env.SESSION_SECRET, INSTALLATION_KEY: env.INSTALLATION_KEY, INSTALLATION_KEY_PREVIOUS: env.INSTALLATION_KEY_PREVIOUS, SETUP_TOKEN: env.SETUP_TOKEN, MAIL_FROM: mailIsOff(env) ? undefined : env.MAIL_FROM, sessionSeconds: 30 * 86400, branding: { productName: branding.name, accentColor: branding.primaryColor, signInPath: '/signin', theme: theme.href } })
-export function operatorAuth(env: Bindings) {
+export function operatorAuth(env: Bindings, hooks?: AuthHooks) {
  const mailOff = mailIsOff(env)
  const policy = stumpRolePolicy(env.DB)
  const auth = createOperatorAuth({
-  db: env.DB, config: authConfig(env), businessSettings: businessSettings(env),
+  db: env.DB, config: authConfig(env), hooks, businessSettings: businessSettings(env),
   mailSender: operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '',
   async rolePolicy(input) {
    const allowed = await policy(input)
@@ -159,7 +160,8 @@ async function handleAuthResponse(request: Request, original: Bindings): Promise
  }
  if (url.pathname.startsWith('/auth/')) {
   const email = await postedAddress(request)
-  return fontDocumentResponse(rememberSent(await createAuthHandler(operatorAuth(env))(request), email, request))
+  const auth = operatorAuth(env, url.pathname === '/auth/invite' ? invitationHooks() : undefined)
+  return fontDocumentResponse(rememberSent(await createAuthHandler(auth)(request), email, request))
  }
  if (url.pathname === '/setup' || url.pathname === '/app' || url.pathname.startsWith('/app/')) {
   const auth = operatorAuth(env)
