@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+## 0.1.21 — 2026-12-12
+
+- Removing a pending invitation in Team now cancels the sign-in link at the same time. Even the first use of the cancelled link fails before a session starts. A fresh invitation still lets that person join.
+- A signed-in owner or admin must cancel the invitation. Agents receive `person_only` for this action.
+- No migrations. The update does not retroactively revoke links for invitations removed on older versions. Follow [Hosted Worker recovery](OPERATIONS.md#hosted-worker-recovery) for upgrades and recovery.
+
 ## 0.1.20 — 2026-12-10
 
 - The approval for an agent's `stump.items.schedule` (`schedule` and `schedule_master`) shows each post's resolved time and time zone. Before, it showed the words and not when they would go out.
