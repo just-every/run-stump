@@ -4009,7 +4009,7 @@
       "executable": false
     },
     "src/stump/actions/types.ts": {
-      "sha256": "101f62918c029ea046c9deb294ac60ece0b252f55a284772e946dc2256ce77d0",
+      "sha256": "6f6861506a84daa0d75a7c24312c7c3212c8eff77745fa7a9b27aca4c8a882ed",
       "executable": false
     },
     "src/stump/agent-door/credentials.ts": {
@@ -4301,7 +4301,7 @@
       "executable": false
     },
     "src/stump/http/person.ts": {
-      "sha256": "dd2369010fbfb5224e98d82a73ce7df12a45a721c9bed5390731d7fc4573dcd5",
+      "sha256": "011a1d795b2bb72e6417f2fb5bc8d8d5027c75da840261212c7fa99450983255",
       "executable": false
     },
     "src/stump/http/routes.ts": {
@@ -4964,6 +4964,10 @@
       "sha256": "590f3a2b36a8c7f05467c30c3b07a662f94ba384a45f171b92ff2e15faaa1659",
       "executable": false
     },
+    "src/stump/people/cancel.ts": {
+      "sha256": "2de646b55294382393b622aa9e68d27e6e2bad53d0a7d2c46b41d43a2bc5e614",
+      "executable": false
+    },
     "src/stump/people/invite.ts": {
       "sha256": "3f20d1f332b210eee8b7a505516bec56085bf34fdedcc8309dedf4bd439b51c7",
       "executable": false
@@ -5185,7 +5189,7 @@
       "executable": false
     },
     "src/stump/tools/team.ts": {
-      "sha256": "cb2d22f77e61f5b384f36d5d29470b89fb4ccb34278f6194cb1d130c1b842239",
+      "sha256": "38f49ddc1fc9d2e7a61a63e60d3ce0b31cfd5c7f5435b8d857f9bb940e08f581",
       "executable": false
     },
     "src/stump/tools/venues.ts": {
@@ -5617,7 +5621,7 @@
       "executable": false
     },
     "tests/stump/team.test.mjs": {
-      "sha256": "ada0186fac4887391862dedeb82a7e7d5b981e38ae049e801823311f97151448",
+      "sha256": "02e4e707521158bed7e154ed69cb5e6bcf2b6baeb5d3486df98409b7daed9e3c",
       "executable": false
     },
     "tests/stump/venue-import.browser.mjs": {

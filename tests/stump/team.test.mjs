@@ -18,20 +18,47 @@ test('people join only by invitation, with the invited role, through the person 
   assert.equal(app.sentTo(stranger).length, 0, 'an uninvited email gets no way in')
 
   const email = app.email('friend')
-  const invited = await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Synthetic Friend', role: 'contributor', connection: 'friend' })
+  const invite = () => app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Synthetic Friend', role: 'contributor', connection: 'friend' })
+  const invited = await invite()
   assert.equal(invited.status, 200); assert.equal(invited.body.result.status, 'invited')
   // The invited person has their id before they sign in; it is the one they keep.
   const id = invited.body.result.id
+  const team = async () => (await app.action('owner', 'stump.team.manage', { action: 'list' })).body.result.items.find(item => item.id === id)
+  assert.equal((await app.json('owner', '/auth/invite/cancel', { operatorId: id })).status, 403)
+  const remove = { action: 'remove', person_id: id }
+  const removed = await app.action('owner', 'stump.team.manage', remove)
+  assert.equal(removed.status, 200)
+  assert.equal(removed.body.result.status, 'removed')
+  assert.equal(await team(), undefined)
+  for (const who of ['cancelled', 'replay']) {
+    assert.equal(await app.signIn(who, email), 400)
+    assert.equal(app.browserCookies(who).length, 0)
+    assert.equal((await app.json(who, '/auth/session')).status, 401)
+    assert.equal((await app.json(who, '/app/api/me')).status, 401)
+  }
+  const sessions = await app.json('owner', `/auth/sessions?operatorId=${id}`)
+  assert.equal(sessions.status, 200)
+  assert.deepEqual(sessions.body, [])
+
+  const replacement = await invite()
+  assert.equal(replacement.status, 200)
+  assert.equal(replacement.body.result.id, id)
+  assert.equal(app.sentTo(email).length, 2)
+  const rejected = await app.request('owner', '/app/api/actions/stump.team.manage', {
+    method: 'POST', body: JSON.stringify(remove), headers: { 'sec-fetch-site': 'cross-site' },
+  })
+  assert.equal(rejected.status, 403)
+  assert.equal((await team()).status, 'invited')
   // Nobody connects an account for someone who has not signed in (D-1).
   const forThem = await app.action('owner', 'stump.accounts.connect', { action: 'start', network: 'mastodon', owner: 'me', instance: 'mastodon.example', person_id: id })
   assert.deepEqual([forThem.status, forThem.body.code, forThem.body.rule], [403, 'act_refused', 'D-1'])
   assert.equal((await app.action('owner', 'stump.team.manage', { action: 'set_role', person_id: id, role: 'poster' })).body.result.role, 'poster')
-  const team = async () => (await app.action('owner', 'stump.team.manage', { action: 'list' })).body.result.items.find(item => item.id === id)
   assert.equal((await team()).status, 'invited')
   // Signing in accepts the invitation at that moment, before they open Stump.
   assert.equal(await app.signIn('friend', email), 303)
   assert.equal((await team()).status, 'active')
   const me = await app.json('friend', '/app/api/me')
+  assert.equal(me.status, 200)
   assert.equal(me.body.person.id, id); assert.equal(me.body.person.role, 'poster'); assert.equal(me.body.person.connection, 'friend')
 
   const denied = await app.action('friend', 'stump.team.manage', { action: 'invite', email: app.email('other'), display_name: 'Other', role: 'viewer' })
@@ -153,6 +180,12 @@ test('an agent credential acts for its person with exactly their role, follows r
   assert.ok(!asAdmin.result.isError, asAdmin.error?.code); assert.equal(asAdmin.result.structuredContent.status, 'invited')
   const connectFor = await app.mcp(issued.body.token, 'stump.accounts.connect', { action: 'start', network: 'mastodon', owner: 'me', instance: 'mastodon.example', person_id: asAdmin.result.structuredContent.id })
   assert.deepEqual([connectFor.error?.code, connectFor.error?.rule], ['act_refused', 'D-1'])
+  const pending = asAdmin.result.structuredContent.id
+  const cancel = await app.mcp(issued.body.token, 'stump.team.manage', { action: 'remove', person_id: pending })
+  assert.equal(cancel.error?.code, 'person_only')
+  const removed = await app.action('contractor', 'stump.team.manage', { action: 'remove', person_id: pending })
+  assert.equal(removed.status, 200)
+  assert.equal(removed.body.result.status, 'removed')
   // Pause and resume through the agent are recorded with its person and the time.
   for (const action of ['pause', 'resume']) assert.ok(!(await app.mcp(issued.body.token, 'stump.calendar.pause', { action, scope: 'all' })).result.isError, action)
   const history = (await app.action('owner', 'stump.calendar.pause', { action: 'state' })).body.result.history

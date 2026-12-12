@@ -204,6 +204,15 @@ export const teamTools: StumpTool[] = [{
       async run(args, ctx) {
         const target = await teammate(ctx, args.person_id), now = ctx.now()
         mayChange(ctx, target)
+        if (target.status === 'invited') {
+          if (!ctx.admin.cancelInvitation) refuse('person_only', { action: 'cancel_invitation' })
+          await ctx.admin.cancelInvitation(target)
+          const removed = await readPerson(ctx.db, target.id)
+          if (removed?.status !== 'removed') refuse('conflict', { person_id: target.id })
+          ctx.emit('team.removed', `stump://people/${target.id}`)
+          // A pending invitation holds no accounts, hand-offs or scheduled work.
+          return { ...publicPerson(removed), open_handoffs: [], handoffs_answered: [], unscheduled_items: [], disconnected_accounts: [] }
+        }
         const handoffs = (await ctx.db.prepare("SELECT id FROM stump_handoffs WHERE person_id=? AND state IN ('open','join_first','held') ORDER BY due_at,id").bind(target.id).all<{ id: string }>()).results.map(row => row.id)
         // Every item of theirs that could still go out goes back to draft: scheduled, paused, and held (a rate-limit or day-limit hold resumes by itself).
         // An imported post waiting for its release keeps waiting: nothing schedules it until a person releases it, and the release checks it again.
@@ -216,8 +225,7 @@ export const teamTools: StumpTool[] = [{
           ctx.db.prepare('UPDATE stump_agent_credentials SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL').bind(now, target.id),
           ctx.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL').bind(now, target.id),
           ...scheduled.flatMap(item => moveItem(mover, item, 'draft', 'person removed', { scheduled_at: null, queued: 0, hold: null })),
-          // Removing someone still to sign in cancels their invitation.
-          await history(ctx, target.status === 'invited' ? 'cancel_invitation' : 'remove', target, { open_handoffs: handoffs.length, unscheduled_items: scheduled.length }),
+          await history(ctx, 'remove', target, { open_handoffs: handoffs.length, unscheduled_items: scheduled.length }),
         ])
         // Their personal accounts are disconnected (revoked at the network where it allows), never passed to anyone else;
         // company accounts they connected stay the company's (STUMP-CONNECT-001).

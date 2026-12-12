@@ -8,6 +8,8 @@ import type { RuleSource } from './refusals.ts'
 export interface TeamAdmin {
   /** Sends Base's invitation for a new email (an existing operator keeps theirs) and answers the operator id. */
   invite(input: { email: string; displayName: string }): Promise<string>
+  /** Only the signed-in person door can cancel a native invitation. */
+  cancelInvitation?(pending: StumpPerson): Promise<void>
 }
 
 /** What every action handler receives, whichever door the call came through. */

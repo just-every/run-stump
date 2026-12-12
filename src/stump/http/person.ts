@@ -3,6 +3,7 @@ import { AuthError } from '../../modules/operator-auth/index.mjs'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import type { ActionContext } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
+import { cancelTeamInvitation } from '../people/cancel.ts'
 import { baseInvite, type InvitationDelivery } from '../people/invite.ts'
 import { resolvePerson, type StumpPerson } from '../people/store.ts'
 
@@ -33,14 +34,16 @@ export function personContext(request: Request, original: StumpEnv, person: Stum
   return {
     db: env.DB, env, person, agent: null, door: 'person', approvers: [], operationId: crypto.randomUUID(), now: Date.now,
     emit() {},
-    admin: baseInvite(env, { async invite(input) {
-      try { return await operatorAuth(env).invite(request, input) }
-      catch (error) {
-        if (error instanceof AuthError && error.code === 'mail_unavailable') throw new ToolRefusal(error.code)
-        throw error
-      }
-    } },
-      invitation && { owner: person.role === 'owner', receive: invitation }),
+    admin: {
+      ...baseInvite(env, { async invite(input) {
+        try { return await operatorAuth(env).invite(request, input) }
+        catch (error) {
+          if (error instanceof AuthError && error.code === 'mail_unavailable') throw new ToolRefusal(error.code)
+          throw error
+        }
+      } }, invitation && { owner: person.role === 'owner', receive: invitation }),
+      cancelInvitation: pending => cancelTeamInvitation(request, env, person, pending),
+    },
   }
 }
 
