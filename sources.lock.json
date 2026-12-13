@@ -5465,7 +5465,7 @@
       "executable": false
     },
     "tests/agent/bluesky-recovery.mjs": {
-      "sha256": "27bb2fa25664e666bc8e33916a6904831e42edbf487827c2e3c1691e3703c64a",
+      "sha256": "fad24c58ae901727f7b815f1a1fdc3bff44614ae7ebde77dde8f78cbeb4081bc",
       "executable": false
     },
     "tests/agent/fixtures.mjs": {

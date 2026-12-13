@@ -5,6 +5,18 @@ const collection = 'app.bsky.feed.post'
 const records = new Map()
 
 export async function prepareUncertain({ origin, request, cookie, fixtures }, text) {
+  const entry = await request(origin + '/app/api/me', { headers: { cookie }, redirect: 'manual' })
+  const setup = entry.status === 303 && new URL(entry.headers.get('location'), origin).pathname === '/setup'
+  await entry.body?.cancel()
+  if (setup) {
+    const confirmed = await request(origin + '/setup', {
+      method: 'POST', redirect: 'manual',
+      headers: { cookie, origin, 'content-type': 'application/x-www-form-urlencoded' }, body: 'confirm=yes',
+    })
+    await confirmed.body?.cancel()
+    if (confirmed.status !== 303) throw Error('Synthetic owner could not finish first run')
+  } else if (!entry.ok) throw Error('Synthetic owner could not reach the app')
+
   const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('')
   const suffix = hex()
   const identity = { did: 'did:plc:' + suffix, handle: 'verify-' + suffix + '.bsky.social', pass: hex() }
