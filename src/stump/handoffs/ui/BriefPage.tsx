@@ -139,6 +139,7 @@ function PostingStep({ handoff }: { handoff: HandoffDetail }) {
       </dd></div>
       <div><dt>Target</dt><dd>{handoff.venue.name}{step.target ? <> · {step.target}</> : null}</dd></div>
       <div><dt>Account</dt><dd>{handoff.person_name}{step.account_handle ? ` · ${step.account_handle}` : ' · No venue handle recorded'}</dd></div>
+      {handoff.campaign ? <div><dt>Campaign</dt><dd>{handoff.campaign}</dd></div> : null}
       {opening || handoff.due_at ? <div><dt>Window</dt><dd>
         {opening ? <><span>Next opening </span><WindowTime iso={opening} /></> : null}
         {opening && handoff.due_at ? ' · ' : null}

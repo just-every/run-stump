@@ -1,0 +1,139 @@
+import { BANNED_ACTS, refuse } from '../actions/refusals.ts'
+import type { ActionContext } from '../actions/types.ts'
+import { readAccount, type AccountRow } from '../accounts/store.ts'
+import { checkDraft, type Brand } from '../drafting/check.ts'
+import { draftOf } from '../drafting/items.ts'
+import type { StumpPerson } from '../people/store.ts'
+import type { FullItemRow } from '../publish/items.ts'
+import { EDITORS } from '../people/roles.ts'
+import { agentRuleBroken } from '../publish/rules.ts'
+import { eligibility, gatesOf, memberOf } from './members.ts'
+import { rulesOf, type VenueRow } from './model.ts'
+import { holdFor, routesFor } from './rules.ts'
+import { usage } from './limits.ts'
+
+export type DeliveryFormat = 'post' | 'reply' | 'thread'
+export interface Delivery {
+  format: DeliveryFormat
+  target: URL | null
+  account_id: string | null
+  person: StumpPerson
+  at: number
+  item: FullItemRow | null
+  text: string | null
+  generated: boolean
+  exact: boolean
+}
+
+const handle = (value: string) => value.replace(/^@/, '').toLowerCase()
+
+function venueNetwork(venue: VenueRow) {
+  const host = venue.url ? new URL(venue.url).hostname.replace(/^www\./, '') : ''
+  if (host === 'bsky.app') return 'bluesky'
+  if (['x.com', 'twitter.com', 'mobile.twitter.com', 'mobile.x.com'].includes(host)) return 'x'
+  if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) return 'linkedin'
+  const details = JSON.parse(venue.details) as { network?: string }
+  return (venue.platform ?? details.network)?.toLowerCase() === 'mastodon' ? 'mastodon' : null
+}
+
+/** An API grant is usable only for the account and destination it can actually reach. */
+function matches(venue: VenueRow, delivery: Delivery, account: AccountRow) {
+  if (account.network !== venueNetwork(venue) || !venue.url || delivery.item?.network && delivery.item.network !== account.network) return false
+  const home = new URL(venue.url)
+  if (delivery.format === 'reply' && delivery.target) {
+    if (account.network === 'bluesky') return /^\/profile\/[^/]+\/post\/[\w.:-]+\/?$/.test(delivery.target.pathname)
+    if (account.network === 'x') return /^\/[^/]+\/status(?:es)?\/\d{1,19}\/?$/.test(delivery.target.pathname)
+    if (account.network === 'mastodon') return /\/\d+\/?$/.test(delivery.target.pathname)
+    return false
+  }
+  if (delivery.target) return false
+  const details = JSON.parse(venue.details) as { handle?: string | null }
+  const path = home.pathname.replace(/\/+$/, '')
+  if (account.network === 'mastodon' && (!account.instance || home.origin !== new URL(account.instance).origin)) return false
+  if (account.network === 'linkedin') return !path || details.handle != null && handle(details.handle) === handle(account.handle)
+  const profile = account.network === 'bluesky' ? /^\/profile\/([^/]+)$/.exec(path)?.[1]
+    : account.network === 'mastodon' ? /^\/@([^/]+)$/.exec(path)?.[1] : /^\/([^/]+)$/.exec(path)?.[1]
+  const own = handle(account.handle)
+  const sameHandle = (recorded: string) => handle(recorded) === own
+    || account.network === 'mastodon' && handle(recorded) === own.split('@')[0]
+  if (details.handle && !sameHandle(details.handle)) return false
+  return profile ? sameHandle(profile) || profile === account.network_user_id : !path
+}
+
+export interface ReservedStep { step: string; reason: string; rule: string; source_url: string | null; read_at: string | null }
+
+export async function routeDelivery(ctx: ActionContext, venue: VenueRow, delivery: Delivery, brand: Brand): Promise<ReservedStep> {
+  const routes = routesFor(venue), rules = rulesOf(venue)
+  if (!routes.routes.length) {
+    const closed = routes.reasons[0]!
+    refuse('route_closed', { venue_id: venue.id, venue: venue.name, rule: closed.rule, reason: `${venue.name}: ${closed.because}`,
+      ...(closed.rule === 'self_promotion' ? { route: 'skip', source_url: closed.source_url, read_at: closed.read_at } : {}) })
+  }
+  const writing = routes.reasons.find(reason => reason.route === 'handoff_draft')!
+  const posting = routes.reasons.find(reason => reason.route === 'publish')!
+  const isReply = delivery.format === 'reply'
+  const manual = (step: string, reason: string, rule: string, source_url: string | null, read_at: string | null): ReservedStep =>
+    ({ step, reason, rule, source_url, read_at })
+  if (delivery.exact && !venue.url && !delivery.target) {
+    refuse('route_unavailable', { venue_id: venue.id, reason: 'Record the exact destination for this delivery.' })
+  }
+  if (!posting.open && delivery.exact && !posting.source_url && (writing.open || !writing.source_url)) {
+    refuse('route_unavailable', { venue_id: venue.id, rule: 'posting', reason: 'Record the terms that reserve this act for a person.' })
+  }
+  if (!posting.open) return manual(isReply ? 'Write and post the reply' : 'Write and post the submission',
+    posting.because, 'posting', posting.source_url ?? null, posting.read_at ?? null)
+  if (!writing.open && (!delivery.item || delivery.item.ai || delivery.item.agent || delivery.generated)) {
+    return manual(isReply ? 'Write and post the reply' : 'Write and post the submission',
+      writing.because, 'ai_text', writing.source_url ?? null, writing.read_at ?? null)
+  }
+  const network = venueNetwork(venue)
+  if (network === 'linkedin' && isReply) {
+    if (!delivery.target || !/^\/(?:feed\/update\/urn:li:|posts\/)/.test(delivery.target.pathname)) {
+      refuse('invalid_arguments', { field: 'thread_url', reason: 'Give the LinkedIn post the reply answers.' })
+    }
+    const source = BANNED_ACTS.comment_linkedin!
+    return manual('Post the reply by hand', 'Stump cannot comment through the LinkedIn posting integration.', 'posting', source.source, source.read_at ?? null)
+  }
+  const accountId = delivery.account_id
+  const wanted = accountId ? await readAccount(ctx.db, accountId) : null
+  if (accountId && !wanted) refuse('not_found', { account_id: accountId })
+  const accounts = wanted ? [wanted] : network ? (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='connected' ORDER BY id")
+    .bind(network).all<AccountRow>()).results : []
+  const candidates = accounts.filter(candidate => candidate.state === 'connected' && candidate.credentials && matches(venue, delivery, candidate)
+    && EDITORS.includes(ctx.person.role)
+    && (candidate.owner_kind === 'company' || candidate.owner_person_id === ctx.person.id && candidate.owner_person_id === delivery.person.id))
+  const account = candidates.find(candidate => !ctx.agent || !agentRuleBroken(candidate))
+  if (!account) {
+    const broken = candidates[0] && agentRuleBroken(candidates[0])
+    if (broken) refuse('route_unavailable', { venue_id: venue.id, account_id: candidates[0]!.id, reason: broken.message, source: broken.source })
+    refuse('route_unavailable', { venue_id: venue.id, account_id: accountId, format: delivery.format,
+      reason: 'Choose a connected account with access to publish this format to the exact destination.' })
+  }
+  if (network === 'linkedin' && delivery.format !== 'post') {
+    refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, format: delivery.format, reason: 'The LinkedIn posting integration supports single posts.' })
+  }
+  if (Object.values(gatesOf(venue)).some(Boolean)) {
+    const member = account.owner_kind === 'person' ? (await memberOf(ctx.db, venue.id, delivery.person.id)).member : null
+    if (!member || handle(member.handle) !== handle(account.handle) || !eligibility(venue, delivery.person.id, member, delivery.at).eligible) {
+      refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, rule: 'gates',
+        reason: 'The connected account must be recorded as meeting this venue’s posting gates.', source_url: rules.gates?.source_url ?? null })
+    }
+  }
+  const target = delivery.target?.href ?? null
+  const hold = holdFor(venue, { account_id: account.id, text: delivery.item?.text ?? delivery.text, parts: delivery.item?.parts ?? null,
+    reply_to: isReply ? JSON.stringify({ url: target }) : null, options: JSON.stringify({ thread_url: target }) }, delivery.at)
+  if (hold) refuse('venue_rule', { venue_id: venue.id, account_id: account.id, ...hold })
+  if (delivery.item) {
+    const checked = await checkDraft(ctx.db, brand, { ...draftOf({ ...delivery.item }), account_id: account.id }, delivery.person, ctx.now())
+    const flags = checked.flags.filter(flag => flag.blocking)
+    if (flags.length) refuse('variant_flagged', { item_id: delivery.item.id, account_id: account.id, flags })
+  }
+  const capacity = await usage(ctx.db, venue, delivery.at, delivery.item?.id)
+  if (!capacity.open) refuse('shared_limit', { venue_id: venue.id, account_id: account.id, rule: 'shared_limit', next_open_at: capacity.next_open_at })
+  // The schedule action still checks the draft, authority, sign-off, Pause and provider requirements.
+  if (!rules.posting?.sourced) refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, rule: 'posting', reason: 'Record the source and read date for connected posting.' })
+  refuse('route_publish', { venue_id: venue.id, venue: venue.name, route: 'publish', rule: 'posting', reason: posting.because,
+    source_url: posting.source_url, read_at: posting.read_at, account_id: account.id, item_id: delivery.item?.id ?? null,
+    format: delivery.format, target_url: target ?? venue.url, at: new Date(delivery.at).toISOString(),
+    next: delivery.item ? { tool: 'stump.items.schedule', action: 'schedule' } : { tool: 'stump.drafts.write', action: 'create' } })
+}

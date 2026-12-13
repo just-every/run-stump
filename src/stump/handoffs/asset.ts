@@ -13,7 +13,7 @@ export async function checkedAsset(ctx: ActionContext, handoffId: string, assetI
   }
   const asset = await ctx.db.prepare(`SELECT m.name,m.type,m.bytes FROM stump_media m
     JOIN stump_items i ON i.id=m.item_id JOIN stump_handoffs h ON h.item_id=i.id
-    WHERE m.id=? AND h.id=? AND h.person_id=? AND h.revision=? AND h.state='open' AND i.revision=? AND i.state='draft'`)
+    WHERE m.id=? AND h.id=? AND h.person_id=? AND h.revision=? AND h.state='open' AND i.revision=? AND i.state IN ('draft','ready','held')`)
     .bind(assetId, row.id, ctx.person.id, detail.revision, detail.checked_revision)
     .first<{ name: string; type: string; bytes: ArrayBuffer | number[] }>()
   if (!asset || !IMAGE_TYPES.includes(asset.type)) return refusal('not_found')

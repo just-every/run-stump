@@ -4,7 +4,7 @@
 // a draft that nearly repeats what the company queued or posted (STUMP-TRUTH-004),
 // held with the matches until a rewrite clears the drafting check's flag.
 import { usage } from '../venues/limits.ts'
-import { rulesOf, type VenueRow } from '../venues/model.ts'
+import { type SharedLimit, type VenueRow } from '../venues/model.ts'
 import { holdFor, routesFor } from '../venues/rules.ts'
 import type { Hold } from './model.ts'
 
@@ -36,21 +36,24 @@ export async function draftDuplicateHold(db: D1Database, itemId: string | null):
 }
 
 /** The venue rule that forbids this hand-off now, if any. */
-export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; thread_url: string | null }, demoUrl?: string): RuleHold | null {
-  const answer = routesFor(venue), rules = rulesOf(venue)
-  const sourceOf = (rule: string | null) => rule && Object.hasOwn(rules, rule) ? rules[rule as keyof typeof rules]?.source_url ?? null : null
-  if (!answer.routes.includes('handoff_draft') && !answer.routes.includes('handoff_brief')) {
-    const closed = answer.reasons.find(reason => !reason.open)!
-    return { rule: closed.rule ?? 'status', reason: `${venue.name}: ${closed.because}`, source_url: sourceOf(closed.rule) }
+export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; thread_url: string | null; due_at?: number | null }, demoUrl?: string): RuleHold | null {
+  const answer = routesFor(venue)
+  if (!answer.routes.length) {
+    const closed = answer.reasons[0]!
+    return { rule: closed.rule ?? 'status', reason: `${venue.name}: ${closed.because}`, source_url: closed.source_url ?? null }
   }
   // A generated draft where the venue no longer takes AI-written text waits for the person's own words.
   if (handoff.draft_text !== null && !answer.routes.includes('handoff_draft')) {
     const reason = answer.reasons.find(entry => entry.route === 'handoff_draft')!
-    return { rule: 'ai_text', reason: `${venue.name}: ${reason.because} The draft cannot be posted there.`, source_url: sourceOf('ai_text') }
+    return { rule: 'ai_text', reason: `${venue.name}: ${reason.because} The draft cannot be posted there.`, source_url: reason.source_url ?? null }
   }
-  const hold = holdFor(venue, { id: '', state: 'draft', format: 'post', account_id: null, text: handoff.draft_text ?? demoUrl ?? null, parts: null, reply_to: null,
-    options: JSON.stringify({ thread_url: handoff.thread_url }), routes: '[]', flags: '[]', hold: null })
-  return hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url } : null
+  return holdFor(venue, { account_id: null, text: handoff.draft_text ?? demoUrl ?? null, parts: null, reply_to: null,
+    options: JSON.stringify({ thread_url: handoff.thread_url }) }, handoff.due_at)
+}
+
+export function fullPeriodHold(venue: VenueRow, { posts, per }: SharedLimit, next: string | null): RuleHold {
+  return { rule: 'shared_limit', reason: `${venue.name} takes ${posts} post${posts === 1 ? '' : 's'} a ${per} from the whole company, and this ${per} is full.`,
+    source_url: null, next_open_at: next }
 }
 
 /**
@@ -63,9 +66,7 @@ export async function limitHold(db: D1Database, venue: VenueRow, at: number, sel
   if (!use.limit) return null
   const others = use.counted.filter(entry => !(entry.kind === 'handoff' && entry.id === self))
   if (others.length < use.limit.posts) return null
-  const { posts, per } = use.limit
-  // The first later period with room, as the venue counts it: the hand-off holds no place outside its own period.
-  return { rule: 'shared_limit', reason: `${venue.name} takes ${posts} post${posts === 1 ? '' : 's'} a ${per} from the whole company, and this ${per} is full.`, source_url: null, next_open_at: use.next_open_at }
+  return fullPeriodHold(venue, use.limit, use.next_open_at)
 }
 
 export const ruleHoldJson = (hold: RuleHold, now: number) => JSON.stringify({ kind: 'rule', reason: hold.reason, rule: hold.rule, source_url: hold.source_url, by: null, by_name: null, agent: null,

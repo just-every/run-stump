@@ -7,6 +7,7 @@ import type { Brand } from '../drafting/check.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { usage } from '../venues/limits.ts'
 import { rulesOf, type VenueRow } from '../venues/model.ts'
+import { threadDay } from '../venues/rules.ts'
 import type { Fact } from './model.ts'
 
 /** The product's facts a person may state: its current claims with proof, as the drafting request sends them, with that proof. */
@@ -58,17 +59,6 @@ export function talkingPoints(venue: VenueRow, product: { name: string; descript
 }
 
 const DAY = 86_400_000
-const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
-
-/** The weekday a venue keeps its promotion thread on, from how to post there or its self-promotion rule. */
-export function threadDay(venue: VenueRow): number | null {
-  const howTo = JSON.parse(venue.how_to_post) as Record<string, unknown>, rule = rulesOf(venue).self_promotion
-  if (!rule || !['thread', 'day'].includes(String(rule.value))) return null
-  const said = [howTo.day, howTo.thread, rule.detail].filter(value => typeof value === 'string').join(' ').toLowerCase()
-  const found = WEEKDAYS.findIndex(day => new RegExp(`\\b${day}s?\\b|\\b${day.slice(0, 3)}\\b`).test(said))
-  return found === -1 ? null : found
-}
-
 /** The start of the first UTC day on that weekday at or after `at`, or `at` itself on that day. */
 function onWeekday(at: number, weekday: number): number {
   const date = new Date(at), ahead = (weekday - date.getUTCDay() + 7) % 7

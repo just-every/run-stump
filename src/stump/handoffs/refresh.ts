@@ -7,6 +7,7 @@
 // releases it, a person who has joined moves from join-first to open, and one past
 // its due time lapses. Nothing waits in silence.
 import type { StumpEnv } from '../env.ts'
+import { placementGuard } from '../venues/limits.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { refreshItems } from '../venues/rules.ts'
@@ -32,15 +33,25 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
   // A venue rule that forbids it, else a draft that nearly repeats a queued or posted one until it is rewritten.
   const showHn = showHnOf(row)
   const venueHold = showHnHold(showHn) ?? ruleHold(venue, row, showHn?.demo_url) ?? await draftDuplicateHold(actor.db, row.item_id)
-  if (venueHold && (row.state !== 'held' || current?.rule !== venueHold.rule)) return held(venueHold)
+  if (venueHold && (row.state !== 'held' || current?.rule !== venueHold.rule || current.reason !== venueHold.reason || current.source_url !== venueHold.source_url)) return held(venueHold)
   if (!venueHold && row.state === 'held' && current?.kind === 'rule') {
     // A venue rule or full shared limit no longer holds it: back in the queue, unless its period is (still) full.
     const full = row.due_at === null ? null : await limitHold(actor.db, venue, row.due_at, row.id)
     if (full && current.rule !== 'shared_limit') return held(full)
     if (!full) {
       const eligibility = await handoffEligibility(actor.db, venue, row.person_id, now)
-      return { statements: move(actor, row, eligibility.join_first ? 'join_first' : 'open', 'rule_cleared', { hold: null },
-        { rule: current.rule, reason: current.rule === 'shared_limit' ? `${venue.name} has room in that period now.` : `${venue.name}: the rule that held it no longer applies.` }), lapsed: false }
+      const to = eligibility.join_first ? 'join_first' : 'open'
+      const detail = { rule: current.rule, reason: current.rule === 'shared_limit' ? `${venue.name} has room in that period now.` : `${venue.name}: the rule that held it no longer applies.` }
+      const guard = row.due_at === null ? null : placementGuard(venue, row.due_at, null, row.id)
+      if (!guard) return { statements: move(actor, row, to, 'rule_cleared', { hold: null }, detail), lapsed: false }
+      return { statements: [
+        actor.db.prepare(`UPDATE stump_handoffs SET state=?,revision=revision+1,updated_at=?,hold=NULL
+          WHERE id=? AND state='held' AND revision=? AND (${guard.sql})
+          AND EXISTS(SELECT 1 FROM stump_venues WHERE id=? AND revision=?)`).bind(to, now, row.id, row.revision, ...guard.values, venue.id, venue.revision),
+        actor.db.prepare(`INSERT INTO stump_handoff_history(id,handoff_id,action,from_state,to_state,person_id,agent_id,detail,at)
+          SELECT ?,?,'rule_cleared','held',?,?,?,?,? WHERE changes()=1`)
+          .bind(crypto.randomUUID(), row.id, to, actor.person?.id ?? null, actor.agent?.id ?? null, JSON.stringify(detail), now),
+      ], lapsed: false }
     }
   }
   if (row.due_at !== null && row.due_at <= now) return { statements: await lapse(actor, row, venue, 'due'), lapsed: true }
@@ -58,7 +69,8 @@ async function refreshAll(actor: Actor, rows: HandoffRow[]) {
     if (!venues.has(row.venue_id)) venues.set(row.venue_id, (await readVenue(actor.db, row.venue_id))!)
     const outcome = await refreshRow(actor, row, venues.get(row.venue_id)!)
     if (!outcome.statements.length) continue
-    await actor.db.batch(outcome.statements)
+    const [written] = await actor.db.batch(outcome.statements)
+    if (!written!.meta.changes && !outcome.lapsed) continue
     if (outcome.lapsed) lapsed++
     else changed++
   }

@@ -2,9 +2,11 @@
 // across every product and person (STUMP-VENUE-003.4, .6). Usage is counted
 // live from what is scheduled, handed off and on the ledger, so cancelling an
 // item frees its place at once.
+import { refuse } from '../actions/refusals.ts'
 import { moveItem, type ItemState, type Mover } from '../items/state.ts'
-import { limitOf, type SharedLimit, type VenueRow } from './model.ts'
+import { limitOf, rulesOf, type SharedLimit, type VenueRow } from './model.ts'
 import { periodOf } from './period.ts'
+import { holdFor, type ItemAtVenue } from './rules.ts'
 
 const DAY = 86_400_000
 
@@ -33,12 +35,30 @@ export async function counted(db: D1Database, venueId: string, window: { start: 
   return rows.map(row => ({ kind: row.kind, id: row.id, at: new Date(row.at).toISOString() }))
 }
 
-/** Check capacity in the same write that takes a place, including a concurrent change to the limit. */
-export function sharedLimitGuard(venue: Pick<VenueRow, 'id' | 'shared_limit'>, at: number, itemId: string) {
+/** The hand-off states that reserve an existing variant for a single delivery. */
+const RESERVED_HANDOFFS = "('open','join_first','held','posted')"
+
+// A facts-only brief links its source variant in the prepared history. Only
+// the variant whose words are actually handed over belongs in item_id.
+export const variantReservation = `SELECT h.id FROM stump_handoffs h
+  LEFT JOIN stump_handoff_history history ON history.handoff_id=h.id AND history.action='prepared'
+  WHERE h.state IN ${RESERVED_HANDOFFS} AND (h.item_id=? OR json_extract(history.detail,'$.source_item_id')=?)`
+
+export function placementGuard(venue: Pick<VenueRow, 'id' | 'shared_limit'>, at: number, itemId: string | null, handoffId: string | null = null) {
   const limit = limitOf(venue)
   return {
-    sql: `EXISTS (SELECT 1 FROM stump_venues WHERE id=? AND shared_limit IS ?)${limit ? ` AND (${PLACEMENTS} SELECT COUNT(*) FROM counted)<?` : ''}`,
-    values: [venue.id, venue.shared_limit, ...(limit ? [...placementArgs(venue.id, periodOf(at, limit.per), itemId), limit.posts] : [])],
+    sql: `EXISTS (SELECT 1 FROM stump_venues WHERE id=? AND shared_limit IS ?)${limit ? ` AND (${PLACEMENTS} SELECT COUNT(*) FROM counted WHERE kind<>'handoff' OR id IS NOT ?)<?` : ''}`,
+    values: [venue.id, venue.shared_limit, ...(limit ? [...placementArgs(venue.id, periodOf(at, limit.per), itemId), handoffId, limit.posts] : [])],
+  }
+}
+
+/** A calendar write and a hand-off cannot both reserve the same variant. */
+export function sharedLimitGuard(venue: VenueRow, at: number, itemId: string) {
+  const capacity = placementGuard(venue, at, itemId)
+  return {
+    sql: `${capacity.sql} AND EXISTS(SELECT 1 FROM stump_venues WHERE id=? AND revision=?)
+      AND NOT EXISTS(${variantReservation})`,
+    values: [...capacity.values, venue.id, venue.revision, itemId, itemId],
   }
 }
 
@@ -67,7 +87,16 @@ export async function usage(db: D1Database, venue: Pick<VenueRow, 'id' | 'shared
  * full in that period: the rule and the next open date (STUMP-VENUE-003.4, D-3).
  * The scheduling path calls this before it schedules an item at a venue.
  */
-export async function sharedLimitHold(db: D1Database, venue: Pick<VenueRow, 'id' | 'name' | 'shared_limit'>, at: number, itemId: string | null) {
+export async function sharedLimitHold(db: D1Database, venue: VenueRow, at: number, itemId: string | null) {
+  if (itemId) {
+    const reserved = await db.prepare(`${variantReservation} LIMIT 1`).bind(itemId, itemId).first<{ id: string }>()
+    if (reserved) refuse('delivery_reserved', { item_id: itemId, handoff_id: reserved.id })
+    const item = await db.prepare('SELECT text,parts,reply_to,options FROM stump_items WHERE id=?').bind(itemId)
+      .first<Pick<ItemAtVenue, 'text' | 'parts' | 'reply_to' | 'options'>>()
+    const hold = item && holdFor(venue, { ...item, account_id: 'publishing' }, at)
+    // Legacy venues with no posting record still use the scheduler's existing draft checks.
+    if (hold && (hold.rule !== 'posting' || hold.source_url || rulesOf(venue).posting)) refuse('venue_rule', { venue_id: venue.id, ...hold })
+  }
   const use = await usage(db, venue, at, itemId)
   if (use.open || !use.limit) return null
   const per = use.limit.per, posts = use.limit.posts
@@ -93,10 +122,10 @@ export async function holdOverLimit(db: D1Database, venue: VenueRow, mover: Move
     else placed.set(window.start, used + 1)
   }
   for (const item of over) {
-    const hold = await sharedLimitHold(db, venue, item.scheduled_at, item.id)
-    const next = hold?.next_open_at ?? null
+    const use = await usage(db, venue, item.scheduled_at, item.id)
+    const next = use.next_open_at
     statements.push(...moveItem(mover, item, 'held', `${venue.name}: shared limit of ${limit.posts} a ${limit.per} is full`, {
-      hold: JSON.stringify({ owner_id: mover.person?.id ?? null, reason: hold?.reason ?? `${venue.name}'s shared limit is full.`, rule: 'shared_limit', venue_id: venue.id, next_attempt_at: next }),
+      hold: JSON.stringify({ owner_id: mover.person?.id ?? null, reason: `${venue.name}'s shared limit is full.`, rule: 'shared_limit', venue_id: venue.id, next_attempt_at: next }),
     }))
   }
   return statements

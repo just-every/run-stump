@@ -100,6 +100,9 @@ export async function record(args: Args, ctx: ActionContext) {
     refuse('link_not_on_venue', { handoff_id: row!.id, venue_id: venue.id, thread_url: thread.href, url: link.href,
       reason: `The network did not identify the post as a reply in the hand-off's destination on ${venue.name}.` })
   }
+  if (checked.method === 'hn' && !thread && !checked.hn_story) {
+    refuse('link_not_on_venue', { handoff_id: row!.id, reason: 'Provide the link to the Hacker News submission.' })
+  }
   const story = showHn ? checked.hn_story : undefined
   if (showHn) {
     if (!story || !isShowHnTitle(story.title) || !checked.network_id) {

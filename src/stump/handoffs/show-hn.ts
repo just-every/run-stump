@@ -4,18 +4,16 @@ import { findVoteRequests } from '../lib/claims/index.ts'
 import { canonicalUrl, parseHttpUrl } from '../lib/discovery/url.ts'
 import { publicByName } from '../net/address.ts'
 import type { VenueRow } from '../venues/model.ts'
+import { isHackerNews } from '../venues/rules.ts'
 import type { RuleHold } from './holds.ts'
 
+export const HN_SUBMIT = 'https://news.ycombinator.com/submit'
 export const SHOW_HN_RULES = 'https://news.ycombinator.com/showhn.html'
 
 export interface ShowHn {
   title: string | null
   demo_url: string
   destination: 'try' | 'signup_only'
-}
-
-export function isHackerNews(url: string | null): boolean {
-  return !!url && new URL(url).hostname === 'news.ycombinator.com'
 }
 
 export const isShowHnTitle = (title: string) => /^Show HN: \S/i.test(title)

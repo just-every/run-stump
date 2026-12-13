@@ -33,13 +33,13 @@ const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
-  description: 'Prepare a hand-off at a venue whose rules keep posting for its members: the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first.',
+  description: 'Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first.',
   scope: 'stump:handoffs', classes: ['standard', 'gated', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-005'],
   actions: {
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
+        venue_id: id, person_id: id, product_id: id, item_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
@@ -47,12 +47,17 @@ export const handoffTools: StumpTool[] = [{
       // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
-        const carries = planned.route === 'handoff_brief' || !planned.writes ? 'Talking points and facts; the member writes the post'
+        const carries = planned.route === 'handoff_brief' || !planned.writes && !planned.item ? 'Talking points and facts; the member writes the post'
           : args.generate === true ? 'A draft written through the AI provider' : `A draft written by ${ctx.agent?.name ?? ctx.person.display_name}`
-        return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries] }
+        return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
+          `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`,
+          ...(planned.item ? [`Variant revision ${planned.item.revision}`] : [])] }
       },
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),
-      async run(args, ctx) { return one(ctx, await prepare(ctx, args, await plan(ctx, args))) },
+      async run(args, ctx) {
+        const handoff = await one(ctx, await prepare(ctx, args, await plan(ctx, args)))
+        return { ...handoff, delivery: handoff.history.find(entry => entry.action === 'prepared')?.detail.delivery }
+      },
     }),
   },
 }, {
