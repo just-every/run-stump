@@ -98,7 +98,10 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   const posted = await run('stump.handoffs.check_link', { action: 'record', handoff_id: handoff.id, url: 'https://forum.example.org/threads/checklist' })
   const ledger = await run('stump.ledger.search', { action: 'get', entry_id: posted.ledger_id })
   assert.equal(ledger.campaign, 'winter-release')
-  assert.match(ledger.text, /utm_campaign=winter-release/)
+  assert.equal(ledger.text, null)
+  assert.equal(ledger.handoff_proof.text.source, 'unknown')
+  assert.equal(ledger.handoff_proof.prepared.text, brief.draft_text)
+  assert.match(ledger.handoff_proof.prepared.text, /utm_campaign=winter-release/)
 
   // The publisher/import fixture feeds the metrics available on ledger rows.
   // A stray ledger row with the same tag must never join the member totals.

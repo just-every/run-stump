@@ -4253,7 +4253,7 @@
       "executable": false
     },
     "src/stump/handoffs/posted.ts": {
-      "sha256": "60a688a8b2581fada3f9bbed19ecd5b859052e80d64c28e43266cd6bfb8a9d18",
+      "sha256": "5523e911d91f632f0ec38053709448ffe6d3d571f3d482e010d24750c9fcd5b3",
       "executable": false
     },
     "src/stump/handoffs/prepare.ts": {
@@ -5497,7 +5497,7 @@
       "executable": false
     },
     "tests/stump/campaigns.test.mjs": {
-      "sha256": "60401d6a04e030ee660504408e625f70a2d01e1dbac99c9ce1e5945806387671",
+      "sha256": "1b30a103254b3154abfc54f17bfdef53f87687e1b48a6c5826e2018077bbd4be",
       "executable": false
     },
     "tests/stump/data.test.mjs": {
