@@ -41,11 +41,15 @@ async function postUri(client: BlueskyClient, url: string): Promise<string | nul
 }
 
 /** Use the independent AppView for the strong reference on another repository. */
-async function replyTarget(client: BlueskyClient, url: string, env: PublishContext['env']): Promise<{ root: StrongRef; parent: StrongRef } | null> {
+async function replyTarget(client: BlueskyClient, url: string, ctx: PublishContext, itemId: string): Promise<{ root: StrongRef; parent: StrongRef } | null> {
   const uri = await postUri(client, url)
   const at = uri && parseAtUri(uri)
   if (!uri || !at) return null
-  if (at.repo !== client.auth().did) return publicReplyTarget(env, uri)
+  if (at.repo !== client.auth().did) {
+    const inbound = await ctx.db.prepare(`SELECT 1 FROM stump_inbox_items WHERE reply_item_id=? AND account_id=? AND network_id=?
+      AND network='bluesky' AND kind='reply' AND parent_own=1 AND engaged_first=1`).bind(itemId, ctx.account.id, uri).first()
+    return inbound ? publicReplyTarget(ctx.env, uri) : null
+  }
   const post = await client.getPost(uri)
   if (!post.ok) return null
   const parent = { uri: post.value.uri, cid: post.value.cid }
@@ -120,7 +124,7 @@ export const blueskyPublisher: Publisher = {
     }
     let reply: { root: StrongRef; parent: StrongRef } | null = null
     if (item.reply_to) {
-      reply = await replyTarget(client, item.reply_to.url, ctx.env)
+      reply = await replyTarget(client, item.reply_to.url, ctx, item.id)
       if (!reply) return { state: 'failed', error: { code: 'reply_target_not_found', message: `Bluesky could not find ${item.reply_to.url}.` } }
     }
     const ordinary = isBlueskyPost(item)

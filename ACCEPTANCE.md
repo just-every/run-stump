@@ -8,10 +8,10 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 25 | 57 | 62 | 144 |
+| Core | 24 | 58 | 62 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 9 | 9 |
-| Full target | 30 | 76 | 75 | 181 |
+| Full target | 29 | 77 | 75 | 181 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -115,7 +115,7 @@ Core · published · **partial** · From new · Rules D-1, D-3
 
 #### STUMP-HANDOFF-001 — A brief and a draft for a named member
 
-Core · published · **done** · From new · Cites BASE-ROLE-001 · Rules D-1, D-2, D-3, D-8 · Register R-11, R-12
+Core · published · **partial** · From new · Cites BASE-ROLE-001 · Rules D-1, D-2, D-3, D-8 · Register R-11, R-12
 
 **Requirement.** Where a venue's route is a hand-off, Stump prepares it for one named member: the exact thread or channel, the venue's rules, why it fits, the facts and claims with their proof, the disclosure, and a draft in that person's voice, or talking points only where the venue bans AI-written text or D-8 applies. The assignee opens the existing job to complete their step or supply the resulting evidence. A non-member gets the venue's join steps first. The agent owns the job. A hand-off gives a named member only the permitted step that the venue, provider or genuine agent restriction reserves for them. It shows the reason and rule source, exact account and target, time window with zone, campaign, item and revision. The member can open that job directly on a phone.
 
@@ -132,8 +132,8 @@ Core · published · **done** · From new · Cites BASE-ROLE-001 · Rules D-1, D
 10. The assignee opens the job on a phone after sign-in and gets checked copy, individual media downloads and alt text in order, and the provider composer or exact thread where available. Story jobs show relevant sticker instructions. Copy works with selectable text when clipboard access is denied. A composer open or asset download leaves delivery unconfirmed.
 11. Rule, claim, permission or revision changes invalidate superseded material on retrieval. Show the reason, withhold stale copy and files, and surface the withdrawal for copies already downloaded. Editing a pack repeats the applicable checks before allowing copy.
 
-**Evidence.** `tests/stump/handoffs.test.mjs` "a member gets a brief and a draft for a venue that keeps posting for its members, and the link they post is checked onto the ledger"; `agent-surface.json` journey steps handoff, handoff-draft, handoff-text; held-out acceptance A07
-**Gap.** None.
+**Evidence.** `tests/stump/handoffs.test.mjs` "a member gets a brief and a draft for a venue that keeps posting for its members, and the link they post is checked onto the ledger"; `agent-surface.json` journey steps handoff, handoff-draft, handoff-text; held-out acceptance A07; `tests/stump/growth-pack-handoff.browser.mjs`; `tests/stump/growth-route.test.mjs`
+**Gap.** Checked files and sourced steps are exercised at desktop and phone widths. Story stickers and saved time zones per venue are pending.
 
 #### STUMP-HANDOFF-002 — The posted link, recorded and checked
 
@@ -155,7 +155,7 @@ Core · published · **partial** · From new · Rules D-5
 11. A late receipt can document what appeared after lapse, a rule change or a withdrawal. Reconciliation preserves the discrepancy and grants no new delivery permission.
 
 **Evidence.** `tests/stump/handoffs.test.mjs` "a member gets a brief and a draft for a venue that keeps posting for its members, and the link they post is checked onto the ledger"; `agent-surface.json` journey steps handoff-record, handoff-sky-record; held-out acceptance A07
-**Gap.** Recording the link by replying to the notice email (point 7) is not built.
+**Gap.** Link-only, late and corrected receipts retain provenance. Email reply intake and private Story evidence are pending.
 
 #### STUMP-HANDOFF-003 — Held, skipped and expired hand-offs
 
@@ -194,7 +194,7 @@ Core · published · **partial** · From new · Cites BASE-AUDIT-001 · Rules D-
 7. A reported external edit, deletion or moderator removal retains the original receipt and records the reason and evidence. An ambiguous read or access loss leaves delivery history intact.
 
 **Evidence.** `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `tests/stump/accounts.test.mjs` "removing a post the company's account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold"; held-out acceptance A09, A15
-**Gap.** Point 1 is proven for an X post and a Reddit hand-off, not yet for a published Bluesky post.
+**Gap.** Published Bluesky posts and linked replies are covered in `tests/stump/growth.test.mjs`. The full media evidence shape remains pending.
 
 #### STUMP-LEDGER-002 — Ledger search and history
 
@@ -528,7 +528,7 @@ Core · published · **partial** · From new · Cites BASE-OPS-003, BASE-OPS-004
 7. An edit carrying a stale expected revision, from a person or an agent, while the publisher fires is refused with the current revision, and the scheduled revision is unchanged and posts once.
 8. An authorized agent reconciles lost response to the verified provider result without reposting. Wrong authors, conflicting content and insufficient proof leave the existing outcome unresolved.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `src/stump/publish/tick.ts`; held-out acceptance A09, A10, A11
+**Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `src/stump/publish/tick.ts`; held-out acceptance A09, A10, A11; `tests/stump/growth-recovery.test.mjs` for Bluesky lost answers, concurrent settlement and Pause
 **Gap.** Posting at 9:00 local across a daylight-saving change (point 1) and two workers firing at once (point 2) are not proven.
 
 #### STUMP-CONNECT-002 — The company's own network apps
@@ -762,7 +762,7 @@ Core · published · **partial** · From new · Cites BASE-INPUT-002 · Rules D-
 5. Markup in a reply reaches no screen as HTML.
 
 **Evidence.** `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; held-out acceptance A16
-**Gap.** Bluesky, Mastodon and LinkedIn page items (point 1) and direct messages (point 2) are not built. Markup shown as text (point 5) is not proven.
+**Gap.** Bluesky direct replies to a published account post are covered in `tests/stump/growth-reply.test.mjs`. Mastodon and LinkedIn page items and direct messages are pending. Markup shown as text (point 5) is not proven.
 
 #### STUMP-INBOX-002 — Answering people who engaged first
 
@@ -779,7 +779,7 @@ Core · published · **partial** · From new · Rules D-2, D-4 · Register R-1
 6. A direct message can be sent only in a conversation the other person started.
 
 **Evidence.** `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; `agent-surface.json` journey steps inbox-reply, inbox-ai-reply; held-out acceptance A16
-**Gap.** Replies on Bluesky (point 1) and direct messages (point 6) are not built.
+**Gap.** Replies to eligible Bluesky interactions are covered in `tests/stump/growth.test.mjs`. Direct messages are pending.
 
 ### Switching from other tools
 

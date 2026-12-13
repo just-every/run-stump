@@ -393,7 +393,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "233cb078aac25b08bb89caa6107c78ab45cf04c67604dbc9539436023bdbb122",
+      "sha256": "3ed93e4dd085401140a133cc4be00aa1571ab5150ba4a2360c8ff2f58c36a6c4",
       "executable": false
     },
     "ADAPTING.md": {
@@ -425,7 +425,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "815f4a0c4c4b3ac8018597bd969ca5764e8ab33fc86a04f2844163f31b26ce2b",
+      "sha256": "959d6b7a99ab70517f642b7aab869bc90d555082431778c52d6ba8e85612406c",
       "executable": false
     },
     "deploy-demo.json": {
@@ -461,7 +461,7 @@
       "executable": false
     },
     "docs/CLAIMS.md": {
-      "sha256": "f6ed7d4c6fa6ed1d4e5e42bc4719dec2694108d74dff2916420bb23204815813",
+      "sha256": "b20c88f44ab4d022c8287ad1929405a3ea7099a00f68b6a117b5c2265a17b9ad",
       "executable": false
     },
     "docs/compose.md": {
@@ -5005,7 +5005,7 @@
       "executable": false
     },
     "src/stump/publish/bluesky.ts": {
-      "sha256": "fd31ca969af2f7e179827a1846ca937b2a3c8908580b9977424d97d1275241ab",
+      "sha256": "ad27686a47fad49a66b52b07c72449cdda33eb508ce92031df92db181c816ba1",
       "executable": false
     },
     "src/stump/publish/evidence.ts": {
@@ -5581,7 +5581,7 @@
       "executable": false
     },
     "tests/stump/handoffs.test.mjs": {
-      "sha256": "883312df2e0f14cd1a05a0c7bc6d7d758f25791e3e3f890bfd0bb997490b89bf",
+      "sha256": "6b2ca03ffdbdaa281abba6e83e850cc9205ea45b2c890102c054ba9cbaa0ca16",
       "executable": false
     },
     "tests/stump/hootsuite-history.test.mjs": {

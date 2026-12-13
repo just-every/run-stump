@@ -290,5 +290,14 @@ test('a growth receipt verifies Mastodon account identity and the permalink retu
   const readCount = seen.length
   const forumReceipt = ok(await record(forumHandoff, 'https://forum.synthetic-stump.example/@sam/64'))
   assert.deepEqual([forumReceipt.confirmation, (await ledger(forumReceipt.ledger_id)).text], ['person', null])
+  const withdrawn = await prepare(forum, 'A different draft for the evening workshop.')
+  const link = 'https://forum.synthetic-stump.example/@sam/65'
+  assert.equal(ok(await app.action('receipt-sam', 'stump.handoffs.manage', { action: 'skip', handoff_id: withdrawn.id, reason: 'The window closed.' })).state, 'skipped')
+  assert.equal((await record(withdrawn, link)).body.code, 'handoff_not_open')
+  const late = ok(await app.action('receipt-sam', 'stump.handoffs.check_link', { action: 'record', handoff_id: withdrawn.id, url: link, late_evidence: true }))
+  const entry = await ledger(late.ledger_id)
+  assert.deepEqual([entry.text, entry.posted_at, entry.handoff_proof.link.recorded_after], [null, null, 'skipped'])
+  const history = ok(await app.action('receipt-sam', 'stump.handoffs.manage', { action: 'get', handoff_id: withdrawn.id })).history
+  assert.deepEqual(history.slice(-2).map(event => event.action), ['skipped', 'late_receipt'])
   assert.equal(seen.length, readCount)
 })
