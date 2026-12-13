@@ -10,7 +10,7 @@ import { fail, invalidResponse, ok, validationError, type Result } from './error
 import type { FetchFn, HttpDeps } from './http.ts';
 import { resolveHandle } from './identity.ts';
 import { revokeOAuth, type OAuthClientConfig } from './oauth.ts';
-import { buildPostRecord, checkFacets, checkPostDraft, parseAtUri, parsePostValue, webUrlFor } from './post.ts';
+import { buildPostRecord, checkFacets, checkPostDraft, isRecordCid, parseAtUri, parsePostValue, postRecordDigest, webUrlFor } from './post.ts';
 import { deleteRecord, getRecord, listRecords, POST_COLLECTION, uploadBlob, createRecord } from './records.ts';
 import { buildFacets, type FacetBuild } from './richtext.ts';
 import { deleteSession } from './session.ts';
@@ -36,6 +36,8 @@ export interface BlueskyClientConfig {
   now?: () => number;
 }
 
+export interface PostAttempt { uri: string; digest: string }
+
 export interface CreatePostOptions {
   /** One key per post and account. With atMs it fixes the record key (a TID), so a retry reads back instead of posting twice. */
   idempotencyKey?: string;
@@ -43,6 +45,8 @@ export interface CreatePostOptions {
   atMs?: number;
   /** An explicit record key, used as is. */
   rkey?: string;
+  /** Receives the exact record identity and content fingerprint before the write. */
+  onAttempt?: (attempt: PostAttempt) => void;
 }
 
 export interface FindOptions {
@@ -93,8 +97,8 @@ export function createBlueskyClient(config: BlueskyClientConfig): BlueskyClient 
   const readBack = (stored: { uri: string; cid: string | null; value: unknown }): Result<PostReadBack> => {
     const at = parseAtUri(stored.uri);
     const parsed = parsePostValue(stored.value);
-    if (!at || !parsed) return invalidResponse('The record is not an app.bsky.feed.post');
-    return ok({ ...parsed, uri: stored.uri, cid: stored.cid ?? '', rkey: at.rkey, repo: at.repo, webUrl: webUrlFor(at.repo, at.rkey), value: stored.value as Record<string, unknown> });
+    if (at?.collection !== POST_COLLECTION || !parsed || !stored.cid || !isRecordCid(stored.cid)) return invalidResponse('The answer did not identify an app.bsky.feed.post record');
+    return ok({ ...parsed, uri: stored.uri, cid: stored.cid, rkey: at.rkey, repo: at.repo, webUrl: webUrlFor(at.repo, at.rkey), value: stored.value as Record<string, unknown> });
   };
 
   const client: BlueskyClient = {
@@ -167,32 +171,41 @@ export function createBlueskyClient(config: BlueskyClientConfig): BlueskyClient 
       const rkey = options.rkey ?? (options.idempotencyKey ? await tidFromKey(options.idempotencyKey, atMs) : undefined);
       const record = buildPostRecord(draft, facets, draft.createdAt ?? new Date(atMs).toISOString());
       const repo = did();
-      const created = await createRecord(transport, { repo, collection: POST_COLLECTION, ...(rkey ? { rkey } : {}), record });
-      if (created.ok) {
-        const at = parseAtUri(created.value.uri);
-        const key = at?.rkey ?? rkey ?? '';
-        return ok({ uri: created.value.uri, cid: created.value.cid, rkey: key, repo, webUrl: webUrlFor(repo, key), record, recoveredByKey: false }, created.rate);
+      const uri = rkey ? `at://${repo}/${POST_COLLECTION}/${rkey}` : null;
+      const digest = uri && options.onAttempt ? await postRecordDigest(record) : null;
+      if (uri && digest) options.onAttempt?.({ uri, digest });
+      const answer = await createRecord(transport, { repo, collection: POST_COLLECTION, ...(rkey ? { rkey } : {}), record });
+      const at = answer.ok ? parseAtUri(answer.value.uri) : null;
+      if (answer.ok && at?.repo === repo && at.collection === POST_COLLECTION && (!uri || answer.value.uri === uri) && isRecordCid(answer.value.cid)) {
+        return ok({ uri: answer.value.uri, cid: answer.value.cid, rkey: at.rkey, repo, webUrl: webUrlFor(repo, at.rkey), record, recoveredByKey: false }, answer.rate);
       }
-      // A key was given, so the post has a known address. When the answer was refused or lost, look there:
-      // a record holding this post's text is this post (the same key sent twice, or an answer that never
-      // arrived), and nothing new is created. If nothing is there the original failure stands, and an
-      // unknown outcome stays unknown for the owner to settle.
-      if (rkey && (created.error.kind === 'validation' || created.error.kind === 'unknown_outcome' || created.error.kind === 'server_error')) {
-        const existing = await getRecord(transport, { repo, collection: POST_COLLECTION, rkey });
-        if (existing.ok) {
-          const back = readBack(existing.value);
-          if (back.ok && back.value.text === draft.text) {
-            return ok({ uri: back.value.uri, cid: back.value.cid, rkey, repo, webUrl: back.value.webUrl, record, recoveredByKey: true });
+      const failure = answer.ok
+        ? fail({ kind: 'unknown_outcome', code: 'unreadable_answer', message: 'Bluesky did not identify the requested record.', outcomeUnknown: true })
+        : answer;
+      // A lost or duplicate response can only be recovered from this exact record address and value.
+      if (uri && (failure.error.outcomeUnknown || failure.error.kind === 'validation')) {
+        const back = await client.getPost(uri);
+        if (back.ok) {
+          if (await postRecordDigest(back.value.value) === (digest ?? await postRecordDigest(record))) {
+            return ok({ uri, cid: back.value.cid, rkey: back.value.rkey, repo, webUrl: back.value.webUrl, record, recoveredByKey: true });
           }
+          return fail({ kind: 'unknown_outcome', code: 'record_mismatch', message: 'The record at the requested address differs from the post Stump sent.', outcomeUnknown: true });
         }
       }
-      return fail(created.error);
+      if (failure.error.kind === 'validation' && (failure.error.status === 409 || /record already exists/i.test(failure.error.message))) {
+        return fail({ ...failure.error, kind: 'unknown_outcome', outcomeUnknown: true });
+      }
+      return failure;
     },
     async getPost(uri) {
       const at = parseAtUri(uri);
-      if (!at) return validationError([{ code: 'uri_invalid', message: `${uri} is not an at:// record address`, path: 'uri' }]);
-      const rec = await getRecord(transport, { repo: at.repo, collection: at.collection, rkey: at.rkey });
+      if (at?.collection !== POST_COLLECTION) return validationError([{ code: 'uri_invalid', message: `${uri} is not an at:// post address`, path: 'uri' }]);
+      const resolved = at.repo.startsWith('did:') ? ok(at.repo) : await client.resolveHandle(at.repo);
+      if (!resolved.ok) return fail(resolved.error);
+      if (!resolved.value) return validationError([{ code: 'handle_not_found', message: `Bluesky could not resolve ${at.repo}.` }]);
+      const rec = await getRecord(transport, { ...at, repo: resolved.value });
       if (!rec.ok) return fail(rec.error);
+      if (rec.value.uri !== `at://${resolved.value}/${at.collection}/${at.rkey}`) return invalidResponse('Bluesky returned a different record from the one requested');
       const back = readBack(rec.value);
       return back.ok && rec.rate ? ok(back.value, rec.rate) : back;
     },

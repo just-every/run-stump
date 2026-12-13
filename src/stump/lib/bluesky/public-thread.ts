@@ -1,6 +1,6 @@
 import type { StumpEnv } from '../../env.ts'
 import { publicFetch } from '../../net/fetch.ts'
-import { parseAtUri, parsePostValue } from './post.ts'
+import { isRecordCid, parseAtUri, parsePostValue } from './post.ts'
 import type { StrongRef } from './types.ts'
 
 const APP_VIEW = 'https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread'
@@ -23,7 +23,7 @@ export async function publicReplyTarget(env: StumpEnv, uri: string): Promise<{ r
     }
     const post = payload.thread?.post
     if (payload.thread?.$type !== 'app.bsky.feed.defs#threadViewPost' || post?.uri !== uri || post.author?.did !== at.repo
-      || !post.cid || post.viewer?.replyDisabled || payload.threadgate?.record?.allow !== undefined) return null
+      || typeof post.cid !== 'string' || !isRecordCid(post.cid) || post.viewer?.replyDisabled || payload.threadgate?.record?.allow !== undefined) return null
     const record = parsePostValue(post.record)
     if (!record) return null
     const parent = { uri, cid: post.cid }

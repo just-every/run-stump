@@ -156,6 +156,10 @@ export function classifyResponse(input: ClassifyInput): NetworkError {
     return e;
   };
 
+  // A gateway error cannot certify the fate of a write, even if its body names a rejection.
+  if (status >= 500 || (write && status === 408)) {
+    return write ? make('unknown_outcome', { code: name ?? 'ServerError', outcomeUnknown: true }) : make('server_error', { code: name ?? 'ServerError' });
+  }
   if (status === 429 || name === 'RateLimitExceeded') {
     const retryAfter = headers.get('retry-after');
     const header = (retryAfter ? parseInstant(retryAfter, nowMs) : undefined) ?? rate?.resetAtMs;
@@ -175,9 +179,6 @@ export function classifyResponse(input: ClassifyInput): NetworkError {
   if (status === 404) return make('not_found', { code: name ?? 'NotFound' });
   if (status === 413 || name === 'BlobTooLarge' || name === 'PayloadTooLarge') return make('validation', { code: name ?? 'PayloadTooLarge' });
   if (status >= 400 && status < 500) return make('validation', { code: name ?? 'InvalidRequest' });
-  if (status >= 500) {
-    return write ? make('unknown_outcome', { code: name ?? 'ServerError', outcomeUnknown: true }) : make('server_error', { code: name ?? 'ServerError' });
-  }
   return make('invalid_response', { code: 'unexpected_status' });
 }
 

@@ -8,7 +8,7 @@
 // RFC 9449 (DPoP), RFC 9126 (PAR), RFC 7009 (revocation), RFC 8414 and RFC 9728 (metadata).
 
 export { createBlueskyClient } from './client.ts';
-export type { BlueskyClient, BlueskyClientConfig, CreatePostOptions, FindOptions } from './client.ts';
+export type { BlueskyClient, BlueskyClientConfig, CreatePostOptions, FindOptions, PostAttempt } from './client.ts';
 
 export { createSession, refreshSession, deleteSession, decodeJwt, passwordKindOf, pdsFromDidDoc } from './session.ts';
 export type { CreateSessionInput, SessionResult } from './session.ts';
@@ -19,7 +19,7 @@ export type { DidDocument, ResolvedIdentity } from './identity.ts';
 export { buildFacets, detectMentions, detectLinks, detectTags, normalizeFacets, sliceBytes, graphemeLength, utf8Length, looksLikeHandle } from './richtext.ts';
 export type { FacetBuild, MentionSpan, LinkSpan, TagSpan } from './richtext.ts';
 
-export { checkPostDraft, checkFacets, buildPostRecord, parsePostValue, parseAtUri, webUrlFor, LIMITS } from './post.ts';
+export { checkPostDraft, checkFacets, buildPostRecord, parsePostValue, parseAtUri, postRecordDigest, webUrlFor, LIMITS } from './post.ts';
 export type { ParsedAtUri } from './post.ts';
 
 export { uploadVideoViaService, VIDEO_SERVICE } from './video.ts';

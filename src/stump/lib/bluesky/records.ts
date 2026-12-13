@@ -27,7 +27,7 @@ export async function createRecord(t: Transport, input: { repo: string; collecti
   const res = await t.call({ nsid: 'com.atproto.repo.createRecord', method: 'POST', json: body, write: true });
   if (!res.ok) return fail(res.error);
   const j = res.value.json as Record<string, unknown>;
-  if (typeof j.uri !== 'string' || typeof j.cid !== 'string') {
+  if (!j || typeof j.uri !== 'string' || typeof j.cid !== 'string') {
     // The PDS accepted something but did not say what: the post may exist.
     return fail({ kind: 'unknown_outcome', code: 'unreadable_answer', status: res.value.status, message: 'createRecord answered without uri and cid', outcomeUnknown: true });
   }
@@ -44,7 +44,7 @@ export async function getRecord(t: Transport, input: { repo: string; collection:
   const res = await t.call({ nsid: 'com.atproto.repo.getRecord', method: 'GET', query: { repo: input.repo, collection: input.collection, rkey: input.rkey }, write: false, authenticated: false });
   if (!res.ok) return fail(res.error);
   const j = res.value.json as Record<string, unknown>;
-  if (typeof j.uri !== 'string' || j.value === undefined) return invalidResponse('getRecord answered without uri and value', res.value.status);
+  if (!j || typeof j.uri !== 'string' || j.value === undefined) return invalidResponse('getRecord answered without uri and value', res.value.status);
   return ok({ uri: j.uri, cid: typeof j.cid === 'string' ? j.cid : null, value: j.value }, res.rate);
 }
 

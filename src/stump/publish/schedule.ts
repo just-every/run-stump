@@ -1,8 +1,9 @@
 import { refuse, refuseAct } from '../actions/refusals.ts'
+import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
-import { heldForImport, moveItem, pauseFor, type ItemState, type Mover } from '../items/state.ts'
+import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
 import { checkDraft, loadBrand } from '../drafting/check.ts'
 import { recordOutcome } from '../ledger/record.ts'
@@ -11,10 +12,11 @@ import { readPerson } from '../people/store.ts'
 import { requireSignoff, SIGNOFF_PENDING } from '../signoff/store.ts'
 import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
+import { inspectBlueskyPost, isBlueskyPost } from './bluesky.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
-import { textsOf } from './parts.ts'
+import { partStatement, textsOf } from './parts.ts'
 import { afterPosted, blockingFlags, claim, deliver, holdOwner, sendable } from './tick.ts'
 import { parseAt, validZone } from './time.ts'
 import type { DueItem } from './types.ts'
@@ -105,7 +107,8 @@ async function engagedFirst(ctx: ActionContext, action: string, row: FullItemRow
  * recorded (STUMP-SURFACE-005.4, BASE-AGENT-008).
  */
 function providerStep(row: FullItemRow, account: AccountRow): { provider: string | null; step: string; reason: string } | null {
-  const hold = row.hold ? JSON.parse(row.hold) as { provider?: string; step?: unknown; detail?: string; reason?: string } : null
+  const hold = row.hold ? JSON.parse(row.hold) as { provider?: string; step?: unknown; detail?: string; reason?: string; account_id?: string } : null
+  if (hold?.provider === 'bluesky' && hold.step === 'reconnect_account' && hold.account_id === account.id && account.state === 'connected') return null
   if (typeof hold?.step === 'string') return { provider: hold.provider ?? null, step: hold.step, reason: hold.detail ?? hold.reason ?? hold.step }
   if (account.network === 'x' && row.ai && row.reply_to) {
     return { provider: 'x', step: X_AI_STEP, reason: 'X asks for its approval before an app posts AI-drafted replies, and the company has not recorded it. Write your own reply instead.' }
@@ -290,8 +293,60 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
 }
 
+/** A top-level Bluesky post can be settled from the provider record through either door. */
+async function settleBlueskyPost(ctx: ActionContext, row: FullItemRow, url: string | undefined) {
+  const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
+  if (!account || account.network !== 'bluesky' || account.state !== 'connected') {
+    refuse('account_not_connected', { account_id: row.account_id, reconnect_url: account?.reconnect_url ?? null })
+  }
+  mayPublishTo(ctx, account, row)
+  const checkPause = async () => {
+    const pause = await pauseFor(ctx.db, account.id)
+    if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
+  }
+  await checkPause()
+  if (row.scheduled_at === null) refuse('not_found_at_network', { item_id: row.id, reason: 'This post has no scheduled Bluesky record address.' })
+  const publish = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
+  const hold = row.hold ? JSON.parse(row.hold) as { bluesky_attempt?: PostAttempt } : null
+  const back = await inspectBlueskyPost(await sendable(ctx.db, row, account), publish, hold?.bluesky_attempt, url, row.updated_at)
+  if (!back.ok) refuse('not_found_at_network', { item_id: row.id, network: 'bluesky', message: back.message })
+  const now = ctx.now()
+  const guard = { revision: row.revision, condition: {
+    sql: `scheduled_at=? AND updated_at=? AND account_id=? AND hold IS ? AND ${NOT_PAUSED('stump_items')}
+      AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND state='connected' AND revision=?)`,
+    values: [row.scheduled_at, row.updated_at, account.id, row.hold, account.id, account.revision],
+  } }
+  const move = moveItem(mover(ctx), row, 'posted', 'network confirmed', {
+    url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null,
+  }, guard)
+  const ledger = await recordOutcome(ctx.db, row, { state: 'posted', url: back.url, network_id: back.network_id, text: back.text ?? '', posted_at: now }, now)
+  try {
+    await ctx.db.batch([
+      ...move,
+      // Only the winner of the transition writes the part and the ledger effect.
+      ctx.db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('stump_settlement_conflict') END"),
+      partStatement(publish, row, { part: 0, network_id: back.network_id, url: back.url, ref: { cid: back.cid }, text: back.text }),
+      ...ledger,
+    ])
+  } catch (error) {
+    await checkPause()
+    const current = await readItem(ctx.db, row.id)
+    if (current?.state !== 'uncertain') refuse('not_uncertain', { item_id: row.id, state: current?.state ?? null })
+    const currentAccount = await readAccount(ctx.db, account.id)
+    if (current.revision !== row.revision || current.updated_at !== row.updated_at || current.account_id !== row.account_id
+      || currentAccount?.revision !== account.revision) refuse('revision_conflict', { item_id: row.id, current_revision: current.revision })
+    throw error
+  }
+  await afterPosted(ctx.env, row.id, account.id, undefined)
+  return itemView(ctx.db, (await readItem(ctx.db, row.id))!)
+}
+
 /** The owner's decision about an item whose outcome the network never confirmed (D-5). */
 export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, decision: 'posted' | 'not_posted' | 'retry', url: string | undefined) {
+  if (isBlueskyPost(row)) {
+    if (decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
+    return settleBlueskyPost(ctx, row, url)
+  }
   const now = ctx.now()
   if (decision === 'posted') {
     if (!url) refuse('invalid_arguments', { field: 'url', reason: 'Give the post\'s address so Stump can read it back.' })

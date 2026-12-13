@@ -11,10 +11,14 @@ export async function postedParts(ctx: Pick<PublishContext, 'db' | 'account'>, i
   return rows.map(row => ({ ...row, ref: row.ref ? JSON.parse(row.ref) as Record<string, unknown> : null }))
 }
 
-export async function savePart(ctx: Pick<PublishContext, 'db' | 'account' | 'now'>, item: Pick<DueItem, 'id'>, part: PostedPart) {
-  await ctx.db.prepare(`INSERT INTO stump_item_parts(item_id,account_id,part,network_id,url,ref,text,posted_at) VALUES(?,?,?,?,?,?,?,?)
+export function partStatement(ctx: Pick<PublishContext, 'db' | 'account' | 'now'>, item: Pick<DueItem, 'id'>, part: PostedPart) {
+  return ctx.db.prepare(`INSERT INTO stump_item_parts(item_id,account_id,part,network_id,url,ref,text,posted_at) VALUES(?,?,?,?,?,?,?,?)
     ON CONFLICT(item_id,account_id,part) DO UPDATE SET network_id=excluded.network_id,url=excluded.url,ref=excluded.ref,text=excluded.text`)
-    .bind(item.id, ctx.account.id, part.part, part.network_id, part.url, part.ref ? JSON.stringify(part.ref) : null, part.text, ctx.now()).run()
+    .bind(item.id, ctx.account.id, part.part, part.network_id, part.url, part.ref ? JSON.stringify(part.ref) : null, part.text, ctx.now())
+}
+
+export async function savePart(ctx: Pick<PublishContext, 'db' | 'account' | 'now'>, item: Pick<DueItem, 'id'>, part: PostedPart) {
+  await partStatement(ctx, item, part).run()
 }
 
 /** Records one call to a network with its charge from the company's price table. */

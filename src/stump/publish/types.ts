@@ -1,4 +1,5 @@
 import type { AccountRow } from '../accounts/store.ts'
+import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { StumpEnv } from '../env.ts'
 import type { XPriceTable } from '../lib/x/index.ts'
 
@@ -41,9 +42,10 @@ export type PublishOutcome =
   | { state: 'posted'; url: string; network_id: string; posted_at: number; text: string; followers?: number | null }
   | { state: 'partly_posted'; url: string; network_id: string; posted_parts: number; error: NetworkError }
   | { state: 'failed'; error: NetworkError }
-  | { state: 'uncertain'; error: NetworkError }
+  | { state: 'uncertain'; error: NetworkError; bluesky_attempt?: PostAttempt }
   /** reason, when set, is what the person who holds the item reads (for a reconnect, the reconnect step); otherwise the network's own message. */
-  | { state: 'held'; error: NetworkError; next_attempt_at: number | null; kind: 'rate_limit' | 'day_limit' | 'credits' | 'reconnect' | 'rule'; reason?: string }
+  | { state: 'held'; error: NetworkError; next_attempt_at: number | null; kind: 'rate_limit' | 'day_limit' | 'credits' | 'reconnect' | 'rule'; reason?: string
+    provider_step?: { provider: string; step: string; owner_id: string | null; account_id: string; reconnect_url: string | null } }
 
 export interface PublishContext {
   db: D1Database

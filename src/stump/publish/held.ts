@@ -7,7 +7,7 @@ import type { NetworkError, PublishContext, PublishOutcome, RemoveOutcome } from
 // or it already waits for a reconnect or the company's app.
 
 /** The network refused the account's credentials now: mark it and hold the item with the reconnect step. */
-export async function credentialsRefused(ctx: PublishContext, because: RefusedBecause, error: NetworkError): Promise<PublishOutcome> {
+export async function credentialsRefused(ctx: PublishContext, because: RefusedBecause, error: NetworkError): Promise<Extract<PublishOutcome, { state: 'held' }>> {
   const reason = await needsReconnect(ctx.db, ctx.env, ctx.account, because, ctx.now())
   return { state: 'held', kind: 'reconnect', next_attempt_at: null, error, reason }
 }

@@ -37,6 +37,8 @@ export interface ParsedAtUri {
   rkey: string;
 }
 
+export const isRecordCid = (cid: string): boolean => CID_RE.test(cid);
+
 export function parseAtUri(uri: string): ParsedAtUri | null {
   const m = AT_URI_RE.exec(uri);
   return m ? { repo: m[1]!, collection: m[2]!, rkey: m[3]! } : null;
@@ -185,6 +187,15 @@ export function buildPostRecord(draft: PostDraft, facets: Facet[] | undefined, c
     record.embed = media;
   }
   return record;
+}
+
+/** Fingerprint the complete record as JSON, independent of object key order. */
+export async function postRecordDigest(record: unknown): Promise<string> {
+  const json = JSON.stringify(record, (_key, value) => value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]]))
+    : value);
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+  return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
 /** The address people open for a post. Use the handle when known, else the DID. */

@@ -2,6 +2,7 @@
 // Source: https://docs.bsky.app/docs/advanced-guides/posts (Replies) and the replyRef definition in
 // https://github.com/bluesky-social/atproto/blob/main/packages/api/lexicons/app/bsky/feed/post.json
 
+import type { CreatePostOptions } from './client.ts';
 import type { NetworkError, Result } from './errors.ts';
 import type { CreatedPost, PostDraft, StrongRef } from './types.ts';
 
@@ -11,6 +12,7 @@ export interface ThreadItem {
   /** The moment the post is due. With the key it fixes the record key, so a retry targets the same record. */
   atMs?: number;
   draft: Omit<PostDraft, 'reply'>;
+  onAttempt?: CreatePostOptions['onAttempt'];
 }
 
 export interface ThreadPosted {
@@ -28,7 +30,7 @@ export interface ThreadOutcome {
 }
 
 export interface ThreadPoster {
-  createPost(draft: PostDraft, options: { idempotencyKey: string; atMs?: number }): Promise<Result<CreatedPost>>;
+  createPost(draft: PostDraft, options: CreatePostOptions): Promise<Result<CreatedPost>>;
 }
 
 /**
@@ -47,7 +49,8 @@ export async function publishThread(poster: ThreadPoster, items: ThreadItem[], a
     const root: StrongRef | undefined = posted[0] ? { uri: posted[0].uri, cid: posted[0].cid } : undefined;
     const parent = posted[posted.length - 1];
     const draft: PostDraft = root && parent ? { ...item.draft, reply: { root, parent: { uri: parent.uri, cid: parent.cid } } } : { ...item.draft };
-    const options: { idempotencyKey: string; atMs?: number } = { idempotencyKey: item.key };
+    const options: CreatePostOptions = { idempotencyKey: item.key };
+    if (item.onAttempt) options.onAttempt = item.onAttempt;
     if (item.atMs !== undefined) options.atMs = item.atMs;
     const res = await poster.createPost(draft, options);
     if (!res.ok) return { posted, failure: { index: i, key: item.key, error: res.error }, complete: false };

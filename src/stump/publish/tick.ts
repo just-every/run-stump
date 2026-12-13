@@ -100,8 +100,14 @@ export async function afterPosted(env: StumpEnv, itemId: string, accountId: stri
 async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'posting' }, outcome: PublishOutcome): Promise<D1PreparedStatement[]> {
   const now = mover.now(), owner = holdOwner(item)
   if (outcome.state === 'held') {
-    return moveItem(mover, item, 'held', outcome.error.code, { error: JSON.stringify(outcome.error),
-      hold: hold(owner, outcome.reason ?? outcome.error.message, { next_attempt_at: outcome.next_attempt_at === null ? null : new Date(outcome.next_attempt_at).toISOString(), kind: outcome.kind, code: outcome.error.code }) })
+    const { owner_id: stepOwner, ...step } = outcome.provider_step ?? { owner_id: null }
+    return moveItem(mover, item, 'held', outcome.error.code, {
+      error: JSON.stringify(outcome.error),
+      hold: hold(stepOwner ?? owner, outcome.reason ?? outcome.error.message, {
+        ...step, kind: outcome.kind, code: outcome.error.code,
+        next_attempt_at: outcome.next_attempt_at === null ? null : new Date(outcome.next_attempt_at).toISOString(),
+      }),
+    })
   }
   if (outcome.state === 'failed') {
     return [...moveItem(mover, item, 'failed', outcome.error.code, { error: JSON.stringify(outcome.error), hold: null }),
@@ -109,7 +115,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
   }
   if (outcome.state === 'uncertain') {
     const reason = 'The network did not confirm this post. Check it before trying again.'
-    return [...moveItem(mover, item, 'uncertain', outcome.error.code, { error: JSON.stringify(outcome.error), hold: hold(owner, reason, { kind: 'uncertain', code: outcome.error.code }) }),
+    return [...moveItem(mover, item, 'uncertain', outcome.error.code, { error: JSON.stringify(outcome.error), hold: hold(owner, reason, { kind: 'uncertain', code: outcome.error.code, bluesky_attempt: outcome.bluesky_attempt }) }),
       ...await recordOutcome(db, item, { state: 'uncertain', url: null, network_id: null, error: outcome.error, hold: { owner_id: owner, reason } }, now)]
   }
   if (outcome.state === 'partly_posted') {
