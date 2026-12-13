@@ -4,10 +4,17 @@
 // link tagged the same way for the person to paste, so the post joins to its signups.
 import { shortContent } from './link-content.ts'
 import type { ActionContext } from '../actions/types.ts'
+import { checkRow, SOURCE_CHANGED } from '../drafting/items.ts'
+import type { Row } from '../drafting/records.ts'
+import type { ImageSummary } from '../drafting/media.ts'
+import { readPerson } from '../people/store.ts'
 import { readRules, tagOwnLinks, type StoredRules } from '../links/index.ts'
 import { campaignLinkTags } from '../links/tag.ts'
 import { tagLinks } from '../lib/text/index.ts'
+import { eligibility, type MemberRow } from '../venues/members.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
+import { ruleHold } from './holds.ts'
+import { SHOW_HN_RULES } from './show-hn.ts'
 import { handoffRecord, historyOf, type HandoffRecord, type HandoffRow } from './model.ts'
 
 export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]): Promise<HandoffRecord[]> {
@@ -51,5 +58,44 @@ function productLink(row: HandoffRow, venue: VenueRow, urls: string[], rules: St
   return null
 }
 
-export const one = async (ctx: Pick<ActionContext, 'db'>, id: string) =>
-  (await records(ctx, [(await ctx.db.prepare('SELECT * FROM stump_handoffs WHERE id=?').bind(id).first<HandoffRow>())!]))[0]!
+export async function one(ctx: Pick<ActionContext, 'db' | 'now'>, id: string) {
+  const row = (await ctx.db.prepare('SELECT * FROM stump_handoffs WHERE id=?').bind(id).first<HandoffRow>())!
+  const [record] = await records(ctx, [row])
+  const handoff = record!
+  const [venue, member, person, item] = await Promise.all([
+    readVenue(ctx.db, row.venue_id),
+    ctx.db.prepare('SELECT * FROM stump_venue_members WHERE venue_id=? AND person_id=?').bind(row.venue_id, row.person_id).first<MemberRow>(),
+    readPerson(ctx.db, row.person_id),
+    row.item_id ? ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(row.item_id).first<Row>() : null,
+  ])
+  const posting = handoff.rules.posting
+  const requirement = handoff.show_hn
+    ? { reason: 'The maker writes and submits their own post and links something readers can try.', source_url: SHOW_HN_RULES, read_at: null }
+    : posting?.value === 'members_only'
+      ? { reason: posting.detail ?? 'Only members can post here.', source_url: posting.sourced ? posting.source_url : null, read_at: posting.read_at }
+      : null
+  const target = handoff.show_hn ? 'https://news.ycombinator.com/submit' : handoff.thread_url ?? handoff.venue.url
+  const now = ctx.now()
+  const mayPost = row.state === 'open' && !!requirement?.source_url && !!target && person?.status === 'active' && person.role !== 'viewer'
+    && (row.next_open_at === null || row.next_open_at <= now) && (row.due_at === null || now < row.due_at)
+    && !!venue && eligibility(venue, row.person_id, member, now).eligible && !ruleHold(venue, row)
+  let checkedRevision: number | null = null
+  // A draft changed through another door must still match the hand-off and its target.
+  if (mayPost && item && row.route === 'handoff_draft' && handoff.draft_text?.trim() && item.text === row.draft_text
+    && item.person_id === row.person_id && item.venue_id === row.venue_id && item.product_id === row.product_id
+    && item.format === 'post' && item.account_id === null && item.parts === null && item.state === 'draft' && !item.source_changed) {
+    const check = await checkRow(ctx, { ...item, text: handoff.draft_text })
+    if (check.passed) {
+      const current = await ctx.db.prepare(`SELECT i.revision FROM stump_items i JOIN stump_handoffs h ON h.item_id=i.id
+        WHERE i.id=? AND i.revision=? AND i.state='draft' AND h.id=? AND h.revision=? AND h.state='open'`)
+        .bind(row.item_id, item.revision, row.id, row.revision).first<{ revision: number }>()
+      checkedRevision = current?.revision ?? null
+    }
+  }
+  const media = checkedRevision === null ? [] : (await ctx.db.prepare(`SELECT m.id,m.name,m.type,m.size,m.alt
+    FROM stump_media m JOIN stump_items i ON i.id=m.item_id WHERE i.id=? AND i.revision=? ORDER BY m.created_at,m.rowid`)
+    .bind(row.item_id, checkedRevision).all<ImageSummary>()).results
+  return { ...handoff, media, step: { requirement, target, account_handle: member?.handle ?? null, may_post: mayPost }, checked_revision: checkedRevision }
+}
+
+export type HandoffDetail = Awaited<ReturnType<typeof one>>

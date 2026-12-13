@@ -3,6 +3,7 @@ import { allowedTools, runAsPerson } from '../actions/runner.ts'
 import { issueCredential, listCredentials, revokeCredential } from '../agent-door/credentials.ts'
 import { agentOverview } from '../agent-door/overview.ts'
 import { policyAnswersResponse } from '../agent-door/policy-answers.ts'
+import { checkedAsset } from '../handoffs/asset.ts'
 import type { StumpEnv } from '../env.ts'
 import type { StumpTool } from '../actions/types.ts'
 import type { InvitationDelivery } from '../people/invite.ts'
@@ -45,6 +46,12 @@ export async function personDoorResponse(request: Request, original: StumpEnv): 
       if (request.method !== 'GET') return refusal('method_not_allowed')
       // `titles` names every action in its own words, so a screen that lists what an agent did never shows a tool id.
       return json({ actions: allowedTools(stumpTools, person.role), titles: Object.fromEntries(stumpTools.map(tool => [tool.name, tool.title])) })
+    }
+    const asset = /^\/app\/api\/handoffs\/([a-zA-Z0-9_-]+)\/assets\/([a-zA-Z0-9_-]+)$/.exec(path)
+    if (asset) {
+      if (request.method !== 'GET') return refusal('method_not_allowed')
+      const params = new URL(request.url).searchParams
+      return checkedAsset(personContext(request, env, person), asset[1]!, asset[2]!, params.get('brief'), params.get('item'))
     }
     const action = /^\/app\/api\/actions\/([a-z0-9._-]+)$/.exec(path)
     if (action) {

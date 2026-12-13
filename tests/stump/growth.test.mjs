@@ -8,7 +8,7 @@ const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
 
 test('an agent takes a changelog release through verified Bluesky publication and follows up in the same thread', async t => {
   const network = await publicationEdge()
-  const app = await stump({ signedOwner: true, edge: network.edge, bindings: network.bindings })
+  const app = await stump({ edge: network.edge, bindings: network.bindings })
   t.after(() => app.stop())
   const owner = await app.owner()
   const account = await network.account(app, owner)

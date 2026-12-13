@@ -18,6 +18,12 @@ export const handoffStyles = `
 .st-handoffs .st-ho-grid { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: 24px; align-items: start; }
 .st-handoffs .st-ho-side { display: grid; gap: 16px; }
 .st-handoffs .st-ho-card { background: var(--stump-white); border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); padding: 24px; min-width: 0; }
+.st-handoffs .st-ho-step { margin-bottom: 16px; overflow-wrap: anywhere; }
+.st-handoffs .st-ho-step p { margin: 8px 0 12px; }
+.st-handoffs .st-ho-step dl { display: grid; gap: 8px; margin: 0; }
+.st-handoffs .st-ho-step dl > div { display: grid; grid-template-columns: 5rem minmax(0, 1fr); }
+.st-handoffs .st-ho-step dt { font-weight: 600; }
+.st-handoffs .st-ho-step dd { margin: 0; }
 .st-handoffs .st-ho-comments { margin-top: 24px; }
 .st-handoffs .st-ho-card h2 { margin: 0; }
 .st-handoffs .st-ho-voice { color: var(--stump-muted); font-size: var(--stump-size-small); margin: 2px 0 16px 50px; }

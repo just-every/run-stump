@@ -1,11 +1,12 @@
 import { Link } from '@tanstack/react-router'
-import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
 import { me, runAction } from '../../ui/api.ts'
 import { Chip, Disc, Outcome, pageName, proofText, useLoaded, useRun } from '../../ui/kit.tsx'
 import { extractUrls } from '../../lib/text/index.ts'
 import type { FindingView } from '../../watches/ui-types.ts'
 import { Icon, type IconName } from '../../ui/icons.tsx'
+import type { HandoffDetail } from '../view.ts'
 import { handoffStyles } from './styles.ts'
 import { briefTitle, dayOf, dueLine, LAPSE_AT, limitLine, ruleLines, say, STATE, type Handoff } from './words.ts'
 
@@ -41,12 +42,15 @@ function Side({ icon, title, children }: { icon: IconName | 'shield'; title: str
 
 /** A hand-off's brief (SPEC §4.2): the draft or talking points first, then the rules with their sources, why it fits, the facts and the disclosure. */
 export function BriefPage({ handoffId }: { handoffId: string }) {
-  const { data, error, refresh } = useLoaded(async () => {
-    const [who, handoff] = await Promise.all([me(), runAction<Handoff>('stump.handoffs.manage', { action: 'get', handoff_id: handoffId })])
+  const { data, error, refresh, setData } = useLoaded(async () => {
+    const [who, handoff] = await Promise.all([me(), runAction<HandoffDetail>('stump.handoffs.manage', { action: 'get', handoff_id: handoffId })])
     return { who, handoff }
   })
   const handoff = data?.handoff
   const mine = !!handoff && handoff.person_id === data.who.person.id
+  function update(next: HandoffDetail) {
+    setData(current => current && current.handoff.revision <= next.revision ? { ...current, handoff: next } : current)
+  }
   return <HydrationUnit>
     <style>{handoffStyles}</style>
     <section className="st-page st-handoffs" aria-labelledby="brief-title">
@@ -61,12 +65,13 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             {handoff.state !== 'open' && handoff.state !== 'posted' ? <Chip tone={STATE[handoff.state]!.tone} tick={STATE[handoff.state]!.tick}>{STATE[handoff.state]!.label}</Chip> : null}
           </p>
         </header>
+        {['open', 'join_first', 'held'].includes(handoff.state) ? <PostingStep handoff={handoff} /> : null}
         <Notice handoff={handoff} mine={mine} onChanged={refresh} />
         <div className="st-ho-grid">
-          <Work handoff={handoff} mine={mine} viewer={data.who.person.id} editor={['owner', 'admin', 'editor'].includes(data.who.person.role)} onChanged={refresh} />
+          <Work handoff={handoff} mine={mine} viewer={data.who.person.id} editor={['owner', 'admin', 'editor'].includes(data.who.person.role)} onChanged={refresh} onRead={update} />
           <div className="st-ho-side">
             <Side icon="ledger" title="Rules">
-              {ruleLines(handoff.rules as never).map(line => <div className="st-ho-rule" key={line.key}>
+              {ruleLines(handoff.rules).map(line => <div className="st-ho-rule" key={line.key}>
                 <span>{line.text}</span>
                 <span className="st-ho-rule-source">{line.rule.sourced && line.rule.source_url
                   ? <><a href={line.rule.source_url} target="_blank" rel="noreferrer noopener">source</a> · read {dayOf(`${line.rule.read_at}T12:00:00Z`)}</>
@@ -77,7 +82,7 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             </Side>
             {handoff.why ? <Side icon="check" title="Why it fits"><p>{handoff.why}</p></Side> : null}
             <Side icon="ledger" title="Facts">
-              {handoff.facts.length ? handoff.facts.map(fact => <p className="st-ho-fact" key={fact.claim_id}>{fact.text}{proofWords(fact.proof) ? <span className="st-ho-proof"> ({proofWords(fact.proof)})</span> : null}</p>)
+              {handoff.facts.length ? handoff.facts.map(fact => <p className="st-ho-fact" key={fact.claim_id}>{fact.text}<FactProof proof={fact.proof} /></p>)
                 : <p className="st-ho-proof">No current claims with proof for this product.</p>}
             </Side>
             <Side icon="shield" title="Disclosure"><p>{handoff.disclosure_line}</p></Side>
@@ -115,11 +120,47 @@ function ShowHnComments({ handoffId, mine }: { handoffId: string; mine: boolean 
   </section>
 }
 
-/** A fact's proof named by its page ("changelog"), or by its own words. */
-const proofWords = (proof: unknown): string | null => {
-  if (typeof proof === 'string') { const { url, words } = proofText(proof); return words || (url ? pageName(url) : null) }
-  if (proof && typeof proof === 'object') { const value = proof as { text?: string; document?: string; url?: string }; return value.text ?? value.document ?? (value.url ? pageName(value.url) : null) }
-  return null
+function PostingStep({ handoff }: { handoff: HandoffDetail }) {
+  const { step, state } = handoff
+  const opening = handoff.hold?.next_open_at ?? handoff.next_open_at
+  const action = state === 'join_first' ? `Join ${handoff.venue.name} with your own account`
+    : handoff.show_hn ? 'Submit the Show HN as its maker'
+    : handoff.thread_url ? 'Reply in the assigned thread' : 'Post in the assigned venue'
+  return <section className="st-ho-card st-ho-step" aria-labelledby="posting-step">
+    <h2 id="posting-step">{state === 'held' ? 'Posting step on hold' : 'Posting step'}</h2>
+    <p>{action}{state !== 'join_first' && !handoff.show_hn && handoff.own_words_required ? ' in your own words' : ''}.</p>
+    <dl>
+      <div><dt>Reason</dt><dd>{step.requirement?.reason ?? 'No member-only posting rule is recorded.'}
+        {step.requirement?.source_url ? <>
+          {' '}<a href={step.requirement.source_url} target="_blank" rel="noreferrer noopener">Read the rule ↗</a>
+          {step.requirement.read_at ? <> · Checked <time dateTime={step.requirement.read_at}>{step.requirement.read_at}</time></> : null}
+        </> : step.requirement ? ' Source needed.' : null}
+      </dd></div>
+      <div><dt>Target</dt><dd>{handoff.venue.name}{step.target ? <> · {step.target}</> : null}</dd></div>
+      <div><dt>Account</dt><dd>{handoff.person_name}{step.account_handle ? ` · ${step.account_handle}` : ' · No venue handle recorded'}</dd></div>
+      {opening || handoff.due_at ? <div><dt>Window</dt><dd>
+        {opening ? <><span>Next opening </span><WindowTime iso={opening} /></> : null}
+        {opening && handoff.due_at ? ' · ' : null}
+        {handoff.due_at ? <><span>Due </span><WindowTime iso={handoff.due_at} /></> : null}
+      </dd></div> : null}
+    </dl>
+  </section>
+}
+
+function WindowTime({ iso }: { iso: string }) {
+  const date = new Date(iso)
+  return <time dateTime={iso}>{new Intl.DateTimeFormat(undefined, {
+    year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short',
+  }).format(date)}</time>
+}
+
+function FactProof({ proof }: { proof: unknown }) {
+  const value = proof && typeof proof === 'object' ? proof as { text?: string; document?: string; url?: string } : null
+  const { url, words } = typeof proof === 'string' ? proofText(proof) : { url: value?.url, words: value?.text ?? value?.document }
+  const link = url && /^https?:\/\//i.test(url) ? url : null
+  return words || link ? <span className="st-ho-proof"> ({link
+    ? <a href={link} target="_blank" rel="noreferrer noopener">{words || pageName(link)}</a>
+    : words})</span> : null
 }
 
 /** What the person needs to know before the draft: join first, a hold and its review date, or that it is posted. */
@@ -132,7 +173,7 @@ function Notice({ handoff, mine, onChanged }: { handoff: Handoff; mine: boolean;
   if (handoff.state === 'held' && handoff.hold) return <div className="st-ho-notice held" role="note">
     <h2>Held</h2>
     <p>{handoff.hold.kind === 'rule' ? handoff.hold.reason : `${handoff.hold.by_name ?? 'Someone'}${handoff.hold.agent ? ` (${handoff.hold.agent.name})` : ''}: ${handoff.hold.reason}`}</p>
-    {handoff.hold.rule === 'show_hn_try_it' && handoff.hold.source_url ? <p><a href={handoff.hold.source_url} target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p> : null}
+    {handoff.hold.source_url ? <p><a href={handoff.hold.source_url} target="_blank" rel="noreferrer noopener">{handoff.hold.rule === 'show_hn_try_it' ? 'Show HN rules' : 'Read the rule'} ↗</a></p> : null}
     {handoff.hold.review_at ? <p>{LAPSE_AT[handoff.lapse ?? 'expire']} {dueLine(handoff.hold.review_at).replace(/^Due /, '')}.</p> : null}
     {handoff.hold.next_open_at ? <p>{handoff.venue.name} next has room {dayOf(handoff.hold.next_open_at)}.</p> : null}
     {handoff.hold.kind === 'person' ? <div className="st-actions">
@@ -176,23 +217,73 @@ function draftedBy(handoff: Handoff, viewer: string): string {
   return drafted.ai ? `AI draft, prepared by ${who}` : `Written by ${who}`
 }
 
-function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; mine: boolean; viewer: string; editor: boolean; onChanged(): void }) {
+function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
+  handoff: HandoffDetail; mine: boolean; viewer: string; editor: boolean; onChanged(): void; onRead(handoff: HandoffDetail): void
+}) {
   const [draft, setDraft] = useState(handoff.draft_text ?? ''), [own, setOwn] = useState(''), [url, setUrl] = useState(''), [attest, setAttest] = useState(false)
   const [skipping, setSkipping] = useState(false), [reason, setReason] = useState('')
   const { busy, message, act, setMessage } = useAct()
   useEffect(() => { setDraft(handoff.draft_text ?? '') }, [handoff.draft_text])
   const open = handoff.state === 'open', working = ['open', 'join_first', 'held'].includes(handoff.state) && (mine || editor)
-  const thread = handoff.thread_url ?? handoff.venue.url
-  const copyText = handoff.draft_text === null ? own : draft
+  const field = useRef<HTMLTextAreaElement>(null)
+  const dirty = draft !== (handoff.draft_text ?? '')
+  const mayPost = mine && working && handoff.step.may_post
+  const checked = mayPost && !dirty && !busy && handoff.checked_revision !== null
+  const canOpenTarget = handoff.draft_text === null ? mayPost : checked
   // The tagged link shows on its own only when the text to copy does not already hold it.
-  const share = working && handoff.link && !(handoff.draft_text !== null && carriesLink(draft, handoff.link)) ? handoff.link : null
+  const share = canOpenTarget && handoff.link && !(handoff.draft_text !== null && carriesLink(draft, handoff.link)) ? handoff.link : null
 
   async function save() {
-    if (draft === (handoff.draft_text ?? '') || !draft.trim()) return
-    const done = await act(() => runAction('stump.handoffs.manage', { action: 'edit', handoff_id: handoff.id, draft_text: draft, idempotency_key: key(), expected_revision: handoff.revision }), 'Saved')
-    if (done) onChanged()
+    if (busy || !dirty || !draft.trim()) return
+    const saved = await act(() => runAction<HandoffDetail>('stump.handoffs.manage', {
+      action: 'edit', handoff_id: handoff.id, draft_text: draft, idempotency_key: key(), expected_revision: handoff.revision,
+    }), 'Draft saved.')
+    if (saved) {
+      setDraft(saved.draft_text ?? '')
+      onRead(saved)
+    }
   }
-  async function copy(value = copyText, done = 'Copied') {
+  async function checkedText() {
+    const latest = await runAction<HandoffDetail>('stump.handoffs.manage', { action: 'get', handoff_id: handoff.id })
+    onRead(latest)
+    return latest.revision === handoff.revision && latest.checked_revision === handoff.checked_revision
+      && latest.draft_text === draft && field.current?.value === draft ? draft : null
+  }
+  const changedMessage = { text: 'The hand-off changed. Review the latest draft.', error: true }
+  async function selectChecked() {
+    if (!checked) return
+    try {
+      if (!await checkedText()) { setMessage(changedMessage); return }
+      field.current?.focus()
+      field.current?.select()
+    } catch (cause) {
+      onRead({ ...handoff, checked_revision: null })
+      setMessage({ text: say(cause), error: true })
+    }
+  }
+  async function copyChecked() {
+    if (!checked) return
+    let outcome = { text: 'Could not copy. Use Select checked text to copy it yourself.', error: true }
+    try {
+      // The clipboard write starts in the user gesture, and receives text only after the server rechecks the draft.
+      if (!navigator.clipboard?.write || typeof ClipboardItem === 'undefined') throw new Error('Clipboard unavailable')
+      const payload = checkedText().then(text => {
+        if (text !== null) return new Blob([text], { type: 'text/plain' })
+        outcome = changedMessage
+        throw new Error(outcome.text)
+      }, cause => {
+        onRead({ ...handoff, checked_revision: null })
+        outcome = { text: say(cause), error: true }
+        throw cause
+      })
+      // The browser may refuse clipboard access before it asks for the payload.
+      void payload.catch(() => {})
+      await navigator.clipboard.write([new ClipboardItem({ 'text/plain': payload })])
+      outcome = { text: 'Checked text copied.', error: false }
+    } catch { /* The outcome names the copy or check failure. */ }
+    setMessage(outcome)
+  }
+  async function copy(value: string, done = 'Copied') {
     try { await navigator.clipboard.writeText(value); setMessage({ text: done, error: false }) }
     catch { setMessage({ text: 'Select the text and copy it.', error: true }) }
   }
@@ -209,13 +300,16 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
     if (done) { setSkipping(false); onChanged() }
   }
 
-  // On a phone the poster's own open hand-off keeps Copy text and Record the link in the sticky bar; Open thread stays in the card.
+  const copyButton = handoff.show_hn ? null : handoff.draft_text === null
+    ? <button className="st-button primary st-ho-copy" type="button" onClick={() => void copy(own)} disabled={!mayPost || !own.trim()}>Copy your words</button>
+    : <button className="st-button primary st-ho-copy" type="button" onClick={() => void copyChecked()} disabled={!checked}>Copy checked text</button>
   return <section className={open && mine && working ? 'st-ho-card st-ho-barred' : 'st-ho-card'} aria-labelledby="draft-title">
     {handoff.draft_text !== null ? <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />Draft</h2>
       <p className="st-ho-voice">{draftedBy(handoff, viewer)}</p>
       {/* Only the person who posts it (or an editor) works on the draft; once posted, skipped or expired it reads as the text it is. */}
-      {working ? <textarea className="st-ho-draft" aria-labelledby="draft-title" value={draft} onChange={event => setDraft(event.target.value)} onBlur={() => void save()} />
+      {working ? <textarea ref={field} className="st-ho-draft" aria-labelledby="draft-title" value={draft} readOnly={busy}
+          onChange={event => { setDraft(event.target.value); setMessage(null) }} onBlur={() => void save()} />
         : <div className="st-ho-words"><p>{handoff.draft_text}</p></div>}
     </> : <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />{handoff.show_hn ? 'Launch brief' : 'Talking points'}</h2>
@@ -223,7 +317,8 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
         <p><a href={handoff.show_hn.demo_url} target="_blank" rel="noreferrer noopener">{handoff.show_hn.destination === 'try' ? 'Open demo ↗' : 'Open destination ↗'}</a> · <a href="https://news.ycombinator.com/showhn.html" target="_blank" rel="noreferrer noopener">Show HN rules ↗</a></p>
         {working ? <p className="st-ho-voice">Link to the demo and say how you’re connected in the title or body of the post. Write it in your own words and submit it from your Hacker News account.</p> : null}
       </> : <>
-        <p className="st-ho-voice">{handoff.attestation_required ? 'Say it in your own words; Stump writes no text for you here.' : `${handoff.venue.name} takes no AI-written text.`}</p>
+        <p className="st-ho-voice">{handoff.attestation_required ? 'Use your own words and confirm them when you record the post (D-8).'
+          : handoff.rules.ai_text?.value === 'banned' ? `${handoff.venue.name} takes no AI-written text.` : 'Write from these talking points and facts.'}</p>
         <ul className="st-ho-points">{handoff.talking_points.map(point => <li key={point}>{point}</li>)}</ul>
       </>}
       {working && !handoff.show_hn ? <label className="st-field">Your own words
@@ -237,11 +332,24 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
       <button className="st-button" type="button" onClick={() => void copy(share, 'Link copied')}>Copy link</button>
     </div> : null}
     {working ? <>
-      <div className="st-ho-buttons">
-        {!handoff.show_hn ? <button className="st-button primary st-ho-copy" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button> : null}
-        {handoff.show_hn ? open && mine ? <a className="st-button outline" href="https://news.ycombinator.com/submit" target="_blank" rel="noreferrer noopener">Submit on Hacker News ↗</a> : null
-          : thread ? <a className="st-button outline" href={thread} target="_blank" rel="noreferrer noopener">Open thread ↗</a> : null}
-      </div>
+      {mine && handoff.draft_text !== null ? <p className="st-meta" role="status">{dirty ? 'Leave the draft field to save and check your edits.'
+        : checked ? `Checked draft revision ${handoff.checked_revision}` : 'Checked text unavailable. Use only the current checked pack for posting.'}</p> : null}
+      {checked && handoff.media.length ? <>
+        <h3>Attachments</h3>
+        <ol className="st-ho-points">
+          {handoff.media.map(asset => <li key={asset.id}>
+            <a download href={`/app/api/handoffs/${handoff.id}/assets/${asset.id}?brief=${handoff.revision}&item=${handoff.checked_revision}`}>{asset.name}</a>
+            <div className="st-meta">Alt text · {asset.alt}</div>
+          </li>)}
+        </ol>
+      </> : null}
+      {mine ? <div className="st-ho-buttons">
+        {copyButton}
+        {handoff.draft_text !== null ? <button className="st-button" type="button" onClick={() => void selectChecked()} disabled={!checked}>Select checked text</button> : null}
+        {canOpenTarget && handoff.step.target ? <a className="st-button outline" href={handoff.step.target} target="_blank" rel="noreferrer noopener">
+          {handoff.show_hn ? 'Submit on Hacker News ↗' : handoff.thread_url ? 'Open thread ↗' : 'Open venue ↗'}
+        </a> : null}
+      </div> : null}
       {open && mine ? <form className="st-ho-link" onSubmit={recordLink}>
         <input type="url" inputMode="url" aria-label="Paste the link" placeholder="Paste the link" value={url} onChange={event => setUrl(event.target.value)} />
         <button className="st-button primary" type="submit" disabled={busy}>Record the link</button>
@@ -255,7 +363,7 @@ function Work({ handoff, mine, viewer, editor, onChanged }: { handoff: Handoff; 
       </form> : null}
       <Outcome message={message} />
       {open && mine ? <div className="st-ho-bar">
-        {!handoff.show_hn ? <button className="st-button primary" type="button" onClick={() => void copy()} disabled={!copyText}>Copy text</button> : null}
+        {copyButton}
         <button className="st-button primary" type="button" disabled={busy} onClick={() => void recordLink()}>Record the link</button>
       </div> : null}
     </> : <Outcome message={message} />}
