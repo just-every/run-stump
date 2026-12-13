@@ -14,7 +14,7 @@ What works today:
 - **Publishing** to Mastodon and Bluesky for real, and to X and LinkedIn with your own app keys, each post read back onto the **ledger** with UTM-tagged links.
 - **Hand-offs** with the exact target, checked material and the sourced reason a step belongs to a member. Stump checks and records the result through a permitted read.
 - **Imports** bring published X posts and results from [Hootsuite](docs/switch-from-hootsuite.md) or channels and posts from [Buffer](docs/switch-from-buffer.md).
-- **Listening** on Hacker News, feeds, Bluesky and Mastodon, ranked with reasons; the **inbox** on X; Orbit and Vane connections; Pause; export and erasure.
+- **Listening** on Hacker News, feeds, Bluesky and Mastodon, ranked with reasons; the **inbox** on Bluesky and X; Orbit and Vane connections; Pause; export and erasure.
 - **Agents** through one MCP door under your company's policy ([docs/agents.md](docs/agents.md)).
 
 [CONTRACT.md](CONTRACT.md) is the target contract, with each clause's status; [docs/](docs/) is the guide a person reads.
@@ -92,6 +92,14 @@ app, `rer build --site` writes it to its folder, and `rer deploy --site`
 publishes it on your Cloudflare account.
 
 This checkout declares its rer, Node and pnpm versions in `package.json` and `.node-version`. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
+
+## Publish a release and follow up
+
+Open **Today** after signing in. Connect an eligible account in **Settings → Accounts**, record the venue and its posting rules, and connect a public changelog in **Settings → Connections**. With company policy in place, ask your agent to take one release through publication and follow-up. Give it the product, account and intended destination. Stump checks the draft against the current claims and venue rules, and the ledger records what the network confirms.
+
+On Bluesky, open **Inbox**, choose the published post and check for replies. The original post and the verified response link back to the ledger. An agent can do this under the same policy. Use **Pause** to stop outgoing work.
+
+If the venue reserves a step for a named member, the agent prepares the facts and opens the hand-off for that person. On Hacker News the author writes and publishes their own words. The agent can verify the resulting link. If a send is uncertain, reconcile the existing attempt before asking Stump to send again.
 
 ## Adapt Stump to your business
 
