@@ -1,11 +1,11 @@
 import { blueskyFor } from '../accounts/clients.ts'
 import { readAccount } from '../accounts/store.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { buildPostRecord, parseAtUri, postRecordDigest, tidFromKey, webUrlFor, type BlobRef, type BlueskyClient, type ImageDraft, type NetworkError as BlueskyError, type PostAttempt, type PostDraft, type StrongRef, type ThreadItem, type ThreadPosted } from '../lib/bluesky/index.ts'
+import { buildPostRecord, parseAtUri, postRecordDigest, tidFromKey, webUrlFor, type BlobRef, type BlueskyClient, type ImageDraft, type NetworkError as BlueskyError, type PostAttempt, type PostDraft, type ThreadItem, type ThreadPosted } from '../lib/bluesky/index.ts'
 import { publicReplyTarget } from '../lib/bluesky/public-thread.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { postedParts, partKey, recordCall, savePart, textsOf } from './parts.ts'
-import type { DueItem, PublishContext, PublishOutcome, Publisher, ReadBack } from './types.ts'
+import type { BlueskyReplyTarget, DueItem, PublishContext, PublishOutcome, Publisher, ReadBack } from './types.ts'
 
 // Bluesky: posts and threads as reply chains on the account's own PDS, with
 // mentions, links and tags as facets, images with alt text and link cards. The
@@ -41,14 +41,21 @@ async function postUri(client: BlueskyClient, url: string): Promise<string | nul
 }
 
 /** Use the independent AppView for the strong reference on another repository. */
-async function replyTarget(client: BlueskyClient, url: string, ctx: PublishContext, itemId: string): Promise<{ root: StrongRef; parent: StrongRef } | null> {
-  const uri = await postUri(client, url)
+async function replyTarget(client: BlueskyClient, item: DueItem, ctx: PublishContext): Promise<BlueskyReplyTarget | null> {
+  const reply = item.reply_to!
+  const uri = await postUri(client, reply.url)
   const at = uri && parseAtUri(uri)
   if (!uri || !at) return null
   if (at.repo !== client.auth().did) {
+    const expected = reply.bluesky
+    if (expected?.parent.uri !== uri) return null
     const inbound = await ctx.db.prepare(`SELECT 1 FROM stump_inbox_items WHERE reply_item_id=? AND account_id=? AND network_id=?
-      AND network='bluesky' AND kind='reply' AND parent_own=1 AND engaged_first=1`).bind(itemId, ctx.account.id, uri).first()
-    return inbound ? publicReplyTarget(ctx.env, uri) : null
+      AND conversation_id=? AND network='bluesky' AND kind='reply' AND parent_own=1 AND engaged_first=1`)
+      .bind(item.id, ctx.account.id, uri, expected.root.uri).first()
+    if (!inbound) return null
+    const current = await publicReplyTarget(ctx.env, uri)
+    if (!current || current.root.uri !== expected.root.uri || current.root.cid !== expected.root.cid || current.parent.cid !== expected.parent.cid) return null
+    return expected
   }
   const post = await client.getPost(uri)
   if (!post.ok) return null
@@ -58,11 +65,11 @@ async function replyTarget(client: BlueskyClient, url: string, ctx: PublishConte
 
 const error = (e: BlueskyError) => ({ code: e.code ?? e.kind, message: e.message })
 
-export const isBlueskyPost = (item: { network: string | null; format: DueItem['format']; reply_to: DueItem['reply_to'] | string }) =>
-  item.network === 'bluesky' && item.format === 'post' && !item.reply_to
+export const isSingleBlueskyRecord = (item: { network: string | null; format: DueItem['format'] }) =>
+  item.network === 'bluesky' && (item.format === 'reply' || item.format === 'post')
 
-/** Independently read the one record a scheduled, top-level post could have created. */
-export async function inspectBlueskyPost(item: DueItem, ctx: PublishContext, attempt: PostAttempt | undefined, url: string | undefined, uncertainAt: number):
+/** Independently read the one scheduled post or reply. */
+export async function inspectBlueskyRecord(item: DueItem, ctx: PublishContext, attempt: PostAttempt | undefined, url: string | undefined, uncertainAt: number):
 Promise<(Extract<ReadBack, { ok: true }> & { cid: string }) | Extract<ReadBack, { ok: false }>> {
   const opened = await blueskyFor(ctx.env, ctx.db, ctx.account, ctx.now)
   if (!opened.ok) return { ok: false, message: opened.message }
@@ -85,7 +92,7 @@ Promise<(Extract<ReadBack, { ok: true }> & { cid: string }) | Extract<ReadBack, 
   if (!digest) {
     // Older holds did not store the sent record's fingerprint. Reconstruct only when the
     // original account is still connected and no uploaded blob reference is required.
-    if (ctx.account.connected_at === null || ctx.account.connected_at > uncertainAt || item.media.length) {
+    if (ctx.account.connected_at === null || ctx.account.connected_at > uncertainAt || item.media.length || item.reply_to !== null) {
       return { ok: false, message: 'The original Bluesky record cannot be reconstructed from this hold.' }
     }
     const draft = drafts(item, [])[0]!
@@ -115,6 +122,13 @@ export const blueskyPublisher: Publisher = {
     const opened = await blueskyFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return notReady(opened)
     const { client } = opened
+    if (client.auth().did !== ctx.account.network_user_id) {
+      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'account_mismatch', message: 'The connected Bluesky identity does not match this account.' } }
+    }
+    const reply = item.reply_to ? await replyTarget(client, item, ctx) : null
+    if (item.reply_to && !reply) {
+      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'reply_target_not_found', message: 'Bluesky could not confirm the original reply and thread.' } }
+    }
     const images: ImageDraft[] = []
     for (const media of item.media) {
       const blob = await client.uploadBlob(media.bytes, media.type)
@@ -122,12 +136,7 @@ export const blueskyPublisher: Publisher = {
       if (!blob.ok) return fault(ctx, blob.error, 0, null)
       images.push({ blob: blob.value, alt: media.alt ?? '' })
     }
-    let reply: { root: StrongRef; parent: StrongRef } | null = null
-    if (item.reply_to) {
-      reply = await replyTarget(client, item.reply_to.url, ctx, item.id)
-      if (!reply) return { state: 'failed', error: { code: 'reply_target_not_found', message: `Bluesky could not find ${item.reply_to.url}.` } }
-    }
-    const ordinary = isBlueskyPost(item)
+    const single = isSingleBlueskyRecord(item)
     const attempts: PostAttempt[] = []
     const threadItems: ThreadItem[] = drafts(item, images).map((draft, index) => ({
       key: partKey(item, index), atMs: item.scheduled_at + index, onAttempt: attempt => { attempts[index] = attempt },
@@ -136,12 +145,12 @@ export const blueskyPublisher: Publisher = {
     const prior = await postedParts(ctx, item)
     const done: ThreadPosted[] = prior.map(part => ({ key: partKey(item, part.part), uri: part.network_id, cid: String(part.ref?.cid ?? '') }))
     const outcome = await client.publishThread(threadItems, done)
-    const uncertain = (result: PublishOutcome): PublishOutcome => result.state === 'uncertain' && ordinary && attempts[0]
+    const uncertain = (result: PublishOutcome): PublishOutcome => result.state === 'uncertain' && single && attempts[0]
       ? { ...result, bluesky_attempt: attempts[0] } : result
     for (const [index, posted] of outcome.posted.entries()) {
       if (index < done.length) continue
       await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'post' })
-      if (!ordinary) {
+      if (!single) {
         const at = parseAtUri(posted.uri)!
         await savePart(ctx, item, { part: index, network_id: posted.uri, url: webUrlFor(at.repo, at.rkey), ref: { cid: posted.cid }, text: null })
       }
@@ -162,7 +171,7 @@ export const blueskyPublisher: Publisher = {
         || (attempt && await postRecordDigest(back.value.value) !== attempt.digest)) {
         return uncertain({ state: 'uncertain', error: { code: 'record_mismatch', message: 'The record at Bluesky does not match the post Stump sent.' } })
       }
-      if (ordinary) await savePart(ctx, item, { part: index, network_id: posted.uri, url: back.value.webUrl, ref: { cid: back.value.cid }, text: back.value.text })
+      if (single) await savePart(ctx, item, { part: index, network_id: posted.uri, url: back.value.webUrl, ref: { cid: back.value.cid }, text: back.value.text })
       texts.push(back.value.text)
       firstUrl ||= back.value.webUrl
     }

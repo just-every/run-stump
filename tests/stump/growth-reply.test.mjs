@@ -23,7 +23,7 @@ const reference = ({ uri, cid }) => ({ uri, cid })
 function provider() {
   const records = new Map(), writes = [], annotations = [], reads = []
   const localRepos = new Set([company.did, reader.did])
-  let replies = [], allow, threadReads = 0
+  let replies = [], allow, changedTarget, threadReads = 0
   const badge = did => [company, reader, stranger].find(actor => actor.did === did)
   function seed(author, key, value) {
     const uri = postUri(author.did, key), cid = `bafyrei${String.fromCharCode(97 + records.size).repeat(48)}`
@@ -54,7 +54,8 @@ function provider() {
         const depth = url.searchParams.get('depth')
         assert.ok(['0', '1'].includes(depth))
         assert.equal(url.searchParams.get('parentHeight'), '0')
-        const entry = records.get(url.searchParams.get('uri'))
+        const original = records.get(url.searchParams.get('uri'))
+        const entry = depth === '0' && changedTarget?.uri === original?.uri ? changedTarget : original
         assert.ok(entry, 'thread read targets a post the fixture actually served')
         return Response.json({ thread: { ...view(entry), ...(depth === '1' ? { replies: replies.map(view) } : {}) },
           ...(allow === undefined ? {} : { threadgate: {
@@ -99,7 +100,7 @@ function provider() {
     }
     assert.fail(`Unexpected outbound request ${request.method} ${url.origin}${url.pathname}`)
   }
-  return { edge, seed, writes, reads, annotations, threadReads: () => threadReads, show: items => { replies = items }, restrict: value => { allow = value } }
+  return { edge, seed, writes, reads, annotations, threadReads: () => threadReads, show: items => { replies = items }, restrict: value => { allow = value }, changeTarget: value => { changedTarget = value } }
 }
 
 /** Seed a previously connected synthetic account using the application's seal. */
@@ -155,8 +156,20 @@ test('an agent finds an own-post Bluesky reply once, checks restrictions, answer
   const draft = await agent('drafts.write', { action: 'create', format: 'post', account_id, venue_id, person_id: owner.id, release_id: release.id,
     text: 'Calendar exports are available.' })
   assert.equal(draft.sources[0].url, releaseUrl)
-  const published = await agent('items.schedule', { action: 'publish', item_id: draft.id, account_id })
+  await policy([autonomous, { id: 'approve-post', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const request = { action: 'publish', item_id: draft.id, account_id, idempotency_key: 'synthetic-approved-publish' }
+  const held = await mcp('items.schedule', request)
+  const approval = held.result.structuredContent?.approval ?? held.result._meta?.['com.runeditrun/approval']
+  assert.ok(approval?.id, JSON.stringify(held.error))
+  const saved = (await app.json('owner', '/agents/api/approvals/' + approval.id)).body.approval
+  const approved = await app.json('owner', '/agents/api/approvals/' + approval.id + '/approve',
+    { revision: saved.revision, summary_sha256: saved.summary_sha256 })
+  assert.equal(approved.status, 200, JSON.stringify(approved.body))
+  const published = await agent('items.schedule', request)
   assert.equal(published.outcome, 'posted')
+  assert.deepEqual(await agent('items.schedule', request), published)
+  assert.equal(bsky.writes.length, 1)
+  await policy([autonomous])
   const [root] = bsky.writes
   assert.match(root.value.text, /https:\/\/release\.example\.test\/changelog\/calendar/)
   const ledger = (await person('ledger.search', { action: 'search', network: 'bluesky' })).items
@@ -252,4 +265,14 @@ test('an agent finds an own-post Bluesky reply once, checks restrictions, answer
   const remoteItem = (await listInbox()).items.find(row => row.author_id === stranger.did)
   assert.equal(remoteItem.company_post.ledger_id, source.id)
   assert.equal(remoteItem.url, webUrl(remote.uri))
+  const differentRoot = reference(self)
+  bsky.changeTarget({ ...remote, cid: unrelated.cid, value: sourceRecord(remote.value.text, { root: differentRoot, parent: differentRoot }) })
+  const remoteReply = { ...send, inbox_item_id: remoteItem.id, text: 'Yes, you can open it from another server.' }
+  const diverged = await agent('inbox.reply', remoteReply)
+  assert.deepEqual([diverged.state, diverged.error.code, bsky.writes.length], ['held', 'reply_target_not_found', 2])
+  bsky.changeTarget(undefined)
+  const recovered = await agent('inbox.reply', remoteReply)
+  assert.equal(recovered.state, 'posted')
+  assert.deepEqual(bsky.writes.at(-1).value.reply, { root: reference(root), parent: reference(remote) })
+  assert.equal(bsky.writes.length, 3)
 })

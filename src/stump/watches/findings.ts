@@ -71,8 +71,8 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   }
   const items = []
   for (const { row, finding, ranked } of page) {
-    const where = watch.sources.some(source => source.hn_story_id) ? { routes: ['dismiss'], venue: null }
-      : finding ? routesFor(findVenue, finding) : { routes: [], venue: null }
+    const where = finding ? routesFor(findVenue, finding) : { routes: [], venue: null, refusal: null }
+    const showHn = watch.sources.some(source => source.hn_story_id)
     const details = ranked?.reasons ?? []
     items.push({
       id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text: row.text ?? '', author: row.author ?? '', points: row.points,
@@ -85,7 +85,7 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
       // A passing mention: its terms are only deep in a thread about something else.
       passing: ranked?.passing ?? false,
       excerpts: excerptsOf(row.text ?? '', terms),
-      routes: where.routes, venue: where.venue,
+      routes: showHn ? ['dismiss'] : where.routes, venue: showHn ? null : where.venue, refusal: where.refusal,
       backfill: row.backfill === 1,
       mentions: finding ? mentionsOf(finding, products) : [],
       transcript_url: finding?.transcript_url ?? null, transcript_match: finding?.transcript_match ?? null, thread_url: finding?.thread_url ?? null,

@@ -151,7 +151,7 @@ export async function record(args: Args, ctx: ActionContext) {
     ...entries,
     ...move(actor, row!, 'posted', late ? 'late_receipt' : 'posted', { url: postedUrl, ledger_id: ledgerId, confirmation: checked.confirmation, posted_at: postedAt,
       own_words: postedText === null || postedText === ownWords ? ownWords : null, attested_at: attested ? now : null, hold: late ? row!.hold : null },
-    { url: postedUrl, confirmation: checked.confirmation, network: checked.network, ledger_id: ledgerId }),
+    { url: postedUrl, confirmation: checked.confirmation, network: checked.network, ledger_id: ledgerId }, ledgerId),
     ...(story ? [showHnWatch(ctx.db, { id: checked.network_id!, title: story.title, productId: row!.product_id,
       personId: row!.person_id, handoffId: row!.id, ledgerId, now })] : []),
   ])
@@ -160,6 +160,10 @@ export async function record(args: Args, ctx: ActionContext) {
     if (current) {
       named(ctx, current)
       if (repeated(current, link) && ownWords === null) return answer(current, { repeated: true })
+    }
+    if (checked.network_id && await ctx.db.prepare("SELECT 1 FROM stump_ledger WHERE route='handed_off' AND network=? AND network_id=?")
+      .bind(checked.network, checked.network_id).first()) {
+      refuse('link_conflict', { handoff_id: row!.id, reason: 'This publication already has a hand-off receipt.' })
     }
     refuse('revision_conflict', { handoff_id: row!.id })
   }

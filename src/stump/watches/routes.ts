@@ -1,46 +1,29 @@
 import { canonicalUrl, isRedditHost, parseHttpUrl, type Finding } from '../lib/discovery/index.ts'
 import { normalizeVenueUrl } from '../lib/imports/index.ts'
+import type { VenueRow as StoredVenue } from '../venues/model.ts'
+import { routesFor as venueRoutes } from '../venues/rules.ts'
 
 export type Route = 'publish' | 'handoff_draft' | 'handoff_brief' | 'dismiss'
-export interface FindingRoutes { routes: Route[]; venue: { id: string; name: string } | null }
-
-export interface VenueRow { id: string; name: string; url: string | null; url_key: string | null; status: string; rules: string }
-/** A venue rule as the venues area stores it (STUMP-VENUE-002): its value and the page and date it was read from. */
-interface Rule { value?: unknown; source_url?: string | null; read_at?: string | null }
-
-const ruleOf = (rules: Record<string, unknown>, key: string): Rule | null => { const rule = rules[key]; return rule && typeof rule === 'object' ? rule as Rule : null }
-const says = (rule: Rule | null, ...values: string[]) => rule !== null && values.includes(String(rule.value))
-
-/**
- * The routes a venue's rules open, read as the venues area reads them (D-3, STUMP-VENUE-002.1, .2):
- * publish needs a rule that lets software post from the company's account; a hand-off with a draft
- * is open unless a rule bans AI-written text; a banned self-promotion rule
- * closes both. Each rule decides by its value, sourced or not. A hand-off with a brief and facts is always open.
- */
-export function venueRoutes(rulesJson: string): Route[] {
-  const rules = JSON.parse(rulesJson) as Record<string, unknown>
-  const posting = ruleOf(rules, 'posting'), ai = ruleOf(rules, 'ai_text')
-  if (says(ruleOf(rules, 'self_promotion'), 'banned')) return ['handoff_brief']
-  return [
-    ...(says(posting, 'api', 'company_account') ? ['publish' as const] : []),
-    ...(says(ai, 'banned') ? [] : ['handoff_draft' as const]),
-    'handoff_brief',
-  ]
+export interface FindingRoutes {
+  routes: Route[]
+  venue: { id: string; name: string } | null
+  refusal: { reason: string; source_url: string | null } | null
 }
 
-/**
- * The routes a finding may take, computed from the rules of the venue it lives in (D-3, STUMP-VENUE-002.6)
- * and from nothing the finding says (D-7). A finding in no recorded venue gets a hand-off with a brief.
- * Stump has no write door to Hacker News and never generates HN comment text, so an HN finding offers
- * only the hand-off with a brief, whatever its venue records (STUMP-WATCH-001.3).
- * Every finding can also be dismissed.
- */
+export type VenueRow = Pick<StoredVenue, 'id' | 'name' | 'url' | 'url_key' | 'status' | 'archived' | 'rules'>
+
+/** A finding can only offer routes allowed by its source and the recorded venue. */
 export function routesFor(findVenue: ReturnType<typeof venueFinder>, finding: FindingAddress): FindingRoutes {
   const venue = findVenue(finding)
-  const routesAtVenue: Route[] = venue && finding.source !== 'hn' ? venueRoutes(venue.rules) : ['handoff_brief']
-  const open = finding.source === 'discourse' ? routesAtVenue.filter(route => route !== 'publish') : routesAtVenue
-  const routes: Route[] = [...open, 'dismiss']
-  return { routes, venue: venue ? { id: venue.id, name: venue.name } : null }
+  if (!venue) return { routes: ['handoff_brief', 'dismiss'], venue: null, refusal: null }
+  const available = venueRoutes(venue)
+  const ban = available.reasons.find(reason => reason.rule === 'self_promotion' && !reason.open)
+  const routes = available.routes.filter(route => {
+    if (finding.source === 'hn') return route === 'handoff_brief'
+    return finding.source !== 'discourse' || route !== 'publish'
+  })
+  return { routes: [...routes, 'dismiss'], venue: { id: venue.id, name: venue.name },
+    refusal: ban ? { reason: ban.because, source_url: ban.source_url ?? null } : null }
 }
 
 type FindingAddress = Pick<Finding, 'source_ref' | 'url'> & { source: Finding['source'] | 'brand24' }
@@ -88,5 +71,5 @@ export function venueFinder(venues: readonly VenueRow[]) {
 
 /** The venues a finding can live in: every one not archived or excluded, in priority order. */
 export async function loadVenues(db: D1Database): Promise<VenueRow[]> {
-  return (await db.prepare("SELECT id,name,url,url_key,status,rules FROM stump_venues WHERE archived=0 AND status<>'excluded' ORDER BY priority IS NULL,priority DESC,name,id").all<VenueRow>()).results
+  return (await db.prepare("SELECT id,name,url,url_key,status,archived,rules FROM stump_venues WHERE archived=0 AND status<>'excluded' ORDER BY priority IS NULL,priority DESC,name,id").all<VenueRow>()).results
 }

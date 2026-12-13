@@ -61,12 +61,13 @@ export function history(actor: Actor, handoffId: string, action: string, from: H
  * that state and revision so a move made meanwhile wins. Extra columns are set
  * in the same write.
  */
-export function move(actor: Actor, row: Pick<HandoffRow, 'id' | 'state' | 'revision'>, to: HandoffState, action: string, set: Record<string, unknown> = {}, detail: Record<string, unknown> = {}): D1PreparedStatement[] {
+export function move(actor: Actor, row: Pick<HandoffRow, 'id' | 'state' | 'revision'>, to: HandoffState, action: string, set: Record<string, unknown> = {}, detail: Record<string, unknown> = {}, receiptId?: string): D1PreparedStatement[] {
   const columns = Object.keys(set)
   if (columns.some(column => !/^[a-z_]+$/.test(column))) throw new Error('Invalid hand-off column')
+  const receipt = receiptId ? ' AND EXISTS (SELECT 1 FROM stump_ledger WHERE id=? AND handoff_id=stump_handoffs.id)' : ''
   const assignments = ['state=?', 'revision=revision+1', 'updated_at=?', ...columns.map(column => `${column}=?`)].join(',')
   return [
-    actor.db.prepare(`UPDATE stump_handoffs SET ${assignments} WHERE id=? AND state=? AND revision=?`).bind(to, actor.now(), ...columns.map(column => set[column]), row.id, row.state, row.revision),
+    actor.db.prepare(`UPDATE stump_handoffs SET ${assignments} WHERE id=? AND state=? AND revision=?${receipt}`).bind(to, actor.now(), ...columns.map(column => set[column]), row.id, row.state, row.revision, ...(receiptId ? [receiptId] : [])),
     actor.db.prepare(`INSERT INTO stump_handoff_history(id,handoff_id,action,from_state,to_state,person_id,agent_id,detail,at) SELECT ?,?,?,?,?,?,?,?,? WHERE changes()=1`)
       .bind(crypto.randomUUID(), row.id, action, row.state, to, actor.person?.id ?? null, actor.agent?.id ?? null, JSON.stringify(detail), actor.now()),
   ]

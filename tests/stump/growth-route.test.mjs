@@ -28,12 +28,13 @@ const agentResult = answer => {
 async function connectedAccount(app, installationKey, id, name, at) {
   const source = await readFile(new URL('../../src/stump/accounts/seal.ts', import.meta.url), 'utf8')
   const { seal } = await import('data:text/javascript;base64,' + Buffer.from(stripTypeScriptTypes(source, { mode: 'transform' })).toString('base64'))
+  const did = id === ID ? DID : 'did:plc:syntheticunrelated'
   const credentials = await seal({ INSTALLATION_KEY: installationKey }, `account:${id}`, {
-    network: 'bluesky', pds_url: PDS, auth: { kind: 'password', did: DID, handle: name, accessJwt: 'synthetic-growth-access',
+    network: 'bluesky', pds_url: PDS, auth: { kind: 'password', did, handle: name, accessJwt: 'synthetic-growth-access',
       refreshJwt: 'synthetic-growth-refresh', passwordKind: 'app', accessExpiresAtMs: null, refreshExpiresAtMs: null },
   })
-  await app.db.prepare(`INSERT INTO stump_accounts(id,network,handle,owner_kind,state,credentials,created_at,updated_at)
-    VALUES(?,'bluesky',?,'company','connected',?,?,?)`).bind(id, name, credentials, at, at).run()
+  await app.db.prepare(`INSERT INTO stump_accounts(id,network,handle,owner_kind,state,credentials,network_user_id,created_at,updated_at)
+    VALUES(?,'bluesky',?,'company','connected',?,?,?,?)`).bind(id, name, credentials, did, at, at).run()
 }
 
 test('an eligible exact delivery publishes through the connected account and reads back; forbidden and reserved acts take their own routes', async t => {
@@ -104,6 +105,12 @@ test('an eligible exact delivery publishes through the connected account and rea
   const outsideDay = await action(PREPARE, { ...route, due_at: iso(due + DAY) })
   assert.deepEqual([outsideDay.body.code, outsideDay.body.rule, outsideDay.body.source_url], ['venue_rule', 'self_promotion', RULES])
   const scheduled = { action: 'schedule', item_id: draft.id, account_id: ID, at: iso(due) }
+  const publish = { action: 'publish', item_id: draft.id, account_id: ID }
+  assert.equal((await action(SCHEDULE, { ...publish, account_id: 'unrelated-account' })).body.code, 'route_unavailable')
+  await setRules(connected.id, { posting: { value: 'api' } })
+  assert.equal((await agent(SCHEDULE, publish)).error?.code, 'route_unavailable')
+  await setRules(connected.id, { posting: sourced('api') })
+  assert.equal(posts.size, 0)
   const outsideSchedule = await action(SCHEDULE, { ...scheduled, at: iso(due + DAY) })
   assert.deepEqual([outsideSchedule.body.code, outsideSchedule.body.rule], ['venue_rule', 'self_promotion'])
   const decision = await action(PREPARE, route)
@@ -191,16 +198,25 @@ test('an eligible exact delivery publishes through the connected account and rea
   assert.deepEqual(await counts(), { items: hnCount.items, handoffs: hnCount.handoffs + 2 })
   assert.equal(seen.length, requests)
 
-  const verify = url => agent('stump.handoffs.check_link', { action: 'record', handoff_id: reply.id, url })
+  const parallelBrief = agentResult(await agent(PREPARE, { ...replyArgs, due_at: iso(due + DAY) }))
+  assert.notEqual(parallelBrief.id, reply.id)
+  const verify = (url, handoff_id = reply.id) => agent('stump.handoffs.check_link', { action: 'record', handoff_id, url })
   const replyUrl = HN + '/item?id=72002'
   const memberText = 'The release notes have the details.'
   hnPosts.set('/api/v1/items/72002', { id: 72002, type: 'comment', parent_id: 72001, author: 'someOtherAuthor', text: memberText })
   assert.equal((await verify(replyUrl)).error.code, 'author_mismatch')
   hnPosts.get('/api/v1/items/72002').author = 'syntheticHnAuthor'
-  const recorded = agentResult(await verify(replyUrl))
+  const ids = [reply.id, parallelBrief.id]
+  const competing = await Promise.all(ids.map(id => verify(replyUrl, id)))
+  const winner = competing.findIndex(call => !call.error)
+  assert.notEqual(winner, -1, JSON.stringify(competing.map(call => call.error)))
+  assert.equal(competing[1 - winner].error?.code, 'link_conflict')
+  const recorded = agentResult(competing[winner])
   assert.deepEqual([recorded.url, recorded.confirmation, recorded.state], [replyUrl, 'network', 'posted'])
   const ledger = await act('stump.ledger.search', { action: 'get', entry_id: recorded.ledger_id })
   assert.deepEqual([ledger.text, ledger.person_id, ledger.venue_id, ledger.route], [memberText, owner.id, hackerNews.id, 'handed_off'])
-  assert.equal(agentResult(await verify(replyUrl)).repeated, true)
-  assert.deepEqual(seen.slice(requests), Array.from({ length: 2 }, () => ['GET', 'https://hn.algolia.com', '/api/v1/items/72002']))
+  assert.equal(agentResult(await verify(replyUrl, ids[winner])).repeated, true)
+  const receipts = (await act('stump.ledger.search', { action: 'search', network: 'hn' })).items
+  assert.deepEqual(receipts.map(entry => entry.id), [recorded.ledger_id])
+  assert.deepEqual(seen.slice(requests), Array.from({ length: 3 }, () => ['GET', 'https://hn.algolia.com', '/api/v1/items/72002']))
 })

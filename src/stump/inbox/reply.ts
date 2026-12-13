@@ -19,6 +19,7 @@ import { quoteXPost } from '../lib/x/index.ts'
 import { readPerson } from '../people/store.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from '../publish/rules.ts'
+import type { BlueskyReplyTarget } from '../publish/types.ts'
 import { blockingFlags, commit, earlierReply, mover, prepare, sendNow } from '../publish/schedule.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, rulesOf } from '../venues/model.ts'
@@ -189,9 +190,10 @@ export async function runReply(ctx: ActionContext, args: Args) {
     if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
   }
   const base = { format: 'reply', account_id: account.id, person_id: plan.speaker, reply_to: { url: inbox.url } }
-  let itemId: string, revision: number | undefined
+  let itemId: string, revision: number | undefined, blueskyReply: BlueskyReplyTarget | undefined
   if (plan.source) {
-    const restricted = await blueskyReplyAvailability(ctx, plan.source, inbox)
+    const { restricted, target } = await blueskyReplyAvailability(ctx, plan.source, inbox)
+    blueskyReply = target
     if (restricted) await refuseAct(ctx, REPLY_TOOL, 'reply', { rule: 'D-4', source: 'https://docs.bsky.app/docs/lexicons/app-bsky-feed#appbskyfeedthreadgate' },
       { inbox_item_id: inbox.id, reason: 'Bluesky limits replies in this thread.', person_id: plan.speaker },
       { person: (await readPerson(ctx.db, plan.speaker))?.display_name ?? null,
@@ -239,7 +241,7 @@ export async function runReply(ctx: ActionContext, args: Args) {
   }
   const sendable = await prepare(ctx, 'reply', { item_id: itemId, account_id: account.id }, { now: true })
   if (revision !== undefined && sendable.item.revision !== revision) refuse('revision_conflict', { item_id: itemId, current_revision: sendable.item.revision })
-  await commit(ctx, sendable)
+  await commit(ctx, sendable, { blueskyReply })
   const sent = await sendNow(ctx, itemId, 'scheduled')
   return answer(ctx, plan, itemId, { outcome: sent.outcome })
 }

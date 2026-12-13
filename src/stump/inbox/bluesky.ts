@@ -2,7 +2,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import type { AccountRow } from '../accounts/store.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
-import { parseAtUri, parsePostValue, webUrlFor } from '../lib/bluesky/post.ts'
+import { isRecordCid, parseAtUri, parsePostValue, webUrlFor } from '../lib/bluesky/post.ts'
 import { rateLimitRetryAt } from '../lib/discovery/http.ts'
 import { publicFetch } from '../net/fetch.ts'
 import { engagementOf } from './engagement.ts'
@@ -41,7 +41,7 @@ function view(node: ThreadView | undefined) {
   const post = node?.$type === THREAD ? node.post : undefined
   const at = typeof post?.uri === 'string' ? parseAtUri(post.uri) : null
   if (!post || !at || !at.repo.startsWith('did:') || at.collection !== POST || at.repo !== post.author?.did
-    || typeof post.author.handle !== 'string' || typeof post.cid !== 'string' || !post.cid) return null
+    || typeof post.author.handle !== 'string' || typeof post.cid !== 'string' || !isRecordCid(post.cid)) return null
   const record = parsePostValue(post.record)
   return record ? { post, at, record, url: webUrlFor(at.repo, at.rkey) } : null
 }
@@ -86,11 +86,15 @@ function readRefusal(error: { status: number | null; retry_at: number | null }):
 export async function blueskyReplyAvailability(ctx: ActionContext, source: OwnPost, inbox: InboxRow) {
   const read = await directReplies(ctx, source)
   if (read.error) readRefusal(read.error)
-  const reply = read.replies.find(({ post }) => post.uri === inbox.network_id && post.author.did === inbox.author_id)
+  const reply = read.replies.find(({ post, record }) => post.uri === inbox.network_id && post.author.did === inbox.author_id
+    && record.reply?.root.uri === inbox.conversation_id)
   if (!reply) refuse('reply_target_not_found', { inbox_item_id: inbox.id, entry_id: source.id, reason: 'Bluesky no longer shows this reply in the thread.' })
   const erased = await erasedAuthors(ctx.db, 'bluesky', [reply.post.author.did, reply.post.author.handle])
   if (erased.size) refuse('not_found', { inbox_item_id: inbox.id })
-  return read.restricted || reply.post.viewer?.replyDisabled === true
+  return {
+    restricted: read.restricted || reply.post.viewer?.replyDisabled === true,
+    target: { root: reply.record.reply!.root, parent: { uri: reply.post.uri, cid: reply.post.cid } },
+  }
 }
 
 export async function pollBlueskyReplies(ctx: ActionContext, account: AccountRow, entryId: string) {

@@ -236,7 +236,7 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
   const source = KINDS[finding.source] ?? finding.source
   const date = finding.source === 'brand24' ? finding.published_at?.slice(0, 10) : ago(finding.published_at)
   const isDiscoursePost = finding.source === 'discourse' && finding.kind === 'post'
-  const openLabel = showHn ? 'Reply on Hacker News ↗' : isDiscoursePost ? 'Open post ↗' : 'Open thread ↗'
+  const openLabel = showHn && !finding.refusal ? 'Reply on Hacker News ↗' : isDiscoursePost ? 'Open post ↗' : 'Open thread ↗'
   // A row past the first reads as a title, one meta line and its first chip (H16); the thread opens from its ⋯ menu.
   const shown = focal ? chips : adjustment
     ? [{ label: adjustment.points > 0 ? 'raised by team feedback' : 'lowered by team feedback', title: adjustment.label }]
@@ -267,6 +267,8 @@ function Finding({ finding, rank, more: inThread, watch, focal, act, may, contex
       </details> : null}
       {/* Opened, a finding shows what it says where it matched, so it can be judged here before leaving for the thread. */}
       {focal && finding.excerpts.length ? <div className="st-finding-quote" aria-label="Where it matched">{finding.excerpts.map((passage, index) => <p key={index}>{passage}</p>)}</div> : null}
+      {focal && finding.refusal ? <p className="st-meta">{finding.refusal.reason}{finding.refusal.source_url
+        ? <> <a href={finding.refusal.source_url} target="_blank" rel="noopener noreferrer">Read the rule</a></> : null}</p> : null}
       {focal ? <div className="st-finding-actions">
         {job && !working ? <button type="button" className="st-button primary" onClick={() => setWorking(true)}>{JOB_WORDS[job]} <Icon name="arrowRight" /></button> : null}
         {/* A hand-off goes to a member of a venue: with no venue recorded for this thread's site, the way there is to add it. */}

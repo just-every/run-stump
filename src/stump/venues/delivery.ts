@@ -4,6 +4,7 @@ import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { checkDraft, type Brand } from '../drafting/check.ts'
 import { draftOf } from '../drafting/items.ts'
 import type { StumpPerson } from '../people/store.ts'
+import { parseHttpUrl } from '../lib/discovery/url.ts'
 import type { FullItemRow } from '../publish/items.ts'
 import { EDITORS } from '../people/roles.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
@@ -13,6 +14,7 @@ import { holdFor, routesFor } from './rules.ts'
 import { usage } from './limits.ts'
 
 export type DeliveryFormat = 'post' | 'reply' | 'thread'
+type Destination = { format: DeliveryFormat | 'pitch'; target: URL | null }
 export interface Delivery {
   format: DeliveryFormat
   target: URL | null
@@ -37,16 +39,19 @@ function venueNetwork(venue: VenueRow) {
 }
 
 /** An API grant is usable only for the account and destination it can actually reach. */
-function matches(venue: VenueRow, delivery: Delivery, account: AccountRow) {
-  if (account.network !== venueNetwork(venue) || !venue.url || delivery.item?.network && delivery.item.network !== account.network) return false
+function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
+  if (account.network !== venueNetwork(venue) || !venue.url) return false
   const home = new URL(venue.url)
-  if (delivery.format === 'reply' && delivery.target) {
-    if (account.network === 'bluesky') return /^\/profile\/[^/]+\/post\/[\w.:-]+\/?$/.test(delivery.target.pathname)
+  if (delivery.format === 'reply' && delivery.target && account.network !== 'bluesky') {
     if (account.network === 'x') return /^\/[^/]+\/status(?:es)?\/\d{1,19}\/?$/.test(delivery.target.pathname)
     if (account.network === 'mastodon') return /\/\d+\/?$/.test(delivery.target.pathname)
     return false
   }
-  if (delivery.target) return false
+  if (delivery.target) {
+    if (account.network !== 'bluesky' || delivery.format !== 'reply' || delivery.target.origin !== 'https://bsky.app'
+      || !/^\/profile\/[^/]+\/post\/[\w.:-]+\/?$/.test(delivery.target.pathname)) return false
+    if (/^\/profile\/[^/]+\/post\//.test(home.pathname)) return home.pathname === delivery.target.pathname
+  }
   const details = JSON.parse(venue.details) as { handle?: string | null }
   const path = home.pathname.replace(/\/+$/, '')
   if (account.network === 'mastodon' && (!account.instance || home.origin !== new URL(account.instance).origin)) return false
@@ -57,7 +62,26 @@ function matches(venue: VenueRow, delivery: Delivery, account: AccountRow) {
   const sameHandle = (recorded: string) => handle(recorded) === own
     || account.network === 'mastodon' && handle(recorded) === own.split('@')[0]
   if (details.handle && !sameHandle(details.handle)) return false
+  if (account.network === 'bluesky' && !account.network_user_id) return false
   return profile ? sameHandle(profile) || profile === account.network_user_id : !path
+}
+
+export function connectedPostingIssue(venue: VenueRow, delivery: Destination, account: AccountRow) {
+  const posting = routesFor(venue).reasons.find(reason => reason.route === 'publish')!
+  if (!posting.open) return { rule: posting.rule, reason: posting.because, source_url: posting.source_url ?? null }
+  const grant = rulesOf(venue).posting
+  if (!grant?.sourced || !grant.source_url || !grant.read_at) {
+    return { rule: 'posting', reason: 'Record the source and read date for connected posting.', source_url: posting.source_url ?? null }
+  }
+  if (!matches(venue, delivery, account)) {
+    return { rule: 'posting', reason: 'Choose a connected account with access to publish this format to the exact destination.', source_url: posting.source_url ?? null }
+  }
+  return null
+}
+
+export function blueskyVenueIssue(venue: VenueRow, row: { format: Destination['format']; reply_to: string | null }, account: AccountRow) {
+  const url = row.reply_to ? (JSON.parse(row.reply_to) as { url: string }).url : null
+  return connectedPostingIssue(venue, { format: row.format, target: url ? parseHttpUrl(url) : null }, account)
 }
 
 export interface ReservedStep { step: string; reason: string; rule: string; source_url: string | null; read_at: string | null }
@@ -99,7 +123,7 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   if (accountId && !wanted) refuse('not_found', { account_id: accountId })
   const accounts = wanted ? [wanted] : network ? (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='connected' ORDER BY id")
     .bind(network).all<AccountRow>()).results : []
-  const candidates = accounts.filter(candidate => candidate.state === 'connected' && candidate.credentials && matches(venue, delivery, candidate)
+  const candidates = accounts.filter(candidate => candidate.state === 'connected' && candidate.credentials && (!delivery.item?.network || delivery.item.network === candidate.network) && matches(venue, delivery, candidate)
     && EDITORS.includes(ctx.person.role)
     && (candidate.owner_kind === 'company' || candidate.owner_person_id === ctx.person.id && candidate.owner_person_id === delivery.person.id))
   const account = candidates.find(candidate => !ctx.agent || !agentRuleBroken(candidate))
@@ -131,7 +155,8 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   const capacity = await usage(ctx.db, venue, delivery.at, delivery.item?.id)
   if (!capacity.open) refuse('shared_limit', { venue_id: venue.id, account_id: account.id, rule: 'shared_limit', next_open_at: capacity.next_open_at })
   // The schedule action still checks the draft, authority, sign-off, Pause and provider requirements.
-  if (!rules.posting?.sourced) refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, rule: 'posting', reason: 'Record the source and read date for connected posting.' })
+  const issue = connectedPostingIssue(venue, delivery, account)
+  if (issue) refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, ...issue })
   refuse('route_publish', { venue_id: venue.id, venue: venue.name, route: 'publish', rule: 'posting', reason: posting.because,
     source_url: posting.source_url, read_at: posting.read_at, account_id: account.id, item_id: delivery.item?.id ?? null,
     format: delivery.format, target_url: target ?? venue.url, at: new Date(delivery.at).toISOString(),

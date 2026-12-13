@@ -68,7 +68,7 @@ function provider() {
         if (state.onRead) await state.onRead()
         if (state.read === 'redirect') return Response.redirect(REDIRECT, 302)
         const stored = state.records.get(key)
-        if (!stored || state.read === 'missing') return rpcError(404, 'RecordNotFound', 'The record is unavailable.')
+        if (!stored || state.read === 'missing' || (state.read === 'missing-created' && state.creates.at(-1)?.rkey === key)) return rpcError(404, 'RecordNotFound', 'The record is unavailable.')
         if (state.read === 'wrong-uri') return Response.json({ ...stored, uri: stored.uri.replace(DID, 'did:plc:syntheticdifferentaccount') })
         if (state.read === 'wrong-content') return Response.json({ ...stored, value: { ...stored.value, createdAt: '2020-01-01T00:00:00.000Z' } })
         return Response.json(stored)
@@ -225,8 +225,13 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   assert.deepEqual(state.unexpected, [])
   const recoverable = await draft('Synthetic note for the evening availability calendar.')
   state.send = 'lost'
-  const recovered = await publish(recoverable.id)
+  const publishOnce = { action: 'publish', item_id: recoverable.id, idempotency_key: 'synthetic-recovered-publish' }
+  const recovered = await result(SCHEDULE, publishOnce)
   assert.equal(recovered.outcome, 'posted')
+  assert.deepEqual(await result(SCHEDULE, publishOnce), recovered)
+  await policy('external')
+  assert.equal((await act(SCHEDULE, publishOnce)).error?.code, 'policy_blocked')
+  await policy()
   const recoveredKey = state.creates.at(-1).rkey
   assert.equal(state.creates.filter(create => create.rkey === recoveredKey).length, 1)
   assert.ok(state.reads.filter(read => read.key === recoveredKey).length >= 1)
@@ -254,5 +259,30 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   assert.equal(resumed.outcome, 'posted')
   assert.equal(resumed.item.hold, null)
   assert.equal(state.records.size, 4)
+
+  const reply = await result(DRAFTS, { action: 'create', format: 'reply', network: 'bluesky', account_id: account.id,
+    reply_to: { url: final.url }, text: 'The preview is included in the export.' })
+  state.send = 'lost'
+  state.read = 'missing-created'
+  const createsBeforeReply = state.creates.length
+  const unconfirmed = await publish(reply.id)
+  assert.equal(unconfirmed.outcome, 'uncertain')
+  const landed = state.creates.at(-1)
+  assert.equal(landed.record.reply.parent.uri, final.network_id)
+  assert.equal(state.records.has(landed.rkey), true)
+  const verifyReply = { action: 'resolve', decision: 'posted', item_id: reply.id }
+  state.read = 'ok'
+  assert.equal((await act(SCHEDULE, { ...verifyReply, url: final.url })).error?.code, 'not_found_at_network')
+  assert.equal((await act(SCHEDULE, { ...verifyReply, decision: 'retry' })).error?.code, 'outcome_unconfirmed')
+  assert.equal((await act(SCHEDULE, { ...verifyReply, decision: 'not_posted' })).error?.code, 'outcome_unconfirmed')
+  assert.equal((await current(reply.id)).state, 'uncertain')
+  const verifiedReply = (await result(SCHEDULE, verifyReply)).item
+  assert.equal(verifiedReply.network_id, address(landed.rkey))
+  assert.equal(state.creates.length, createsBeforeReply + 1)
+  assert.deepEqual([...state.records.values()].filter(record => record.value.reply?.parent.uri === final.network_id).map(record => record.uri),
+    [verifiedReply.network_id])
+  const receipts = (await person('stump.ledger.search', { action: 'search', network: 'bluesky' })).items
+  assert.deepEqual(receipts.filter(entry => entry.utm_content === reply.id).map(entry => [entry.confirmation, entry.network_id]),
+    [['network', verifiedReply.network_id]])
   assert.ok(state.reads.every(read => read.repo === DID && read.collection === COLLECTION && read.authorization === null))
 })

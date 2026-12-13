@@ -43,7 +43,7 @@ export interface StumpAction {
   /** True when the action changes nothing. */
   read?: boolean
   /** The classes and facts of this exact call, computed from records, never from text in the arguments (D-7). */
-  classify(args: Args, ctx: ActionContext): ClassAndFacts[] | Promise<ClassAndFacts[]>
+  classify(args: Args, ctx: ActionContext, completed?: readonly ClassAndFacts[]): ClassAndFacts[] | Promise<ClassAndFacts[]>
   /** What an approver sees: target, recipients, amount, role or items. */
   summary?(args: Args, ctx: ActionContext): ApprovalSummary | Promise<ApprovalSummary>
   /** Access and security actions: whose authority changes and whether it widens. */

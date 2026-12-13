@@ -39,6 +39,7 @@ export interface FindingView {
   /** Short passages of its text around the terms it matched (or its opening, when only the title matched). */
   excerpts: string[]
   reason_details: Array<{ factor: string; label: string; points: number; max: number }>
+  refusal: { reason: string; source_url: string | null } | null
   routes: Array<'publish' | 'handoff_draft' | 'handoff_brief' | 'dismiss'>; venue: { id: string; name: string } | null
   transcript_match: { terms: string[]; excerpts: string[] } | null
   backfill: boolean; mentions: Array<{ kind: 'product' | 'competitor'; product: string; matched: string }>

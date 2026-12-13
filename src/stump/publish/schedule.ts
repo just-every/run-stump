@@ -10,16 +10,17 @@ import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
 import { requireSignoff, SIGNOFF_PENDING } from '../signoff/store.ts'
+import { blueskyVenueIssue } from '../venues/delivery.ts'
 import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
-import { inspectBlueskyPost, isBlueskyPost } from './bluesky.ts'
+import { inspectBlueskyRecord, isSingleBlueskyRecord } from './bluesky.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
 import { partStatement, textsOf } from './parts.ts'
 import { afterPosted, blockingFlags, claim, deliver, holdOwner, sendable } from './tick.ts'
 import { parseAt, validZone } from './time.ts'
-import type { DueItem } from './types.ts'
+import type { BlueskyReplyTarget, DueItem } from './types.ts'
 
 // Scheduling and delivery truth (STUMP-PUBLISH-006, STUMP-DRAFT-010). Every
 // door schedules through prepare(): the same checks, in the same order, before
@@ -129,8 +130,13 @@ async function checkedFor(ctx: ActionContext, row: FullItemRow, account: Account
   return { flags: JSON.stringify(check.flags), claims_used: JSON.stringify(check.claims_used) }
 }
 
-async function availableVenue(ctx: ActionContext, row: FullItemRow, at: number) {
+async function availableVenue(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number) {
   const venue = await readVenue(ctx.db, row.venue_id)
+  if (row.venue_id && account.network === 'bluesky') {
+    if (!venue) refuse('not_found', { venue_id: row.venue_id })
+    const issue = blueskyVenueIssue(venue, row, account)
+    if (issue) refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, ...issue })
+  }
   const hold = venue && await sharedLimitHold(ctx.db, venue, at, row.id)
   if (hold) refuse('shared_limit', hold)
   return venue
@@ -182,7 +188,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const at = options.now ? ctx.now() : typeof input.at === 'string' ? parseAt(input.at, zone) : null
   if (at === null) refuse('invalid_arguments', { field: 'at' })
   if (at < ctx.now() - 60_000) refuse('in_the_past', { at: new Date(at).toISOString() })
-  const venue = await availableVenue(ctx, row, at)
+  const venue = await availableVenue(ctx, row, account, at)
   const env = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
   // The network's own check needs the account open; an account that waits for its owner is checked when it is scheduled again.
   const problems = waiting ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
@@ -232,7 +238,7 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * Puts a checked item on the schedule: paused while a Pause covers its account. Only the
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
-export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string } = {}) {
+export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string; blueskyReply?: BlueskyReplyTarget } = {}) {
   const { item: row, account, venue } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
   const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
@@ -245,6 +251,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
     // The check for the account it now goes out on replaces the one made for another account.
+    ...(options.blueskyReply ? { reply_to: JSON.stringify({ ...plan.due.reply_to, bluesky: options.blueskyReply }) } : {}),
     ...(plan.checked ? { flags: plan.checked.flags, claims_used: plan.checked.claims_used } : {}),
     ...(ctx.approvers.length ? { approved_by: JSON.stringify(ctx.approvers) } : {}),
     ...(ctx.agent && !row.agent ? { agent: JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) } : {}),
@@ -273,7 +280,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     ])
   }
   if (!written[0]!.meta.changes) {
-    if (venue) await availableVenue(ctx, row, plan.at)
+    if (venue) await availableVenue(ctx, row, account, plan.at)
     const current = await readItem(ctx.db, row.id)
     if (current?.revision === row.revision) await requireSignoff(ctx.db, current, account.id)
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })
@@ -293,8 +300,8 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
 }
 
-/** A top-level Bluesky post can be settled from the provider record through either door. */
-async function settleBlueskyPost(ctx: ActionContext, row: FullItemRow, url: string | undefined) {
+/** A single Bluesky record can be settled from the provider record through either door. */
+async function settleBlueskyRecord(ctx: ActionContext, row: FullItemRow, url: string | undefined) {
   const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
   if (!account || account.network !== 'bluesky' || account.state !== 'connected') {
     refuse('account_not_connected', { account_id: row.account_id, reconnect_url: account?.reconnect_url ?? null })
@@ -308,7 +315,7 @@ async function settleBlueskyPost(ctx: ActionContext, row: FullItemRow, url: stri
   if (row.scheduled_at === null) refuse('not_found_at_network', { item_id: row.id, reason: 'This post has no scheduled Bluesky record address.' })
   const publish = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
   const hold = row.hold ? JSON.parse(row.hold) as { bluesky_attempt?: PostAttempt } : null
-  const back = await inspectBlueskyPost(await sendable(ctx.db, row, account), publish, hold?.bluesky_attempt, url, row.updated_at)
+  const back = await inspectBlueskyRecord(await sendable(ctx.db, row, account), publish, hold?.bluesky_attempt, url, row.updated_at)
   if (!back.ok) refuse('not_found_at_network', { item_id: row.id, network: 'bluesky', message: back.message })
   const now = ctx.now()
   const guard = { revision: row.revision, condition: {
@@ -343,9 +350,9 @@ async function settleBlueskyPost(ctx: ActionContext, row: FullItemRow, url: stri
 
 /** The owner's decision about an item whose outcome the network never confirmed (D-5). */
 export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, decision: 'posted' | 'not_posted' | 'retry', url: string | undefined) {
-  if (isBlueskyPost(row)) {
+  if (isSingleBlueskyRecord(row)) {
     if (decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
-    return settleBlueskyPost(ctx, row, url)
+    return settleBlueskyRecord(ctx, row, url)
   }
   const now = ctx.now()
   if (decision === 'posted') {

@@ -9,7 +9,7 @@ import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
 import { parse } from '../drafting/records.ts'
 import { moveItem, pauseFor } from '../items/state.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
-import { isBlueskyPost } from '../publish/bluesky.ts'
+import { isSingleBlueskyRecord } from '../publish/bluesky.ts'
 import { approvalLine } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
@@ -36,6 +36,13 @@ const summary = async (plans: Plan[], verb: string, includeSchedule = false) => 
 })
 /** The revision a call on one item names. */
 const itemRevision = async (args: Args, ctx: ActionContext) => (await item(ctx, args.item_id)).revision
+/** A replay reads the completed receipt through the current account authority. */
+async function mayReadPublication(ctx: ActionContext, row: FullItemRow, requested?: unknown) {
+  const id = typeof requested === 'string' ? requested : row.account_id
+  const account = id ? await readAccount(ctx.db, id) : null
+  if (!account) refuse('not_found', { account_id: id })
+  mayPublishTo(ctx, account, row)
+}
 /** The master's revision a schedule_master call names. */
 async function masterRevision(args: Args, ctx: ActionContext) {
   const row = await ctx.db.prepare('SELECT revision FROM stump_masters WHERE id=?').bind(String(args.master_id)).first<{ revision: number }>()
@@ -144,13 +151,17 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
 
 export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
-  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
+  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
   scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
   actions: {
     schedule: {
       roles: EDITORS,
       properties: { item_id: id, account_id: id, at, previous_at: at, time_zone: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['item_id', 'account_id', 'at'],
-      async classify(args, ctx) { return scheduleClasses([await prepare(ctx, 'schedule', args)]) },
+      async classify(args, ctx, completed) {
+        if (!completed) return scheduleClasses([await prepare(ctx, 'schedule', args)])
+        await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
+        return [...completed]
+      },
       async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) { return { item: await commit(ctx, await prepare(ctx, 'schedule', args)) } },
@@ -158,7 +169,11 @@ export const itemTools: StumpTool[] = [{
     publish: {
       roles: EDITORS,
       properties: { item_id: id, account_id: id }, required: ['item_id'],
-      async classify(args, ctx) { return scheduleClasses([await prepare(ctx, 'publish', args, { now: true })]) },
+      async classify(args, ctx, completed) {
+        if (!completed) return scheduleClasses([await prepare(ctx, 'publish', args, { now: true })])
+        await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
+        return [...completed]
+      },
       async summary(args, ctx) { return summary([await prepare(ctx, 'publish', args, { now: true })], 'Publish now') },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
@@ -198,14 +213,15 @@ export const itemTools: StumpTool[] = [{
     resolve: {
       roles: EDITORS,
       properties: { item_id: id, decision: { enum: ['posted', 'not_posted', 'retry'] }, url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['item_id', 'decision'],
-      async classify(args, ctx) {
+      async classify(args, ctx, completed) {
         const row = await item(ctx, args.item_id)
-        const bluesky = isBlueskyPost(row)
-        // The policy engine classifies an authorized replay before finding its original result.
-        const mayReplay = bluesky && row.state === 'posted' && args.decision === 'posted'
-        if (row.state !== 'uncertain' && !mayReplay) refuse('not_uncertain', { item_id: row.id, state: row.state })
+        if (!completed && row.state !== 'uncertain') refuse('not_uncertain', { item_id: row.id, state: row.state })
         await maySettle(ctx, row)
-        if (bluesky) {
+        if (completed) {
+          await mayReadPublication(ctx, row)
+          return [...completed]
+        }
+        if (isSingleBlueskyRecord(row)) {
           if (args.decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
           return [{ class: 'standard', facts: { measure: 1 } }]
         }
@@ -217,8 +233,8 @@ export const itemTools: StumpTool[] = [{
       },
       async summary(args, ctx) {
         const row = await item(ctx, args.item_id)
-        if (isBlueskyPost(row)) {
-          return { target: { id: row.id, name: 'Verify the scheduled Bluesky post' },
+        if (isSingleBlueskyRecord(row)) {
+          return { target: { id: row.id, name: 'Verify the scheduled Bluesky record' },
             items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`] }
         }
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary

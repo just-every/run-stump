@@ -1,7 +1,9 @@
 import type { AccountRow } from '../accounts/store.ts'
-import type { PostAttempt } from '../lib/bluesky/index.ts'
+import type { PostAttempt, StrongRef } from '../lib/bluesky/index.ts'
 import type { StumpEnv } from '../env.ts'
 import type { XPriceTable } from '../lib/x/index.ts'
+
+export interface BlueskyReplyTarget { root: StrongRef; parent: StrongRef }
 
 export interface Media { id: string; name: string; type: string; size: number; alt: string | null; bytes: Uint8Array }
 
@@ -15,7 +17,7 @@ export interface DueItem {
   revision: number
   text: string | null
   parts: string[] | null
-  reply_to: { url: string } | null
+  reply_to: { url: string; bluesky?: BlueskyReplyTarget } | null
   /** What the composer recorded beside the text: poll, content_warning, visibility, link. */
   options: ItemOptions
   scheduled_at: number
