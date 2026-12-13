@@ -393,7 +393,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "4fda8d9fc182e78602aca6fcb2c9dfc08ce1987613184f224dd52f9bd6352d76",
+      "sha256": "7a10e15abbdae744144890935350df927f0ef6ea7be69c67a8e301f3ffa856e3",
       "executable": false
     },
     "ADAPTING.md": {
@@ -425,7 +425,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "5006273c4ce42f849ff3ce2bf3acd331a534c1ecbb8dac1468d3525674db3b0b",
+      "sha256": "a8801d5e216c2d252a85cf03f56e45154730d52b89c48692d2c1760d86a08a5a",
       "executable": false
     },
     "deploy-demo.json": {
@@ -449,7 +449,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "ae862e77bb77f6b92dbc2cd670235ee26aabcddc5655d90a210d04c9d719e766",
+      "sha256": "c7ed032a54937e88da83a3f7204f758cecadeefc2684eabf141e97e133c3a217",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -4017,7 +4017,7 @@
       "executable": false
     },
     "src/stump/agent-door/index.ts": {
-      "sha256": "7ba82d00b75b683793c43511ce8c360043fcf59e81eefecbd3522b2e9a8efe0c",
+      "sha256": "7b264555986964ccc90db3bcf169e5db3e8516d7547fa60371cfcd44ed9784cc",
       "executable": false
     },
     "src/stump/agent-door/overview.ts": {
@@ -5109,7 +5109,7 @@
       "executable": false
     },
     "src/stump/today/sections.ts": {
-      "sha256": "458f66df9a712e3c891744f50dbf8553f7267f8fc246ebcd7ca87ff2f057609d",
+      "sha256": "75e0e48e34ead08c4e182b96be9d6bb8f6436a7a6be42e41eb8d54cbf25aaaeb",
       "executable": false
     },
     "src/stump/today/TodayPage.tsx": {

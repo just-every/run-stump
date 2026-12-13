@@ -103,7 +103,13 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.venues.members` | `add` (venue_id, person_id, handle), `list`, `eligibility` (venue_id, person_id), `apply` (venue_id, handle), `approve_application` (application_id) |
 | `stump.watches.manage` | `create` (name; optional category, interval_minutes), `get` (watch_id), `list` (optional q), `export_csv` (optional q), `poll` (watch_id), `update` (watch_id; optional category, interval_minutes), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |
 
-A first draft, for example: `stump.drafts.write` with `{"action": "create", "format": "post", "text": "…", "idempotency_key": "…"}`. Its answer carries the draft's id and its `check`: `passed` is true only when every claim in it is matched and nothing stops it, and each flag says whether it is `blocking`. The draft is listed in **Compose** under **Drafts**, as "<agent> for <person>", and on **Today** under **Held** as "Drafted by <agent> · waiting for you", for a person to open and review. `stump.team.manage` `list` gives the team's person ids, for a draft that speaks for someone else.
+## Publish and follow up
+
+1. Read a release from a connected changelog or gather facts for a relevant conversation. Check the venue’s rules for the exact account, format, target and act.
+2. Use `stump.drafts.write` and `stump.drafts.check` to prepare the revision. A passing check means its claims and other checks allow the revision to proceed. Compose shows the draft and its attribution.
+3. Publish or schedule through `stump.items.schedule` when the route and company policy permit it. Read the ledger and check replies in the connected inbox. Respond through `stump.inbox.reply` when permitted.
+4. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
+5. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
 
 ## One door, one set of rules
 

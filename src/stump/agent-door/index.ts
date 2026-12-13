@@ -58,7 +58,7 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
 }
 
 /** What a company's agent reads first: what Stump is for, the routine work it does here, where that work waits, and the guide. */
-const INSTRUCTIONS = `the company's earned channels: its posts on Bluesky, Mastodon, X and LinkedIn, the communities and press worth showing up in, and the mentions that come back. Routine work: each week draft a post from what the company shipped (stump.drafts.write from_source with a release from a connected changelog feed, or create with your own text), check it (stump.drafts.check), and leave it as a draft. Drafts wait for the owner in Stump's Compose and on Today; scheduling or publishing is the owner's call under the company policy. Read results with stump.results.read and stump.mentions.report. Guide: ${docsUrl('agents')}.`
+const INSTRUCTIONS = `the company's earned channels: its posts, the places worth showing up in, and the replies that come back. Start from a connected changelog or a sourced opportunity. Check the exact venue, account and act, draft with stump.drafts.write and check it with stump.drafts.check. Use stump.items.schedule to deliver an eligible post under the company's policy and Pause. Read back the result, check the inbox and answer relevant replies when permitted. For an uncertain send, reconcile existing delivery evidence first. If the venue or provider reserves a permitted step for a person, give the named person that step and its source, then verify and continue. Where the author must write their own words, prepare facts only. Skip forbidden promotion. Guide: ${docsUrl('agents')}.`
 
 export function stumpAgentDoor(original: StumpEnv) {
   const env = runtimeBindings(original)

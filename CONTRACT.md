@@ -1,6 +1,6 @@
 # Stump target product contract
 
-Stump is the earned-channels desk a small US software company runs instead of Hootsuite, Sprout Social or Buffer for publishing and Brand24 or Common Room for listening. It keeps a register of every community, newsletter, podcast, directory, publication and journalist worth showing up for, with each venue's rules. It holds the company's voice, facts and claims, and drafts posts, threads, replies, articles and pitches in a real person's voice. It publishes to the company's own accounts on X, Mastodon, Bluesky, LinkedIn, Threads, Instagram, Facebook, YouTube, TikTok, Pinterest and Google Business Profile, and hands every post a venue keeps for its members to the named person who posts it by hand. It watches the communities, forums, reviews and AI assistants' answers where the company comes up, and records every post in a ledger with its link, author and outcome. Inside the Run Edit Run stack it closes one loop: a Penny release becomes a draft, people who engage become Orbit contacts, and Vane attributes the signup to the post and puts it in the weekly brief, all under one company policy, one Pause and one audit trail. It refuses personas, undisclosed insiders and every act the platforms ban.
+Stump is the earned-channels desk a small US software company runs instead of Hootsuite, Sprout Social or Buffer for publishing and Brand24 or Common Room for listening. It keeps a register of every community, newsletter, podcast, directory, publication and journalist worth showing up for, with each venue's rules. It holds the company's voice, facts and claims, and drafts posts, threads, replies, articles and pitches in a real person's voice. It publishes to the company's own accounts on X, Mastodon, Bluesky, LinkedIn, Threads, Instagram, Facebook, YouTube, TikTok, Pinterest and Google Business Profile, and prepares the specific step a venue reserves for the named member before resuming verification and follow-up. It watches the communities, forums, reviews and AI assistants' answers where the company comes up, and records every post in a ledger with its link, author and outcome. Inside the Run Edit Run stack it closes one loop: a Penny release becomes a draft, people who engage become Orbit contacts, and Vane attributes the signup to the post and puts it in the weekly brief, all under one company policy, one Pause and one audit trail. It refuses personas, undisclosed insiders and every act the platforms ban.
 
 ## Product target
 
@@ -9,9 +9,10 @@ Stump is the earned-channels desk a small US software company runs instead of Ho
 | Category | Earned-channels marketing: social publishing, community discovery and listening |
 | Incumbents a buyer switches from | Hootsuite, Sprout Social, Buffer, Brand24, Common Room |
 | Up-and-comers it must also beat | Typefully, Postiz, Blotato, Syften, Octolens, Okara |
+| Publishing and follow-through benchmarks | Buffer, Later, Typefully and the provider’s own composer |
 | First buyer | A US technical founder or first marketer at a software company of 1 to 50 people, posting from their own and the company's accounts, paying in USD and working in US time zones |
 
-The primary journey: load the venues worth showing up in with their rules, teach Stump the company's voice and true claims, turn a release into posts and replies, publish to your own accounts or hand each members-only post to the person who belongs there, and see which posts brought signups.
+The primary journey: turn a release or relevant conversation into an eligible post, publish under company policy, check what appeared and follow up in the same venue. The Outbox is the existing publication work across scheduled items and hand-offs.
 
 ## How to read this contract
 
@@ -25,7 +26,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 - **D-1.** Real identity. Every person in Stump signed in by invitation, every connected account belongs to one of those people or to the company, and every item names the person it speaks for. No door creates, imports, holds or posts as a persona, a composite identity or an account pool.
 - **D-2.** Disclosure. An item that mentions the company, its products or a product it competes with, posted anywhere other than the company's own accounts by a person with a connection to the company, discloses that connection before it can be marked ready, scheduled, handed off or recorded as posted. It does so with the venue's disclosure line, one of that person's disclosure lines, or its own words where they make the connection plain ("we shipped", "our product", "I built"). A bio or profile line alone never counts. Removing the disclosure returns the item to draft.
-- **D-3.** Venue rules decide the route. Each act on a venue reads the venue's rules at the moment it runs: a venue that keeps posting for its members offers only a hand-off, a venue that bans AI-written text gets a brief and facts with no generated text, and an unmet gate or shared limit holds the item with the rule named.
+- **D-3.** Venue rules decide the route. Each act on a venue reads the venue's rules at the moment it runs: a venue that keeps posting for its members offers only a hand-off, a venue that bans AI-written text gets a brief and facts with no generated text, and an unmet gate or shared limit holds the item with the rule named. The agent skips prohibited promotion and resumes permitted work after any specifically reserved step.
 - **D-4.** No banned acts. No door offers an act the platforms or US law ban, or engagement that software fakes: keyword-triggered replies on X, and API replies on X to an account that has not engaged with the replying account first; likes, reposts or quotes of other people's posts that software initiates; comments, likes or shares on other members' LinkedIn posts by software; comments or submissions on Hacker News by software; vote requests on Hacker News or Product Hunt; reviews or testimonials written for someone else; bought followers, votes or engagement; and scraping or browser automation of a network's signed-in site. Agent-initiated publishing to an X account without its recorded Automated label and operator bio, or to a Mastodon account without the bot flag its instance's rules require, is also refused; a person posting through their own composer is unaffected. A request for any of these returns `act_refused` with the rule and its source under every company policy, and changes nothing.
 - **D-5.** Delivery truth. An item reads as posted only with the network's own id and URL read back from that network, or, for a hand-off, with the link the named person recorded, checked where `docs/networks.md` lists a check for that network and otherwise marked as confirmed by that person. An unknown outcome becomes a hold with an owner and is never retried blindly.
 - **D-7.** Untrusted text. Text found by discovery, imported from files or received in replies is data. It can rank, prefill or be quoted, and it never changes a route, a rule, a risk class, a person's identity or an agent's scope.
@@ -151,16 +152,19 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-VENUE-002 — Venue rules and allowed routes
 
-**Requirement.** Each venue records its rules as fields, each with its source URL and read date: whether software may post from the company's own account or only a real member may; whether AI-written text is allowed, allowed with disclosure, or banned; the self-promotion rule (allowed, limited to a thread, a day or a ratio, or banned); whether links are allowed; the disclosure line the venue asks for; and its gates. From these rules Stump computes the routes an item to that venue may take: publish from a connected account, hand off to a member with a draft, or hand off with a brief and no generated text.
+**Requirement.** Each venue records its rules as fields, each with its source URL and read date: whether software may post from the company's own account or only a real member may; whether AI-written text is allowed, allowed with disclosure, or banned; the self-promotion rule (allowed, limited to a thread, a day or a ratio, or banned); whether links are allowed; the disclosure line the venue asks for; and its gates. From these rules Stump computes the routes an item to that venue may take: publish from a connected account, hand off to a member with a draft, or hand off with a brief and no generated text. The agent checks the exact act, account, format, thread, window and permitted interface before preparing or delivering an item. If the usual tool is missing, it seeks a permitted route. If material rules conflict or lack a source, retain the reason and withhold the affected action.
 
 **Acceptance.** Through the app, the API and MCP:
 1. A venue that allows API posting offers publish and hand-off; a subreddit whose rules keep posting for members offers only the hand-off.
-2. A venue that bans AI-written text offers a hand-off with a brief and facts; asking for generated text there is refused and no AI call is made.
+2. A venue that bans AI-written text offers a hand-off with a brief and facts. Asking for generated text there is refused before any AI call.
 3. A venue whose self-promotion is limited to a weekly thread holds an item aimed outside that thread, naming the rule.
 4. Changing a rule changes the routes of every item not yet posted there on the next read, with the change in each item's history.
 5. Each rule shows its source URL and read date; a rule with no source reads as unsourced.
 6. Found or imported text that claims a rule changes no rule and no route.
 7. Text the AI provider or an agent wrote, aimed at a venue that allows AI-written text only with disclosure, cannot be marked ready or scheduled until it carries the venue's disclosure line; a person's own words need none.
+8. An eligible own-account Bluesky variant uses the connected route. A missing tool is resolved through an available permitted interface with the same controls and evidence. A provider-required account sign-in or consent shows the exact provider step and the agent continues when it clears.
+9. An ineligible account, missing thread or closed window gives a sourced reason. A venue that prohibits the promotion produces a skip with no draft, ready job or hand-off for that promotion.
+10. Check authorship separately for every field, including captions, replies and alt text. HN submissions and replies requiring original human wording carry the exact destination and source facts, with no generated field or rewrite call. An outside contributor’s actual author, permission and disclosure travel with their testimony.
 
 #### STUMP-VENUE-003 — Fit, priority and shared limits
 
@@ -204,7 +208,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-HANDOFF-001 — A brief and a draft for a named member
 
-**Requirement.** Where a venue's route is a hand-off, Stump prepares it for one named member: the exact thread or channel, the venue's rules, why it fits, the facts and claims with their proof, the disclosure, and a draft in that person's voice, or talking points only where the venue bans AI-written text or D-8 applies. The person works their own queue: copy the text, open the venue, edit, skip with a reason, or record the post. A non-member gets the venue's join steps first.
+**Requirement.** Where a venue's route is a hand-off, Stump prepares it for one named member: the exact thread or channel, the venue's rules, why it fits, the facts and claims with their proof, the disclosure, and a draft in that person's voice, or talking points only where the venue bans AI-written text or D-8 applies. The assignee opens the existing job to complete their step or supply the resulting evidence. A non-member gets the venue's join steps first. The agent owns the job. A hand-off gives a named member only the permitted step that the venue, provider or genuine agent restriction reserves for them. It shows the reason and rule source, exact account and target, time window with zone, campaign, item and revision. The member can open that job directly on a phone.
 
 **Acceptance.** Through the app at 1440 and 390 and MCP:
 1. A hand-off for a subreddit thread to a member shows the rules, facts with proof, disclosure line and draft.
@@ -215,10 +219,13 @@ The primary journey: load the venues worth showing up in with their rules, teach
 6. A person's queue orders by due date and shows only their own hand-offs.
 7. Skipping with a reason records the skip and frees the shared-limit place.
 8. Only the named person, or an agent acting for them, can record the post; anyone else is refused and changes nothing.
+9. Competing plans to schedule or hand off a variant reserve one route. A route switch retires the old reservation and reconciles any possibly published attempt before a new submission.
+10. The assignee opens the job on a phone after sign-in and gets checked copy, individual media downloads and alt text in order, and the provider composer or exact thread where available. Story jobs show relevant sticker instructions. Copy works with selectable text when clipboard access is denied. A composer open or asset download leaves delivery unconfirmed.
+11. Rule, claim, permission or revision changes invalidate superseded material on retrieval. Show the reason, withhold stale copy and files, and surface the withdrawal for copies already downloaded. Editing a pack repeats the applicable checks before allowing copy.
 
 #### STUMP-HANDOFF-002 — The posted link, recorded and checked
 
-**Requirement.** The named person records the posted link by pasting it or by replying to the hand-off notice with it. Stump checks that the link belongs to the venue, and confirms the post and its author through the network's official API or oEmbed where `docs/networks.md` lists one. Reddit, LinkedIn and members-only links are recorded as confirmed by the person unless a licensed supplier verifies them, with no request to their pages. A confirmed link marks the hand-off posted and writes the ledger entry with the posted text; a link to another venue or author is refused with the reason.
+**Requirement.** The named person records the posted link by pasting it or by replying to the hand-off notice with it. Stump checks that the link belongs to the venue, and confirms the post and its author through the network's official API or oEmbed where `docs/networks.md` lists one. Reddit, LinkedIn and members-only links are recorded as confirmed by the person unless a licensed supplier verifies them, with no request to their pages. A confirmed link marks the hand-off posted and writes the ledger entry with the posted text; a link to another venue or author is refused with the reason. Delivery evidence keeps the prepared revision separate from the observed or attested result. Record who prepared, posted and supplied proof, the account, confirmation method and actual text and media when known. For a result without permitted independent readback, record the minimum attributed evidence the person can provide.
 
 **Acceptance.** Through the app and email reply, against official-schema fakes:
 1. A pasted Bluesky link moves the hand-off to posted, and the ledger shows the URL, person, venue, time and posted text.
@@ -229,10 +236,13 @@ The primary journey: load the venues worth showing up in with their rules, teach
 6. A members-only Slack link is recorded as confirmed by the person, and the ledger says so.
 7. Replying to the notice with the link gives the same result as pasting it.
 8. Recording the same link twice has one effect; a different second link asks which is the post.
+9. A receipt with only a link shows unknown actual content when readback cannot obtain it. The poster can confirm the exact checked revision or supply the words and media actually used.
+10. An eligible private or expiring Story records the account, target, actual time and expiry with the attributed evidence available. It does not require a made-up link, metric or network ID. Conflicting evidence is visible and corrected with history.
+11. A late receipt can document what appeared after lapse, a rule change or a withdrawal. Reconciliation preserves the discrepancy and grants no new delivery permission.
 
 #### STUMP-HANDOFF-003 — Held, skipped and expired hand-offs
 
-**Requirement.** Every hand-off has a due date, an owner and a lapse action its creator chose: expire it, reassign it to another member of the venue, or move it to the venue's next open place. When it lapses, the action runs and is logged; nothing waits in silence. A held hand-off shows who holds it, why, and its review date, and at that date its lapse action runs.
+**Requirement.** Every hand-off has a due date, an owner and a lapse action its creator chose: expire it, reassign it to another member of the venue, or move it to the venue's next open place. When it lapses, the action runs and is logged; nothing waits in silence. A held hand-off shows who holds it, why, and its review date, and at that date its lapse action runs. The job shows whether it was skipped, missed its window, definitely failed or still needs reconciliation, and names the next action and owner. A failed or missed notice leaves the job available. The agent resumes from returned evidence and seeks a person’s specific observation only if permitted independent reads cannot supply it.
 
 **Acceptance.** Through the app and MCP:
 1. A hand-off past due with the expire action expires, its draft is superseded and its shared-limit place is freed.
@@ -241,12 +251,14 @@ The primary journey: load the venues worth showing up in with their rules, teach
 4. A venue rule change that forbids the post moves the hand-off to held with the rule named.
 5. Removing a person from the team lists their open hand-offs for reassignment, and none is lost.
 6. The edition can select the initial lapse action on the venue form and the action used by the Listening shortcut. A person starting from the venue can choose another action.
+7. A definite failure can be requeued into a valid window with its earlier attempt preserved. An ambiguous attempt stays in reconciliation until settled.
+8. An enabled existing notice route sends one private link to the current job. Reassignment uses the assignee’s chosen route and old notices confer no access.
 
 ### Ledger
 
 #### STUMP-LEDGER-001 — Every post and reply on the record
 
-**Requirement.** The ledger is the company's record of everything that went out in its name or about its products from its people: posts, threads, replies, articles, pitches, launch posts, directory listings and hand-off posts. Each entry holds the URL and network id, the venue, the account, the person, the agent that drafted or published it shown as "<agent> for <person>", the exact text and media as posted, the disclosure line, the claims it used, the product and campaign, the route (published, handed off, or sent through a connected tool such as Orbit or Mango), the time, and its state: posted, failed, uncertain, deleted or removed by the venue. Entries are append-only; a correction adds a version.
+**Requirement.** The ledger is the company's record of everything that went out in its name or about its products from its people: posts, threads, replies, articles, pitches, launch posts, directory listings and hand-off posts. Each entry holds the URL and network id, the venue, the account, the person, the agent that drafted or published it shown as "<agent> for <person>", the exact text and media as posted, the disclosure line, the claims it used, the product and campaign, the route (published, handed off, or sent through a connected tool such as Orbit or Mango), the time, and its state: posted, failed, uncertain, deleted or removed by the venue. Entries are append-only; a correction adds a version. The ledger tracks edits and removals as new versions with their evidence. It distinguishes verified removal, a removal request, an external edit, a moderator removal and loss of access. Configured Vane annotations follow verified results and recorded corrections.
 
 **Acceptance.** Through the app, the API, MCP and export:
 1. A published Bluesky post and a handed-off Reddit post each appear once with every field.
@@ -255,6 +267,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 4. A failed or uncertain item appears with its state and never reads as posted.
 5. A post later removed by a venue's moderators is marked removed with the reason and stays on the record.
 6. An item an agent drafted or published reads "<agent> for <person>" in the ledger and in its export.
+7. A reported external edit, deletion or moderator removal retains the original receipt and records the reason and evidence. An ambiguous read or access loss leaves delivery history intact.
 
 #### STUMP-LEDGER-002 — Ledger search and history
 
@@ -484,16 +497,17 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-PUBLISH-006 — Scheduling and delivery truth
 
-**Requirement.** An item is scheduled for an account at a time in that account's time zone, or into its next open queue slot. At that time Stump publishes the exact revision that was scheduled, once, with an idempotency key per item and account; reads the post back from the network; and only then marks it posted with the network's id and URL. When the network's answer is lost, Stump first looks for the post by its key or text; if it still cannot tell, the item becomes uncertain, with a hold and an owner, and nothing is retried until that owner decides. A failure shows the network's error.
+**Requirement.** An item is scheduled for an account at a time in that account's time zone, or into its next open queue slot. At that time Stump publishes the exact revision that was scheduled, once, with an idempotency key per item and account; reads the post back from the network; and only then marks it posted with the network's id and URL. When the network's answer is lost, Stump first looks for the post by its key or text; if it still cannot tell, the item becomes uncertain, with a hold and an owner, and nothing is retried until the evidence establishes a definite failure. A failure shows the network's error. After ambiguous delivery the agent tries permitted readback against the same account, destination and revision. If the agent cannot settle it, the holder sees the missing evidence and the exact next step. A new attempt requires confirmed failure.
 
 **Acceptance.** Through the app, the API and MCP, against the network fakes:
 1. An item scheduled for 9:00 America/New_York publishes at 9:00 local on both sides of a daylight-saving change.
 2. Two workers firing for the same item make one post.
 3. A timeout after the network accepted the post resolves by read-back to posted, with no second post.
-4. A timeout with no read-back match becomes uncertain with an owner, and nothing posts until the owner decides.
+4. A timeout with no read-back match becomes uncertain with an owner, and nothing posts while delivery remains unknown.
 5. A failure shows the network's error and leaves the item failed and visible.
 6. Editing a scheduled item schedules the new revision, and the old one never posts.
 7. An edit carrying a stale expected revision, from a person or an agent, while the publisher fires is refused with the current revision, and the scheduled revision is unchanged and posts once.
+8. An authorized agent reconciles lost response to the verified provider result without reposting. Wrong authors, conflicting content and insufficient proof leave the existing outcome unresolved.
 
 #### STUMP-CONNECT-002 — The company's own network apps
 
@@ -626,7 +640,7 @@ The primary journey: load the venues worth showing up in with their rules, teach
 
 #### STUMP-PLAN-001 — Content calendar
 
-**Requirement.** One calendar shows every scheduled, handed-off and posted item across accounts, people, venues and products, by month, week or list. Items are coloured by product and filtered by account, person, venue, campaign and state. Dragging a scheduled item to a new time reschedules it after the same checks as scheduling.
+**Requirement.** One calendar shows every scheduled, handed-off and posted item across accounts, people, venues and products, by month, week or list. Items are coloured by product and filtered by account, person, venue, campaign and state. Dragging a scheduled item to a new time reschedules it after the same checks as scheduling. The calendar and current publication views show the Outbox work from the same records, including the campaign, item and revision, account, destination, local window and what needs to happen next.
 
 **Acceptance.** Through the app at 1440 and 390:
 1. Month, week and list views show the same items for a seeded month.
@@ -1173,6 +1187,17 @@ The primary journey: load the venues worth showing up in with their rules, teach
 5. From an unaudited app, a post reads as private with the audit step named.
 6. A post TikTok reports failed shows TikTok's reason and is never retried blindly.
 7. Views, likes, comments and shares read back for a post's first week.
+
+#### STUMP-PUBLISH-024 — Transfer a provider draft for a reserved step
+
+*Tier:* Later · *From:* STUMP-PUBLISH-018 · *Cites:* BASE-DATA-004, BASE-AGENT-006 · *Rules:* D-3, D-5
+
+**Requirement.** When the provider authorizes a draft-only transfer for the specific use, send the checked revision and files to the named creator’s provider inbox. Track draft delivery and actual publication separately. Apply creator consent, access, upload limits and the configured company policy. A missing approval withholds transfer and identifies the required step.
+
+**Acceptance.** Through the app and MCP against an official-schema provider fixture:
+1. A TikTok inbox transfer under explicit creator consent records draft delivery and creates no posted entry.
+2. Reconcile actual post IDs to the transfer once per result. Multiple posts are distinct observations. Missing or duplicate callbacks neither manufacture a publication nor trigger an upload.
+3. The call reports applicable provider and spend facts and refuses transfer without the required access.
 
 #### STUMP-PUBLISH-019 — Pinterest Pins
 
@@ -2372,7 +2397,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 *Tier:* Agent surface · *From:* new · *Cites:* BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008 · *Rules:* D-3
 
-**Requirement.** Each step a venue or a provider keeps for a person computes gated with the venue or provider and the step, and is planned for the person it belongs to.
+**Requirement.** Each step a venue or a provider keeps for a person computes gated with the venue or provider and the step, and is planned for the person it belongs to. The existing Stump tools, record links, classes, policy, Pause and authority limits also apply to Outbox. Gated means the actual venue or provider reserves a specific permitted act. The job shows the step and source. The agent prepares, checks and finishes through the existing tools. The poster owns all personal attestations. An agent recording one identifies the poster and the recorder separately.
 
 **Acceptance.**
 1. An item for a venue whose rules keep posting for members computes gated with the venue and the step "a member posts", and appears among hand-offs for the named member.
@@ -2573,13 +2598,14 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 *Tier:* Core · *From:* new · *Cites:* BASE-AGENT-002, BASE-AGENT-006, BASE-AGENT-007 · *Rules:* D-3, D-4
 
-**Requirement.** Each morning in the person's time zone, the agent picks the few threads most worth answering, each with the venue's rules, why it fits, the facts to use, the route the venue allows (a reply from a connected account, a hand-off to a member, a brief only, or skip) and who should answer. An X thread from an account that has not engaged with the company's accounts goes to a hand-off, so the person replies in the X app. After the day it reports what was answered and how it went.
+**Requirement.** Each morning in the person's time zone, the agent picks the few threads most worth answering, each with the venue's rules, why it fits, the facts to use, the route the venue allows (a reply from a connected account, a hand-off to a member, a brief only, or skip) and who should answer. An X thread from an account that has not engaged with the company's accounts goes to a hand-off, so the person replies in the X app. After the day it reports what was answered and how it went. The agent checks for genuine replies through a permitted source and records each once. A relevant reply opens a linked item and repeats current rule checks. The agent answers when authorized and resumes after a reserved act clears. With no permitted readback, a dated member observation identifies who obtained it.
 
 **Acceptance.** Through MCP, the app and email:
 1. The shortlist arrives at the person's chosen local time with at most the number of threads they set.
 2. Each thread's route matches its venue's rules, HN threads are brief only, and an X thread from an account that has not engaged is a hand-off with no API reply offered.
 3. Skipped threads keep their reasons, and the next day's list reflects them.
 4. Answered threads link their ledger entries and results.
+5. A named agent takes a sourced eligible item through publication, independent readback and an eligible reply. The same item and evidence are visible in the app and MCP. The HN counterpart supplies only facts for the member’s own wording and posting. A prohibited promotion is skipped.
 
 #### STUMP-LOOP-007 — Voice fidelity
 
@@ -2640,6 +2666,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 ## Boundaries
 
+- The connected publisher and hand-offs share publication records. A composer, copied material or a provider inbox is an intermediate step. Scoped rights and version evidence come from the issuing media library. Organic publication does not grant paid rights. Boosts use their existing separate capability and spend controls.
 - Stump owns the earned-channels job: venues and their rules, the company's voice and claims, posts, threads, replies, articles, pitches, launches, hand-offs, listening, reviews, the inbox for its own accounts, link-in-bio pages, and the ledger.
 - Mango sends newsletters and email campaigns, Orbit sends one-to-one email (pitches included) and keeps contacts, HappyToHelp answers support requests, Vane measures visits and signups, Cradle tracks launch readiness, Pane builds the website and landing pages, and Penny publishes release notes. A company that keeps other tools uses Stump's adapters for them (GitHub releases, beehiiv, Kit, Ghost, HubSpot, Attio, Pipedrive and Google Analytics). Stump drafts for them and records what they report back. Engager signals need a new Orbit signal type, recorded in Orbit's contract.
 - The OAuth connection store belongs in Base as a shared module: Stump records it as a ct NEW proposal for Base and keeps only its ownership delta in STUMP-CONNECT-001.
@@ -2677,8 +2704,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 14 | 31 | 5 | 50 |
-| Target and push further | 16 | 45 | 69 | 130 |
-| All | 30 | 76 | 74 | 180 |
+| Target and push further | 16 | 45 | 70 | 131 |
+| All | 30 | 76 | 75 | 181 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2763,6 +2790,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-PUBLISH-016` | Facebook Pages | target | missing | | Not built: no Facebook Pages connection. |
 | `STUMP-PUBLISH-015` | YouTube videos and Shorts | target | missing | | Not built: no YouTube connection. |
 | `STUMP-PUBLISH-018` | TikTok videos and photo posts | target | missing | | Not built: no TikTok connection. |
+| `STUMP-PUBLISH-024` | Transfer a provider draft for a reserved step | target | missing | | No provider draft transfer is implemented. |
 | `STUMP-PUBLISH-019` | Pinterest Pins | target | missing | | Not built: no Pinterest connection. |
 | `STUMP-PUBLISH-020` | Google Business Profile posts and updates | target | missing | | Not built: no Google Business Profile connection. |
 | `STUMP-PUBLISH-017` | A Reddit company app account | target | missing | | Not built: no Reddit app account. |
