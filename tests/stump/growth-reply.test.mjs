@@ -51,11 +51,12 @@ function provider() {
       assert.equal(request.headers.has('authorization'), false)
       if (url.pathname === '/xrpc/app.bsky.feed.getPostThread') {
         threadReads++
-        assert.equal(url.searchParams.get('depth'), '1')
+        const depth = url.searchParams.get('depth')
+        assert.ok(['0', '1'].includes(depth))
         assert.equal(url.searchParams.get('parentHeight'), '0')
         const entry = records.get(url.searchParams.get('uri'))
         assert.ok(entry, 'thread read targets a post the fixture actually served')
-        return Response.json({ thread: { ...view(entry), replies: replies.map(view) },
+        return Response.json({ thread: { ...view(entry), ...(depth === '1' ? { replies: replies.map(view) } : {}) },
           ...(allow === undefined ? {} : { threadgate: {
             uri: entry.uri.replace(collection, 'app.bsky.feed.threadgate'), cid: entry.cid,
             record: { $type: 'app.bsky.feed.threadgate', post: entry.uri, createdAt: entry.value.createdAt, allow },
@@ -224,6 +225,7 @@ test('an agent finds an own-post Bluesky reply once, checks restrictions, answer
   const success = concurrent.filter(call => call.error === null)
   assert.equal(success.length, 1, JSON.stringify(concurrent.map(call => call.error)))
   const response = success[0].result.structuredContent
+  assert.equal(response.posted, true, JSON.stringify(response.error))
   const [, outbound] = bsky.writes
   assert.deepEqual([response.posted, response.source_ledger_id, response.url, bsky.writes.length], [true, source.id, webUrl(outbound.uri), 2])
   assert.deepEqual(outbound.value.reply, { root: reference(root), parent: reference(inbound) })
