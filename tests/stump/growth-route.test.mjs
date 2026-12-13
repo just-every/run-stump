@@ -149,13 +149,15 @@ test('an eligible exact delivery publishes through the connected account and rea
   assert.deepEqual(await counts(), before)
   assert.equal(seen.length, requests)
 
-  const memberVenue = await makeVenue('Synthetic members', `https://bsky.app/profile/${HANDLE}/feed/synthetic-members`)
+  const memberThread = profile + '/post/synthetic-thread'
+  const memberVenue = await makeVenue('Synthetic members', memberThread)
   await setRules(memberVenue.id, { posting: sourced('members_only'), ai_text: sourced('allowed') })
   await act('stump.venues.members', { action: 'add', venue_id: memberVenue.id, person_id: owner.id, handle: HANDLE })
   const manually = await act('stump.drafts.write', { action: 'create', format: 'reply', person_id: owner.id, product_id: product.id,
-    venue_id: memberVenue.id, account_id: ID, reply_to: { url: profile + '/post/synthetic-thread' }, text: 'The release notes answer this question.' })
-  const reserve = request(memberVenue, { item_id: manually.id, format: 'reply', thread_url: profile + '/post/synthetic-thread' })
-  assert.equal((await action(PREPARE, { ...reserve, thread_url: profile + '/post/other-thread' })).body.code, 'variant_mismatch')
+    venue_id: memberVenue.id, account_id: ID, reply_to: { url: memberThread }, text: 'The release notes answer this question.' })
+  const reserve = request(memberVenue, { item_id: manually.id, format: 'reply', thread_url: memberThread })
+  const otherThread = profile + '/post/other-thread'
+  assert.equal((await action(PREPARE, { ...reserve, thread_url: otherThread })).body.code, 'variant_mismatch')
   const raced = await Promise.all([agent(PREPARE, reserve), agent(PREPARE, reserve)])
   assert.equal(raced.filter(answer => !answer.error).length, 1, JSON.stringify(raced.map(answer => answer.error)))
   const handoff = agentResult(raced.find(answer => !answer.error))
@@ -172,6 +174,12 @@ test('an eligible exact delivery publishes through the connected account and rea
   const cannotSchedule = await action(SCHEDULE, { ...scheduled, item_id: manually.id })
   assert.equal(cannotSchedule.body.code, 'delivery_reserved')
   assert.equal(cannotSchedule.body.handoff_id, handoff.id)
+  const wrongTarget = await act('stump.drafts.write', { action: 'create', format: 'reply', person_id: owner.id, product_id: product.id,
+    venue_id: memberVenue.id, account_id: ID, reply_to: { url: otherThread }, text: 'Thanks for sharing how you use calendar exports.' })
+  const wrongSchedule = await action(SCHEDULE, { ...scheduled, item_id: wrongTarget.id })
+  assert.equal(wrongSchedule.body.code, 'route_unavailable')
+  assert.equal(wrongSchedule.body.handoff_id, undefined)
+  assert.equal(seen.length, requests)
 
   const hackerNews = await makeVenue('Hacker News fixture', HN, { platform: 'hn' })
   await setRules(hackerNews.id, { posting: sourced('api'), ai_text: sourced('allowed') })

@@ -5573,7 +5573,7 @@
       "executable": false
     },
     "tests/stump/growth-route.test.mjs": {
-      "sha256": "537f8b1caed70793b30b1ca88c693401cfb7eb56405c418eb19d3833f3224b11",
+      "sha256": "64a3cc7814cb247d3fd9246e949339cf1a923424c90eb1a71969be5e2936c7c1",
       "executable": false
     },
     "tests/stump/growth.test.mjs": {
