@@ -10,7 +10,7 @@ import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
 import { requireSignoff, SIGNOFF_PENDING } from '../signoff/store.ts'
-import { blueskyVenueIssue } from '../venues/delivery.ts'
+import { itemVenueIssue } from '../venues/delivery.ts'
 import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { inspectBlueskyRecord, isSingleBlueskyRecord } from './bluesky.ts'
@@ -132,9 +132,9 @@ async function checkedFor(ctx: ActionContext, row: FullItemRow, account: Account
 
 async function availableVenue(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number) {
   const venue = await readVenue(ctx.db, row.venue_id)
-  if (row.venue_id && account.network === 'bluesky') {
+  if (row.venue_id) {
     if (!venue) refuse('not_found', { venue_id: row.venue_id })
-    const issue = blueskyVenueIssue(venue, row, account)
+    const issue = itemVenueIssue(venue, row, account)
     if (issue) refuse('route_unavailable', { venue_id: venue.id, account_id: account.id, ...issue })
   }
   const hold = venue && await sharedLimitHold(ctx.db, venue, at, row.id)

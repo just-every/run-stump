@@ -17,7 +17,10 @@ async function seed(app) {
   const poster = await act('stump.team.manage', { action: 'invite', email: posterEmail, display_name: 'Field reporter', role: 'poster', connection: 'contractor' })
   const product = await act('stump.brand.manage', { action: 'product_create', name: 'Field Journal' })
   const otherProduct = await act('stump.brand.manage', { action: 'product_create', name: 'Weather Desk' })
-  const venue = await act('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Weekly forum', status: 'ready', url: 'https://weekly.stump.example/' })
+  const venue = await act('stump.venues.manage', { action: 'create', kind: 'own_channel', name: 'Weekly forum', status: 'ready', network: 'x', url: 'https://x.com/' })
+  await act('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: {
+    posting: { value: 'api', source_url: 'https://weekly.stump.example/rules', read_at: '2026-10-30' },
+  } })
   const otherVenue = await act('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Field forum', status: 'ready', url: 'https://field.stump.example/' })
   await act('stump.venues.fit', { action: 'set_limit', venue_id: venue.id, limit: { posts: 1, per: 'week' } })
 
@@ -92,7 +95,6 @@ test('a master schedules the variant with a venue place and reports the variant 
   const app = await stump()
   t.after(() => app.stop())
   const f = await seed(app)
-  await f.act('stump.venues.rules', { action: 'set', venue_id: f.venue.id, rules: { posting: { value: 'api' } } })
   const account_ids = ['field-account', 'weather-account']
   const { master, variants } = await f.act('stump.drafts.write', {
     action: 'master', text: 'A new collection opens today.', account_ids,

@@ -219,4 +219,28 @@ test('an eligible exact delivery publishes through the connected account and rea
   const receipts = (await act('stump.ledger.search', { action: 'search', network: 'hn' })).items
   assert.deepEqual(receipts.map(entry => entry.id), [recorded.ledger_id])
   assert.deepEqual(seen.slice(requests), Array.from({ length: 3 }, () => ['GET', 'https://hn.algolia.com', '/api/v1/items/72002']))
+
+  // Direct scheduling and the due tick must agree on the current X grant and profile.
+  await app.db.prepare(`INSERT INTO stump_accounts(id,network,handle,owner_kind,state,network_user_id,created_at,updated_at)
+    VALUES('a-x','x','synthcompany','company','connected','1000001',?,?)`).bind(now, now).run()
+  const own = 'https://x.com/synthcompany'
+  const channel = await makeVenue('Synthetic X', own, { kind: 'own_channel', network: 'x' })
+  const posting = { value: 'company_account' }
+  await setRules(channel.id, { posting })
+  const update = url => act('stump.venues.manage', { action: 'update', venue_id: channel.id, url })
+  const x = await act('stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: 'a-x',
+    venue_id: channel.id, text: 'Calendar export now keeps event notes.' })
+  const scheduleX = { ...scheduled, item_id: x.id, account_id: 'a-x' }
+  assert.equal((await action(SCHEDULE, scheduleX)).body.code, 'route_unavailable')
+  await setRules(channel.id, { posting: sourced(posting.value) })
+  await update('https://x.com/someoneelse')
+  assert.equal((await action(SCHEDULE, scheduleX)).body.code, 'route_unavailable')
+  await update(own)
+  assert.equal((await act(SCHEDULE, scheduleX)).item.state, 'scheduled')
+  await setRules(channel.id, { posting })
+  await app.scheduled(due)
+  const held = await act('stump.drafts.revise', { action: 'get', item_id: x.id })
+  assert.deepEqual([held.state, held.hold.code], ['held', 'route_unavailable'])
+  assert.equal(seen.some(([method, origin]) => method === 'POST' && origin === 'https://api.x.com'), false)
+  assert.equal((await act('stump.ledger.search', { action: 'search', network: 'x', state: 'posted' })).items.length, 0)
 })

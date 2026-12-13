@@ -4,7 +4,7 @@ import type { StumpEnv } from '../env.ts'
 import { moveItem, NOT_PAUSED, type ItemState, type Mover } from '../items/state.ts'
 import { annotatePosted, recordOutcome, type LedgerItem } from '../ledger/record.ts'
 import { SIGNOFF_PENDING } from '../signoff/store.ts'
-import { blueskyVenueIssue } from '../venues/delivery.ts'
+import { itemVenueIssue } from '../venues/delivery.ts'
 import { readVenue } from '../venues/model.ts'
 import { outgoing } from './outgoing.ts'
 import { publishers as registered } from './publishers.ts'
@@ -72,8 +72,8 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
   if (!account || !publisher) {
     outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'no_publisher', message: `Stump cannot publish to ${row.network ?? 'this item\'s network'} yet.` } }
   } else {
-    const venue = account.network === 'bluesky' && row.venue_id ? await readVenue(db, row.venue_id) : null
-    const venueIssue = venue ? blueskyVenueIssue(venue, row, account) : account.network === 'bluesky' && row.venue_id
+    const venue = await readVenue(db, row.venue_id)
+    const venueIssue = venue ? itemVenueIssue(venue, row, account) : row.venue_id
       ? { reason: 'The venue is no longer available.' } : null
     const broken = agentScheduled(row) ? agentRuleBroken(account) : null
     if (venueIssue) outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'route_unavailable', message: venueIssue.reason } }

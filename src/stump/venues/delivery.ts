@@ -79,7 +79,7 @@ export function connectedPostingIssue(venue: VenueRow, delivery: Destination, ac
   return null
 }
 
-export function blueskyVenueIssue(venue: VenueRow, row: { format: Destination['format']; reply_to: string | null }, account: AccountRow) {
+export function itemVenueIssue(venue: VenueRow, row: { format: Destination['format']; reply_to: string | null }, account: AccountRow) {
   const url = row.reply_to ? (JSON.parse(row.reply_to) as { url: string }).url : null
   return connectedPostingIssue(venue, { format: row.format, target: url ? parseHttpUrl(url) : null }, account)
 }
