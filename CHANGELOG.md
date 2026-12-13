@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 0.1.23 — 2026-12-13
+
+- Start from a changelog release, check the evidence, publish on an eligible connected Bluesky account and find verified replies from the Ledger and Inbox.
+- A hand-off gives the named member the exact step, source, account, thread and window. Checked drafts and attachments are tied to the current revision. Hacker News authors write and submit their own stories and replies.
+- Stump keeps the prepared draft separate from the received permalink and actual wording. A late receipt documents what already happened, retaining the earlier hold or lapse in the history.
+- An uncertain Bluesky submission can be reconciled from its own account record without sending the post again. No migrations.
+
 ## 0.1.22 — 2026-12-12
 
 - After restoring an archive, the signed-in owner can use Settings → Team → Invite with a returning teammate’s email. Their existing name, role, connection, disclosure lines and work stay in place. Only accepting the new invitation restores access.
