@@ -320,12 +320,12 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   }
   if (scope.subject.kind === 'engager') {
     // Digests of each erased finding's address and of the person's handle on each source keep them out of later polls;
-    // on X, their handle and the author id X gave their posts keep the inbox from storing a post of theirs as a thread's context.
+    // on X and Bluesky, their handle and the network's author id keep the inbox from storing a post of theirs as a thread's context.
     const found = scope.findings.length ? (await db.prepare(`SELECT id,url,title,url_key,source,json_extract(raw,'$.author_id') AS author_id FROM stump_findings WHERE id IN (${list(scope.findings)})`)
       .bind(...scope.findings).all<ErasedFinding & { id: string; url: string; title: string | null }>()).results : []
-    const xAuthors = scope.inbox.items.length ? (await db.prepare(`SELECT DISTINCT author_id FROM stump_inbox_items WHERE network='x' AND author_id IS NOT NULL AND id IN (${list(scope.inbox.items)})`)
-      .bind(...scope.inbox.items).all<{ author_id: string }>()).results.map(row => ({ source: 'x', handle: row.author_id })) : []
-    statements.push(...await tombstoneStatements(db, id, found, [...TOMBSTONE_SOURCES.flatMap(source => on(scope.subject.handles, source).map(handle => ({ source, handle }))), ...xAuthors]),
+    const inboxAuthors = scope.inbox.items.length ? (await db.prepare(`SELECT DISTINCT network,author_id FROM stump_inbox_items WHERE network IN ('x','bluesky') AND author_id IS NOT NULL AND id IN (${list(scope.inbox.items)})`)
+      .bind(...scope.inbox.items).all<{ network: string; author_id: string }>()).results.map(row => ({ source: row.network, handle: row.author_id })) : []
+    statements.push(...await tombstoneStatements(db, id, found, [...TOMBSTONE_SOURCES.flatMap(source => on(scope.subject.handles, source).map(handle => ({ source, handle }))), ...inboxAuthors]),
       ...eraseIdeaSources(found, now))
   }
   if (scope.findings.length) {

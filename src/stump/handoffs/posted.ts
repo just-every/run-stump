@@ -10,7 +10,7 @@ import { memberOf } from '../venues/members.ts'
 import { rulesOf, venueOrRefuse, type VenueRow } from '../venues/model.ts'
 import { recordedDisclosure } from './disclosure.ts'
 import { attestPostedText } from './ledger.ts'
-import { authorMatches, checkLink, methodFor, notOnVenueReason, onDestination, parseLink, replyMatches, sameLink, venueMethod, type Checked } from './link.ts'
+import { authorMatches, checkLink, methodFor, notOnVenueReason, onDestination, parseLink, replyMatches, sameLink, type Checked } from './link.ts'
 import { hnItemUrl } from '../lib/discovery/hn.ts'
 import { showHnWatch } from '../watches/show-hn.ts'
 import { isShowHnTitle, matchesShowHnDemo } from './show-hn.ts'
@@ -23,7 +23,8 @@ export const TOOL = 'stump.handoffs.check_link'
 export async function linkClasses(args: Args, ctx: ActionContext) {
   const row = await handoffOrRefuse(ctx, args.handoff_id)
   const venue = await venueOrRefuse(ctx.db, row.venue_id)
-  const method = row.state === 'posted' ? null : venueMethod(venue)
+  const link = parseLink(String(args.url))
+  const method = row.state === 'posted' ? null : methodFor(venue, link)
   return method && method.method !== 'person'
     ? [{ class: 'external' as const, facts: { measure: 1, counterparty: 'known' as const, provider: venue.name } }]
     : [{ class: 'standard' as const, facts: { measure: 1 } }]
@@ -68,7 +69,8 @@ export async function record(args: Args, ctx: ActionContext) {
     const added = ownWords !== null && await attestPostedText(ctx, row!, ownWords, attested)
     return answer(row!, added ? { text_updated: true } : { repeated: true })
   }
-  if (row!.state !== 'open') {
+  const late = row!.state !== 'open' && args.late_evidence === true && ['expired', 'skipped', 'held'].includes(row!.state)
+  if (row!.state !== 'open' && !late) {
     const hold = row!.hold ? JSON.parse(row!.hold) as Hold : null
     refuse('handoff_not_open', { handoff_id: row!.id, state: row!.state, ...(hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.matches ? { matches: hold.matches } : {}) } : {}), ...(row!.state === 'join_first' ? { join_steps: JSON.parse(row!.join_steps) } : {}) })
   }
@@ -83,6 +85,9 @@ export async function record(args: Args, ctx: ActionContext) {
   if (ownWords !== null) await recordedDisclosure(ctx.db, row!, ownWords, 'own_words', methodFor(venue, link).network, ctx.now())
 
   const checked: Checked = await checkLink(ctx.env, venue, link)
+  if (late && checked.confirmation === 'person' && ctx.agent) {
+    refuse('attestation_required', { reason: 'The poster must supply the late link when the network cannot verify it.' })
+  }
   if (checked.confirmation === 'network') {
     const member = (await memberOf(ctx.db, venue.id, row!.person_id)).member
     if (!member || !await authorMatches(ctx.env, checked, member.handle, link.hostname)) {
@@ -109,11 +114,11 @@ export async function record(args: Args, ctx: ActionContext) {
   // Check the observed text when available, and keep the prepared draft's disclosure check for link-only receipts.
   if (postedText !== null) await recordedDisclosure(ctx.db, row!, postedText, 'url', checked.network, ctx.now())
   else if (ownWords === null && row!.draft_text !== null) await recordedDisclosure(ctx.db, row!, row!.draft_text, 'draft_text', checked.network, ctx.now())
-  // With no draft and no text read back, the person's own words are what the ledger keeps (the venue's AI text rule, or a superseded draft).
-  if (row!.draft_text === null && postedText === null && ownWords === null) {
+  // D-8 needs the poster's own words. Other link-only receipts can leave the text unknown.
+  if (row!.attestation_required && postedText === null && ownWords === null) {
     refuse('own_words_required', { handoff_id: row!.id, rule: row!.route === 'handoff_brief' ? 'ai_text' : 'own_words', source_url: rulesOf(venue).ai_text?.source_url ?? null, reason: 'Paste the words you posted.' })
   }
-  const now = ctx.now(), ledgerId = crypto.randomUUID(), postedAt = checked.posted_at ?? now
+  const now = ctx.now(), ledgerId = crypto.randomUUID(), postedAt = checked.posted_at ?? (late ? null : now)
   const preparer = row!.agent ? JSON.parse(row!.agent) as { id: string; name: string } : null
   const recorder = ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null
   const item = row!.item_id ? await ctx.db.prepare('SELECT revision,claims_used,text FROM stump_items WHERE id=?')
@@ -124,18 +129,18 @@ export async function record(args: Args, ctx: ActionContext) {
     handoff_id: row!.id, item_id: row!.item_id, venue_id: venue.id, network: checked.network, network_id: checked.network_id, url: postedUrl,
     person_id: row!.person_id, agent: preparer ?? recorder, text, disclosure_line: row!.disclosure_line,
     claims: preparedItem ? JSON.parse(preparedItem.claims_used) as string[] : (JSON.parse(row!.facts) as Array<{ claim_id: string }>).map(fact => fact.claim_id),
-    product_id: row!.product_id, campaign: row!.campaign, confirmation: checked.confirmation, posted_at: postedAt,
+    product_id: row!.product_id, campaign: row!.campaign, confirmation: checked.confirmation, posted_at: postedAt, handoff_state: row!.state,
     proof: {
       prepared: { text: row!.draft_text, handoff_revision: row!.revision, item_revision: preparedItem?.revision ?? null, person_id: row!.created_by, agent: preparer },
-      link: { person_id: ctx.person.id, agent: recorder, network_author: checked.author, network_posted_at: checked.posted_at === null ? null : new Date(checked.posted_at).toISOString() },
+      link: { person_id: ctx.person.id, agent: recorder, network_author: checked.author, ...(late ? { recorded_after: row!.state } : {}), network_posted_at: checked.posted_at === null ? null : new Date(checked.posted_at).toISOString() },
       text: { source: postedText !== null ? 'network' : ownWords !== null ? 'person' : 'unknown', person_id: attested || (postedText === null && ownWords !== null) ? ctx.person.id : null,
         ...(attested ? { own_words_attested: true } : {}) },
     },
   }, ledgerId, now)
   const result = await ctx.db.batch([
     ...entries,
-    ...move(actor, row!, 'posted', 'posted', { url: postedUrl, ledger_id: ledgerId, confirmation: checked.confirmation, posted_at: postedAt,
-      own_words: postedText === null || postedText === ownWords ? ownWords : null, attested_at: attested ? now : null, hold: null },
+    ...move(actor, row!, 'posted', late ? 'late_receipt' : 'posted', { url: postedUrl, ledger_id: ledgerId, confirmation: checked.confirmation, posted_at: postedAt,
+      own_words: postedText === null || postedText === ownWords ? ownWords : null, attested_at: attested ? now : null, hold: late ? row!.hold : null },
     { url: postedUrl, confirmation: checked.confirmation, network: checked.network, ledger_id: ledgerId }),
     ...(story ? [showHnWatch(ctx.db, { id: checked.network_id!, title: story.title, productId: row!.product_id,
       personId: row!.person_id, handoffId: row!.id, ledgerId, now })] : []),

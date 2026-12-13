@@ -57,7 +57,9 @@ export async function publicationEdge() {
       return Response.json({ uri, cid: row.cid })
     }
     if (url.origin === PDS && url.pathname === '/xrpc/com.atproto.repo.getRecord' && method === 'GET') {
-      const uri = atUri(url.searchParams.get('repo'), url.searchParams.get('rkey'))
+      const repo = url.searchParams.get('repo')
+      assert.equal(repo, DID, "The connected PDS can read only its account's repository")
+      const uri = atUri(repo, url.searchParams.get('rkey'))
       reads.push(uri)
       const row = records.get(uri)
       if (!row) return miss()

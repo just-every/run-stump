@@ -123,7 +123,8 @@ export interface HandedOffEntry {
   product_id: string | null
   campaign: string | null
   confirmation: 'network' | 'person'
-  posted_at: number
+  posted_at: number | null
+  handoff_state: string
   proof: HandoffProof & { prepared: NonNullable<HandoffProof['prepared']>; link: NonNullable<HandoffProof['link']> }
 }
 
@@ -133,10 +134,10 @@ export async function recordHandedOff(db: D1Database, entry: HandedOffEntry, id:
   return [
     db.prepare(`INSERT INTO stump_ledger(id,item_id,handoff_id,url,network,network_id,venue_id,person_id,agent,by_label,text,disclosure_line,claims,product_id,campaign,
       route,state,confirmation,revision,posted_at,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'handed_off','posted',?,?,?,?,?
-      WHERE EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND state='open' AND revision=?)`)
+      WHERE EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND state=? AND revision=?)`)
       .bind(id, entry.item_id, entry.handoff_id, entry.url, entry.network, entry.network_id, entry.venue_id, entry.person_id,
         entry.agent ? JSON.stringify(entry.agent) : null, await byLabel(db, entry.person_id, entry.agent), entry.text, entry.disclosure_line, JSON.stringify(entry.claims),
-        entry.product_id, entry.campaign, entry.confirmation, prepared.item_revision, entry.posted_at, now, now, entry.handoff_id, prepared.handoff_revision),
+        entry.product_id, entry.campaign, entry.confirmation, prepared.item_revision, entry.posted_at, now, now, entry.handoff_id, entry.handoff_state, prepared.handoff_revision),
     db.prepare(`INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind)
       SELECT ?,?,?,?,?,?,?,?,'snapshot' WHERE changes()=1`)
       .bind(crypto.randomUUID(), id, entry.text, 'As recorded', JSON.stringify({ handoff_prepared: prepared, handoff_link: link, handoff_text: text,

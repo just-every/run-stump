@@ -13,6 +13,7 @@ import { fetchXMentions, getXPost, quoteXRead, type XError, type XMention, type 
 import { recordCall } from '../publish/parts.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
 import { offerInboxEngager } from '../stack/index.ts'
+import { pollBlueskyReplies } from './bluesky.ts'
 import { engagedFirst, engagementOf, kindOf, publicEmailOf } from './engagement.ts'
 import { ownPostIds, type InboxRow } from './store.ts'
 
@@ -28,9 +29,14 @@ function stopped(error: XError) {
 }
 
 /** Reads the account's new mentions and replies, stores each once, and offers engagers to Orbit. */
-export async function pollInbox(ctx: ActionContext, account: AccountRow) {
-  if (account.network !== 'x') refuse('network_unsupported', { network: account.network, reason: 'The inbox reads X accounts in this release.' })
+export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId?: string) {
+  if (account.network !== 'x' && account.network !== 'bluesky') refuse('network_unsupported', { network: account.network })
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
+  if (account.network === 'bluesky') {
+    if (!entryId) refuse('invalid_arguments', { field: 'entry_id', reason: 'Choose the published Bluesky ledger entry to read replies to.' })
+    return pollBlueskyReplies(ctx, account, entryId)
+  }
+  if (entryId) refuse('invalid_arguments', { field: 'entry_id', reason: 'An X poll reads the account’s mentions.' })
   const db = ctx.db, now = ctx.now()
   const opened = await xFor(ctx.env, db, account, ctx.now)
   if (!opened.ok) refuse(opened.code === 'app_not_set' ? 'app_not_set' : 'account_not_connected', { account_id: account.id, reason: opened.message })

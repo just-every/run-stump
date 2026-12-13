@@ -4,6 +4,7 @@ import { HydrationUnit } from '../base/hydration/unit'
 import type { Account, Flag } from '../stump/drafting/view.ts'
 import { flagLine, networkName } from '../stump/drafting/view.ts'
 import type { InboxQueue, QueueItem, QueueResult } from '../stump/inbox/triage.ts'
+import type { LedgerEntry } from '../stump/ledger/entry.ts'
 import { inboxStyles } from '../stump/inbox/styles.ts'
 import { HootsuiteHistory } from '../stump/inbox/HootsuiteHistory.tsx'
 import { me, runAction } from '../stump/ui/api.ts'
@@ -63,7 +64,7 @@ function InboxPage() {
   const context = useLoaded(async () => {
     const [who, accounts] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.accounts.connect', { action: 'list' })])
     const teammates = mayTriage(who.person.role) ? await runAction<{ items: Teammate[] }>(triageTool, { action: 'teammates' }) : null
-    return { who, accounts: accounts.items.filter(account => account.network === 'x'), teammates: teammates?.items ?? [] }
+    return { who, accounts: accounts.items.filter(account => ['x', 'bluesky'].includes(account.network)), teammates: teammates?.items ?? [] }
   })
   const accounts = context.data?.accounts ?? []
   const accountsById = new Map(accounts.map(account => [account.id, account]))
@@ -76,6 +77,17 @@ function InboxPage() {
   } : null)
   const refreshInbox = inbox.refresh
   const accountId = account?.id
+  const bluesky = account?.network === 'bluesky'
+  const [selectedPost, setSelectedPost] = useState('')
+  const posts = useLoaded(async () => {
+    if (!bluesky || !accountId) return null
+    const result = await runAction<{ items: LedgerEntry[] }>('stump.ledger.search', {
+      action: 'search', account_id: accountId, network: 'bluesky', route: 'published', state: 'posted', limit: 50,
+    })
+    return { forAccount: accountId, items: result.items.filter(entry => entry.confirmation === 'network' && entry.network_id && entry.url) }
+  }, accountId)
+  const available = posts.data?.forAccount === accountId ? posts.data?.items ?? [] : []
+  const post = available.find(item => item.id === selectedPost) ?? available[0]
   useEffect(() => { void refreshInbox() }, [scope, accountId, search.item, refreshInbox])
   const queue = inbox.data?.scope === scope ? inbox.data.queue : null
   useEffect(() => {
@@ -119,8 +131,8 @@ function InboxPage() {
   }
 
   async function poll() {
-    if (!account) return
-    await run(() => runAction<{ added: number; reads: number; charge_usd: number }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key() }),
+    if (!account || (bluesky && !post)) return
+    await run(() => runAction<{ added: number; reads: number; charge_usd: number }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(bluesky && post ? { entry_id: post.id } : {}) }),
       done => done.added ? `${done.added} new · read ${done.reads} ${done.reads === 1 ? 'post' : 'posts'} for ${usd(done.charge_usd)}` : `Nothing new · ${done.reads ? `read ${done.reads} for ${usd(done.charge_usd)}` : 'no charge'}`)
     await inbox.refresh()
   }
@@ -143,7 +155,7 @@ function InboxPage() {
           : <a href="/app/inbox?history=true" className="st-button">Hootsuite history</a>}
       </div> : null}
       {search.history && context.data?.who.person.role === 'owner' ? <HootsuiteHistory /> : <>
-      {context.data && !account ? <Empty title="Connect the company's X account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
+      {context.data && !account ? <Empty title="Connect a Bluesky or X account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
         Mentions of the account and replies to its posts arrive here, and you answer the people who engaged first.</Empty> : null}
       {account ? <>
         <nav className="st-inbox-views" aria-label="Inbox views">
@@ -159,6 +171,15 @@ function InboxPage() {
             </button>
           </li>)}</ul>
         </details> : null}
+        {view === 'active' && bluesky && mayAct && account.state === 'connected' ? <div className="st-inbox-field">
+          <label className="st-field">Published post
+            <select className="st-select" value={post?.id ?? ''} onChange={event => setSelectedPost(event.target.value)} disabled={!available.length}>
+              {!available.length ? <option value="">No confirmed posts available</option> : null}
+              {available.map(entry => <option key={entry.id} value={entry.id}>{entry.text?.slice(0, 86) || entry.url}</option>)}
+            </select>
+          </label>
+          {posts.error ? <p className="st-error" role="alert">{posts.error}</p> : null}
+        </div> : null}
         {view === 'active' ? <div className="st-inbox-bar">
           <span className="st-meta">{accounts.length > 1
             ? <select className="st-select" aria-label="Account" value={account.id} onChange={event => void navigate({ search: { account: event.target.value } })}>
@@ -167,8 +188,8 @@ function InboxPage() {
             {last?.at ? ` · checked ${shortTime(last.at)}` : ''}{last?.error?.message ? ` · last check stopped: ${last.error.message}` : ''}</span>
           {/* At phone width Check for new is a refresh icon at the meta line's right, with its words as the tooltip. */}
           {mayAct && account.state === 'connected' ? <>
-            <button className="st-button quiet st-inbox-check" type="button" disabled={busy} onClick={() => void poll()}>Check for new</button>
-            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
+            <button className="st-button quiet st-inbox-check" type="button" disabled={busy || (bluesky && !post)} onClick={() => void poll()}>Check for new</button>
+            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy || (bluesky && !post)} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
           </> : null}
         </div> : null}
         <Outcome message={message} />
@@ -321,7 +342,7 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
     {mayAct && (item.may_reply || (item.offer && item.offer.state !== 'sent')) ? <div className="st-inbox-actions">
       {item.may_reply ? <button className="st-button primary" type="button" disabled={busy || !text.trim() || blocking.length > 0} onClick={() => void send(false)}>Reply</button> : null}
       {item.offer && item.offer.state !== 'sent' ? <button className="st-button quiet" type="button" disabled={busy} onClick={() => void toOrbit()}>Send to Orbit</button> : null}
-      {item.may_reply ? <button className="st-button quiet st-inbox-ai" type="button" disabled={busy} onClick={() => void send(true)}>Draft with AI</button> : null}
+      {item.may_reply && account.network === 'x' ? <button className="st-button quiet st-inbox-ai" type="button" disabled={busy} onClick={() => void send(true)}>Draft with AI</button> : null}
     </div> : null}
     <Outcome message={note ?? message} />
   </article>

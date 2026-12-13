@@ -12,7 +12,10 @@ import type { Team } from '../stump/ui/types.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 
 export const Route = createFileRoute('/app/ledger')({
-  validateSearch: (search: Record<string, unknown>): { view?: 'reports' } => search.view === 'reports' ? { view: 'reports' } : {},
+  validateSearch: (search: Record<string, unknown>): { view?: 'reports'; entry?: string } => ({
+    ...(search.view === 'reports' ? { view: 'reports' } : {}),
+    ...(typeof search.entry === 'string' ? { entry: search.entry } : {}),
+  }),
   component: LedgerPage,
 })
 
@@ -23,7 +26,7 @@ const key = () => crypto.randomUUID()
 const LABELS: Record<string, string> = { q: 'Text', network: 'Network', route: 'Route', state: 'State', campaign: 'Campaign', from: 'From', to: 'To', venue_id: 'Venue', person_id: 'Person' }
 
 function LedgerPage() {
-  const { view } = Route.useSearch()
+  const { view, entry } = Route.useSearch()
   return <HydrationUnit>
     <style>{screenStyles}</style>
     <section className="st-page st-ledger-screen" aria-labelledby="ledger-title">
@@ -32,9 +35,19 @@ function LedgerPage() {
         <Link to="/app/ledger" search={{}} activeOptions={{ exact: true }} aria-current={view ? undefined : 'page'}>Entries</Link>
         <Link to="/app/ledger" search={{ view: 'reports' }} activeOptions={{ exact: true }} aria-current={view === 'reports' ? 'page' : undefined}>Reports</Link>
       </nav>
-      {view === 'reports' ? <Reports /> : <LedgerEntries />}
+      {view === 'reports' ? <Reports /> : entry ? <LinkedEntry key={entry} id={entry} /> : <LedgerEntries />}
     </section>
   </HydrationUnit>
+}
+
+function LinkedEntry({ id }: { id: string }) {
+  const entry = useLoaded(() => runAction<LedgerEntry>('stump.ledger.search', { action: 'get', entry_id: id }))
+  return <>
+    {entry.error ? <p className="st-error" role="alert">{entry.error}</p> : null}
+    {entry.data ? <section className="st-table-panel" aria-label="Ledger entry">
+      <Detail entry={entry.data} mayCorrect={false} admin={false} person={() => null} onChange={() => void entry.refresh()} onVenue={null} onPerson={null} />
+    </section> : null}
+  </>
 }
 
 function LedgerEntries() {
@@ -161,8 +174,19 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
     else if (mode === 'hold') await run(() => runAction('stump.ledger.correct', { action: 'legal_hold', idempotency_key: key(), entry_id: entry.id, reason: note }), done('Legal hold recorded.'))
   }
   const removal = entry.removal as { reason: string; at: string } | null, hold = entry.legal_hold as { reason: string } | null
+  const proof = entry.handoff_proof
+  const wording = proof?.text.source === 'network' ? 'Read back from the network'
+    : proof?.text.source === 'person' ? `Supplied by ${person(proof.text.person_id) ?? 'the poster'}`
+    : proof?.text.source === 'legacy' ? 'Recorded before text sources were tracked' : null
   return <div className="st-detail">
-    <div><h3>What went out</h3><pre>{entry.text ?? ''}</pre></div>
+    <div><h3>What went out</h3>{entry.text === null ? <p className="st-meta">Posted text is unknown.</p> : <pre>{entry.text}</pre>}
+      {wording ? <p className="st-meta">{wording}</p> : null}
+    </div>
+    {proof?.link?.recorded_after ? <p className="st-note">Evidence recorded after the hand-off was {proof.link.recorded_after}.</p> : null}
+    {proof?.prepared?.text != null ? <div>
+      <h3>Prepared draft</h3><p className="st-meta">Hand-off revision {proof.prepared.handoff_revision}{proof.prepared.item_revision !== null ? ` · Draft revision ${proof.prepared.item_revision}` : ''}</p>
+      <pre>{proof.prepared.text}</pre>
+    </div> : null}
     <div className="st-meta">
       {[entry.disclosure_line ? `Disclosure: ${entry.disclosure_line}` : null, entry.campaign ? `Campaign ${entry.campaign}` : null, entry.network_id ? `${networkName(entry.network) || 'Network'} id ${entry.network_id}` : null,
         entry.confirmation === 'network' ? 'Read back from the network' : entry.confirmation === 'person' ? `Link recorded by ${person(entry.person_id) ?? 'the member'}`
@@ -195,7 +219,7 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
     </div> : null}
     {mode ? <form onSubmit={submit} aria-label={mode === 'correct' ? 'Correct entry' : mode === 'remove' ? 'Mark removed' : 'Legal hold'}>
       <div className="st-form">
-        {mode === 'correct' ? <>
+        {mode === 'correct' && !handedOff(entry) ? <>
           <label className="st-field">Text<textarea name="text" defaultValue={entry.text ?? ''} maxLength={20000} /></label>
           <label className="st-field">Link<input name="url" defaultValue={entry.url ?? ''} maxLength={2048} /></label>
         </> : null}

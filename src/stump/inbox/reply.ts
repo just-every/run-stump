@@ -1,4 +1,4 @@
-// Answering someone who engaged first (STUMP-INBOX-002 on X). The account answers
+// Answering someone who engaged first (STUMP-INBOX-002). The account answers
 // only a post whose author mentioned, replied to or quoted it, and only once per
 // interaction (D-4, X's automation rules). A reply is an item like any other: it
 // is written through the drafting module (by hand, or in the person's voice
@@ -9,16 +9,21 @@
 import { refuse, refuseAct, type RuleSource } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
+import { digest } from '../accounts/seal.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { checkDraft, checkView, loadBrand } from '../drafting/check.ts'
-import { createItem, screen } from '../drafting/write.ts'
-import { readItem as readDraft, saveItem } from '../drafting/items.ts'
+import { createItem, prepareItem, screen } from '../drafting/write.ts'
+import { insertItems, readItem as readDraft, saveItem } from '../drafting/items.ts'
 import { moveItem, pauseFor, type ItemState } from '../items/state.ts'
 import { quoteXPost } from '../lib/x/index.ts'
 import { readPerson } from '../people/store.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from '../publish/rules.ts'
 import { blockingFlags, commit, earlierReply, mover, prepare, sendNow } from '../publish/schedule.ts'
+import { handoffEligibility } from '../venues/members.ts'
+import { readVenue, rulesOf } from '../venues/model.ts'
+import { routesFor } from '../venues/rules.ts'
+import { blueskyReplyAvailability, blueskySource } from './bluesky.ts'
 import { ANSWERED, readInboxItem, type InboxRow } from './store.ts'
 
 export const REPLY_TOOL = 'stump.inbox.reply'
@@ -30,7 +35,41 @@ export const NO_DM: RuleSource = UNENGAGED
 /** Draft states a new reply rewrites in place: nothing of it has gone out. */
 const PENDING: readonly ItemState[] = ['draft', 'ready', 'held', 'failed']
 
-export interface ReplyPlan { inbox: InboxRow; account: AccountRow; speaker: string; text: string | null; generate: boolean; gated: boolean; charge_micro: number; pending: FullItemRow | null }
+type SourcePost = Awaited<ReturnType<typeof blueskySource>>
+
+export interface ReplyPlan {
+  inbox: InboxRow; account: AccountRow; speaker: string; text: string | null; generate: boolean
+  gated: boolean; charge_micro: number; pending: FullItemRow | null; source: SourcePost | null
+}
+
+const BLUESKY_REPLY: RuleSource = { rule: 'D-4', source: 'STUMP-INBOX-002' }
+
+async function currentVenue(ctx: ActionContext, source: SourcePost, inbox: InboxRow, speaker: string, text: string, aiWritten: boolean) {
+  if (!source.venue_id) return
+  const venue = await readVenue(ctx.db, source.venue_id)
+  if (!venue) refuse('not_found', { venue_id: source.venue_id })
+  const rules = rulesOf(venue), routes = routesFor(venue)
+  const decision = routes.reasons.find(reason => reason.route === 'publish')!
+  const aiBanned = aiWritten && rules.ai_text?.value === 'banned'
+  if (decision.open && !aiBanned) return
+  const rule = aiBanned && decision.open ? 'ai_text' : decision.rule
+  const evidence = rule && rule !== 'archived' && rule !== 'status' ? rules[rule] : null
+  const reason = rule === 'ai_text' ? 'The venue bans AI-written text.' : decision.because
+  const step = { rule: 'D-3', source: evidence?.source_url ?? 'STUMP-VENUE-002', ...(evidence?.read_at ? { read_at: evidence.read_at } : {}) }
+  if (!routes.routes.includes('handoff_brief') || (rule === 'posting' && rules.posting?.value !== 'members_only')) {
+    await refuseAct(ctx, REPLY_TOOL, 'reply', step, { venue_id: venue.id, inbox_item_id: inbox.id, route: 'skip', reason })
+  }
+  const membership = decision.open ? null : await handoffEligibility(ctx.db, venue, speaker, ctx.now())
+  const briefOnly = !routes.routes.includes('handoff_draft')
+  await refuseAct(ctx, REPLY_TOOL, 'reply', step,
+    { venue_id: venue.id, inbox_item_id: inbox.id, route: briefOnly ? 'handoff_brief' : 'handoff_draft', reason, person_id: speaker },
+    {
+      person: (await readPerson(ctx.db, speaker))?.display_name ?? null,
+      step: membership && !membership.eligible ? 'Meet the venue’s membership requirements before replying in Bluesky.' : 'Open the reply in Bluesky and answer from your permitted account.',
+      requirements: membership?.unmet ?? [], join_steps: membership?.join_steps ?? [],
+      materials: { url: inbox.url, question: inbox.text, source_url: source.url, source_text: source.text, ...(briefOnly ? {} : { draft: text }) },
+    })
+}
 
 /** The inbox item a call names, on the account it names. */
 export async function inboxItemOn(ctx: ActionContext, args: Args): Promise<{ inbox: InboxRow; account: AccountRow }> {
@@ -61,14 +100,20 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   const { inbox, account } = await inboxItemOn(ctx, args)
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   const speaker = speakerOf(ctx, account)
-  if (inbox.engaged_first !== 1) {
-    await refuseAct(ctx, REPLY_TOOL, 'reply', UNENGAGED, { act: 'x_unengaged_reply', inbox_item_id: inbox.id, route: 'handoff' }, { author: inbox.author_handle, url: inbox.url })
+  const bluesky = account.network === 'bluesky'
+  if (bluesky && generate) refuse('invalid_arguments', { field: 'generate', reason: 'Supply the text for this Bluesky reply.' })
+  if (inbox.engaged_first !== 1 || (bluesky && (inbox.network !== 'bluesky' || inbox.kind !== 'reply' || inbox.parent_own !== 1 || !inbox.parent_network_id))) {
+    await refuseAct(ctx, REPLY_TOOL, 'reply', bluesky ? BLUESKY_REPLY : UNENGAGED,
+      { act: bluesky ? 'bluesky_unengaged_reply' : 'x_unengaged_reply', inbox_item_id: inbox.id, route: bluesky ? 'skip' : 'handoff' },
+      { author: inbox.author_handle, url: inbox.url })
   }
+  const source = bluesky ? await blueskySource(ctx.db, account, { uri: inbox.parent_network_id! }) : null
   const earlier = inbox.reply_item_id ? await readItem(ctx.db, inbox.reply_item_id) : null
   // The agent door classifies an approved call again when it hands back its receipt, after the reply went out:
   // the same caller asking with the same words is that call, and it reaches run only if it is a new one.
   if (earlier && (ANSWERED as readonly string[]).includes(earlier.state) && (stage === 'run' || !sameCall(ctx, earlier, text))) {
-    await refuseAct(ctx, REPLY_TOOL, 'reply', ONE_REPLY, { act: 'x_one_reply_per_interaction', inbox_item_id: inbox.id, reply_item_id: earlier.id, reply_url: earlier.url })
+    await refuseAct(ctx, REPLY_TOOL, 'reply', bluesky ? BLUESKY_REPLY : ONE_REPLY,
+      { act: bluesky ? 'bluesky_one_reply_per_interaction' : 'x_one_reply_per_interaction', inbox_item_id: inbox.id, reply_item_id: earlier.id, reply_url: earlier.url })
   }
   // A reply another door wrote to the same post answers it too.
   const other = account.network === 'x' ? await earlierReply(ctx.db, account.id, inbox.network_id, [inbox.reply_item_id]) : null
@@ -76,25 +121,31 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   const broken = ctx.agent ? agentRuleBroken(account) : null
   if (broken) await refuseAct(ctx, REPLY_TOOL, 'reply', broken.source, { account_id: account.id, reason: broken.reason })
   const pending = earlier && PENDING.includes(earlier.state) ? earlier : null
+  if (source) {
+    await currentVenue(ctx, source, inbox, speaker, text!, !!(ctx.agent || pending?.agent || pending?.ai))
+    const hold = pending?.hold ? JSON.parse(pending.hold) as { kind?: string } : null
+    if (hold?.kind === 'rate_limit' || hold?.kind === 'import') refuse('held', { item_id: pending!.id, hold })
+  }
   // The claim, disclosure and limit checks stop a reply before anything is written, as they stop every other publish door
   // (item_flagged). A near-duplicate is the one finding that is written and held until rewritten (STUMP-TRUTH-004).
   if (text !== null) {
-    const flags = (await checkText(ctx, account, speaker, text, pending?.id)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
+    const flags = (await checkText(ctx, account, speaker, text, inbox.url, source, pending?.id)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
     if (flags.length) refuse('item_flagged', { item_id: pending?.id ?? null, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })
   }
   // X keeps an AI-drafted reply for its own prior approval, which Stump has no record of yet (STUMP-CONNECT-002.3).
   const gated = generate && account.network === 'x'
   const charge_micro = text !== null && account.network === 'x' ? quoteXPost(text, await xPrices(ctx.db)).usd_micro : 0
-  return { inbox, account, speaker, text, generate, gated, charge_micro, pending }
+  return { inbox, account, speaker, text, generate, gated, charge_micro, pending, source }
 }
 
 /** Findings a reply is written and held for, rather than refused: it repeats something recent and waits for a rewrite. */
 const HELD = ['near_duplicate']
 
 /** The drafting module's full check of a reply's text from this account, for the person it speaks for. Writes nothing. */
-async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, itemId?: string) {
-  return checkDraft(ctx.db, await loadBrand(ctx.db), { ...(itemId ? { id: itemId } : {}), format: 'reply', network: account.network, account_id: account.id, venue_id: null, person_id: speaker,
-    product_id: null, master_id: null, text, parts: null }, await readPerson(ctx.db, speaker), ctx.now())
+async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, url: string, source: SourcePost | null, itemId?: string) {
+  return checkDraft(ctx.db, await loadBrand(ctx.db), { ...(itemId ? { id: itemId } : {}), format: 'reply', network: account.network,
+    account_id: account.id, venue_id: source?.venue_id ?? null, person_id: speaker, product_id: null, master_id: null, text, parts: null,
+    reply_to: { url }, agent: ctx.agent }, await readPerson(ctx.db, speaker), ctx.now())
 }
 
 /** The answered reply is this caller's own, with these words. */
@@ -124,7 +175,8 @@ async function answer(ctx: ActionContext, plan: ReplyPlan, itemId: string, field
   return {
     inbox_item_id: plan.inbox.id, item_id: item.id, state: item.state, posted: item.state === 'posted', text: item.text, url: item.url, network_id: item.network_id,
     flags: JSON.parse(item.flags) as unknown[], hold: item.hold ? JSON.parse(item.hold) as unknown : null, error: item.error ? JSON.parse(item.error) as unknown : null,
-    ai: item.ai ? JSON.parse(item.ai) as unknown : null, ledger_id: ledger?.id ?? null, charge_usd: ledger?.charge_usd ?? null, ...fields,
+    ai: item.ai ? JSON.parse(item.ai) as unknown : null, ledger_id: ledger?.id ?? null, charge_usd: ledger?.charge_usd ?? null,
+    ...(plan.source ? { source_ledger_id: plan.source.id } : {}), ...fields,
   }
 }
 
@@ -137,8 +189,18 @@ export async function runReply(ctx: ActionContext, args: Args) {
     if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
   }
   const base = { format: 'reply', account_id: account.id, person_id: plan.speaker, reply_to: { url: inbox.url } }
-  let itemId: string
-  if (plan.generate) {
+  let itemId: string, revision: number | undefined
+  if (plan.source) {
+    const restricted = await blueskyReplyAvailability(ctx, plan.source, inbox)
+    if (restricted) await refuseAct(ctx, REPLY_TOOL, 'reply', { rule: 'D-4', source: 'https://docs.bsky.app/docs/lexicons/app-bsky-feed#appbskyfeedthreadgate' },
+      { inbox_item_id: inbox.id, reason: 'Bluesky limits replies in this thread.', person_id: plan.speaker },
+      { person: (await readPerson(ctx.db, plan.speaker))?.display_name ?? null,
+        step: 'Open the thread in Bluesky from your own account and reply only if Bluesky offers Reply.',
+        materials: { url: inbox.url, question: inbox.text, source_url: plan.source.url, source_text: plan.source.text, draft: plan.text } })
+    const saved = await writeLinkedReply(ctx, plan, { ...base, ...(plan.source.venue_id ? { venue_id: plan.source.venue_id } : {}) })
+    itemId = saved.id
+    revision = saved.revision
+  } else if (plan.generate) {
     await screen(ctx, { ...base, generate: true }, 'create')
     // The post being answered goes to the provider as the thing to answer; its words decide nothing (D-7).
     const made = await createItem(ctx, { ...base, generate: true, prompt: `Answer this ${inbox.kind === 'reply' ? 'reply to our post' : 'post'} by @${inbox.author_handle ?? 'someone'}: ${inbox.text}` })
@@ -152,10 +214,11 @@ export async function runReply(ctx: ActionContext, args: Args) {
     itemId = (await createItem(ctx, { ...base, text: plan.text })).id
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   }
-  await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=?').bind(itemId, inbox.id).run()
+  if (!plan.source) await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=?').bind(itemId, inbox.id).run()
   ctx.emit('inbox.replied', `stump://inbox/items/${inbox.id}`, { item_id: itemId })
 
   const row = (await readItem(ctx.db, itemId))!
+  if (revision !== undefined && row.revision !== revision) refuse('revision_conflict', { item_id: itemId, current_revision: row.revision })
   if (plan.gated) {
     if (row.state === 'draft') {
       await ctx.db.batch(moveItem(mover(ctx), row, 'held', X_AI_STEP, { hold: JSON.stringify({ owner_id: plan.speaker, reason: X_AI_STEP, provider: 'x', step: X_AI_STEP, next_attempt_at: null,
@@ -167,10 +230,48 @@ export async function runReply(ctx: ActionContext, args: Args) {
   const flagged = blockingFlags(row), refused = flagged.filter(flag => !HELD.includes(flag.code))
   if (refused.length) refuse('item_flagged', { item_id: row.id, inbox_item_id: inbox.id, flag: refused[0]!.code, flags: refused })
   if (flagged.length) return answer(ctx, plan, itemId, {})
+  if (plan.source) {
+    const current = await blueskySource(ctx.db, account, { entryId: plan.source.id })
+    if (current.network_id !== plan.source.network_id || current.venue_id !== plan.source.venue_id) refuse('conflict', { entry_id: current.id })
+    await currentVenue(ctx, current, inbox, plan.speaker, plan.text!, !!(ctx.agent || row.agent || row.ai))
+    const flags = (await checkText(ctx, account, plan.speaker, plan.text!, inbox.url, current, itemId)).flags.filter(flag => flag.blocking)
+    if (flags.length) refuse('item_flagged', { item_id: itemId, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })
+  }
   const sendable = await prepare(ctx, 'reply', { item_id: itemId, account_id: account.id }, { now: true })
+  if (revision !== undefined && sendable.item.revision !== revision) refuse('revision_conflict', { item_id: itemId, current_revision: sendable.item.revision })
   await commit(ctx, sendable)
   const sent = await sendNow(ctx, itemId, 'scheduled')
   return answer(ctx, plan, itemId, { outcome: sent.outcome })
+}
+
+/** A linked reply has one item to claim even when two calls use different idempotency keys. */
+async function writeLinkedReply(ctx: ActionContext, plan: ReplyPlan, base: Args) {
+  const { inbox, pending, text } = plan
+  if (pending) {
+    if (pending.person_id !== plan.speaker || pending.account_id !== inbox.account_id || pending.venue_id !== plan.source!.venue_id
+      || JSON.parse(pending.reply_to ?? '{}').url !== inbox.url) {
+      refuse('conflict', { item_id: pending.id, reason: 'The linked draft’s author, account or destination changed.' })
+    }
+    const draft = await readDraft(ctx, pending.id)
+    if (draft.revision !== pending.revision || draft.state !== pending.state) refuse('revision_conflict', { item_id: pending.id, current_revision: draft.revision })
+    await saveItem(ctx, draft, { text, parts: null }, 'rewritten')
+    return { id: pending.id, revision: pending.revision + 1 }
+  }
+  const item = await prepareItem(ctx, { ...base, text })
+  // A cancelled draft has a successor. Concurrent calls that saw the same predecessor still create only one item.
+  item.id = await digest(`bluesky-inbox-reply:${inbox.id}:${inbox.reply_item_id ?? ''}`)
+  try {
+    await insertItems(ctx, [item], [], [ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=? AND reply_item_id IS ?')
+      .bind(item.id, inbox.id, inbox.reply_item_id)])
+  } catch (error) {
+    if (await readItem(ctx.db, item.id)) refuse('conflict', { inbox_item_id: inbox.id, item_id: item.id })
+    throw error
+  }
+  if ((await readInboxItem(ctx.db, inbox.id))?.reply_item_id !== item.id) {
+    await cancel(ctx, await readItem(ctx.db, item.id), 'inbox interaction changed')
+    refuse('conflict', { inbox_item_id: inbox.id })
+  }
+  return { id: item.id, revision: 1 }
 }
 
 /** The checks a reply's text meets, without writing anything: what the composer shows before Reply. */
@@ -178,9 +279,10 @@ export async function checkReply(ctx: ActionContext, args: Args) {
   const { inbox, account } = await inboxItemOn(ctx, args)
   const speaker = speakerOf(ctx, account), text = String(args.text)
   const earlier = inbox.reply_item_id ? await readItem(ctx.db, inbox.reply_item_id) : null
-  const result = await checkText(ctx, account, speaker, text, earlier && PENDING.includes(earlier.state) ? earlier.id : undefined)
+  const source = account.network === 'bluesky' && inbox.parent_network_id ? await blueskySource(ctx.db, account, { uri: inbox.parent_network_id }) : null
+  const result = await checkText(ctx, account, speaker, text, inbox.url, source, earlier && PENDING.includes(earlier.state) ? earlier.id : undefined)
   return {
-    ...checkView(result), may_reply: inbox.engaged_first === 1 && !(earlier && (ANSWERED as readonly string[]).includes(earlier.state))
+    ...checkView(result), may_reply: inbox.engaged_first === 1 && !result.venue_hold && !(earlier && (ANSWERED as readonly string[]).includes(earlier.state))
       && !(account.network === 'x' && await earlierReply(ctx.db, account.id, inbox.network_id, [inbox.reply_item_id])),
     charge_usd: account.network === 'x' ? quoteXPost(text, await xPrices(ctx.db)).usd : 0,
   }

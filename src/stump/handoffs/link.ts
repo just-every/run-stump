@@ -139,10 +139,6 @@ export function methodFor(venue: Pick<VenueRow, 'platform' | 'kind'>, link: URL)
 }
 
 /** The method a venue's links are checked with, from its record alone: what the call is classified by (D-7). */
-export function venueMethod(venue: Pick<VenueRow, 'platform' | 'kind' | 'url'>): { method: Method; network: string } | null {
-  return venue.url ? methodFor(venue, new URL(venue.url)) : null
-}
-
 const bare = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
 
 /** Whether the post's author is the person's recorded handle at the venue (STUMP-HANDOFF-002.3). */

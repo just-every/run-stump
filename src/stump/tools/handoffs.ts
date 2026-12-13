@@ -61,7 +61,7 @@ export const handoffTools: StumpTool[] = [{
   scope: 'stump:handoffs', classes: ['standard', 'external'], clauses: ['STUMP-HANDOFF-002'],
   actions: {
     record: strict({
-      roles: WORKERS, properties: { handoff_id: handoffId, url, own_words: { type: 'string', minLength: 1, maxLength: 25_000 }, attest_own_words: { type: 'boolean' } },
+      roles: WORKERS, properties: { handoff_id: handoffId, url, own_words: { type: 'string', minLength: 1, maxLength: 25_000 }, attest_own_words: { type: 'boolean' }, late_evidence: { type: 'boolean', description: 'Record evidence of a post already made after the hand-off closed or was held.' } },
       required: ['handoff_id', 'url'],
       classify: linkClasses, target, revision,
       async summary(args, ctx) { const row = await handoffOrRefuse(ctx, args.handoff_id); return { target: { id: row.id, name: `Record ${String(args.url)}` } } },

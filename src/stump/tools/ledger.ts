@@ -12,7 +12,7 @@ const text = { type: 'string', minLength: 1, maxLength: 200 }
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const when = { type: 'string', minLength: 10, maxLength: 40 }
 const filters = {
-  q: text, venue_id: id, network: text, person_id: id, product_id: id, campaign: text, from: when, to: when,
+  q: text, venue_id: id, account_id: id, network: text, person_id: id, product_id: id, campaign: text, from: when, to: when,
   route: { enum: ['published', 'handed_off', 'orbit', 'mango'] }, state: { enum: ['posted', 'failed', 'uncertain', 'deleted', 'removed'] },
 }
 const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measure } }]

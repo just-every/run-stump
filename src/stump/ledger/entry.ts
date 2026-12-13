@@ -87,6 +87,7 @@ export interface HandoffProof {
     agent: Agent | null
     network_author: string | null
     network_posted_at: string | null
+    recorded_after?: string
   } | null
   text: HandoffTextProof
 }

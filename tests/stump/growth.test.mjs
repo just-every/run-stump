@@ -46,8 +46,8 @@ test('an agent takes a changelog release through verified Bluesky publication an
   assert.ok(original.items[0].text.includes(RELEASE))
 
   const incoming = network.receiveReply(uri)
-  await act('inbox.read', 'poll', { account_id: account })
-  await act('inbox.read', 'poll', { account_id: account })
+  await act('inbox.read', 'poll', { account_id: account, entry_id: original.items[0].id })
+  await act('inbox.read', 'poll', { account_id: account, entry_id: original.items[0].id })
   const { items } = await act('inbox.read', 'list', { account_id: account })
   const replies = items.filter(item => item.network_id === incoming)
   assert.equal(replies.length, 1)

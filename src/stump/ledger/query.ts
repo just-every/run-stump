@@ -2,7 +2,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { toEntry, toVersion, withCurrent, type LedgerRow, type LedgerVersion } from './entry.ts'
 
-export const FILTERS = ['venue_id', 'network', 'person_id', 'product_id', 'campaign', 'route', 'state'] as const
+export const FILTERS = ['venue_id', 'account_id', 'network', 'person_id', 'product_id', 'campaign', 'route', 'state'] as const
 export const WHEN = 'COALESCE(posted_at,created_at)'
 export const MAX_PAGE = 200
 export const MAX_EXPORT = 20000

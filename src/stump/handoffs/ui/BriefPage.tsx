@@ -4,6 +4,7 @@ import { HydrationUnit } from '../../../base/hydration/unit'
 import { me, runAction } from '../../ui/api.ts'
 import { Chip, Disc, Outcome, pageName, proofText, useLoaded, useRun } from '../../ui/kit.tsx'
 import { extractUrls } from '../../lib/text/index.ts'
+import type { LedgerEntry } from '../../ledger/entry.ts'
 import type { FindingView } from '../../watches/ui-types.ts'
 import { Icon, type IconName } from '../../ui/icons.tsx'
 import type { HandoffDetail } from '../view.ts'
@@ -60,7 +61,7 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
         <header className="st-ho-head">
           <h1 id="brief-title">{briefTitle(handoff)}</h1>
           <p className="st-ho-sub">
-            <span>{handoff.state === 'posted' ? `Posted ${dayOf(handoff.posted_at)}` : dueLine(handoff.due_at)} · {handoff.person_name}</span>
+            <span>{handoff.state === 'posted' ? handoff.posted_at ? `Posted ${dayOf(handoff.posted_at)}` : 'Post recorded' : dueLine(handoff.due_at)} · {handoff.person_name}</span>
             {/* Posted says itself once, in the line before it: the notice under it carries the link, with no second "Posted". */}
             {handoff.state !== 'open' && handoff.state !== 'posted' ? <Chip tone={STATE[handoff.state]!.tone} tick={STATE[handoff.state]!.tick}>{STATE[handoff.state]!.label}</Chip> : null}
           </p>
@@ -182,7 +183,7 @@ function Notice({ handoff, mine, onChanged }: { handoff: Handoff; mine: boolean;
     <Outcome message={message} />
   </div>
   if (handoff.state === 'posted') return <div className="st-ho-notice" role="note">
-    <p><a href={handoff.url!} target="_blank" rel="noreferrer noopener">{handoff.url!.replace(/^https?:\/\/(www\.)?/, '')}</a> · {handoff.confirmation === 'network' ? 'checked with the network' : `confirmed by ${mine ? 'you' : handoff.person_name}`} · on the <a href="/app/ledger">ledger</a></p>
+    <p><a href={handoff.url!} target="_blank" rel="noreferrer noopener">{handoff.url!.replace(/^https?:\/\/(www\.)?/, '')}</a> · {handoff.confirmation === 'network' ? 'checked with the network' : `confirmed by ${mine ? 'you' : handoff.person_name}`} · on the <a href={`/app/ledger?entry=${encodeURIComponent(handoff.ledger_id ?? '')}`}>ledger</a></p>
   </div>
   if (handoff.state === 'skipped' || handoff.state === 'expired') {
     const last = [...handoff.history].reverse().find(entry => entry.to === handoff.state)
@@ -224,6 +225,11 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
   const [skipping, setSkipping] = useState(false), [reason, setReason] = useState('')
   const { busy, message, act, setMessage } = useAct()
   useEffect(() => { setDraft(handoff.draft_text ?? '') }, [handoff.draft_text])
+  const late = mine && ['held', 'expired', 'skipped'].includes(handoff.state)
+  const recorded = useLoaded(() => handoff.ledger_id
+    ? runAction<LedgerEntry>('stump.ledger.search', { action: 'get', entry_id: handoff.ledger_id })
+    : Promise.resolve(null), handoff.ledger_id ?? '')
+  const canAmend = mine && recorded.data?.state === 'posted' && ['unknown', 'person'].includes(recorded.data.handoff_proof?.text.source ?? '')
   const open = handoff.state === 'open', working = ['open', 'join_first', 'held'].includes(handoff.state) && (mine || editor)
   const field = useRef<HTMLTextAreaElement>(null)
   const dirty = draft !== (handoff.draft_text ?? '')
@@ -289,10 +295,12 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
   }
   async function recordLink(event?: FormEvent) {
     event?.preventDefault()
-    if (!url.trim()) { setMessage({ text: 'Paste the link to your post first.', error: true }); return }
-    const done = await act(() => runAction('stump.handoffs.check_link', { action: 'record', handoff_id: handoff.id, url: url.trim(), idempotency_key: key(),
-      ...(handoff.draft_text === null && own.trim() ? { own_words: own.trim() } : {}), ...(handoff.attestation_required ? { attest_own_words: attest } : {}) }), 'Recorded. It is on the ledger.')
-    if (done) onChanged()
+    const link = canAmend ? handoff.url ?? '' : url.trim()
+    if (!link) { setMessage({ text: 'Paste the link to your post first.', error: true }); return }
+    const done = await act(() => runAction('stump.handoffs.check_link', { action: 'record', handoff_id: handoff.id, url: link, idempotency_key: key(),
+      ...(own.trim() ? { own_words: own } : {}), ...(late ? { late_evidence: true } : {}),
+      ...(handoff.attestation_required ? { attest_own_words: attest } : {}) }), 'Recorded. It is on the ledger.')
+    if (done) { setOwn(''); void recorded.refresh(); onChanged() }
   }
   async function skip(event: FormEvent) {
     event.preventDefault()
@@ -350,6 +358,10 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
           {handoff.show_hn ? 'Submit on Hacker News ↗' : handoff.thread_url ? 'Open thread ↗' : 'Open venue ↗'}
         </a> : null}
       </div> : null}
+      {open && mine && handoff.draft_text !== null ? <details>
+        <summary>Supply the words you actually posted</summary>
+        <label className="st-field">Posted wording<textarea value={own} onChange={event => setOwn(event.target.value)} /></label>
+      </details> : null}
       {open && mine ? <form className="st-ho-link" onSubmit={recordLink}>
         <input type="url" inputMode="url" aria-label="Paste the link" placeholder="Paste the link" value={url} onChange={event => setUrl(event.target.value)} />
         <button className="st-button primary" type="submit" disabled={busy}>Record the link</button>
@@ -367,5 +379,14 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
         <button className="st-button primary" type="button" disabled={busy} onClick={() => void recordLink()}>Record the link</button>
       </div> : null}
     </> : <Outcome message={message} />}
+    {late || canAmend ? <details>
+      <summary>{late ? 'Record a post already made' : 'Supply or correct posted wording'}</summary>
+      <form onSubmit={recordLink}>
+        {late ? <label className="st-field">Link to the existing post<input type="url" required value={url} onChange={event => setUrl(event.target.value)} /></label> : null}
+        <label className="st-field">Posted wording<textarea value={own} onChange={event => setOwn(event.target.value)} required={canAmend} /></label>
+        {handoff.attestation_required ? <label className="st-ho-attest"><input type="checkbox" checked={attest} onChange={event => setAttest(event.target.checked)} />These are my own words.</label> : null}
+        <button className="st-button" type="submit" disabled={busy}>Record evidence</button>
+      </form>
+    </details> : null}
   </section>
 }
