@@ -5,6 +5,7 @@
 // a version, so nothing on the record is lost (append-only). Hand-offs, the inbox
 // and data write their entries through recordEntry; the posting path annotates a
 // posted entry in Vane through annotatePosted.
+import { currentVersion, holdsCurrent, type Correctable, type HandoffProof, type LedgerRow, type LedgerVersion } from './entry.ts'
 import type { StumpEnv } from '../env.ts'
 import { annotateLedgerEntry } from '../stack/index.ts'
 
@@ -105,6 +106,76 @@ export async function recordEntry(db: D1Database, input: EntryInput, now: number
         input.product_id ?? null, input.campaign ?? null, input.route, input.state, input.confirmation, input.revision ?? null, input.posted_at,
         input.approved_by?.length ? JSON.stringify(input.approved_by) : null, now, now)],
   }
+}
+
+export interface HandedOffEntry {
+  handoff_id: string
+  item_id: string | null
+  venue_id: string
+  network: string
+  network_id: string | null
+  url: string
+  person_id: string
+  agent: Agent | null
+  text: string | null
+  disclosure_line: string | null
+  claims: string[]
+  product_id: string | null
+  campaign: string | null
+  confirmation: 'network' | 'person'
+  posted_at: number
+  proof: HandoffProof & { prepared: NonNullable<HandoffProof['prepared']>; link: NonNullable<HandoffProof['link']> }
+}
+
+/** A hand-off receipt and its evidence commit with the guarded move of the hand-off. */
+export async function recordHandedOff(db: D1Database, entry: HandedOffEntry, id: string, now: number): Promise<D1PreparedStatement[]> {
+  const { prepared, link, text } = entry.proof
+  return [
+    db.prepare(`INSERT INTO stump_ledger(id,item_id,handoff_id,url,network,network_id,venue_id,person_id,agent,by_label,text,disclosure_line,claims,product_id,campaign,
+      route,state,confirmation,revision,posted_at,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'handed_off','posted',?,?,?,?,?
+      WHERE EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND state='open' AND revision=?)`)
+      .bind(id, entry.item_id, entry.handoff_id, entry.url, entry.network, entry.network_id, entry.venue_id, entry.person_id,
+        entry.agent ? JSON.stringify(entry.agent) : null, await byLabel(db, entry.person_id, entry.agent), entry.text, entry.disclosure_line, JSON.stringify(entry.claims),
+        entry.product_id, entry.campaign, entry.confirmation, prepared.item_revision, entry.posted_at, now, now, entry.handoff_id, prepared.handoff_revision),
+    db.prepare(`INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind)
+      SELECT ?,?,?,?,?,?,?,?,'snapshot' WHERE changes()=1`)
+      .bind(crypto.randomUUID(), id, entry.text, 'As recorded', JSON.stringify({ handoff_prepared: prepared, handoff_link: link, handoff_text: text,
+        text: entry.text, url: entry.url, network_id: entry.network_id, campaign: entry.campaign, product_id: entry.product_id,
+        disclosure_line: entry.disclosure_line, state: 'posted' }), link.person_id, link.agent?.id ?? null, now),
+  ]
+}
+
+/** Append a correction and retain the state it supersedes, guarded against another writer changing the receipt. */
+export async function reviseLedger(db: D1Database, row: LedgerRow, versions: LedgerVersion[], input: {
+  changes: Partial<Record<Correctable, string>>
+  evidence?: { handoff_text: HandoffProof['text'] }
+  note: string
+  person_id: string
+  agent_id: string | null
+  now: number
+}): Promise<boolean> {
+  const { changes, evidence, note, person_id, agent_id, now } = input
+  const fields = Object.keys(changes) as Correctable[]
+  const at = Math.max(now, Number(row.updated_at) + 1, Date.parse(versions.at(-1)?.at ?? '') || 0)
+  const guard = 'id=? AND updated_at=? AND state=?'
+  const expected = [row.id, row.updated_at, row.state]
+  const statements: D1PreparedStatement[] = []
+  const last = versions.at(-1)
+  if (!last || !holdsCurrent(last, row)) {
+    const snapshot = currentVersion(row, versions)
+    statements.push(db.prepare(`INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind)
+      SELECT ?,?,?,?,?,?,?,?,'snapshot' WHERE EXISTS (SELECT 1 FROM stump_ledger WHERE ${guard})`)
+      .bind(crypto.randomUUID(), row.id, snapshot.text, snapshot.note, JSON.stringify(snapshot.fields), snapshot.person_id, snapshot.agent_id, Date.parse(String(snapshot.at)), ...expected))
+  }
+  const assignments = [...fields.map(field => `${field}=?`), 'updated_at=?']
+  const update = statements.length
+  statements.push(
+    db.prepare(`UPDATE stump_ledger SET ${assignments.join(',')} WHERE ${guard}`).bind(...fields.map(field => changes[field]), at, ...expected),
+    db.prepare(`INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind)
+      SELECT ?,?,?,?,?,?,?,?,'correction' WHERE changes()=1`)
+      .bind(crypto.randomUUID(), row.id, changes.text ?? row.text ?? null, note, JSON.stringify({ ...changes, ...evidence }), person_id, agent_id, at),
+  )
+  return (await db.batch(statements))[update]!.meta.changes === 1
 }
 
 /**

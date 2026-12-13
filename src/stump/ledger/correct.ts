@@ -4,8 +4,9 @@ import { xPrices } from '../accounts/apps.ts'
 import { readAccount } from '../accounts/store.ts'
 import { publishers } from '../publish/publishers.ts'
 import type { RemoveOutcome } from '../publish/types.ts'
-import { CORRECTABLE, currentVersion, holdsCurrent, type Correctable } from './entry.ts'
+import { CORRECTABLE, type Correctable } from './entry.ts'
 import { one } from './query.ts'
+import { reviseLedger } from './record.ts'
 
 const link = (value: string) => { try { return ['http:', 'https:'].includes(new URL(value).protocol) } catch { return false } }
 const REMOVABLE = ['posted', 'uncertain']
@@ -22,20 +23,13 @@ export async function correct(args: Args, ctx: ActionContext) {
   const changes: Partial<Record<Correctable, string>> = {}
   for (const field of CORRECTABLE) if (typeof args[field] === 'string') changes[field] = args[field] as string
   if (changes.url !== undefined && !link(changes.url)) refuse('invalid_arguments', { field: 'url', reason: 'Use a web address.' })
-  const now = ctx.now(), fields = Object.keys(changes) as Correctable[]
-  const statements: D1PreparedStatement[] = []
-  const last = versions[versions.length - 1]
-  if (!last || !holdsCurrent(last, row)) {
-    const snapshot = currentVersion(row, versions)
-    statements.push(ctx.db.prepare("INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind) VALUES(?,?,?,?,?,?,?,?,'snapshot')")
-      .bind(crypto.randomUUID(), id, snapshot.text, snapshot.note, JSON.stringify(snapshot.fields), snapshot.person_id, snapshot.agent_id, Date.parse(String(snapshot.at))))
+  if (row.route === 'handed_off' && row.handoff_id && (changes.text !== undefined || changes.url !== undefined || changes.network_id !== undefined)) {
+    refuse('conflict', { entry_id: id, reason: 'The hand-off records the posted link. The named poster can supply or amend their account of the text on that same link.' })
   }
-  // A note alone is a correction. Advance the import's native marker even if the entry's fields stay the same.
-  const assignments = [...fields.map(field => `${field}=?`), 'updated_at=MAX(updated_at+1,?)']
-  statements.push(ctx.db.prepare(`UPDATE stump_ledger SET ${assignments.join(',')} WHERE id=?`).bind(...fields.map(field => changes[field]), now, id))
-  statements.push(ctx.db.prepare("INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind) VALUES(?,?,?,?,?,?,?,?,'correction')")
-    .bind(crypto.randomUUID(), id, changes.text ?? row.text ?? null, String(args.note).trim(), JSON.stringify(changes), actor(ctx).person_id, actor(ctx).agent_id, Math.max(now, Number(row.updated_at ?? 0))))
-  await ctx.db.batch(statements)
+  const fields = Object.keys(changes)
+  if (!await reviseLedger(ctx.db, row, versions, { changes, note: String(args.note).trim(), ...actor(ctx), now: ctx.now() })) {
+    refuse('revision_conflict', { entry_id: id })
+  }
   ctx.emit('ledger.corrected', `stump://ledger/${id}`, { fields })
   return (await one(ctx, id)).entry
 }

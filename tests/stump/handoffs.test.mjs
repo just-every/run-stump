@@ -8,7 +8,10 @@ import { stump } from './instance.mjs'
 const AI = 'https://ai.synthetic-stump.example'
 const seen = []
 const posts = new Map()
-const handles = new Map([['someone.bsky.social', 'did:plc:someone'], ['maya.synthetic.bsky.social', 'did:plc:maya']])
+const mastodon = 'https://mastodon.synthetic-stump.example'
+const statuses = new Map()
+const embeds = new Map()
+const handles = new Map([['someone.bsky.social', 'did:plc:someone'], ['maya.synthetic.bsky.social', 'did:plc:maya'], ['synthetic-builders.bsky.social', 'did:plc:venue']])
 async function edge(request) {
   seen.push(request.url)
   if (request.url === `${AI}/v1/chat/completions`) {
@@ -24,6 +27,12 @@ async function edge(request) {
   if (url.origin === 'https://public.api.bsky.app' && url.pathname === '/xrpc/com.atproto.identity.resolveHandle') {
     const did = handles.get(url.searchParams.get('handle'))
     return did ? Response.json({ did }) : Response.json({ error: 'InvalidRequest', message: 'Unable to resolve handle' }, { status: 400 })
+  }
+  if (url.origin === mastodon && url.pathname.startsWith('/api/v1/statuses/')) {
+    return Response.json(statuses.get(url.pathname) ?? { error: 'Record not found' }, { status: statuses.has(url.pathname) ? 200 : 404 })
+  }
+  if (url.origin === 'https://publish.twitter.com' && url.pathname === '/oembed') {
+    return Response.json(embeds.get(url.searchParams.get('url')) ?? { error: 'Not found' })
   }
   return null
 }
@@ -112,25 +121,58 @@ test('a member gets a brief and a draft for a venue that keeps posting for its m
   // Only Maya records, with a link in the venue; Reddit is confirmed by her, with no request to reddit.com.
   const record = (who, args) => app.action(who, 'stump.handoffs.check_link', { action: 'record', ...args })
   assert.equal((await record('maya', { handoff_id: handoff.id, url: 'https://www.reddit.com/r/other/comments/zz/post/' })).body.code, 'link_not_on_venue')
-  assert.equal((await record('owner', { handoff_id: handoff.id, url: `${thread}c1/` })).body.code, 'forbidden')
+  const url = `${thread}c1/`
+  assert.equal((await record('owner', { handoff_id: handoff.id, url })).body.code, 'forbidden')
+  assert.equal((await record('maya', { handoff_id: handoff.id, url: 'https://www.reddit.com/r/synthetic1/comments/other/a_thread/c1/' })).body.code, 'link_not_on_venue')
+  assert.equal((await record('maya', { handoff_id: handoff.id, url: thread })).body.code, 'link_not_on_venue')
+  const mayaAgent = (await app.json('maya', '/app/api/agent-credentials', { name: 'Synthetic Recorder' })).body.token
   const before = seen.length
-  const posted = ok(await record('maya', { handoff_id: handoff.id, url: `${thread}c1/` }))
+  const receipt = { action: 'record', handoff_id: handoff.id, url }
+  const submitted = await app.mcp(mayaAgent, 'stump.handoffs.check_link', receipt)
+  assert.equal(submitted.error, null, JSON.stringify(submitted.error))
+  const posted = submitted.result.structuredContent
   assert.deepEqual([posted.state, posted.confirmation], ['posted', 'person'])
-  assert.ok(!seen.slice(before).some(url => /reddit\.com/.test(url)))
-  const entry = ok(await app.action('owner', 'stump.ledger.search', { action: 'get', entry_id: posted.ledger_id }))
+  const ledger = async (entry_id, who = 'owner') => ok(await app.action(who, 'stump.ledger.search', { action: 'get', entry_id }))
+  const entry = await ledger(posted.ledger_id, 'maya')
   assert.deepEqual([entry.route, entry.person_id, entry.venue_id, entry.by], ['handed_off', maya.id, subreddit.id, 'Wren for Maya Chen'])
-  assert.match(entry.text, /utm_source=reddit/)
-  assert.equal(ok(await record('maya', { handoff_id: handoff.id, url: `${thread}c1/` })).ledger_id, posted.ledger_id)
-  assert.equal((await record('maya', { handoff_id: handoff.id, url: `${thread}c2/` })).body.code, 'link_conflict')
+  assert.equal(entry.text, null)
+  assert.equal(entry.handoff_proof.text.source, 'unknown')
+  assert.equal(entry.handoff_proof.link.agent.name, 'Synthetic Recorder')
+  assert.equal(entry.handoff_proof.prepared.handoff_revision, handoff.revision)
+  assert.equal(entry.handoff_proof.prepared.item_revision, entry.revision)
+  assert.equal(entry.handoff_proof.prepared.text.includes('Recurring bookings landed'), true)
+  assert.equal(ok(await record('maya', { ...receipt, url: 'https://old.reddit.com/r/SYNTHETIC1/comments/abc123/another_title/c1?utm_medium=receipt' })).ledger_id, posted.ledger_id)
+  assert.equal((await record('maya', { ...receipt, url: `${thread}c2/` })).body.code, 'link_conflict')
+  assert.equal((await record('maya', { ...receipt, own_words: 'Recurring bookings landed in Brightwell maya.' })).body.rule, 'D-2')
+  assert.equal((await app.mcp(mayaAgent, 'stump.handoffs.check_link', { ...receipt, own_words: 'I wrote this.' })).error.rule, 'D-1')
+  assert.equal((await app.action('owner', 'stump.ledger.correct', { action: 'correct', entry_id: entry.id, text: 'Unattested replacement', note: 'Accuracy' })).body.code, 'conflict')
+  assert.equal((await app.action('owner', 'stump.ledger.correct', { action: 'correct', entry_id: entry.id, url: `${thread}c2/`, note: 'Move' })).body.code, 'conflict')
+  const actual = `${handoff.draft_text}\n`
+  const retries = await Promise.all([record('maya', { ...receipt, own_words: actual }), record('maya', { ...receipt, own_words: actual })])
+  assert.deepEqual(retries.map(answer => ok(answer).text_updated === true).sort(), [false, true])
+  const amended = await ledger(entry.id)
+  assert.equal(amended.text, actual)
+  assert.equal(amended.handoff_proof.text.person_id, maya.id)
+  assert.deepEqual(amended.versions.map(version => version.text), [null, actual])
+  assert.deepEqual(seen.slice(before), [])
 
   // The friend attests herself; her agent cannot.
   const priyaAgent = (await app.json('priya', '/app/api/agent-credentials', { name: 'Priya agent' })).body.token
   assert.equal((await app.mcp(priyaAgent, 'stump.handoffs.check_link', { action: 'record', handoff_id: friend.id, url: `${thread}c3/` })).error?.rule, 'D-8')
   assert.equal((await record('priya', { handoff_id: friend.id, url: `${thread}c3/`, own_words: 'Disclosure: I am a friend of the team. It saved our desk an hour a day.' })).body.code, 'attestation_required')
-  assert.equal(ok(await record('priya', { handoff_id: friend.id, url: `${thread}c3/`, own_words: 'Disclosure: I am a friend of the team. It saved our desk an hour a day.', attest_own_words: true })).state, 'posted')
+  const friendReceipt = { handoff_id: friend.id, url: `${thread}c3/`, own_words: 'Disclosure: I am a friend of the team. It saved our desk an hour a day.', attest_own_words: true }
+  const friendPost = ok(await record('priya', friendReceipt))
+  assert.equal(friendPost.state, 'posted')
+  const friendCorrection = 'Disclosure: I am a friend of the team. It saved us time when scheduling.'
+  assert.equal((await record('priya', { ...friendReceipt, own_words: friendCorrection, attest_own_words: false })).body.rule, 'D-8')
+  assert.equal(ok(await record('priya', { ...friendReceipt, own_words: friendCorrection })).text_updated, true)
+  const friendEntry = await ledger(friendPost.ledger_id)
+  assert.deepEqual(friendEntry.versions.map(version => version.text), [friendReceipt.own_words, friendCorrection])
+  assert.equal(friendEntry.handoff_proof.text.own_words_attested, true)
 
   // A draft that nearly repeats the posted one is held, naming the ledger entry and the hand-off that posted it, until Maya rewrites it (STUMP-TRUTH-004).
-  const repeat = ok(await prepare('owner', { venue_id: bluesky.id, person_id: maya.id, due_at: new Date(week(1)).toISOString(), generate: true }))
+  const root = 'https://bsky.app/profile/synthetic-builders.bsky.social/post/thread'
+  const repeat = ok(await prepare('owner', { venue_id: bluesky.id, person_id: maya.id, due_at: new Date(week(1)).toISOString(), generate: true, thread_url: root }))
   assert.deepEqual([repeat.state, repeat.hold.rule, repeat.hold.matches.map(match => [match.id, match.url, match.handoff_id])], ['held', 'STUMP-TRUTH-004', [[posted.ledger_id, posted.url, handoff.id]]])
   const sky = ok(await app.action('maya', 'stump.handoffs.manage', { action: 'edit', handoff_id: repeat.id, draft_text: `${repeat.disclosure_line} We moved our standing appointments over this week and nothing double-booked.` }))
   assert.deepEqual([sky.state, sky.hold], ['open', null])
@@ -138,10 +180,44 @@ test('a member gets a brief and a draft for a venue that keeps posting for its m
   // Bluesky is read back from the AppView: its author must be Maya's handle, and the ledger keeps the text as posted.
   posts.set('at://did:plc:someone/app.bsky.feed.post/3kaa', { uri: 'at://did:plc:someone/app.bsky.feed.post/3kaa', author: { did: 'did:plc:someone', handle: 'someone.bsky.social' }, record: { text: 'Not Maya.', createdAt: new Date().toISOString() } })
   assert.equal((await record('maya', { handoff_id: sky.id, url: 'https://bsky.app/profile/someone.bsky.social/post/3kaa' })).body.code, 'author_mismatch')
-  posts.set('at://did:plc:maya/app.bsky.feed.post/3kbb', { uri: 'at://did:plc:maya/app.bsky.feed.post/3kbb', author: { did: 'did:plc:maya', handle: 'maya.synthetic.bsky.social' }, record: { text: 'I work at Brightwell. Recurring bookings are here.', createdAt: new Date().toISOString() } })
-  const checked = ok(await record('maya', { handoff_id: sky.id, url: 'https://bsky.app/profile/maya.synthetic.bsky.social/post/3kbb' }))
-  assert.equal(checked.confirmation, 'network')
-  assert.equal(ok(await app.action('owner', 'stump.ledger.search', { action: 'get', entry_id: checked.ledger_id })).text, 'I work at Brightwell. Recurring bookings are here.')
+  const skyBase = 'https://bsky.app/profile/maya.synthetic.bsky.social/post/'
+  const skyUri = key => `at://did:plc:maya/app.bsky.feed.post/${key}`
+  const parent = { uri: 'at://did:plc:venue/app.bsky.feed.post/thread' }
+  const networkText = 'I work at Brightwell. Recurring bookings are here.\n'
+  const createdAt = new Date().toISOString()
+  const post = { uri: skyUri('3kbb'), author: { did: 'did:plc:maya', handle: 'maya.synthetic.bsky.social' },
+    record: { $type: 'app.bsky.feed.post', text: networkText, createdAt, reply: { parent, root: parent } } }
+  posts.set(skyUri('wrongid'), post)
+  assert.equal((await record('maya', { handoff_id: sky.id, url: `${skyBase}wrongid` })).body.code, 'post_not_found')
+  posts.set(skyUri('wrongthread'), { ...post, uri: skyUri('wrongthread'), record: { ...post.record, reply: { parent: { uri: `${parent.uri}2` }, root: { uri: `${parent.uri}2` } } } })
+  assert.equal((await record('maya', { handoff_id: sky.id, url: `${skyBase}wrongthread` })).body.code, 'link_not_on_venue')
+  posts.set(skyUri('undisclosed'), { ...post, uri: skyUri('undisclosed'), record: { ...post.record, text: 'Recurring bookings are here in Brightwell maya.' } })
+  assert.equal((await record('maya', { handoff_id: sky.id, url: `${skyBase}undisclosed` })).body.rule, 'D-2')
+  posts.set(skyUri('3kbb'), post)
+  const checked = ok(await record('maya', { handoff_id: sky.id, url: `${skyBase}3kbb` }))
+  const skyEntry = await ledger(checked.ledger_id)
+  assert.deepEqual([checked.confirmation, skyEntry.network_id, skyEntry.posted_at, skyEntry.text], ['network', post.uri, createdAt, networkText])
+  assert.equal(skyEntry.handoff_proof.link.network_author, post.author.did)
+  assert.equal(skyEntry.handoff_proof.text.source, 'network')
+  const readCount = seen.length
+  assert.equal((await record('maya', { handoff_id: sky.id, url: `${skyBase}3kbb`, own_words: 'A different version.' })).body.code, 'text_conflict')
+  assert.equal(ok(await record('maya', { handoff_id: sky.id, url: `${skyBase}3kbb?utm_medium=social` })).repeated, true)
+  assert.equal(seen.length, readCount)
+  assert.equal((await ledger(skyEntry.id)).versions.length, 1)
+
+  const corrected = 'I work at Brightwell. Our studio kept its schedule after we moved the recurring bookings.'
+  assert.equal(ok(await record('maya', { ...receipt, own_words: corrected })).text_updated, true)
+  assert.equal(ok(await record('maya', { ...receipt, own_words: actual })).repeated, true)
+  const revised = await ledger(entry.id)
+  assert.deepEqual(revised.versions.map(version => version.text), [null, actual, corrected])
+  assert.deepEqual(revised.handoff_proof.prepared, entry.handoff_proof.prepared)
+  const { csv, rows } = ok(await app.action('owner', 'stump.ledger.search', { action: 'export_csv', venue_id: subreddit.id, person_id: maya.id }))
+  assert.equal(rows, 1)
+  assert.match(csv, /Wren for Maya Chen/)
+  assert.match(csv, /Our studio kept its schedule/)
+  ok(await app.action('owner', 'stump.ledger.correct', { action: 'mark_removed', entry_id: entry.id, reason: 'Moderator removed it' }))
+  assert.equal((await record('maya', { ...receipt, own_words: 'A new account of the words.' })).body.code, 'conflict')
+  assert.equal((await ledger(entry.id)).state, 'removed')
 })
 
 test('a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on', async () => {
@@ -172,4 +248,47 @@ test('a hand-off never waits in silence: a hold runs its lapse at its review dat
   const queue = ok(await app.action('sam', 'stump.handoffs.manage', { action: 'queue' }))
   assert.deepEqual(queue.items.map(item => item.id).sort(), [first.id, second.id].sort())
   assert.ok(queue.items.every(item => item.history.at(-1).action === 'person_removed' && item.history.at(-1).detail.from_person_id === jo.id))
+})
+
+
+test('a growth receipt verifies Mastodon account identity and the permalink returned by X oEmbed', async () => {
+  const { people: { 'receipt-sam': person }, product } = await team([['receipt-sam', 'Synthetic Sam', 'employee']])
+  const rules = { posting: sourced('members_only'), ai_text: sourced('allowed') }
+  const prepare = async (place, text) => ok(await app.action('owner', 'stump.handoffs.prepare', { action: 'prepare', venue_id: place.id, person_id: person.id,
+    product_id: product.id, due_at: new Date(week(2)).toISOString(), lapse: 'expire', text }))
+  const record = (handoff, url) => app.action('receipt-sam', 'stump.handoffs.check_link', { action: 'record', handoff_id: handoff.id, url })
+  const ledger = async entry_id => ok(await app.action('owner', 'stump.ledger.search', { action: 'get', entry_id }))
+  const instance = await venue({ kind: 'forum', name: 'Synthetic Mastodon venue', url: mastodon, platform: 'mastodon' }, rules, [[person, 'sam']])
+  const toot = await prepare(instance, 'A draft for the local discussion.')
+  const permalink = `${mastodon}/@sam/64`, endpoint = '/api/v1/statuses/64'
+  const status = { id: '64', url: permalink, visibility: 'public', account: { acct: 'sam@other.synthetic.example' } }
+  statuses.set(endpoint, status)
+  assert.equal((await record(toot, permalink)).body.code, 'author_mismatch')
+  statuses.set(endpoint, { ...status, id: '65', account: { acct: 'sam' } })
+  assert.equal((await record(toot, permalink)).body.code, 'post_not_found')
+  statuses.set(endpoint, { ...status, account: { acct: 'sam' } })
+  const recorded = ok(await record(toot, permalink))
+  assert.equal(recorded.confirmation, 'network')
+  assert.equal((await ledger(recorded.ledger_id)).text, null)
+
+  const x = await venue({ kind: 'forum', name: 'Synthetic X venue', url: 'https://x.com/synthetic_sam', platform: 'x' }, rules, [[person, 'synthetic_sam']])
+  const handoff = await prepare(x, 'A draft for the community.')
+  const url = 'https://x.com/synthetic_sam/status/12345'
+  const embed = (author, id) => ({ author_url: `https://twitter.com/${author}`,
+    html: `<blockquote><p>Observed wording</p> &mdash; Synthetic (@${author}) <a href="https://twitter.com/${author}/status/${id}?ref_src=x">October 22, 2026</a></blockquote>` })
+  embeds.set(url, embed('synthetic_sam', '54321'))
+  assert.equal((await record(handoff, url)).body.code, 'post_not_found')
+  const other = 'https://x.com/synthetic_other/status/12346'
+  embeds.set(other, embed('synthetic_other', '12346'))
+  assert.equal((await record(handoff, other)).body.code, 'author_mismatch')
+  embeds.set(url, embed('synthetic_sam', '12345'))
+  const result = ok(await record(handoff, url))
+  assert.equal((await ledger(result.ledger_id)).text, 'Observed wording')
+
+  const forum = await venue({ kind: 'forum', name: 'Synthetic forum', url: 'https://forum.synthetic-stump.example/' }, rules, [[person, 'sam']])
+  const forumHandoff = await prepare(forum, 'A draft for the workshop.')
+  const readCount = seen.length
+  const forumReceipt = ok(await record(forumHandoff, 'https://forum.synthetic-stump.example/@sam/64'))
+  assert.deepEqual([forumReceipt.confirmation, (await ledger(forumReceipt.ledger_id)).text], ['person', null])
+  assert.equal(seen.length, readCount)
 })

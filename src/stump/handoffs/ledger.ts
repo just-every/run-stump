@@ -1,21 +1,39 @@
-// The ledger entry for a handed-off post (STUMP-LEDGER-001, STUMP-HANDOFF-002).
-// The data contract makes src/stump/ledger/record.ts the one writer of
-// stump_ledger; its writer today takes published items only, so this is the
-// hand-off route's write in the shape that writer takes (route, confirmation,
-// person, agent, the read-back url and text), to move into record.ts with it.
+// A named poster can add or correct their account of the text on the recorded
+// link. Each change stays alongside the earlier receipt in the ledger.
+import { refuse } from '../actions/refusals.ts'
+import type { ActionContext } from '../actions/types.ts'
+import type { LedgerVersion } from '../ledger/entry.ts'
+import { one } from '../ledger/query.ts'
+import { reviseLedger } from '../ledger/record.ts'
+import { recordedDisclosure } from './disclosure.ts'
+import type { HandoffRow } from './model.ts'
 
-export interface HandedOff {
-  handoff_id: string; item_id: string | null; venue_id: string; network: string; network_id: string | null; url: string
-  person_id: string; person_name: string; agent: { id: string; name: string } | null; text: string | null; disclosure_line: string | null
-  claims: string[]; product_id: string | null; campaign: string | null; confirmation: 'network' | 'person'; revision: number | null; posted_at: number
+function wasAttested(versions: LedgerVersion[], text: string): boolean {
+  return versions.some(version => version.text === text && (version.fields.handoff_text as { source?: string } | undefined)?.source === 'person')
 }
 
-/** The statement that records one handed-off post, read as "<agent> for <person>" when an agent prepared or recorded it. */
-export function recordHandedOff(db: D1Database, entry: HandedOff, id: string, now: number, handoffRevision: number): D1PreparedStatement {
-  const by = entry.agent ? `${entry.agent.name} for ${entry.person_name}` : entry.person_name
-  return db.prepare(`INSERT INTO stump_ledger(id,item_id,handoff_id,url,network,network_id,venue_id,account_id,person_id,agent,by_label,text,disclosure_line,claims,product_id,campaign,
-    route,state,confirmation,revision,posted_at,charge_usd,approved_by,hold,created_at,updated_at) SELECT ?,?,?,?,?,?,?,NULL,?,?,?,?,?,?,?,?,'handed_off','posted',?,?,?,NULL,NULL,NULL,?,?
-    WHERE EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND state='open' AND revision=?)`)
-    .bind(id, entry.item_id, entry.handoff_id, entry.url, entry.network, entry.network_id, entry.venue_id, entry.person_id, entry.agent ? JSON.stringify(entry.agent) : null, by,
-      entry.text, entry.disclosure_line, JSON.stringify(entry.claims), entry.product_id, entry.campaign, entry.confirmation, entry.revision, entry.posted_at, now, now, entry.handoff_id, handoffRevision)
+export async function attestPostedText(ctx: ActionContext, handoff: HandoffRow, text: string, attested: boolean) {
+  const id = handoff.ledger_id!
+  const { row, entry, versions } = await one(ctx, id)
+  if (!entry.handoff_proof || row.handoff_id !== handoff.id || row.person_id !== handoff.person_id || row.url !== handoff.url || entry.state !== 'posted') {
+    refuse('conflict', { entry_id: id, reason: 'The ledger no longer has an active receipt for this link.' })
+  }
+  const source = entry.handoff_proof.text.source
+  if (source === 'network' && entry.text === text) return false
+  if (wasAttested(versions, text)) return false
+  if (source === 'network') refuse('text_conflict', { entry_id: id, reason: 'The ledger has text read from the network for this post.' })
+  if (handoff.attestation_required === 1 && !attested) {
+    refuse('attestation_required', { handoff_id: handoff.id, rule: 'D-8', reason: 'Attest that the words you posted are your own.' })
+  }
+  await recordedDisclosure(ctx.db, handoff, text, 'own_words', entry.network, ctx.now())
+  const note = entry.text === null ? 'Posted text supplied by the poster' : 'Posted text corrected by the poster'
+  const proof = { source: 'person' as const, person_id: ctx.person.id, ...(attested ? { own_words_attested: true } : {}) }
+  if (!await reviseLedger(ctx.db, row, versions, { changes: { text }, evidence: { handoff_text: proof },
+    note, person_id: ctx.person.id, agent_id: null, now: ctx.now() })) {
+    const latest = await one(ctx, id)
+    if (latest.entry.state === 'posted' && latest.entry.url === handoff.url && wasAttested(latest.versions, text)) return false
+    refuse('revision_conflict', { entry_id: id })
+  }
+  ctx.emit('ledger.corrected', `stump://ledger/${id}`, { fields: ['text'] })
+  return true
 }

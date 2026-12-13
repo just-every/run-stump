@@ -64,6 +64,45 @@ export function withCurrent(row: LedgerRow, versions: LedgerVersion[]): LedgerVe
   return last && holdsCurrent(last, row) ? versions : [...versions, currentVersion(row, versions)]
 }
 
+type Agent = NonNullable<LedgerEntry['agent']>
+
+export interface PreparedHandoff {
+  text: string | null
+  handoff_revision: number
+  item_revision: number | null
+  person_id: string
+  agent: Agent | null
+}
+
+export interface HandoffTextProof {
+  source: 'network' | 'person' | 'unknown' | 'legacy'
+  person_id: string | null
+  own_words_attested?: boolean
+}
+
+export interface HandoffProof {
+  prepared: PreparedHandoff | null
+  link: {
+    person_id: string
+    agent: Agent | null
+    network_author: string | null
+    network_posted_at: string | null
+  } | null
+  text: HandoffTextProof
+}
+
+/** New receipts keep their evidence in the ledger versions. Earlier rows retain their text with legacy provenance. */
+function handoffProof(row: LedgerRow, versions: LedgerVersion[]): HandoffProof | null {
+  if (row.route !== 'handed_off') return null
+  const proof: HandoffProof = { prepared: null, link: null, text: { source: row.text == null ? 'unknown' : 'legacy', person_id: null } }
+  for (const { fields } of versions) {
+    if (fields.handoff_prepared) proof.prepared = fields.handoff_prepared as PreparedHandoff
+    if (fields.handoff_link) proof.link = fields.handoff_link as HandoffProof['link']
+    if (fields.handoff_text) proof.text = fields.handoff_text as HandoffTextProof
+  }
+  return proof
+}
+
 /** A ledger entry (V1 "Records": Ledger entry), with the venue's name and the removal and hold facts. */
 export interface LedgerEntry {
   id: string
@@ -78,6 +117,7 @@ export interface LedgerEntry {
   /** "<agent> for <person>" for an agent's work, the person's name otherwise. */
   by: string
   text: string | null
+  handoff_proof: HandoffProof | null
   disclosure_line: string | null
   claims: unknown[]
   product_id: string | null
@@ -130,7 +170,7 @@ export function toEntry(row: LedgerRow, versions: LedgerVersion[]): LedgerEntry 
     id: row.id as string, url: row.url as string | null, network: row.network as string | null, network_id: row.network_id as string | null, venue_id: row.venue_id as string | null,
     results: importedResults(row.results),
     venue_name: (row.venue_name as string | null | undefined) ?? null, account_id: row.account_id as string | null, person_id: row.person_id as string | null,
-    agent: json(row.agent) as LedgerEntry['agent'], by: row.by_label as string, text: row.text as string | null, disclosure_line: row.disclosure_line as string | null,
+    agent: json(row.agent) as LedgerEntry['agent'], by: row.by_label as string, text: row.text as string | null, handoff_proof: handoffProof(row, versions), disclosure_line: row.disclosure_line as string | null,
     claims: json(row.claims) as unknown[], product_id: row.product_id as string | null, campaign: row.campaign as string | null, utm_content: utmContent(row), route: row.route as LedgerEntry['route'],
     state: row.state as LedgerEntry['state'], confirmation: row.confirmation as LedgerEntry['confirmation'], revision: row.revision as number | null, posted_at: iso(row.posted_at),
     charge_usd: row.charge_usd as number | null, approved_by: json(row.approved_by), hold: json(row.hold), removal: json(row.removal) as LedgerEntry['removal'],
