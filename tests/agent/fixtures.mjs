@@ -1,4 +1,5 @@
 import { randomBytes, randomInt, randomUUID } from 'node:crypto'
+import { prepareUncertain } from './bluesky-recovery.mjs'
 
 const WORDS = ['calendar', 'booking', 'weekly', 'reminder', 'invoice', 'clinic', 'studio', 'tutor', 'garden', 'repair', 'yoga', 'salon', 'pattern', 'visit', 'notice', 'export',
   'import', 'shift', 'season', 'morning', 'evening', 'client', 'team', 'queue', 'ledger', 'summer', 'winter', 'lesson', 'garage', 'bakery', 'harbor', 'meadow']
@@ -12,9 +13,10 @@ const sentence = (length = 14) => Array.from({ length }, () => WORDS[randomInt(W
 // 280 so its X variant holds with its flag, a reply unlike any earlier round's,
 // a time ten days out, and a Bluesky community with a member's post for a
 // hand-off's checked link.
-export default async function prepare() {
+export default async function prepare(context) {
   const id = randomUUID()
   return { values: {
+    uncertain_bsky: await prepareUncertain(context, sentence()),
     invitee: `synthetic-stump-${id}@example.com`,
     campaign_slug: `synthetic-release-${id}`,
     venue_url: `https://synthetic-stump-${id}.example/forum`,

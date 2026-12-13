@@ -49,7 +49,7 @@ test('an eligible exact delivery publishes through the connected account and rea
       assert.equal(collection, 'app.bsky.feed.post')
       assert.ok(rkey)
       assert.equal(posts.has(rkey), false)
-      const posted = { uri: `at://${repo}/${collection}/${rkey}`, cid: 'bafysyntheticgrowth', value: record }
+      const posted = { uri: `at://${repo}/${collection}/${rkey}`, cid: `bafy${'a'.repeat(55)}`, value: record }
       posts.set(rkey, posted)
       return Response.json({ uri: posted.uri, cid: posted.cid })
     }
