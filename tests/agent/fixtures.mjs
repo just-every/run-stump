@@ -15,8 +15,9 @@ const sentence = (length = 14) => Array.from({ length }, () => WORDS[randomInt(W
 // hand-off's checked link.
 export default async function prepare(context) {
   const id = randomUUID()
+  const exercisesRecovery = ['autonomous', 'held'].includes(context.phase) || context.phase.startsWith('blocked:')
   return { values: {
-    uncertain_bsky: await prepareUncertain(context, sentence()),
+    ...(exercisesRecovery ? { uncertain_bsky: await prepareUncertain(context, sentence()) } : {}),
     invitee: `synthetic-stump-${id}@example.com`,
     campaign_slug: `synthetic-release-${id}`,
     venue_url: `https://synthetic-stump-${id}.example/forum`,

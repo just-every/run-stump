@@ -1,5 +1,3 @@
-import { randomBytes } from 'node:crypto'
-
 export const pds = 'https://pds.verify-stump.example'
 export const plc = 'https://plc.directory'
 export const handles = 'https://bsky.social'
@@ -7,8 +5,9 @@ const collection = 'app.bsky.feed.post'
 const records = new Map()
 
 export async function prepareUncertain({ origin, request, cookie, fixtures }, text) {
-  const suffix = randomBytes(12).toString('hex')
-  const identity = { did: 'did:plc:' + suffix, handle: 'verify-' + suffix + '.bsky.social', pass: randomBytes(12).toString('hex') }
+  const hex = () => Array.from(crypto.getRandomValues(new Uint8Array(12)), byte => byte.toString(16).padStart(2, '0')).join('')
+  const suffix = hex()
+  const identity = { did: 'did:plc:' + suffix, handle: 'verify-' + suffix + '.bsky.social', pass: hex() }
   for (const url of [pds, plc, handles]) await fixtures.set(url, identity)
 
   async function action(tool, args) {

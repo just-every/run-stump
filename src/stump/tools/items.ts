@@ -200,9 +200,12 @@ export const itemTools: StumpTool[] = [{
       properties: { item_id: id, decision: { enum: ['posted', 'not_posted', 'retry'] }, url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['item_id', 'decision'],
       async classify(args, ctx) {
         const row = await item(ctx, args.item_id)
-        if (row.state !== 'uncertain') refuse('not_uncertain', { item_id: row.id, state: row.state })
+        const bluesky = isBlueskyPost(row)
+        // The policy engine classifies an authorized replay before finding its original result.
+        const mayReplay = bluesky && row.state === 'posted' && args.decision === 'posted'
+        if (row.state !== 'uncertain' && !mayReplay) refuse('not_uncertain', { item_id: row.id, state: row.state })
         await maySettle(ctx, row)
-        if (isBlueskyPost(row)) {
+        if (bluesky) {
           if (args.decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
           return [{ class: 'standard', facts: { measure: 1 } }]
         }

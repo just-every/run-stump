@@ -5169,7 +5169,7 @@
       "executable": false
     },
     "src/stump/tools/items.ts": {
-      "sha256": "6b049de93e7c59544eb5757924b40aa1c39c9d89fa5087cd1069af30d9ddb173",
+      "sha256": "c6b82dae69033068d6ada4e401ac9f218785a12dbe427588f4fcb0b38d8eb78f",
       "executable": false
     },
     "src/stump/tools/launches.ts": {
@@ -5465,11 +5465,11 @@
       "executable": false
     },
     "tests/agent/bluesky-recovery.mjs": {
-      "sha256": "4b4bc38b6609fb8b71e67612c0481227af94292e7a001cbd4d979acb50200961",
+      "sha256": "27bb2fa25664e666bc8e33916a6904831e42edbf487827c2e3c1691e3703c64a",
       "executable": false
     },
     "tests/agent/fixtures.mjs": {
-      "sha256": "722085036a8878d5f8a6a2cc6642cca9fcfc5d29c8e5328af840f240124eb592",
+      "sha256": "dc970a8c7e595866887c50e2e901ce89f76e5c0af0f3c89d35eafd4b2c4e4db4",
       "executable": false
     },
     "tests/agent/installation-key.mjs": {
@@ -5565,7 +5565,7 @@
       "executable": false
     },
     "tests/stump/growth-recovery.test.mjs": {
-      "sha256": "d9132bab6ad904203f767b938958d43cabe5f47d40e11b915224c311b79c6048",
+      "sha256": "e1f8523ab88035d6214b65842e57db4a8d2a7dc4dfa6c8a552f50c4df7492632",
       "executable": false
     },
     "tests/stump/growth-reply.test.mjs": {

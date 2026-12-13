@@ -178,7 +178,8 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
     if (++racingReads === 2) releaseReads()
     await bothReading
   }
-  const [confirmed, competing] = await Promise.all([act(SCHEDULE, resolve), act(SCHEDULE, resolve)])
+  const attempts = ['settle-a', 'settle-b'].map(idempotency_key => ({ ...resolve, idempotency_key }))
+  const [confirmed, competing] = await Promise.all(attempts.map(args => act(SCHEDULE, args)))
   state.onRead = null
   assert.equal(racingReads, 2)
   const completed = [confirmed, competing].find(res => res.error === null)
@@ -189,7 +190,10 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   assert.deepEqual([final.state, final.revision, final.account_id, final.network_id, final.url, final.hold], ['posted', post.revision, account.id, address(sent.rkey), web(sent.rkey), null])
   assert.equal(final.history.filter(entry => entry.to_state === 'posted').length, 1)
   assert.equal(final.posted_parts.length, 1)
+  const readsAfterSettlement = state.reads.length
+  assert.deepEqual(await result(SCHEDULE, attempts[completed === confirmed ? 0 : 1]), completed.result.structuredContent)
   assert.equal((await act(SCHEDULE, resolve)).error?.code, 'not_uncertain')
+  assert.equal(state.reads.length, readsAfterSettlement)
   assert.equal(state.creates.length, 1)
 
   const ledger = await person('stump.ledger.search', { action: 'search', network: 'bluesky' })
