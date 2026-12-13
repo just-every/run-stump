@@ -1,4 +1,4 @@
-Where a venue keeps posting for its members, Stump hands the post to the named member. They get the rules, the facts with proof and a draft in their own voice, post it by hand and record the link.
+Where a venue keeps posting for its members, Stump hands the post to the named member. They get the rules and the facts with proof, plus a draft where the venue permits one. The member posts by hand and records the link. Hacker News hand-offs carry the link and sourced facts for the named author to write from.
 
 ## Start a hand-off
 
@@ -20,7 +20,7 @@ An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `pro
 - The venue's rules, each with its source.
 - The facts and claims, each with its proof.
 - The disclosure line.
-- A draft in the person's voice, or talking points and an empty box for their own words where the venue bans AI-written text.
+- A draft in the person's voice where the venue permits one, or a brief for them to write from. On Hacker News the named author writes the post and replies on Hacker News.
 - The product's link with its [tags](/docs/links), and **Copy link**: `utm_content` is the hand-off's short id, so signups from the post join to its ledger entry. A venue that bans links gets none, and a company with no own domain set under **Settings › Connections › Link tags** has no link to tag.
 
 Someone outside the company, such as an investor or a friend, who recommends a product gets talking points and facts only, and says the words are their own before the post is recorded.
@@ -45,11 +45,11 @@ A confirmed link marks the hand-off posted and writes the [ledger](/docs/ledger)
 
 ## Prepare a Show HN
 
-Open your Hacker News venue under **Venues** and choose **Prepare Show HN**. Pick the maker and product, enter the title and demo link, and indicate what visitors can do there. A landing page, signup or waitlist alone holds the brief with the [Show HN rule](https://news.ycombinator.com/showhn.html).
+Open your Hacker News venue under **Venues** and choose **Prepare Show HN**. Pick the maker, product and due date. If you're preparing the brief for someone else, supply the demo link and sourced product facts. Choose what visitors can do at the link and leave the title field as it opens. A landing page, signup or waitlist alone holds the brief under the [Show HN rule](https://news.ycombinator.com/showhn.html).
 
-The maker gets the demo link and product facts with proof. They write the title and body themselves, explain their connection, and submit from their own Hacker News account. When they record the item link, Stump checks the story's demo link and the maker's handle recorded on the venue. Its comments appear on the brief and in **Listening**, with links to reply on Hacker News. The maker can also use **Check for comments** on the brief.
+Only the named maker can enter their own title in Stump, through their own signed-in session when preparing the brief. The maker writes the title, body and replies themselves, explains their connection, and submits from their own Hacker News account. When they record the item link, Stump checks the story's demo link and the maker's handle recorded on the venue. Its comments appear on the brief and in **Listening**, with links to reply on Hacker News. The maker can also use **Check for comments** on the brief.
 
-An agent prepares the same brief with `stump.launches.kit` and the `show_hn` action. The `comments` action reads findings from a posted brief by `handoff_id`.
+An agent prepares the link and sourced facts with `stump.launches.kit` and the `show_hn` action. Leave publication wording to the maker. The `comments` action reads findings from a posted brief by `handoff_id`.
 
 ## When a hand-off lapses
 
