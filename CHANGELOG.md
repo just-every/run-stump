@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.24 — 2026-12-13
+
+- Stump now includes the deployment specification needed to validate setup when importing its repository. Setup answers and hosting plans are unchanged. No migrations.
+
 ## 0.1.23 — 2026-12-13
 
 - Start from a changelog release, check the evidence, publish on an eligible connected Bluesky account and find verified replies from the Ledger and Inbox.

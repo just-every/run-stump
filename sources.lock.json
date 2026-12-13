@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "1035bab68f965a310f813bfbf7200a3e10900cff02b0930cbd83ac4b61fc3fe2",
+      "sha256": "9be9af4c2b3edbe16dd75c29319d3cdd6cb132d0b89202bb5d20d87dcd39e17f",
       "executable": false
     },
     "CLAUDE.md": {
@@ -618,6 +618,10 @@
     },
     "LICENSE": {
       "sha256": "2f5076ef027045b9e0e72df8aa61ca8551e54b1877d531656d6e7985b2c32324",
+      "executable": false
+    },
+    "management/integration/deployment-spec.json": {
+      "sha256": "ccf729d187c3e709033d2c648aca2fe502994109f9c647fc64b3ec04f6d655a7",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -973,7 +977,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "379035ecff7e05d522c752ff7debfa71d35dd3f5d35ff71a4163bacc9ae2451b",
+      "sha256": "0f362d635c98bde9d542ba710415ad9f68ce9ec053336f5cad61116dccd9fb83",
       "executable": false
     },
     "packaging.json": {
@@ -1117,7 +1121,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "e14d64a68954242d7d25d6009e6525ceca49796fca3393deaf079e705ab9508f",
+      "sha256": "53d75794b0a7e293333325e757437c9ba3fafff7afb88452045af07718347b86",
       "executable": false
     },
     "rer-project.json": {
@@ -1276,6 +1280,10 @@
       "sha256": "da5241310123d9dc3de5e873dfdf972051c63dacad687224e248303a93658927",
       "executable": false
     },
+    "scripts/stump/deployment-spec.mjs": {
+      "sha256": "5a698b40582d95c9612d166080b2b9840f76cbd2e2ef411a49d9008409448f42",
+      "executable": false
+    },
     "scripts/stump/local-only.d.mts": {
       "sha256": "b5533af501e3e403b6379d082852ab163f889e93eb604d2503e70030805cf48d",
       "executable": false
@@ -1317,7 +1325,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "0e01230390e4a1a9a6faedffc1cbe7a0492eb1c7d5b1d9cf291efdf2e5f80ffd",
+      "sha256": "6cb3e7d768e095af21266d879f99a457b9688c7ced34a4209230af348ee0e567",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -5689,7 +5697,7 @@
       "executable": false
     },
     "verification.json": {
-      "sha256": "b2f8e315212ff9565f6c5902014fbfe269a7735c3b213a5e832ecdf362e62557",
+      "sha256": "c8445b173445d302fca18e6e318c3eac7b1b4dd99d141ecfd8f1ac7dc860c284",
       "executable": false
     },
     "vite.config.ts": {

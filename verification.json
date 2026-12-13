@@ -31,6 +31,7 @@
       "hosted": false,
       "commands": [
         "pnpm run build",
+        "node scripts/stump/deployment-spec.mjs",
         "node --test --test-concurrency=2 --test-reporter=spec --test-reporter=./scripts/test-budget-reporter.mjs --test-reporter-destination=stdout --test-reporter-destination=stderr 'tests/**/*.test.mjs' 'tests/**/*.browser.mjs'"
       ]
     }
