@@ -9,7 +9,7 @@ import type { RuleHold } from './holds.ts'
 export const SHOW_HN_RULES = 'https://news.ycombinator.com/showhn.html'
 
 export interface ShowHn {
-  title: string
+  title: string | null
   demo_url: string
   destination: 'try' | 'signup_only'
 }
@@ -30,9 +30,12 @@ export function matchesShowHnDemo(demoUrl: string, submittedLinks: string[]): bo
 
 export async function showHnBrief(ctx: ActionContext, args: Args, venue: VenueRow): Promise<ShowHn> {
   if (!isHackerNews(venue.url)) refuse('invalid_arguments', { field: 'venue_id', reason: 'Choose a Hacker News venue.' })
-  const title = String(args.title).trim()
-  if (findVoteRequests(title).length) await refuseAct(ctx, 'stump.launches.kit', 'show_hn', { rule: 'D-4', source: SHOW_HN_RULES }, { field: 'title', reason: 'Show HN does not allow asking for votes.' })
-  if (!isShowHnTitle(title) || /[\r\n]/.test(title)) refuse('invalid_arguments', { field: 'title', reason: 'Use a single title starting with “Show HN: ”.' })
+  const supplied = typeof args.title === 'string' ? args.title.trim() : null
+  if (supplied && findVoteRequests(supplied).length) await refuseAct(ctx, 'stump.launches.kit', 'show_hn', { rule: 'D-4', source: SHOW_HN_RULES }, { field: 'title', reason: 'Show HN does not allow asking for votes.' })
+  // The named maker can carry forward their own title. Agent and third-party text
+  // stays out of the brief because Hacker News reserves authorship for the maker.
+  const title = ctx.door === 'person' && ctx.person.id === args.person_id ? supplied : null
+  if (title !== null && (!isShowHnTitle(title) || /[\r\n]/.test(title))) refuse('invalid_arguments', { field: 'title', reason: 'Use a single title starting with “Show HN: ”.' })
   let demo: URL
   try { demo = new URL(String(args.demo_url).trim()) } catch { return refuse('invalid_arguments', { field: 'demo_url', reason: 'Enter the full address of the demo.' }) }
   if (!publicByName(demo)) refuse('invalid_arguments', { field: 'demo_url', reason: 'Enter a public web address for the demo.' })

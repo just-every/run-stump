@@ -3,7 +3,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { EDITORS } from '../people/roles.ts'
 
-export const CALENDAR_STATES = ['scheduled', 'handed_off', 'posted'] as const
+export const CALENDAR_STATES = ['scheduled', 'handed_off', 'uncertain', 'posted'] as const
 export const CALENDAR_FILTERS = ['account_id', 'person_id', 'venue_id', 'campaign', 'state'] as const
 export type CalendarState = typeof CALENDAR_STATES[number]
 
@@ -12,6 +12,9 @@ export interface CalendarEntry {
   source: 'item' | 'handoff' | 'ledger'
   state: CalendarState
   at: string
+  time_zone: string
+  target_url: string | null
+  next_step: string | null
   text: string | null
   account_id: string | null
   account_handle: string | null
@@ -39,22 +42,26 @@ function day(value: unknown, field: string) {
 // Completed hand-offs and native publications are represented by their ledger
 // entries. Imports can also have ledger entries without a corresponding item.
 const ENTRIES = `
-  SELECT 'item' AS source, id, 'scheduled' AS state, scheduled_at AS at,
-    COALESCE(text,json_extract(parts,'$[0]')) AS text, account_id, network, person_id, venue_id, product_id, campaign, revision
-    FROM stump_items WHERE state='scheduled' AND scheduled_at>=?1 AND scheduled_at<?2
+  SELECT 'item' AS source, id, state, scheduled_at AS at,
+    COALESCE(text,json_extract(parts,'$[0]')) AS text, account_id, network, person_id, venue_id, product_id, campaign, revision,
+    COALESCE(time_zone,'UTC') AS time_zone, json_extract(reply_to,'$.url') AS target_url,
+    json_extract(hold,'$.reason') AS next_step
+    FROM stump_items WHERE state IN ('scheduled','uncertain') AND scheduled_at>=?1 AND scheduled_at<?2
   UNION ALL
   SELECT 'handoff', h.id, 'handed_off', COALESCE(h.due_at,h.created_at),
     COALESCE(h.draft_text,json_extract(h.talking_points,'$[0]')), i.account_id, i.network, h.person_id,
-    h.venue_id, h.product_id, COALESCE(h.campaign,i.campaign), NULL
+    h.venue_id, h.product_id, COALESCE(h.campaign,i.campaign), h.revision, COALESCE(i.time_zone,'UTC'), h.thread_url,
+    json_extract(h.hold,'$.reason')
     FROM stump_handoffs h LEFT JOIN stump_items i ON i.id=h.item_id
     WHERE h.state IN ('open','join_first','held') AND COALESCE(h.due_at,h.created_at)>=?1 AND COALESCE(h.due_at,h.created_at)<?2
   UNION ALL
-  SELECT 'ledger', id, 'posted', COALESCE(posted_at,created_at), text, account_id, network, person_id,
-    venue_id, product_id, campaign, NULL
-    FROM stump_ledger WHERE state='posted' AND COALESCE(posted_at,created_at)>=?1 AND COALESCE(posted_at,created_at)<?2
+  SELECT 'ledger', l.id, 'posted', COALESCE(l.posted_at,l.created_at), l.text,l.account_id,l.network,l.person_id,
+    l.venue_id,l.product_id,l.campaign,l.revision,COALESCE(i.time_zone,'UTC'),l.url,NULL
+    FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id
+    WHERE l.state='posted' AND COALESCE(l.posted_at,l.created_at)>=?1 AND COALESCE(l.posted_at,l.created_at)<?2
   UNION ALL
   SELECT 'item', i.id, 'posted', i.posted_at, COALESCE(i.text,json_extract(i.parts,'$[0]')), i.account_id,
-    i.network, i.person_id, i.venue_id, i.product_id, i.campaign, NULL
+    i.network, i.person_id, i.venue_id, i.product_id, i.campaign, i.revision, COALESCE(i.time_zone,'UTC'), i.url, NULL
     FROM stump_items i WHERE i.state='posted' AND i.posted_at>=?1 AND i.posted_at<?2
       AND NOT EXISTS(SELECT 1 FROM stump_ledger l WHERE l.item_id=i.id)`
 
@@ -75,7 +82,7 @@ export async function calendarRange(args: Args, ctx: ActionContext): Promise<Cal
     SELECT e.id,e.source,e.state,e.at,substr(e.text,1,280) AS text,
       CASE WHEN ?3 IS NULL THEN e.account_id ELSE a.id END AS account_id,a.handle AS account_handle,
       e.network,e.person_id,p.display_name AS person_name,e.venue_id,v.name AS venue_name,
-      e.product_id,b.name AS product_name,e.campaign,e.revision,a.owner_kind,a.owner_person_id,a.state AS account_state
+      e.product_id,b.name AS product_name,e.campaign,e.revision,e.time_zone,COALESCE(e.target_url,v.url) AS target_url,e.next_step,a.owner_kind,a.owner_person_id,a.state AS account_state
     FROM entries e
     LEFT JOIN stump_accounts a ON a.id=e.account_id AND (?3 IS NULL OR a.owner_person_id=?3)
     LEFT JOIN stump_people p ON p.id=e.person_id LEFT JOIN stump_venues v ON v.id=e.venue_id

@@ -1531,10 +1531,10 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 *Tier:* Core · *From:* new · *Rules:* D-3, D-4 · *Register:* R-7
 
-**Requirement.** Stump prepares a Show HN as a hand-off to the person who made the thing, with the title, the link and a brief, checked against HN's Show HN rules as its venue records them: it must be something people can try, not a landing page or sign-up page, and no one is asked to upvote. HN bans generated comments, so the brief carries facts and the person writes their own text. Comments on the post appear as findings for the maker to answer by hand.
+**Requirement.** Stump prepares a Show HN as a hand-off to the person who made the thing, with the link and a brief, checked against HN's Show HN rules as its venue records them: it must be something people can try, not a landing page or sign-up page, and no one is asked to upvote. Hacker News reserves authorship and submission for people. The brief carries source facts, and the maker writes their own title, body and replies and submits personally. Comments on the post appear as findings for the maker to answer by hand.
 
 **Acceptance.** Through the app and MCP:
-1. The Show HN hand-off holds the title, the link and a brief with facts and no generated text.
+1. The Show HN hand-off holds the link, facts and sourced rules. It can retain a title entered by the named maker through their own session. The agent supplies no title, body or reply text for publication.
 2. A link to a sign-up page is flagged, citing Show HN's rule.
 3. The recorded HN URL is checked to be an HN item by the maker's recorded handle.
 4. New comments on the post arrive as findings linked to it.

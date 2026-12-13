@@ -22,7 +22,7 @@ export function placeOf(handoff: Handoff): { words: string; product: boolean } {
 const cap = (value: string) => value.charAt(0).toUpperCase() + value.slice(1)
 export const rowTitle = (handoff: Handoff) => handoff.show_hn?.title ?? `${handoff.venue.name} · ${cap(placeOf(handoff).words)}`
 export function briefTitle(handoff: Handoff): string {
-  if (handoff.show_hn) return handoff.show_hn.title
+  if (handoff.show_hn) return handoff.show_hn.title ?? 'Show HN brief'
   const place = placeOf(handoff)
   return place.product ? `${place.words} on ${handoff.venue.name}` : `Post in: ${handoff.venue.name} ${place.words.toLowerCase()}`
 }

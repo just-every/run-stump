@@ -8,7 +8,7 @@ import type { CalendarEntry, CalendarRange, CalendarState } from './range.ts'
 export const VIEWS = { month: 'Month', week: 'Week', list: 'List' } as const
 export type CalendarView = keyof typeof VIEWS
 
-const STATES: Record<CalendarState, string> = { scheduled: 'Scheduled', handed_off: 'Handed off', posted: 'Posted' }
+const STATES: Record<CalendarState, string> = { scheduled: 'Scheduled', handed_off: 'Handed off', uncertain: 'Delivery unconfirmed', posted: 'Posted' }
 const FILTERS = { account_id: 'Account', person_id: 'Person', venue_id: 'Venue', campaign: 'Campaign', state: 'State' } as const
 type Filter = keyof typeof FILTERS
 const FILTER_FIELDS = Object.keys(FILTERS) as Filter[]
@@ -62,6 +62,7 @@ function CalendarCard({ entry, busy, onEdit }: { entry: CalendarEntry; busy: boo
     <span className="st-calendar-card-meta"><time dateTime={entry.at}>{time.format(Date.parse(entry.at))}</time><span>{STATES[entry.state]}</span></span>
     <span className="st-calendar-card-text">{entry.text?.trim() || STATES[entry.state]}</span>
     <Parts className="st-calendar-card-meta" parts={[entry.product_name, entry.account_handle, entry.person_name, entry.venue_name, entry.campaign]} />
+    {entry.next_step ? <span className="st-calendar-card-meta">{entry.next_step}</span> : null}
   </>
   return <div className="st-calendar-card" data-calendar-entry={entryKey(entry)}
     style={{ '--st-calendar-product-hue': productHue(entry.product_id) } as CSSProperties}>

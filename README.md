@@ -4,7 +4,7 @@ Find where your customers gather, show up in your own voice, and see what it bri
 
 An alternative to Hootsuite, Buffer and Brand24.
 
-Stump is an earned-channels marketing desk: a register of the communities, newsletters, podcasts, directories and journalists where your customers already are, with each venue's rules; drafts written in a real person's voice; a hand-off queue for venues that ban automation, where the agent drafts and a named person posts; publishing to your own accounts; and a ledger of every post.
+Stump keeps the communities, newsletters, podcasts, directories and journalists where your customers already are, with each venue’s rules. An agent can turn a release into a checked post, publish to an eligible account, verify what appeared and follow up under company policy. A named member gets the facts and the specific step that the venue reserves for them.
 
 What works today:
 
@@ -12,7 +12,7 @@ What works today:
 - **Brand**: products, claims with proof, banned and comparative claims, voice guides, and the claim check on every draft.
 - **Compose**: one post with a variant per account, drafts from a changelog through your own AI provider (set it in Settings › Connections; [docs/ai-provider.md](docs/ai-provider.md)), scheduling and the queue.
 - **Publishing** to Mastodon and Bluesky for real, and to X and LinkedIn with your own app keys, each post read back onto the **ledger** with UTM-tagged links.
-- **Hand-offs** to the named member who posts by hand, started from a venue's page, with the posted link checked and recorded.
+- **Hand-offs** with the exact target, checked material and the sourced reason a step belongs to a member. Stump checks and records the result through a permitted read.
 - **Imports** bring published X posts and results from [Hootsuite](docs/switch-from-hootsuite.md) or channels and posts from [Buffer](docs/switch-from-buffer.md).
 - **Listening** on Hacker News, feeds, Bluesky and Mastodon, ranked with reasons; the **inbox** on X; Orbit and Vane connections; Pause; export and erasure.
 - **Agents** through one MCP door under your company's policy ([docs/agents.md](docs/agents.md)).
@@ -91,7 +91,7 @@ site with its homepage, `/run` and `/contract`. `rer dev` serves it beside the
 app, `rer build --site` writes it to its folder, and `rer deploy --site`
 publishes it on your Cloudflare account.
 
-This checkout pins `@runeditrun/rer` **0.2.190**, Node **22.20.0** and pnpm **10.12.4**. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
+This checkout declares its rer, Node and pnpm versions in `package.json` and `.node-version`. Read [RUN-LOCALLY.md](RUN-LOCALLY.md), [OPERATIONS.md](OPERATIONS.md) and [SEED-COMMAND-CONTRACT.md](SEED-COMMAND-CONTRACT.md) for the verbs (`rer verify`, `rer reset --yes`, `rer deploy`, `rer describe`), data custody and deploy requirements. Local mail is suppressed. Private runtime state and credentials stay outside Git. MIT licensed.
 
 ## Adapt Stump to your business
 

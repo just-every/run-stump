@@ -114,7 +114,7 @@ export async function record(args: Args, ctx: ActionContext) {
       product_id: row!.product_id, campaign: row!.campaign, confirmation: checked.confirmation, revision: item?.revision ?? null, posted_at: postedAt }, ledgerId, now, row!.revision),
     ...move(actor, row!, 'posted', 'posted', { url: postedUrl, ledger_id: ledgerId, confirmation: checked.confirmation, posted_at: postedAt, own_words: ownWords,
       attested_at: args.attest_own_words === true ? now : null, hold: null }, { url: postedUrl, confirmation: checked.confirmation, network: checked.network, ledger_id: ledgerId }),
-    ...(showHn ? [showHnWatch(ctx.db, { id: checked.network_id!, title: showHn.title, productId: row!.product_id,
+    ...(story ? [showHnWatch(ctx.db, { id: checked.network_id!, title: story.title, productId: row!.product_id,
       personId: person.id, handoffId: row!.id, ledgerId, now })] : []),
   ])
   if (!updated!.meta.changes) refuse('revision_conflict', { handoff_id: row!.id })

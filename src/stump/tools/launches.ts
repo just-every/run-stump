@@ -17,7 +17,7 @@ const properties = {
 
 export const launchTools: StumpTool[] = [{
   name: 'stump.launches.kit', title: 'Prepare a Show HN hand-off',
-  description: 'Give a named maker their Show HN title, demo link and product facts. The maker confirms whether people can try the demo or the link only leads to a landing or signup page. The maker writes and submits their own post and replies.',
+  description: 'Give a named maker their demo link and product facts for Show HN. The maker confirms whether people can try the demo or the link only leads to a landing or signup page. The maker writes and submits their own post and replies.',
   scope: 'stump:launches', classes: ['standard', 'gated'], clauses: ['STUMP-LAUNCH-003'],
   actions: {
     comments: {
@@ -31,7 +31,7 @@ export const launchTools: StumpTool[] = [{
       },
     },
     show_hn: {
-      roles: CONTRIBUTORS, properties, required: Object.keys(properties),
+      roles: CONTRIBUTORS, properties, required: ['venue_id', 'person_id', 'product_id', 'due_at', 'demo_url', 'destination'],
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),
       async classify(args, ctx) {
         const planned = await plan(ctx, args)
@@ -40,7 +40,7 @@ export const launchTools: StumpTool[] = [{
       },
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
-        return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a Show HN brief` }, items: [planned.product.name, String(args.title)] }
+        return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a Show HN brief` }, items: [planned.product.name, String(args.demo_url)] }
       },
       async run(args, ctx) {
         const launch = { ...args, lapse: 'expire', recommends: true }

@@ -108,7 +108,7 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal(brief.route, 'handoff_brief')
   assert.equal(brief.draft_text, null)
   assert.equal(brief.item_id, null)
-  assert.deepEqual(brief.show_hn, { title, demo_url: demo, destination: 'try' })
+  assert.deepEqual(brief.show_hn, { title: null, demo_url: demo, destination: 'try' })
   assert.deepEqual(brief.facts.map(fact => [fact.claim_id, fact.text, fact.proof.url]), [[claim.id, claim.text, 'https://timetable.example/docs/import']])
   assert.ok(prepared.result._meta['com.runeditrun/decision'].classes.some(item => item.class === 'gated' && item.facts.step === 'a maker posts'))
 
@@ -129,6 +129,7 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal(recorded.url, itemUrl(50001))
   assert.ok(ok(await record(brief.id, `${itemUrl(50001)}#discussion`)).repeated)
   const [watch] = ok(await action(watches, { action: 'list' })).items
+  assert.equal(watch.name, title, 'the watch uses the title observed on Hacker News')
   assert.equal(watch.sources[0].hn_story_id, '50001')
   assert.ok(Date.parse(watch.next_poll_at) <= Date.now())
   assert.equal(ok(await action(watches, { action: 'poll', watch_id: watch.id, source: 'hn' })).added, 0)

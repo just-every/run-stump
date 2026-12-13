@@ -90,7 +90,7 @@ const variantsName = (networks: string[]) => {
 
 /**
  * Everything held from going out, with its reason: items the draft check stops
- * (a blocking flag), items in the held state, and held hand-offs. A master's
+ * (a blocking flag), items held or awaiting delivery confirmation, and held hand-offs. A master's
  * variants that share one problem are one row; an item that belongs to a
  * hand-off is the hand-off's, so only a held hand-off shows here, with its own
  * hold. The person's own come first, then the most recently changed.
@@ -102,7 +102,7 @@ export function heldRows(items: ItemRecord[], queue: Handoff[], personId: string
   const rows = new Map<string, HeldRow & { networks: string[] }>()
   for (const item of items) {
     const flags = blockingOf(item)
-    if (item.state !== 'held' && !(item.state === 'draft' && flags.length)) continue
+    if (item.state !== 'held' && item.state !== 'uncertain' && !(item.state === 'draft' && flags.length)) continue
     if (handedOff.has(item.id)) continue
     const flag = flags[0]
     const over = flag?.code === 'over_limit'
