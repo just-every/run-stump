@@ -1,6 +1,7 @@
 import { blueskyFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { parseAtUri, type BlobRef, type BlueskyClient, type ImageDraft, type NetworkError as BlueskyError, type PostDraft, type StrongRef, type ThreadItem, type ThreadPosted } from '../lib/bluesky/index.ts'
+import { publicReplyTarget } from '../lib/bluesky/public-thread.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { postedParts, partKey, recordCall, savePart, textsOf } from './parts.ts'
 import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
@@ -21,12 +22,13 @@ function drafts(item: DueItem, images: ImageDraft[]): Array<Omit<PostDraft, 'rep
   }))
 }
 
-/** The post a reply answers: its strong ref and its thread's root. */
-async function replyTarget(client: BlueskyClient, url: string): Promise<{ root: StrongRef; parent: StrongRef } | null> {
+/** Accept the official Bluesky link or AT record URI and resolve a handle to its DID. */
+async function postUri(client: BlueskyClient, url: string): Promise<string | null> {
   let uri = url
-  const web = /^https:\/\/bsky\.app\/profile\/([^/]+)\/post\/([A-Za-z0-9._:~-]+)/.exec(url)
+  const web = /^https:\/\/bsky\.app\/profile\/([a-zA-Z0-9.:%-]+)\/post\/([A-Za-z0-9._:~-]+)\/?(?:[?#].*)?$/.exec(url)
   if (web) {
-    let repo = decodeURIComponent(web[1]!)
+    let repo: string
+    try { repo = decodeURIComponent(web[1]!) } catch { return null }
     if (!repo.startsWith('did:')) {
       const did = await client.resolveHandle(repo)
       if (!did.ok || !did.value) return null
@@ -34,7 +36,15 @@ async function replyTarget(client: BlueskyClient, url: string): Promise<{ root: 
     }
     uri = `at://${repo}/app.bsky.feed.post/${web[2]}`
   }
-  if (!parseAtUri(uri)) return null
+  return parseAtUri(uri)?.collection === 'app.bsky.feed.post' ? uri : null
+}
+
+/** Use the independent AppView for the strong reference on another repository. */
+async function replyTarget(client: BlueskyClient, url: string, env: PublishContext['env']): Promise<{ root: StrongRef; parent: StrongRef } | null> {
+  const uri = await postUri(client, url)
+  const at = uri && parseAtUri(uri)
+  if (!uri || !at) return null
+  if (at.repo !== client.auth().did) return publicReplyTarget(env, uri)
   const post = await client.getPost(uri)
   if (!post.ok) return null
   const parent = { uri: post.value.uri, cid: post.value.cid }
@@ -65,7 +75,7 @@ export const blueskyPublisher: Publisher = {
     }
     let reply: { root: StrongRef; parent: StrongRef } | null = null
     if (item.reply_to) {
-      reply = await replyTarget(client, item.reply_to.url)
+      reply = await replyTarget(client, item.reply_to.url, ctx.env)
       if (!reply) return { state: 'failed', error: { code: 'reply_target_not_found', message: `Bluesky could not find ${item.reply_to.url}.` } }
     }
     const threadItems: ThreadItem[] = drafts(item, images).map((draft, index) => ({
@@ -102,9 +112,10 @@ export const blueskyPublisher: Publisher = {
   async readBack(url, ctx) {
     const opened = await blueskyFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return { ok: false, message: opened.message }
-    const target = await replyTarget(opened.client, url)
-    if (!target) return { ok: false, message: `Bluesky could not find ${url}.` }
-    const back = await opened.client.getPost(target.parent.uri)
+    const uri = await postUri(opened.client, url)
+    if (!uri) return { ok: false, message: `Bluesky could not find ${url}.` }
+    if (parseAtUri(uri)?.repo !== opened.client.auth().did) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
+    const back = await opened.client.getPost(uri)
     if (!back.ok) return { ok: false, message: back.error.message }
     if (back.value.repo !== opened.client.auth().did) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
     const followers = await opened.client.followers()
