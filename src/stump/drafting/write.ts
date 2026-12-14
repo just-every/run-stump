@@ -204,13 +204,19 @@ export async function prepareItem(ctx: ActionContext, args: Args): Promise<NewIt
   if (item.format === 'pitch' && !subject) refuse('invalid_arguments', { field: 'subject', reason: 'A pitch carries its subject.' })
   return {
     id: crypto.randomUUID(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
-    text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: source ? [sourceRef(source)] : [], subject,
+    text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: draftSources(source, args.source_url), subject,
     recipient: recipient ? { contact_id: recipient.id, name: recipient.name, kind: recipient.kind, route: (recipient.contact_route as { kind?: string } | null)?.kind ?? null } : null,
     reply_to: args.reply_to ?? null, campaign: (args.campaign as string | undefined) ?? null, options: options(args),
   }
 }
 
 const sourceRef = ({ text: _text, ...source }: Source) => source
+
+// Keep a URL supplied with hand-written text as a reference without reading it or adding it to the post.
+function draftSources(source: Source | null, url: unknown) {
+  if (source) return [sourceRef(source)]
+  return typeof url === 'string' ? [{ url }] : []
+}
 
 async function selectedSource(ctx: ActionContext, args: Args): Promise<Source | null> {
   if (typeof args.release_id === 'string') {
@@ -269,9 +275,8 @@ export async function prepareMaster(ctx: ActionContext, args: Args, references?:
   }
   if (!text) refuse('invalid_arguments', { field: 'text', reason: 'Give the master text, or ask for a generated draft.' })
   if (args.release_id && args.generate !== true) text = linked({ text, parts: null }, source).text!
-  // A source given with hand-written text is kept as a reference, unread.
   const id = crypto.randomUUID(), now = ctx.now()
-  const sources = references ?? (source ? [sourceRef(source)] : typeof args.source_url === 'string' ? [{ url: args.source_url }] : [])
+  const sources = references ?? draftSources(source, args.source_url)
   const master = ctx.db.prepare('INSERT INTO stump_masters(id,person_id,product_id,text,account_ids,sources,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
     .bind(id, author.id, (args.product_id as string | undefined) ?? null, text, JSON.stringify(accountIds), JSON.stringify(sources), ctx.person.id, now, now)
   const items: NewItem[] = variants.map(variant => ({

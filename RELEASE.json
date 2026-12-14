@@ -1,13 +1,13 @@
 {
-  "version": "0.1.24",
-  "previousVersion": "0.1.23",
-  "date": "2026-12-13",
+  "version": "0.1.25",
+  "previousVersion": "0.1.24",
+  "date": "2026-12-14",
   "contractChanges": {},
   "extensionPointChanges": [],
   "migrations": [],
   "breaking": false,
-  "agentUpdateInstructions": "Before hosted upgrade and every mutation, retry or restore, use command -v rer and rer --version in the actual job to verify a released launcher qualified for secret inheritance is first on PATH. Move the checkout forward to v0.1.24, run pnpm install --frozen-lockfile and use rer deploy with the same environment and private settings. No migrations. After archive restore, ask the signed-in owner to invite each returning teammate in Settings → Team using their existing address. Their saved profile and role stay in place. They must accept the new invitation. Agents cannot restore access. No link or session is revoked retroactively. This supersedes earlier hosted put-back advice. v0.1.20 on the same D1 is insufficient. Never return with a pre-fix opaque-secret receipt even if nothing seems changed. A launcher cannot retrofit proof. Only use supported recovery after completed deployment. Match both signed sources and serving and previous Worker version IDs to the receipt. Require acknowledged upload inheritance of all secrets without replacement for that exact pair and recheck adjacent history, settings, bindings and schema compatibility each time. If unproven, stop, preserve the serving Worker, settings, data, receipt, journal and private backups and refer privately to the deployment maintainer. No manual switch, detach or old checkout redeploy.",
-  "publicReleaseNotes": "Stump now includes the deployment specification needed to validate setup when importing its repository. Setup answers and hosting plans are unchanged. No migrations.",
+  "agentUpdateInstructions": "Before hosted upgrade and every mutation, retry or restore, use command -v rer and rer --version in the actual job to verify a released launcher qualified for secret inheritance is first on PATH. Move the checkout forward to v0.1.25, run pnpm install --frozen-lockfile and use rer deploy with the same environment and private settings. No migrations. After archive restore, ask the signed-in owner to invite each returning teammate in Settings → Team using their existing address. Their saved profile and role stay in place. They must accept the new invitation. Agents cannot restore access. No link or session is revoked retroactively. This supersedes earlier hosted put-back advice. v0.1.20 on the same D1 is insufficient. Never return with a pre-fix opaque-secret receipt even if nothing seems changed. A launcher cannot retrofit proof. Only use supported recovery after completed deployment. Match both signed sources and serving and previous Worker version IDs to the receipt. Require acknowledged upload inheritance of all secrets without replacement for that exact pair and recheck adjacent history, settings, bindings and schema compatibility each time. If unproven, stop, preserve the serving Worker, settings, data, receipt, journal and private backups and refer privately to the deployment maintainer. No manual switch, detach or old checkout redeploy.",
+  "publicReleaseNotes": "When you write a post before connecting an account, Save draft now keeps the URL you enter under From a source. Reopen the draft to see the link above your text. Previously lost links cannot be recovered.",
   "screenshots": [
     {
       "path": ".github/assets/release/stump-today-1440.webp",

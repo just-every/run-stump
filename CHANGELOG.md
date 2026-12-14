@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.25 — 2026-12-14
+
+- When you write a post before connecting an account, Save draft now keeps the URL you enter under From a source. Reopen the draft to see the link above your text. Previously lost links cannot be recovered.
+
 ## 0.1.24 — 2026-12-13
 
 - Stump now includes the deployment specification needed to validate setup when importing its repository. Setup answers and hosting plans are unchanged. No migrations.
