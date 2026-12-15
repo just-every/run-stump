@@ -518,6 +518,10 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-variant-review summary { cursor: pointer; width: fit-content; }
 .st-drafting .st-variant-review .st-form, .st-drafting .st-variant-review .st-actions { margin-top: calc(var(--stump-space) * 2); }
 .st-drafting .st-variant-review .st-actions .st-field { flex: 1 1 250px; min-width: 0; }
+.st-drafting .st-revision-pickers, .st-drafting .st-revision-texts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.st-drafting .st-revision-texts > div { margin: 12px 0 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.st-drafting .st-revision-texts del { color: var(--stump-danger); background: var(--stump-danger-tint); }
+.st-drafting .st-revision-texts ins { color: var(--stump-emerald-text); background: var(--stump-emerald-tint); }
 .st-drafting .st-review-comment { overflow-wrap: anywhere; }
 .st-drafting .st-review-comment p { white-space: pre-wrap; }
 .st-drafting .st-flag-list { list-style: none; margin: var(--stump-space) 0 0; padding: 0; color: var(--stump-danger); font-size: var(--stump-size-small); }

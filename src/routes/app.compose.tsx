@@ -4,6 +4,7 @@ import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import type { ReleaseSummary } from '../stump/changelogs/feeds.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
+import { RevisionHistory } from '../stump/drafting/RevisionHistory.tsx'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
@@ -30,14 +31,14 @@ export const Route = createFileRoute('/app/compose')({
 })
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
-async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { review_account_id: string | null }> {
+async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { revisions: number[]; review_account_id: string | null }> {
   const [item, shown, review] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
     canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
   return { item_id: item.id, person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
-    review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
+    revisions: item.revisions.map(entry => entry.revision), review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
 
@@ -195,6 +196,14 @@ function ComposePage() {
     await run(() => runAction('stump.drafts.revise', { action: 'save', item_id: variant.item_id, text: next, expected_revision: variant.revision, idempotency_key: key() }), () => 'Saved')
     await refresh()
   }
+  async function restoreRevision(draft: Variant, revision: number) {
+    await run(async () => {
+      const saved = await runAction<{ revision: number }>('stump.drafts.revise', { action: 'restore', item_id: draft.item_id,
+        revision, expected_revision: draft.revision, idempotency_key: key() })
+      await refresh()
+      return saved
+    }, saved => `Restored revision ${revision} as revision ${saved.revision}.`)
+  }
   // An open draft's venue and product change as a new revision of each variant, checked again where it now goes.
   async function aim(list: Variant[], change: { venue_id?: string; product_id?: string; clear?: Array<'venue' | 'product'> }) {
     await run(async () => { for (const variant of list) await runAction('stump.drafts.revise', { action: 'aim', item_id: variant.item_id, ...change, expected_revision: variant.revision, idempotency_key: key() }) }, () => 'Saved')
@@ -320,12 +329,17 @@ function ComposePage() {
     return <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} initiallyOpen={!!alone} claims={claimRanges(variant)}
       select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
       onSave={next => void saveVariant(variant, next)} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
-      {({ open, onOpen, dirty }) => accountId && data?.canReview && !GONE[variant.state]
-        ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision} open={open} onOpen={onOpen}
-          editing={busy || dirty || !!preview && text !== preview.master.text} onReady={refresh}
-          acknowledgeRuleWarnings={warningsFor(variant).length > 0}
-          canMarkReady={!schedules && variant.state === 'draft' && !blocking(variant.flags).length} />
-        : null}
+      {({ open, onOpen, dirty }) => <>
+        {alone && alone.state === 'draft' && alone.revisions.length > 1 ? <RevisionHistory itemId={alone.item_id} revisions={alone.revisions}
+          disabled={busy || dirty} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
+            ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
+        {accountId && data?.canReview && !GONE[variant.state]
+          ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision} open={open} onOpen={onOpen}
+            editing={busy || dirty || !!preview && text !== preview.master.text} onReady={refresh}
+            acknowledgeRuleWarnings={warningsFor(variant).length > 0}
+            canMarkReady={!schedules && variant.state === 'draft' && !blocking(variant.flags).length} />
+          : null}
+      </>}
     </VariantCard>
   })
 

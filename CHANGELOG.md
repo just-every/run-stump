@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+## 0.1.26 — 2026-12-15
+
+- In Compose, open Revision history on a standalone draft to compare two saves. Restore an earlier version of the text as a new revision while keeping the original history and source link.
+
 ## 0.1.25 — 2026-12-14
 
 - When you write a post before connecting an account, Save draft now keeps the URL you enter under From a source. Reopen the draft to see the link above your text. Previously lost links cannot be recovered.

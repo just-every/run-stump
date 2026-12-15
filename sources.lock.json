@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "da17e5465b9254e492956b018b29c3b1c2dd3517289030652d6de211383b8c68",
+      "sha256": "17d52e5c4facc47c3576bea27462797f343e8c779e8f85f0376c40730cd5a125",
       "executable": false
     },
     "CLAUDE.md": {
@@ -977,7 +977,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "259a5c314060365d8b02d93d4c33ad08e1e7d85d0beeae4af9fde8749bafe94c",
+      "sha256": "77c3dd780b408874aff7bd277caa9886193b4cf6f8b92296481edfc3fc3d12bb",
       "executable": false
     },
     "packaging.json": {
@@ -1121,7 +1121,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "24f0886852f580425fe036ebefd61964ee14462fc566e8dd15418b271f6fcc46",
+      "sha256": "99c3e944773e36639947981b02f5545688d9397eda120995735a3d179e0cc958",
       "executable": false
     },
     "rer-project.json": {
@@ -1325,7 +1325,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "4b533c396224a18f216b71021b3c8cb1b0e6194b0c34ec40924e7be0971c6d80",
+      "sha256": "92d31be80cced05383c26550a2f0a3e9ca0a6b2aeea78ad75a442184f1bc0cf6",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -3829,7 +3829,7 @@
       "executable": false
     },
     "src/routes/app.compose.tsx": {
-      "sha256": "f1ef6b4cadc97561eae382be7145087400f9dd3dd3f13afac62f9868312991a8",
+      "sha256": "4370c2b7b8b3239e62885b16a5e86228418f4b2b5e6d1b1050a8421636e24df4",
       "executable": false
     },
     "src/routes/app.connected.$network.tsx": {
@@ -4202,6 +4202,10 @@
     },
     "src/stump/drafting/ReviewLinks.tsx": {
       "sha256": "1b83f8eec5a208b523b4da2c97539621ce2fdce22f6a5471f30df7ee1d00656f",
+      "executable": false
+    },
+    "src/stump/drafting/RevisionHistory.tsx": {
+      "sha256": "866c5cd8fa9f5db779b37c3a6fde19b0b792eb7e196c223c23fd43932ca3f400",
       "executable": false
     },
     "src/stump/drafting/view.ts": {
@@ -5245,7 +5249,7 @@
       "executable": false
     },
     "src/stump/ui/styles.ts": {
-      "sha256": "6a847a071195cffaa9a1dd7c7e80a3f322fa1afc7433040c974e6d9c14ccde7f",
+      "sha256": "88f221224a3ba8b392004e2ea323f737a68fcfee35dcd64f8cd8c6a45093abcb",
       "executable": false
     },
     "src/stump/ui/types.ts": {
