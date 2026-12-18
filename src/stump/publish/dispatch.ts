@@ -58,16 +58,20 @@ interface Snapshot {
   sponsor: { status: string; role: string } | null
   account: { follower_count: number | null; owner_kind: string; owner_person_id: string | null } | null
   stopped: number | null
-  sent: Array<{ item_id: string; agent_id: string | null; person_id: string | null; scheduled_by: string | null; agent: string | null; follower_count: number | null }>
+  sent: Array<{ item_id: string; agent_id: string | null; person_id: string | null; scheduled_by: string | null; agent: string | null; follower_count: number | null; known_reply: number }>
+  knownReply: boolean
   claims: number
 }
 
+const reach = (known: boolean, followers: number | null) => known ? { measure: 1, counterparty: 'known' } : { measure: followers ?? 0, counterparty: 'public' }
 const paired = (env: StumpEnv) => [env.RER_OWNER_CLAIM_ISSUER, env.RER_OWNER_CLAIM_INSTALLATION_ID, env.RER_OWNER_CLAIM_APP_ORIGIN, env.RER_OWNER_CLAIM_PUBLIC_KEYS].some(Boolean)
+/** An inbox reply to someone who engaged first: the door counts it as one known person, not the account's public (inbox/reply.ts replyClasses). */
+const KNOWN_REPLY = (item: string) => `EXISTS(SELECT 1 FROM stump_inbox_items x WHERE x.reply_item_id=${item}.id AND x.engaged_first=1)`
 const claimsToday = 'SELECT COUNT(*) AS n FROM stump_item_history WHERE to_state=\'posting\' AND at>=? AND at<?'
 
 /** Everything an agent's send is decided on, read in one batch so it is one consistent view. */
 async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: string, day: number): Promise<Snapshot> {
-  const [state, agent, agents, credential, person, account, business, sent, claims] = await db.batch([
+  const [state, agent, agents, credential, person, account, business, sent, reply, claims] = await db.batch([
     db.prepare('SELECT envelope, local_document, local_paused FROM agent_door_state WHERE id=1'),
     db.prepare('SELECT revoked FROM agent_door_agents WHERE id=?').bind(agentId),
     db.prepare('SELECT id, specialist FROM agent_door_agents'),
@@ -75,10 +79,13 @@ async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: 
     db.prepare('SELECT status, role FROM stump_people WHERE id=?').bind(sponsor),
     db.prepare('SELECT follower_count, owner_kind, owner_person_id FROM stump_accounts WHERE id=?').bind(row.account_id),
     db.prepare('SELECT stopped FROM bs_settings WHERE singleton=1'),
-    // Every item that went to its network this UTC day and may be out there (STUMP-PUBLISH-006.2), other than this one.
-    db.prepare(`SELECT h.item_id, h.agent_id, h.person_id, i.scheduled_by, i.agent, a.follower_count FROM stump_item_history h
+    // Every item that went to its network this UTC day and may be out there, other than this one: one that
+    // posted, partly posted or is unconfirmed, and one any part of which the network took before it held or failed.
+    db.prepare(`SELECT h.item_id, h.agent_id, h.person_id, i.scheduled_by, i.agent, a.follower_count, ${KNOWN_REPLY('i')} AS known_reply FROM stump_item_history h
       JOIN stump_items i ON i.id=h.item_id LEFT JOIN stump_accounts a ON a.id=i.account_id
-      WHERE h.to_state='posting' AND h.at>=? AND h.at<? AND h.item_id<>? AND i.state IN ${SENT_STATES} ORDER BY h.at, h.id`).bind(day, day + DAY, row.id),
+      WHERE h.to_state='posting' AND h.at>=? AND h.at<? AND h.item_id<>?
+        AND (i.state IN ${SENT_STATES} OR EXISTS(SELECT 1 FROM stump_item_parts p WHERE p.item_id=i.id)) ORDER BY h.at, h.id`).bind(day, day + DAY, row.id),
+    db.prepare(`SELECT ${KNOWN_REPLY('i')} AS known_reply FROM stump_items i WHERE i.id=?`).bind(row.id),
     db.prepare(`${claimsToday}`).bind(day, day + DAY),
   ])
   const first = <T>(result: D1Result | undefined) => (result?.results?.[0] as T | undefined) ?? null
@@ -87,6 +94,7 @@ async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: 
     specialists: new Map((agents!.results as Array<{ id: string; specialist: string | null }>).map(entry => [entry.id, entry.specialist])),
     stopped: first<{ stopped: number }>(business)?.stopped ?? null,
     sent: sent!.results as Snapshot['sent'],
+    knownReply: first<{ known_reply: number }>(reply)?.known_reply === 1,
     claims: first<{ n: number }>(claims)?.n ?? 0,
   }
 }
@@ -98,9 +106,10 @@ async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: 
  * policy must let an agent send it, and the public it reaches, added to every
  * agent post already sent this UTC day, must stay within the per-day limits.
  *
- * Each post sent today counts once, at its account's follower count as Stump
- * last recorded it: the measure admission uses, refreshed from the network
- * after every post.
+ * Each item sent today counts once, measured as admission measures it: a
+ * reply to someone who engaged first as one known person, any other post as
+ * its account's follower count as Stump last recorded it (refreshed from the
+ * network after every post).
  */
 function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agent']>, sponsor: string, approved: boolean, view: Snapshot, now: number): Stop | null {
   const pairedInstall = paired(env)
@@ -125,18 +134,18 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
   for (const entry of view.sent) {
     // A send recorded before 0.1.27 names no sender; the scheduler's agent sent it if one scheduled it.
     const by = entry.agent_id ?? (entry.person_id === null ? scheduledSender(entry).agent?.id ?? null : null)
-    if (by && !sent.has(entry.item_id)) sent.set(entry.item_id, { seed: 'stump', specialist: view.specialists.get(by) ?? null, agent: by, facts: { measure: entry.follower_count ?? 0, counterparty: 'public' } })
+    if (by && !sent.has(entry.item_id)) sent.set(entry.item_id, { seed: 'stump', specialist: view.specialists.get(by) ?? null, agent: by, facts: reach(entry.known_reply === 1, entry.follower_count) })
   }
   const usageToday = (rule: Rule, cls: ClassId) => cls !== 'external' ? 0
     : [...sent.values()].filter(entry => scopeMatches(rule, entry, entry.facts)).reduce((sum, entry) => sum + entry.facts.measure, 0)
   const call = { seed: 'stump', specialist: view.specialists.get(agent.id) ?? null, agent: agent.id,
-    classes: [{ class: 'external' as const, facts: { measure: account?.follower_count ?? 0, counterparty: 'public' } }] }
+    classes: [{ class: 'external' as const, facts: reach(view.knownReply, account?.follower_count ?? null) }] }
   const alone = decide({ document, revision: null, call, usageToday: () => 0 })
   if (alone.result === 'blocked' || alone.result === 'unset') return stop('policy_blocked')
   if (alone.result === 'approval' && !approved) return stop('policy_approval')
   const today = decide({ document, revision: null, call, usageToday })
   if (strictness[today.result] <= strictness[alone.result]) return null
-  return stop('policy_day_limit', `Sending it now would take agents past the company's daily limit on the public they reach (rule ${today.deciding?.rule ?? 'unset'}). Schedule it again or send it yourself.`)
+  return stop('policy_day_limit', `Sending it now would take agents past one of the company's daily limits (rule ${today.deciding?.rule ?? 'unset'}). Schedule it again or send it yourself.`)
 }
 
 /**

@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "00b50bf6c2ca822c773daf6f32d09fe63124fa13e128009c64602603084e81aa",
+      "sha256": "7944576873c27311fe3521e10d245c62808a5f4e139c6731e4b171811270ae67",
       "executable": false
     },
     "CLAUDE.md": {
@@ -5021,7 +5021,7 @@
       "executable": false
     },
     "src/stump/publish/dispatch.ts": {
-      "sha256": "8bda55ef605b179b93c606bafa4dbdfb6a41eead9aff3320aa15081002afa5f3",
+      "sha256": "a98c945450c36e18a0d4a7de2795f733b9f3c9d8ec981c0c5dbec60f34dd264f",
       "executable": false
     },
     "src/stump/publish/evidence.ts": {
@@ -5501,7 +5501,7 @@
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
-      "sha256": "f6e0a410161218980c81a6a28353686f8f9a21c485a40b86cef17fbf1e5d096a",
+      "sha256": "0b78d804afe817e7a853b57ffd442fe39ee5ed1c451ab398e4a6c131b9b4d8c4",
       "executable": false
     },
     "tests/stump/brand24.test.mjs": {
@@ -5585,7 +5585,7 @@
       "executable": false
     },
     "tests/stump/growth-reply.test.mjs": {
-      "sha256": "6ebcb394e4dd1a9d16365f26fa8ace331a807d4281a1f22497f1b8f4673eb2f0",
+      "sha256": "cff6fda1f86d6eae752c9d999b5235e719032415abe1c23282a8f57c6adfbc52",
       "executable": false
     },
     "tests/stump/growth-route.test.mjs": {

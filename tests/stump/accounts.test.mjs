@@ -402,7 +402,7 @@ test('company account sign-off follows the ordered path for the exact draft revi
 // An agent's post goes out only under that agent's authority and the company's per-day limits as they stand when it is sent.
 // Each case runs its own Stump with a company X account of `followers`, X faked at the edge, and one agent credential.
 async function agentCompany(t, followers, rules, clock) {
-  const sent = { attempts: 0, posts: 0, limit: false, next: 1900000000000000001n }, issued = new Set(), posts = new Map()
+  const sent = { attempts: 0, posts: 0, limit: false, limitAt: new Set(), next: 1900000000000000001n }, issued = new Set(), posts = new Map()
   const user = { ...USER, public_metrics: { ...USER.public_metrics, followers_count: followers } }
   async function edge(request) {
     const url = new URL(request.url)
@@ -412,7 +412,7 @@ async function agentCompany(t, followers, rules, clock) {
     if (url.pathname === '/2/users/me') return Response.json({ data: user })
     if (url.pathname === '/2/tweets' && request.method === 'POST') {
       const { text } = await request.json(); sent.attempts++
-      if (sent.limit) return Response.json({ title: 'Too Many Requests', status: 429 }, { status: 429, headers: { 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 900) } })
+      if (sent.limit || sent.limitAt.has(sent.attempts)) return Response.json({ title: 'Too Many Requests', status: 429 }, { status: 429, headers: { 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 900) } })
       const id = String(sent.next++); sent.posts++; posts.set(id, { id, text, author_id: user.id, created_at: new Date().toISOString(), edit_history_tweet_ids: [id] })
       return Response.json({ data: { id, text, edit_history_tweet_ids: [id] } }, { status: 201 })
     }
@@ -429,7 +429,7 @@ async function agentCompany(t, followers, rules, clock) {
   assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id: account.id, automated_label: true, operator_bio: true })).status, 200)
   assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic publisher' })).body
-  const draft = async text => (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text })).result.structuredContent
+  const draft = async text => (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', person_id: owner.id, account_id: account.id, network: 'x', ...(Array.isArray(text) ? { format: 'thread', parts: text } : { format: 'post', text }) })).result.structuredContent
   const schedule = async (text, at) => {
     const post = await draft(text)
     const call = await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: post.id, account_id: account.id, at: new Date(at).toISOString() })
@@ -482,13 +482,14 @@ test('two agent posts admitted on separate days do not both go out over the 100-
   assert.deepEqual([(await item(a.id)).state, (await item(b.id)).state, (await item(b.id)).hold?.kind], ['posted', 'held', 'policy_day_limit'])
 })
 
-test('an agent\'s publish-now does not go out over the 100-a-day public limit after a post it scheduled yesterday went out today', async t => {
+test('an agent\'s publish-now does not go out over the 100-a-day public limit after a thread it scheduled yesterday went partly out today', async t => {
   let now = day1
-  const { app, sent, draft, schedule, publish } = await agentCompany(t, 60, daily, () => now)
-  await schedule('Recurring bookings are live for every studio.', day1 + DAY + 3 * 3_600_000)
+  const { app, sent, draft, schedule, publish, item } = await agentCompany(t, 60, daily, () => now)
+  const thread = await schedule(['Recurring bookings are live for every studio.', 'Each visit now books itself.'], day1 + DAY + 3 * 3_600_000)
   now = day1 + DAY + 3 * 3_600_000 + 60_000
+  sent.limitAt.add(2)
   await app.scheduled(now)
-  assert.equal(sent.posts, 1, 'the scheduled post goes out today: 60 of the 100')
+  assert.deepEqual([sent.posts, (await item(thread.id)).hold?.kind], [1, 'rate_limit'], 'its first part goes out today, 60 of the 100, and X rate-limits the second')
   const answer = (await publish(await draft('Group bookings open on Monday.'))).result.structuredContent
   assert.deepEqual([answer.outcome, answer.item.hold?.kind, sent.posts], ['held', 'policy_day_limit', 1])
 })

@@ -208,7 +208,8 @@ test('an agent finds an own-post Bluesky reply once, checks restrictions, answer
   assert.equal((await mcp('inbox.reply', { ...send, account_id: 'another-account' })).error?.code, 'invalid_arguments')
   await policy([autonomous, { id: 'block-posting', class: 'external', do: 'blocked' }])
   assert.equal((await mcp('inbox.reply', send)).error?.code, 'policy_blocked')
-  await policy([autonomous])
+  // Agents may still answer someone who engaged first while their posts to the public are blocked, when it is sent as when it was asked.
+  await policy([autonomous, { id: 'no-public-posts', class: 'external', counterparty: 'public', do: 'blocked' }])
   await person('calendar.pause', { action: 'pause', scope: 'account', account_id })
   assert.equal((await mcp('inbox.reply', send)).error?.code, 'publishing_paused')
   await person('calendar.pause', { action: 'resume', scope: 'account', account_id })
