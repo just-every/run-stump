@@ -22,6 +22,8 @@ export interface ActionContext {
   readonly person: Readonly<StumpPerson>
   /** The agent, when an agent acts for the person. */
   readonly agent: Readonly<{ id: string; name: string }> | null
+  /** The Business consent an agent's call came with; absent for a local agent credential and for people. */
+  readonly consent?: string | null
   readonly door: 'person' | 'mcp' | 'embedded'
   /** People who approved this exact call under the company policy. */
   readonly approvers: readonly Readonly<{ id: string; name: string }>[]

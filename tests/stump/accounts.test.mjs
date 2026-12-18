@@ -398,3 +398,114 @@ test('company account sign-off follows the ordered path for the exact draft revi
   ok(await configure('owner', []))
   assert.equal(ok(await schedule('reviewer', timing)).item.state, 'scheduled')
 })
+
+// An agent's post goes out only under that agent's authority and the company's per-day limits as they stand when it is sent.
+// Each case runs its own Stump with a company X account of `followers`, X faked at the edge, and one agent credential.
+async function agentCompany(t, followers, rules, clock) {
+  const sent = { attempts: 0, posts: 0, limit: false, next: 1900000000000000001n }, issued = new Set(), posts = new Map()
+  const user = { ...USER, public_metrics: { ...USER.public_metrics, followers_count: followers } }
+  async function edge(request) {
+    const url = new URL(request.url)
+    if (url.origin !== 'https://api.x.com') return null
+    if (url.pathname === '/2/oauth2/token') { const token = randomBytes(16).toString('hex'); issued.add(token); return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: token, refresh_token: randomBytes(16).toString('hex'), scope: 'tweet.read tweet.write users.read offline.access media.write' }) }
+    if (!issued.has(request.headers.get('authorization')?.slice(7))) return Response.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
+    if (url.pathname === '/2/users/me') return Response.json({ data: user })
+    if (url.pathname === '/2/tweets' && request.method === 'POST') {
+      const { text } = await request.json(); sent.attempts++
+      if (sent.limit) return Response.json({ title: 'Too Many Requests', status: 429 }, { status: 429, headers: { 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 900) } })
+      const id = String(sent.next++); sent.posts++; posts.set(id, { id, text, author_id: user.id, created_at: new Date().toISOString(), edit_history_tweet_ids: [id] })
+      return Response.json({ data: { id, text, edit_history_tweet_ids: [id] } }, { status: 201 })
+    }
+    const read = /^\/2\/tweets\/(\d+)$/.exec(url.pathname)
+    return read && posts.has(read[1]) ? Response.json({ data: posts.get(read[1]), includes: { users: [user] } }) : Response.json({ title: 'Not Found Error', status: 404 }, { status: 404 })
+  }
+  const app = await stump({ edge, clock }); t.after(() => app.stop())
+  const owner = await app.owner()
+  assert.equal((await app.action('owner', 'stump.setup.apps', { action: 'set', network: 'x', client_id: 'synthetic-client-id', client_secret: randomBytes(20).toString('hex') })).status, 200)
+  const started = await app.action('owner', 'stump.accounts.connect', { action: 'start', network: 'x', owner: 'company' })
+  const back = await app.request('owner', `/app/connected/x?${new URLSearchParams({ state: new URL(started.body.result.consent_url).searchParams.get('state'), code: 'synthetic-code' })}`)
+  const shown = await app.action('owner', 'stump.accounts.connect', { action: 'list', connection_id: new URL(back.headers.get('location'), app.origin).searchParams.get('connection') })
+  const account = shown.body.result.items.find(item => item.id === shown.body.result.connection.outcome.account_id)
+  assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id: account.id, automated_label: true, operator_bio: true })).status, 200)
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic publisher' })).body
+  const draft = async text => (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text })).result.structuredContent
+  const schedule = async (text, at) => {
+    const post = await draft(text)
+    const call = await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: post.id, account_id: account.id, at: new Date(at).toISOString() })
+    assert.equal(call.result?.structuredContent?.item?.state ?? call.result?.structuredContent?.state, 'scheduled', JSON.stringify(call.error))
+    return post
+  }
+  const publish = async post => app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: post.id, account_id: account.id })
+  const item = async id => (await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: id })).body.result
+  const revoke = async () => {
+    assert.equal((await app.json('owner', `/app/api/agent-credentials/${agent.client_id}/revoke`, {})).body.revoked, true)
+    assert.equal((await app.mcp(agent.token)).status, 401, 'the door refuses the revoked agent')
+  }
+  const refusal = async (text, at) => (await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: (await draft(text)).id, account_id: account.id, at: new Date(at).toISOString() })).error?.code
+  return { app, sent, draft, schedule, refusal, publish, item, revoke }
+}
+const anything = [{ id: 'all', class: '*', do: 'autonomous' }]
+// Agents may reach 100 of the public a day; past that, blocked. Each X post reaches the account's 60 followers.
+const daily = [...anything, { id: 'public-day', class: 'external', counterparty: 'public', do: 'autonomous', max_per_day: 100 }, { id: 'public-past-cap', class: 'external', do: 'blocked' }]
+const DAY = 86_400_000, day1 = Date.parse('2027-01-05T09:00:00.000Z')
+
+test('an agent\'s publish-now that met X\'s rate limit, or a post it scheduled, does not go out once the owner revokes that agent', async t => {
+  const { app, sent, draft, schedule, publish, item, revoke } = await agentCompany(t, 2400, anything)
+  const limited = await draft('Recurring bookings are live for every studio.')
+  sent.limit = true
+  const answer = (await publish(limited)).result.structuredContent
+  sent.limit = false
+  assert.deepEqual([answer.outcome, answer.item.hold?.kind, sent.attempts], ['held', 'rate_limit', 1])
+  const at = Date.now() + 2 * 3_600_000, queued = await schedule('Group bookings open on Monday.', at)
+
+  await revoke()
+  await app.scheduled(at + 60_000)
+  assert.deepEqual([sent.attempts, sent.posts], [1, 0], 'nothing more reaches X for the revoked agent')
+  for (const id of [limited.id, queued.id]) {
+    const after = await item(id)
+    assert.deepEqual([after.state, after.hold?.kind, after.hold?.next_attempt_at], ['held', 'agent_revoked', null], 'it waits for a person, with no retry')
+  }
+})
+
+test('two agent posts admitted on separate days do not both go out over the 100-a-day public limit on the day they are sent', async t => {
+  let now = day1
+  const { app, sent, schedule, refusal, item } = await agentCompany(t, 60, daily, () => now)
+  const at = Date.parse('2027-01-07T12:00:00.000Z')
+  const a = await schedule('Recurring bookings are live for every studio.', at)
+  now += DAY
+  const b = await schedule('Group bookings open on Monday.', at + 5 * 60_000)
+  assert.equal(await refusal('Invoices now follow the booking pattern.', at + 10 * 60_000), 'policy_blocked', 'a third 60 admitted the same day is over the limit')
+  now = at + 15 * 60_000
+  await app.scheduled(now)
+  assert.equal(sent.posts, 1, 'one goes out, 60 of the day\'s 100')
+  assert.deepEqual([(await item(a.id)).state, (await item(b.id)).state, (await item(b.id)).hold?.kind], ['posted', 'held', 'policy_day_limit'])
+})
+
+test('an agent\'s publish-now does not go out over the 100-a-day public limit after a post it scheduled yesterday went out today', async t => {
+  let now = day1
+  const { app, sent, draft, schedule, publish } = await agentCompany(t, 60, daily, () => now)
+  await schedule('Recurring bookings are live for every studio.', day1 + DAY + 3 * 3_600_000)
+  now = day1 + DAY + 3 * 3_600_000 + 60_000
+  await app.scheduled(now)
+  assert.equal(sent.posts, 1, 'the scheduled post goes out today: 60 of the 100')
+  const answer = (await publish(await draft('Group bookings open on Monday.'))).result.structuredContent
+  assert.deepEqual([answer.outcome, answer.item.hold?.kind, sent.posts], ['held', 'policy_day_limit', 1])
+})
+
+test('scheduler ticks racing each other and an agent\'s publish-now send each post once and stay within the day\'s limit', async t => {
+  let now = day1
+  const { app, sent, draft, schedule, publish, item } = await agentCompany(t, 60, daily, () => now)
+  const at = Date.parse('2027-01-07T12:00:00.000Z')
+  const queued = [await schedule('Recurring bookings are live for every studio.', at)]
+  now += DAY
+  queued.push(await schedule('Group bookings open on Monday.', at))
+  now = at + 60_000
+  const c = await draft('Invoices now follow the booking pattern.')
+  const [answer] = await Promise.all([publish(c), app.scheduled(now), app.scheduled(now), app.scheduled(now)])
+  await app.scheduled(now + 60_000)
+  const states = await Promise.all([...queued, c].map(async post => (await item(post.id)).state))
+  assert.equal(sent.posts, 1, `one post, 60 of the day's 100, went out: ${JSON.stringify({ states, answer: answer.error ?? answer.result?.structuredContent?.outcome })}`)
+  assert.equal(sent.attempts, 1, 'no post is sent twice')
+  assert.deepEqual(states.filter(state => state === 'posted').length, 1)
+})

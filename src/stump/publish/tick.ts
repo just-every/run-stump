@@ -6,6 +6,7 @@ import { annotatePosted, recordOutcome, type LedgerItem } from '../ledger/record
 import { SIGNOFF_PENDING } from '../signoff/store.ts'
 import { itemVenueIssue } from '../venues/delivery.ts'
 import { readVenue } from '../venues/model.ts'
+import { claimToSend, scheduledSender, type Stop } from './dispatch.ts'
 import { outgoing } from './outgoing.ts'
 import { publishers as registered } from './publishers.ts'
 import { agentRuleBroken } from './rules.ts'
@@ -23,18 +24,16 @@ export async function sendable(db: D1Database, row: ItemRow, account: AccountRow
 export interface Flag { code: string; blocking: boolean; [fact: string]: unknown }
 export const blockingFlags = (row: Pick<ItemRow, 'flags'>) => (JSON.parse(row.flags) as Flag[]).filter(flag => flag.blocking === true)
 
-/** Agents are paused by the person door's Pause agents, or by Business Pause (BASE-AGENT-011). */
-async function agentsPaused(db: D1Database): Promise<boolean> {
-  const row = await db.prepare("SELECT local_paused, json_extract(envelope,'$.paused') AS business FROM agent_door_state WHERE id=1").first<{ local_paused: number; business: number | null }>()
-  return !!row && (row.local_paused === 1 || row.business === 1)
-}
-
 /** True when an agent asked for this item to be published. */
 export const agentScheduled = (item: Pick<ItemRow, 'scheduled_by' | 'agent'>) => item.scheduled_by ? !!(JSON.parse(item.scheduled_by) as { agent?: unknown }).agent : !!item.agent
 /** Who decides about an item that holds: the person who scheduled it, else the person it speaks for. */
 export const holdOwner = (item: Pick<ItemRow, 'scheduled_by' | 'person_id'>) => item.scheduled_by ? (JSON.parse(item.scheduled_by) as { person_id: string }).person_id : item.person_id
 
-const hold = (owner: string, reason: string, extra: Record<string, unknown> = {}) => JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, ...extra })
+export const hold = (owner: string, reason: string, extra: Record<string, unknown> = {}) => JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, ...extra })
+
+/** Holds an item a send-time check stopped, for the person who decides about it, with no automatic retry. */
+export const holdFor = (mover: Mover, item: ItemRow, stop: Stop) =>
+  moveItem(mover, item, 'held', `held: ${stop.code}`, { hold: hold(holdOwner(item), stop.reason, { kind: stop.kind, code: stop.code }) }, { revision: item.revision })
 
 export async function mediaOf(db: D1Database, itemId: string): Promise<Media[]> {
   const rows = (await db.prepare('SELECT id,name,type,size,alt,bytes FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(itemId).all<Omit<Media, 'bytes'> & { bytes: ArrayBuffer | number[] }>()).results
@@ -47,20 +46,6 @@ export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow)
     text: row.text, parts: row.parts ? JSON.parse(row.parts) : null, reply_to: row.reply_to ? JSON.parse(row.reply_to) : null,
     options: JSON.parse(row.options), scheduled_at: row.scheduled_at ?? Date.now(), media: await mediaOf(db, row.id),
   }
-}
-
-/**
- * Claims one item for sending: only while it is still in the state and at the
- * exact revision, time and account that were read, and while no Pause covers it. Two workers
- * firing for the same item make one post (STUMP-PUBLISH-006.2).
- */
-export async function claim(db: D1Database, row: ItemRow, from: 'scheduled' | 'partly_posted', now: number, reason: string): Promise<boolean> {
-  const claimed = await db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE id=? AND state=? AND revision=? AND scheduled_at IS ? AND account_id IS ? AND ${NOT_PAUSED('stump_items')}
-    ${from === 'scheduled' ? `AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}` : ''} RETURNING id`)
-    .bind(now, row.id, from, row.revision, row.scheduled_at, row.account_id).first()
-  if (!claimed) return false
-  await db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) VALUES(?,?,?,?,?,?)').bind(crypto.randomUUID(), row.id, from, 'posting', reason, now).run()
-  return true
 }
 
 /** Sends a claimed item through its network's publisher and records the outcome on the item and the ledger. */
@@ -138,8 +123,9 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
  * The scheduler tick (the Worker's scheduled event): items whose wait for a
  * rate limit or day limit is over go back on the schedule; then every due item
  * no Pause covers goes out through its network's publisher, one claim at a
- * time. While agents are paused, items an agent scheduled are not sent; once
- * due they hold until a person reschedules them. An item a blocking check stops holds too.
+ * time. An item an agent scheduled goes out only while that agent's authority
+ * stands and within the company's limits for today; otherwise it holds for a
+ * person, as it does while agents are paused. An item a blocking check stops holds too.
  */
 export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Readonly<Record<string, Publisher>> = registered) {
   const db = env.DB, mover: Mover = { db, person: null, agent: null, now: () => now }
@@ -147,7 +133,6 @@ export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Re
   const waiting = (await db.prepare(`SELECT * FROM stump_items i WHERE state='held' AND json_extract(hold,'$.kind') IN ('rate_limit','day_limit')
     AND json_extract(hold,'$.next_attempt_at') IS NOT NULL AND json_extract(hold,'$.next_attempt_at')<=? AND ${NOT_PAUSED('i')} LIMIT 25`).bind(new Date(now).toISOString()).all<ItemRow>()).results
   for (const item of waiting) await db.batch(moveItem(mover, item, 'scheduled', 'next attempt time', { scheduled_at: now, hold: null }))
-  const agentHold = await agentsPaused(db)
   const due = (await db.prepare(`SELECT i.*,${SIGNOFF_PENDING('i', 'i.account_id')} AS signoff_pending
     FROM stump_items i WHERE state='scheduled' AND scheduled_at<=? AND ${NOT_PAUSED('i')} ORDER BY scheduled_at,id LIMIT 25`)
     .bind(now).all<ItemRow & { signoff_pending: number }>()).results
@@ -165,11 +150,12 @@ export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Re
       await db.batch(moveItem(mover, item, 'held', `held: ${flagged.code}`, { hold: hold(holdOwner(item), `A check stops it (${flagged.code}). Fix it, then schedule it again.`, { kind: 'check', flag: flagged }) }))
       held.push(item.id); continue
     }
-    if (agentHold && agentScheduled(item)) {
-      await db.batch(moveItem(mover, item, 'held', 'agents paused', { hold: hold(holdOwner(item), 'Its time passed while agents were paused. Reschedule or drop it.', { kind: 'agents_paused' }) }))
-      held.push(item.id); continue
+    // An agent's item goes out only under that agent's authority and the company's limits as they stand now (dispatch.ts).
+    const claimed = await claimToSend(env, item, 'scheduled', scheduledSender(item), now, 'scheduled time')
+    if (!claimed.claimed) {
+      if (claimed.stop && (await db.batch(holdFor(mover, item, claimed.stop)))[0]!.meta.changes) held.push(item.id)
+      continue
     }
-    if (!await claim(db, item, 'scheduled', now, 'scheduled time')) continue
     await deliver(env, item, mover, publishers)
     sent.push(item.id)
   }

@@ -18,7 +18,8 @@ import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
 import { partStatement, textsOf } from './parts.ts'
-import { afterPosted, blockingFlags, claim, deliver, holdOwner, sendable } from './tick.ts'
+import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } from './tick.ts'
+import { claimToSend } from './dispatch.ts'
 import { parseAt, validZone } from './time.ts'
 import type { BlueskyReplyTarget, DueItem } from './types.ts'
 
@@ -247,7 +248,8 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     values: [row.scheduled_at, row.account_id, account.id, account.id, Number(plan.signoff), ...(capacity?.values ?? [])],
   }
   const guard = { revision: row.revision, condition }
-  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, approved_by: ctx.approvers, at: new Date(now).toISOString() })
+  // A Business agent's consent is kept so the send can check it still stands (dispatch.ts).
+  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
     // The check for the account it now goes out on replaces the one made for another account.
@@ -295,7 +297,13 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   const pause = await pauseFor(ctx.db, row.account_id)
   if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
   if (from === 'scheduled' && row.account_id) await requireSignoff(ctx.db, row, row.account_id)
-  if (!await claim(ctx.db, row, from, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')) refuse('conflict', { item_id: row.id, state: (await readItem(ctx.db, row.id))?.state })
+  // An agent's send is decided at the moment it goes out, as the scheduler's is (dispatch.ts); a person's is their own act.
+  const sender = { person: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, consent: ctx.consent ?? null } : null, approved: ctx.approvers.length > 0 }
+  const claimed = await claimToSend(ctx.env, row, from, sender, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')
+  if (!claimed.claimed && claimed.stop && (await ctx.db.batch(holdFor(mover(ctx), row, claimed.stop)))[0]!.meta.changes) {
+    return { outcome: 'held' as const, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
+  }
+  if (!claimed.claimed) refuse('conflict', { item_id: row.id, state: (await readItem(ctx.db, row.id))?.state })
   const outcome = await deliver(ctx.env, row, mover(ctx))
   return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
 }

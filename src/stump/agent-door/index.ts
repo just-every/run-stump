@@ -51,7 +51,7 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
   if (!person || person.status !== 'active') refuse('unauthenticated')
   const agent = { id: toolContext.agent.id, name: toolContext.agent.name }
   return {
-    db: env.DB, env, person, agent, door: toolContext.door === 'embedded' ? 'embedded' : 'mcp', approvers: toolContext.approvers,
+    db: env.DB, env, person, agent, consent: toolContext.consent ?? null, door: toolContext.door === 'embedded' ? 'embedded' : 'mcp', approvers: toolContext.approvers,
     operationId: toolContext.operationId, now: toolContext.now, emit: toolContext.emit,
     admin: baseInvite(env, operatorAuth(env).delegatedAdministration({ personId: person.id, agentId: agent.id, auditLabel: toolContext.actor.label })),
   }
