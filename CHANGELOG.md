@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.29 — 2026-12-20
+
+Reopen a published post in Ledger to see tagged clicks and previews by destination revision. Connect a site-scoped Vane Stats key to see visits and visits reaching the signup goal. Unavailable counts stay blank and ambiguous older clicks remain in link totals. Agent refusals explain what happened and what to do next. The agent door honors Business token retirements.
+
+Apply additive migrations 0764 then 0765. Before returning to v0.1.28, disconnect Vane to clear its Stats key. Keep both migrations and block Business bearer access until all retired tokens expire. Follow the hosted recovery requirements in RELEASE.json.
+
 ## 0.1.28 — 2026-12-19
 
 - An agent can run Stump's publishing row on a test network without a real account: connect, schedule, publish, read back, reply, hand off, lose-ack reconcile and engagement. Run `rer run test-network`, put the line it prints in `.dev.vars` and start `rer dev`; nothing leaves your computer (see [Rehearse on a test network](docs/test-network.md)). Held posts and failed alerts, imports and drafts now say what to do next. No migrations.
