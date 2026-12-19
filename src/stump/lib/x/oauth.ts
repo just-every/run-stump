@@ -235,7 +235,7 @@ export async function ensureFreshXTokens(
     return {
       ok: false,
       error: {
-        kind: 'auth_revoked', status: null, message: 'The X access token expired and no refresh token is held.', type: null,
+        kind: 'auth_revoked', status: null, message: 'The X connection expired and holds no refresh token, so it cannot renew. Its queued posts stay held until a person reconnects it with stump.accounts.connect.', type: null,
         code: 'no_refresh_token', resetAt: null, retry: 'never', mayHaveApplied: false,
       },
     }

@@ -181,7 +181,7 @@ export async function deliverWebhook(args: HttpOptions & { url: string; secret: 
     response = await send('alert', args, req.url, req.init)
   } catch (e) {
     // Built from the error kind only: a receiver's address may carry a token in its path.
-    return { ...base, outcome: 'unknown', detail: `The receiver may or may not have received the event: ${failureDetail(e)}` }
+    return { ...base, outcome: 'unknown', detail: `No answer came back from the receiver for event ${args.event_id} (${failureDetail(e)}). Check its log for that event id; a replay with the same id has no second effect.` }
   }
   let note = ''
   try {

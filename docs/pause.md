@@ -1,4 +1,4 @@
-One press stops every scheduled post, for an incident or bad news. Queued posts hold until someone resumes.
+One press stops every scheduled post, for an incident or bad news. Queued posts stay held until someone presses **Resume publishing** or calls `stump.calendar.pause` with `action: resume`.
 
 ## Pause everything
 

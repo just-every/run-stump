@@ -168,7 +168,7 @@ export function parseBufferBundle(input: unknown, limits: Partial<ImportLimits> 
     if (Array.isArray(listValue)) list = listValue;
     else if (isObj(listValue) && Array.isArray(listValue.updates)) {
       list = listValue.updates;
-      if (typeof listValue.total === 'number' && listValue.total > list.length) warnings.push({ code: 'incomplete_list', message: `${where} reports ${listValue.total} posts but holds ${list.length}; the export may be one page of several.`, id: where });
+      if (typeof listValue.total === 'number' && listValue.total > list.length) warnings.push({ code: 'incomplete_list', message: `${where} reports ${listValue.total} posts but holds ${list.length}: it is one page of several. Export every page and import them together.`, id: where });
     } else { reject(rejected, where, 'post', ['expected a list of updates or a response with an "updates" list']); return; }
     const channel = accepted.get(profileId);
     for (const [index, update] of list.entries()) {

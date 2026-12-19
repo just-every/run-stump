@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 0.1.28 — 2026-12-19
 
-- Rehearse publishing on a test network before connecting a real account: `rer run test-network`, put the line it prints in `.dev.vars` and start `rer dev`. Connect its test Bluesky account, publish a release on a schedule and read it back, answer a reader's reply, verify a member's hand-off, watch the Ledger read likes and reposts, and lose a post's answer to see it held and settled as one post. Nothing leaves your computer. See [Rehearse on a test network](docs/test-network.md). No migrations.
+- An agent can run Stump's publishing row on a test network without a real account: connect, schedule, publish, read back, reply, hand off, lose-ack reconcile and engagement. Run `rer run test-network`, put the line it prints in `.dev.vars` and start `rer dev`; nothing leaves your computer (see [Rehearse on a test network](docs/test-network.md)). Held posts and failed alerts, imports and drafts now say what to do next. No migrations.
 
 ## 0.1.27 — 2026-12-18
 

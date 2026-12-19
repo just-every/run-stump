@@ -55,7 +55,7 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
   const publisher = account ? publishers[account.network] : undefined
   let outcome: PublishOutcome
   if (!account || !publisher) {
-    outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'no_publisher', message: `Stump cannot publish to ${row.network ?? 'this item\'s network'} yet.` } }
+    outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'no_publisher', message: `${account ? `Stump has no publisher for ${account.network}` : 'This item has no connected account to publish from'}; Stump publishes to ${Object.keys(publishers).join(', ')}. Draft it for an account on one of those networks, or hand it to a person with stump.handoffs.prepare.` } }
   } else {
     const venue = await readVenue(db, row.venue_id)
     const venueIssue = venue ? itemVenueIssue(venue, row, account) : row.venue_id

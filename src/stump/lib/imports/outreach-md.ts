@@ -196,7 +196,7 @@ function compareHeaderCounts(header: Header, parsed: ParsedVenueList, warnings: 
     ['excluded', header.counts.excluded ?? -1, parsed.summary.excluded + seen('excluded')],
   ];
   for (const [name, declared, found] of pairs) {
-    if (declared >= 0 && declared !== found) warnings.push({ code: 'header_count_differs', message: `The file's header says ${declared} ${name}; ${found} were found. The file may be cut short.` });
+    if (declared >= 0 && declared !== found) warnings.push({ code: 'header_count_differs', message: `The file's header says ${declared} ${name}; ${found} were found, so the file is cut short. Re-export the full file and import it again.` });
   }
 }
 

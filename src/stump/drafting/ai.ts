@@ -31,7 +31,7 @@ function failure(code: string, host: string, said: string | null): string {
     case 'ai_invalid_request': return 'The AI provider has no model set. An owner or admin sets one in Settings › Connections.'
     case 'upstream_auth': return `${host} refused the key.${quoted}`
     case 'upstream_limited': return `${host} is limiting requests or is out of credit.${quoted}`
-    case 'upstream_unavailable': return `${host} is unavailable right now. Try again later.${quoted}`
+    case 'upstream_unavailable': return `${host} answered with a server error, so nothing was drafted.${quoted} Call again in a few minutes, or write the text yourself and save it with stump.drafts.write (generate false).`
     case 'upstream_uncertain': return `${host} did not answer in time. Nothing was drafted; try again.`
     default: return `${host} refused the request.${quoted}`
   }

@@ -130,7 +130,7 @@ export async function postSlackAlert(options: SlackPostOptions): Promise<Deliver
     })
   } catch (e) {
     // Built from the error kind only: a thrown message can carry the webhook address, which is the credential.
-    return { outcome: 'unknown', detail: `Slack may or may not have received the alert: ${failureDetail(e)}` }
+    return { outcome: 'unknown', detail: `No answer came back from Slack (${failureDetail(e)}). Look for the alert in the channel and resend only if it is absent.` }
   }
   let body = ''
   try {

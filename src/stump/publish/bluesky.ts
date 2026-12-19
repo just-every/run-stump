@@ -123,11 +123,11 @@ export const blueskyPublisher: Publisher = {
     if (!opened.ok) return notReady(opened)
     const { client } = opened
     if (client.auth().did !== ctx.account.network_user_id) {
-      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'account_mismatch', message: 'The connected Bluesky identity does not match this account.' } }
+      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'account_mismatch', message: `The Bluesky sign-in is for ${client.auth().did}, but this account is ${ctx.account.network_user_id}. The item stays held until a person reconnects the account with stump.accounts.connect.` } }
     }
     const reply = item.reply_to ? await replyTarget(client, item, ctx) : null
     if (item.reply_to && !reply) {
-      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'reply_target_not_found', message: 'Bluesky could not confirm the original reply and thread.' } }
+      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'reply_target_not_found', message: 'The post this replies to is deleted, private or unreachable on Bluesky. Reply to another post with stump.inbox.reply, or discard this item with stump.drafts.revise.' } }
     }
     const images: ImageDraft[] = []
     for (const media of item.media) {
