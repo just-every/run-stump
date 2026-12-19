@@ -111,6 +111,8 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 4. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
 5. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
 
+To rehearse all of this before a real account is connected, run Stump against the [test network](/docs/test-network): a test Bluesky and release feed on your own computer, with readers who reply, members who post hand-offs and answers that get lost.
+
 ## One door, one set of rules
 
 An agent and the app run the same action through the same checks: the person's role, the action's arguments, the venue's rules and the acts Stump refuses. A banned act asked for by name, such as `like` or `repost`, answers `act_refused` with the rule and its source.

@@ -160,6 +160,12 @@
           "title": "Agents and MCP",
           "file": "agents.md",
           "summary": "Connect an agent that acts for you, with your role, under the company's policy."
+        },
+        {
+          "slug": "test-network",
+          "title": "Rehearse on a test network",
+          "file": "test-network.md",
+          "summary": "Publish, read back, answer replies and settle a lost answer against a test Bluesky on your own computer."
         }
       ]
     },

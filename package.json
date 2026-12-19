@@ -30,6 +30,7 @@
     "check": "rer check",
     "deps": "rer install",
     "source:lock": "node node_modules/@runeditrun/rer/edition-authoring/cli.mjs lock",
+    "test-network": "node scripts/stump/test-network.mjs",
     "rer": "rer"
   },
   "dependencies": {

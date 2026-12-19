@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rehearse publishing on a test network before connecting a real account: `rer run test-network`, put the line it prints in `.dev.vars` and start `rer dev`. Connect its test Bluesky account, publish a release on a schedule and read it back, answer a reader's reply, verify a member's hand-off, watch the Ledger read likes and reposts, and lose a post's answer to see it held and settled as one post. Nothing leaves your computer. See [Rehearse on a test network](docs/test-network.md). No migrations.
+
 ## 0.1.27 — 2026-12-18
 
 - An agent's post is checked again at the moment it goes out: when the scheduler sends it, when it is retried after a network rate limit, and when an agent publishes it now, resumes it or sends an uncertain post again. It holds for the person who scheduled it, with the reason and no automatic retry, if the owner or the Business revoked that agent or its consent, the Business is stopped, agents are paused, the company's agent policy has expired or no longer lets an agent send it, or the person the agent acts for can no longer publish to that account. A person who publishes an agent's post themselves acts on their own authority.
