@@ -26,6 +26,12 @@ Search every entry by text or by the `utm_content` its links carry, and filter b
 
 Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. To restore the records that these figures come from, use the installation archive.
 
+## Link traffic
+
+Open a network-confirmed post to see clicks and known preview hits on Stump short links that carried its own content tag. Each short code counts once, even if the post repeats it. A destination change keeps old counts with the tag that received them. Counts from before the upgrade on a link that already had several destinations cannot be split reliably. The ledger flags those totals as partial.
+
+With [Vane Stats access](/docs/stack), opening the entry reads visits that started with the post’s content tag across the site’s retained history. The optional signup figure counts visits reaching the named goal. One visit can include several clicks. A click may never produce a measured visit. Direct tagged links have no Stump click counter. Unavailable figures stay blank.
+
 ## Signups
 
 Every link to your own site in a post carries [UTM tags](/docs/links). Its `utm_content` names the post: the post's own id for a post Stump published, the first 8 characters of the hand-off's id for a hand-off. Each entry shows it ("Links tagged utm_content=…"), and the CSV has it in its `utm_content` column, so the visits and signups each post brought, counted by post in Vane or in any analytics tool that reads UTM tags, join to the entry they came from. With [Vane](/docs/stack) connected, each post is also marked on its day in Vane and linked to its entry here, so a rise in signups leads straight back to the post that brought it.

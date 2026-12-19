@@ -23,6 +23,14 @@ export async function draftingClasses(ctx: Pick<ActionContext, 'env' | 'db'>, ai
     : [{ class: 'standard' as const, facts: { measure: items } }]
 }
 
+// The item ID is also the public utm_content. Vane discards digit runs
+// that look like contact numbers, including those spanning UUID separators.
+function newItemId() {
+  let id = crypto.randomUUID()
+  while (/\d[\d-]{5,}\d/.test(id)) id = crypto.randomUUID()
+  return id
+}
+
 /** The person an item speaks for: someone on the team who has signed in (D-1). */
 async function speaker(ctx: ActionContext, personId: unknown, action: string): Promise<StumpPerson> {
   const person = await readPerson(ctx.db, String(personId))
@@ -203,7 +211,7 @@ export async function prepareItem(ctx: ActionContext, args: Args): Promise<NewIt
   const subject = (args.subject as string | undefined) ?? drafted.subject ?? null
   if (item.format === 'pitch' && !subject) refuse('invalid_arguments', { field: 'subject', reason: 'A pitch carries its subject.' })
   return {
-    id: crypto.randomUUID(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
+    id: newItemId(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id, product_id: item.product_id, master_id: null,
     text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: draftSources(source, args.source_url), subject,
     recipient: recipient ? { contact_id: recipient.id, name: recipient.name, kind: recipient.kind, route: (recipient.contact_route as { kind?: string } | null)?.kind ?? null } : null,
     reply_to: args.reply_to ?? null, campaign: (args.campaign as string | undefined) ?? null, options: options(args),
@@ -241,7 +249,7 @@ export async function draftFromSource(ctx: ActionContext, args: Args) {
     let drafted: { text: string | null; parts: string[] | null; ai: Drafted['ai'] } = linked(await aiDraft(ctx, entry, item, source), source) as Drafted
     if (item.format === 'thread' && !drafted.parts?.length) drafted = { ...drafted, parts: threadParts(drafted.text ?? '', item.network), text: null }
     if (item.format !== 'thread' && drafted.parts?.length) drafted = { ...drafted, text: drafted.parts.join('\n\n'), parts: null }
-    drafts.push({ id: crypto.randomUUID(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id,
+    drafts.push({ id: newItemId(), format: item.format, network: item.network, account_id: item.account?.id ?? null, venue_id: item.venue_id, person_id: item.person_id,
       product_id: item.product_id, master_id: null, text: drafted.text, parts: drafted.parts, ai: drafted.ai, sources: [sourceRef(source)], campaign: (args.campaign as string | undefined) ?? null })
   }
   await insertItems(ctx, drafts)
@@ -280,7 +288,7 @@ export async function prepareMaster(ctx: ActionContext, args: Args, references?:
   const master = ctx.db.prepare('INSERT INTO stump_masters(id,person_id,product_id,text,account_ids,sources,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)')
     .bind(id, author.id, (args.product_id as string | undefined) ?? null, text, JSON.stringify(accountIds), JSON.stringify(sources), ctx.person.id, now, now)
   const items: NewItem[] = variants.map(variant => ({
-    id: crypto.randomUUID(), format: 'post', network: variant.network, account_id: variant.account!.id, venue_id: variant.venue_id, person_id: variant.person_id, product_id: variant.product_id,
+    id: newItemId(), format: 'post', network: variant.network, account_id: variant.account!.id, venue_id: variant.venue_id, person_id: variant.person_id, product_id: variant.product_id,
     master_id: id, text, parts: null, differs_from_master: 0, sources, ...(ai ? { ai } : {}),
   }))
   return { id, master, items }

@@ -2,6 +2,7 @@ import { createFileRoute, Link } from '@tanstack/react-router'
 import { Fragment, useEffect, useMemo, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { hasPublicPerformance, type LedgerEntry, type PerformanceSnapshot } from '../stump/ledger/entry.ts'
+import type { postTraffic } from '../stump/ledger/traffic.ts'
 import { Reports } from '../stump/ledger/Reports.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
 import { NETWORK_OPTIONS, ROUTE_WORDS, STATE_WORDS, networkName } from '../stump/ledger/words.ts'
@@ -19,6 +20,7 @@ export const Route = createFileRoute('/app/ledger')({
   component: LedgerPage,
 })
 
+type FullEntry = LedgerEntry & { traffic: Awaited<ReturnType<typeof postTraffic>>; performance: PerformanceSnapshot[] | null }
 interface Page { items: LedgerEntry[]; total: number }
 type Filters = Partial<Record<'q' | 'network' | 'route' | 'state' | 'campaign' | 'from' | 'to' | 'venue_id' | 'person_id', string>>
 const STEP = 50
@@ -41,7 +43,7 @@ function LedgerPage() {
 }
 
 function LinkedEntry({ id }: { id: string }) {
-  const entry = useLoaded(() => runAction<LedgerEntry>('stump.ledger.search', { action: 'get', entry_id: id }))
+  const entry = useLoaded(() => runAction<FullEntry>('stump.ledger.search', { action: 'get', entry_id: id }))
   return <>
     {entry.error ? <p className="st-error" role="alert">{entry.error}</p> : null}
     {entry.data ? <section className="st-table-panel" aria-label="Ledger entry">
@@ -201,7 +203,8 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
     </div> : null}
     {removal ? <p className="st-error">Removed by the venue: {removal.reason}</p> : null}
     {hold ? <p className="st-note">Legal hold: {hold.reason}</p> : null}
-    {hasPublicPerformance(entry) ? <PostPerformance entry={entry} /> : null}
+    {'traffic' in entry ? <PostResults entry={entry as FullEntry} /> :
+      hasPublicPerformance(entry) || (entry.route === 'published' && entry.confirmation === 'network' && entry.utm_content) ? <LoadResults id={entry.id} /> : null}
     <div>
       <h3>Versions</h3>
       <ul className="st-versions">{[...entry.versions].reverse().map((version, index) => <li key={version.version}>
@@ -234,13 +237,35 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
   </div>
 }
 
-function PostPerformance({ entry }: { entry: LedgerEntry }) {
-  const { data, error } = useLoaded(() => runAction<{ performance: PerformanceSnapshot[] | null }>('stump.ledger.search', { action: 'get', entry_id: entry.id }))
-  const snapshots = data?.performance ?? []
+function LoadResults({ id }: { id: string }) {
+  const { data, error } = useLoaded(() => runAction<FullEntry>('stump.ledger.search', { action: 'get', entry_id: id }))
+  if (error) return <p className="st-error">{error}</p>
+  return data ? <PostResults entry={data} /> : <p className="st-meta" role="status">Loading results…</p>
+}
+
+function PostResults({ entry }: { entry: FullEntry }) {
+  const { traffic } = entry
+  return <>
+    {traffic ? <section className="st-traffic" aria-label="Link traffic">
+      <h3>Link traffic</h3>
+      <dl>{([
+        ['Short link clicks', traffic.clicks], ['Previews', traffic.preview_hits],
+        ['Vane visits', traffic.visits], ['Visits with signup', traffic.signups],
+      ] as const).map(([name, value]) => value === null ? null :
+        <div key={name}><dt>{name}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>
+      {traffic.partial_clicks ? <p className="st-meta">Earlier clicks with an unknown destination are excluded.</p> : null}
+      {traffic.message ? <p className="st-meta">{traffic.message}</p> : null}
+    </section> : null}
+    {hasPublicPerformance(entry) ? <PostPerformance entry={entry} /> : null}
+  </>
+}
+
+function PostPerformance({ entry }: { entry: FullEntry }) {
+  const snapshots = entry.performance ?? []
   const mastodon = entry.network === 'mastodon'
   return <section aria-label="First-week performance">
     <h3>First-week performance</h3>
-    {error ? <p className="st-error">{error}</p> : data ? !snapshots.length && <p className="st-meta">No snapshots recorded.</p> : <p className="st-meta" role="status">Loading snapshots…</p>}
+    {!snapshots.length ? <p className="st-meta">No snapshots recorded.</p> : null}
     {snapshots.length ? <ul className="st-snapshots" role="list">{snapshots.map(snapshot => <li key={snapshot.day}>
       <div className="st-name">Day {snapshot.day} <span className="st-meta">· <time dateTime={snapshot.read_at}>{when(snapshot.read_at)}</time></span></div>
       <div className="st-performance-counts">

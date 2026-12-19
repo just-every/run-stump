@@ -87,14 +87,14 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
-| `stump.ledger.search` | `search`, `get` (entry_id), `history`, `export_csv` |
+| `stump.ledger.search` | `search`, `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content), `shorten` (destination), `short_links` (optional offset), `change_destination` (short_code, destination), `short_link_history` (short_code, optional before_revision) |
 | `stump.press.contacts` | `create` (kind, name), `get` (contact_id), `list` |
 | `stump.setup.apps` | `list`, `set` (network, client_id, client_secret), `set_prices` (network, prices) |
 | `stump.setup.ai` | `get`, `set` (base_url, model), `clear` |
-| `stump.stack.connect` | `connect` (seed, origin, secret), `list`, `disconnect` (seed) |
+| `stump.stack.connect` | `connect` (seed, origin, secret, site_id for Vane, optional stats_key and signup_goal), `list`, `disconnect` (seed) |
 | `stump.stack.send` | `offers`, `send` (offer_id) |
 | `stump.team.manage` | `invite` (email, display_name, role), `list`, `set_role` (person_id, role), `update` (person_id), `remove` (person_id) |
 | `stump.venues.manage` | `create` (kind, name), `propose` (url), `get` (venue_id), `list`, `update` (venue_id), `exclude` (venue_id, reason, alternative), `archive` (venue_id), `restore` (venue_id) |
@@ -107,9 +107,11 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 
 1. Read a release from a connected changelog or gather facts for a relevant conversation. Check the venue’s rules for the exact account, format, target and act.
 2. Use `stump.drafts.write` and `stump.drafts.check` to prepare the revision. A passing check means its claims and other checks allow the revision to proceed. Compose shows the draft and its attribution.
-3. Publish or schedule through `stump.items.schedule` when the route and company policy permit it. Read the ledger and check replies in the connected inbox. Respond through `stump.inbox.reply` when permitted.
-4. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
-5. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
+3. For a branded link, use `stump.links.manage` with `preview` and the draft ID as `content`. Shorten the tagged destination, save the returned short URL in the draft, and check the saved revision.
+4. Publish or schedule through `stump.items.schedule` when the route and company policy permit it. Read the ledger and check replies in the connected inbox. Respond through `stump.inbox.reply` when permitted. If the acknowledgement is lost, repeat the identical arguments and idempotency key. Resolve an uncertain post against network evidence before trying to publish again.
+5. Reopen the entry with `stump.ledger.search` and `action=get`. For a tagged published post, `traffic` separates clicks and preview hits from measured visits and visits reaching the configured signup goal. Check `status`, `message` and `partial_clicks` before reporting totals. A null result is unavailable. Read incoming questions and their linked answers with `stump.inbox.read`.
+6. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
+7. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
 
 To rehearse all of this before a real account is connected, run Stump against the [test network](/docs/test-network): a test Bluesky and release feed on your own computer, with readers who reply, members who post hand-offs and answers that get lost.
 

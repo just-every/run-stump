@@ -40,7 +40,7 @@ function ConnectionsPage() {
           <Seed seed="orbit" connection={data.connections.find(item => item.seed === 'orbit')} admin={data.admin} offers={data.offers.filter(offer => offer.seed === 'orbit')} onChange={refresh}
             line="People who ask a question or reply to you reach Orbit as a contact signal with their public handle and the link to their post." />
           <Seed seed="vane" connection={data.connections.find(item => item.seed === 'vane')} admin={data.admin} offers={data.offers.filter(offer => offer.seed === 'vane')} onChange={refresh}
-            line="Each post that goes out is marked on its day in Vane, linked to its ledger entry." />
+            line="Mark published posts in Vane. Add a Stats API key to see visits on each tagged post." />
         </> : null}
         <Links rules={data.rules} admin={data.admin} onChange={refresh} />
         {data.editor ? <ShortLinksPanel /> : null}
@@ -100,8 +100,9 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
   async function connect(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
+    const statsKey = String(form.get('stats_key') ?? '').trim(), goal = String(form.get('signup_goal') ?? '').trim()
     const saved = await run(() => runAction('stump.stack.connect', { action: 'connect', idempotency_key: key(), seed, origin: String(form.get('origin')).trim(),
-      ...(seed === 'orbit' ? { source_id: String(form.get('id')).trim() } : { site_id: String(form.get('id')).trim() }), secret: String(form.get('secret')).trim() }), () => `${NAMES[seed]} connected.`)
+      ...(seed === 'orbit' ? { source_id: String(form.get('id')).trim() } : { site_id: String(form.get('id')).trim(), ...(statsKey ? { stats_key: statsKey } : {}), ...(goal ? { signup_goal: goal } : {}) }), secret: String(form.get('secret')).trim() }), () => `${NAMES[seed]} connected.`)
     if (saved) { setEditing(false); await onChange() }
   }
   return <section className="st-panel" aria-labelledby={`conn-${seed}`}>
@@ -112,6 +113,7 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
       <div className="st-row-main">
         <div className="st-name">{connection.origin}</div>
         <div className="st-meta">{seed === 'orbit' ? `Source ${connection.source_id}` : `Site ${connection.site_id}`} · connected {when(connection.connected_at)}{connection.last_sent_at ? ` · last send ${when(connection.last_sent_at)}` : ''}</div>
+        {seed === 'vane' ? <div className="st-meta">{connection.stats_key_set ? 'Stats connected' : 'Annotations only'}{connection.signup_goal ? ` · Signup goal ${connection.signup_goal}` : ''}</div> : null}
         {connection.last_error ? <div className="st-error">Last send failed: {connection.last_error}</div> : null}
       </div>
       {admin ? <div className="st-actions">
@@ -125,7 +127,12 @@ function Seed({ seed, connection, admin, offers, line, onChange }: { seed: 'orbi
         <label className="st-field">{NAMES[seed]} address<input name="origin" type="url" required maxLength={300} defaultValue={connection?.origin ?? ''} placeholder={`https://${seed}.example.com`} autoComplete="off" /></label>
         <label className="st-field">{seed === 'orbit' ? 'Signal source ID' : 'Site ID'}<input name="id" required maxLength={100} defaultValue={(seed === 'orbit' ? connection?.source_id : connection?.site_id) ?? ''} autoComplete="off" /></label>
         <label className="st-field">{seed === 'orbit' ? 'Source secret' : 'Annotation secret'}<input name="secret" type="password" required minLength={20} maxLength={256} autoComplete="new-password" /></label>
+        {seed === 'vane' ? <>
+          <label className="st-field">Stats API key (optional)<input name="stats_key" type="password" minLength={20} maxLength={256} autoComplete="new-password" /></label>
+          <label className="st-field">Signup goal (optional)<input name="signup_goal" maxLength={100} defaultValue={connection?.signup_goal ?? ''} placeholder="Exact goal name in Vane" /></label>
+        </> : null}
       </div>
+      {seed === 'vane' ? <p className="st-meta">Use a read-only key for this site. Leave both optional fields empty for annotations only.{connection?.stats_key_set ? ' Saving without the key removes access to stats.' : ''}</p> : null}
       <Outcome message={message} />
       <div className="st-actions">
         <button className="st-button primary" type="submit" disabled={busy}>Connect {NAMES[seed]}</button>

@@ -12,6 +12,10 @@ Connect Vane and each post's signups show there. Every link to your own sites ca
 
 Vane is Run Edit Run's own analytics. To run it beside Stump on your computer: `rer dev just-every/run-vane`, then in Vane add your site and, in its settings, create the **Annotation webhook** key (shown once). Enter Vane's address, the site id and that key in Stump under **Settings › Connections › Vane**. Without Vane, the tagged links still reach whatever analytics your site uses.
 
+To see visits in Stump, install Vane’s tracker on the destination under your site’s consent settings. Create a read-only Stats API key for that site in Vane and enter it separately in **Settings › Connections › Vane**. To count visits that led to signup, also enter the exact goal name from Vane. Stump reads aggregate counts when a team member or agent opens a tagged post. It sends the site ID, post tag and optional goal name to the connected Vane site. It stores no visitor records.
+
+Reconnecting replaces the keys. Leave the Stats key and goal blank to keep only annotations. Disconnecting removes both keys.
+
 ## Connecting them
 
 An admin connects each one with its address and a shared secret. Stump signs what it sends.

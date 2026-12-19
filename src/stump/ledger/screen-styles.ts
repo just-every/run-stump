@@ -30,7 +30,10 @@ export const screenStyles = `
 .st-ledger-screen .st-row-button { font: inherit; text-align: left; background: none; border: 0; padding: 0; color: inherit; cursor: pointer; }
 .st-ledger-screen .st-row-button:hover { text-decoration: underline; text-underline-offset: 3px; }
 .st-ledger-screen .st-row-button:focus-visible { outline: 2px solid var(--stump-focus); outline-offset: 2px; border-radius: 4px; }
-.st-ledger-screen .st-detail { background: var(--stump-sunk); border-radius: var(--stump-radius); padding: calc(var(--stump-space) * 2.5); display: grid; gap: calc(var(--stump-space) * 2); }
+.st-ledger-screen .st-traffic dl { display: flex; flex-wrap: wrap; gap: 12px 32px; margin: 0; padding: 12px; background: var(--stump-white); border-radius: 10px; }
+.st-ledger-screen .st-traffic dt { color: var(--stump-muted); font-size: var(--stump-size-small); }
+.st-ledger-screen .st-traffic dd { margin: 2px 0 0; font-weight: 600; font-size: 1.25rem; }
+.st-ledger-screen .st-detail { grid-template-columns: minmax(0, 1fr); overflow-wrap: anywhere; background: var(--stump-sunk); border-radius: var(--stump-radius); padding: calc(var(--stump-space) * 2.5); display: grid; gap: calc(var(--stump-space) * 2); }
 .st-ledger-screen .st-detail h3 { margin: 0 0 4px; font-size: var(--stump-size-body); font-weight: 600; }
 .st-ledger-screen .st-detail pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; background: var(--stump-white); border-radius: 10px; padding: 10px 12px; }
 .st-ledger-screen .st-versions, .st-ledger-screen .st-snapshots { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--stump-space); }
