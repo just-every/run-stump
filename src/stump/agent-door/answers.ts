@@ -1,0 +1,204 @@
+import { doorAnswers, type AnswerEntry, type DoorAnswer } from '../../modules/agent-door/answers.ts'
+
+/**
+ * Stump's refusal codes -> what happened and what the agent does next, added to
+ * the door's table through createAgentDoor({ answers }). An entry for a door
+ * code (not_found, conflict, forbidden, ...) replaces the door's so the answer
+ * names the Stump record. Every refusal's own fields still travel beside the words.
+ */
+type Fields = Record<string, unknown> & { origin?: string }
+
+const text = (value: unknown) => String(value ?? '')
+const list = (value: unknown) => Array.isArray(value) ? value.map(item => typeof item === 'object' && item && 'code' in item ? text(item.code) : text(item)).join(', ') : text(value)
+/** The record a refusal is about, from its first `<kind>_id` field: "item 5", "inbox item 7". */
+function record(f: Fields, fallback = 'record') {
+  const key = Object.keys(f).find(name => name.endsWith('_id') && (typeof f[name] === 'string' || typeof f[name] === 'number'))
+  return key ? `${key.slice(0, -3).replace(/_/g, ' ')} ${text(f[key])}` : fallback
+}
+/** The record as a sentence's subject: "Item 5", else the fallback. */
+const subject = (f: Fields, fallback: string) => { const named = record(f, fallback); return named[0]!.toUpperCase() + named.slice(1) }
+/** A refusal's own sentence (`reason`, else a network's `message`), appended after the table's words. */
+function because(f: Fields) {
+  const said = typeof f.reason === 'string' && /\s/.test(f.reason) ? f.reason : typeof f.message === 'string' && /\s/.test(f.message) ? f.message : ''
+  return said ? ` ${said.trim()}${/[.!?]$/.test(said.trim()) ? '' : '.'}` : ''
+}
+const state = (f: Fields) => f.state === undefined || f.state === null ? '' : ` (it is ${text(f.state)})`
+const door = (code: keyof typeof doorAnswers, f: Fields): DoorAnswer => {
+  const entry = doorAnswers[code] as AnswerEntry
+  return typeof entry === 'function' ? entry({ ...f, code }) : entry
+}
+const reconnect = (f: Fields) => f.reconnect_url
+  ? `Reconnecting is a person's step at ${text(f.reconnect_url)}; tell the person who owns the account. Carry on with other work or another connected account.`
+  : 'A person reconnects it in Stump (stump.accounts.connect, action reconnect, starts it); tell them and carry on with other work or another connected account.'
+const recheck = 'Revise the text with stump.drafts.revise, run stump.drafts.check until it passes, then resend.'
+const newConnection = 'Start a new connection with stump.accounts.connect (action start); the person who owns the account signs in at the link it returns.'
+
+export const stumpAnswers = {
+  // Door codes, worded for Stump's records.
+  not_found: f => ({ message: `Stump has no ${record(f)} that this agent can see.${because(f)}`,
+    next: 'Find the current id with the matching list or get action (tools/list shows each tool\'s actions), then resend with it.' }),
+  conflict: f => ({ message: `The ${record(f)} is in a state that does not allow this change${state(f)}.${because(f)} Nothing ran.`,
+    next: 'Read the record again to see its current state, then send a call that fits it.' }),
+  forbidden: f => ({ message: `The person this agent acts for${f.role ? ` (role ${text(f.role)})` : ''} lacks the access${f.action ? ` to ${text(f.action)}` : ''}${Object.keys(f).some(key => key.endsWith('_id')) ? ` on ${record(f)}` : ''} here.${because(f)}`,
+    next: 'Carry on with other work; an owner or editor does this step in Stump, or gives your sponsor the role it needs.' }),
+  invalid_arguments: f => typeof f.reason === 'string' && /\s/.test(f.reason)
+    ? { message: `Argument ${text(f.field ?? 'value')}${f.action ? ` of ${text(f.action)}` : ''} was refused:${because(f)}`, next: door('invalid_arguments', f).next }
+    : door('invalid_arguments', f),
+  invalid_state: f => ({ message: `The ${record(f)} is ${text(f.state)}, and this action does not apply in that state.${because(f)} Nothing ran.`,
+    next: 'Read it again with the matching get or list action and choose an action that fits its current state.' }),
+  invalid_claim: f => ({ message: `The claim is invalid: ${Array.isArray(f.errors) ? f.errors.map(error => `${text((error as Fields).field)} ${text((error as Fields).code)}`).join(', ') : 'see errors'}.`,
+    next: 'Correct the named fields and resend with the same idempotency_key.' }),
+  rate_limited: f => f.network ? {
+    message: `${text(f.network)} limited Stump's requests for now${f.reset_at ? ` until ${text(f.reset_at)}` : ''}.${because(f)}`,
+    next: `Try again ${f.reset_at ? `after ${text(f.reset_at)}` : 'later'}; carry on with other work meanwhile.` } : door('rate_limited', f),
+
+  // Accounts and networks
+  account_not_connected: f => ({ message: `Account ${text(f.account_id)} is not connected${f.state ? ` (state ${text(f.state)})` : ''}, so Stump cannot use it.${because(f)}`, next: reconnect(f) }),
+  account_owned: f => ({ message: `The ${text(f.network)} account ${text(f.handle)} is already connected in Stump by ${text((f.owner as Fields | undefined)?.name ?? 'someone else')}.`,
+    next: 'Use that account through its owner, or connect a different account.' }),
+  not_account_owner: f => ({ message: `Only the owner of account ${text(f.account_id)} (or an editor, for a company account) can do this.`,
+    next: 'Use an account the person you work for owns, or ask the account\'s owner to do this step.' }),
+  app_not_set: f => ({ message: `Stump has no ${text(f.network)} app keys set, so ${text(f.network)} accounts cannot connect or be read.${because(f)}`,
+    next: 'Setting app keys is a person\'s step in Settings (stump.setup.apps); tell the person you work for and carry on with other networks.' }),
+  network_unsupported: f => ({ message: `Stump cannot do this on ${text(f.network)}.`,
+    next: 'Use an account on a network that supports it, or give the post to a person with stump.handoffs.prepare.' }),
+  network_mismatch: f => ({ message: `The post is for ${text(f.item_network)}, but the account is on ${text(f.account_network)}.`,
+    next: `Choose a connected ${text(f.item_network)} account and resend.` }),
+  network_refused: f => ({ message: `${text(f.network)} refused the request${f.code ? ` (${text(f.code)})` : ''}.${because(f)}`,
+    next: 'Check the account and content against what the network said, then try again; if it repeats, report the network\'s words to the person you work for.' }),
+  network_error: f => ({ message: `${text(f.network)} did not answer the request.${because(f)}`,
+    next: 'Try again later; carry on with other work meanwhile.' }),
+  credits_exhausted: f => ({ message: `The ${text(f.network)} API credits for this installation are used up.${because(f)}`,
+    next: 'Adding credits is a person\'s step at the network; tell the person you work for and carry on with other networks.' }),
+  different_account: f => ({ message: `The account that signed in is ${text(f.handle)}, not account ${text(f.account_id)} being reconnected. Nothing changed.`,
+    next: 'The account\'s owner reconnects again, signed in as the original account.' }),
+  consent_used: { message: 'This connection link was already completed.', next: newConnection },
+  consent_not_yours: { message: 'This connection was started by another person.', next: newConnection },
+  consent_expired: { message: 'This connection link expired before it was completed.', next: newConnection },
+  consent_declined: f => ({ message: `The network reported the sign-in was declined${f.error ? ` (${text(f.error)})` : ''}. Nothing connected.`, next: newConnection }),
+  installation_key_missing: f => ({ message: `This installation has no key to seal secrets, so it cannot store this one.${because(f)}`,
+    next: 'Setting the installation key is a deploy step for the person who runs Stump; tell them and carry on with other work.' }),
+  sealing_unavailable: { message: 'This installation cannot seal the secret this call carries while it waits for approval, so the call did not run.',
+    next: 'Setting the installation key is a deploy step for the person who runs Stump; tell them and carry on with other work.' },
+
+  // Drafts and checks
+  ai_failed: f => ({ message: `The AI provider${f.host ? ` at ${text(f.host)}` : ''} did not produce the draft.${because(f)}`,
+    next: f.provider_code === 'ai_disabled'
+      ? 'Choosing an AI provider is a person\'s step in Settings (stump.setup.ai); meanwhile write the text yourself with stump.drafts.write.'
+      : 'Resend later with the same idempotency_key, or write the text yourself with stump.drafts.write.' }),
+  source_unreadable: f => ({ message: `Stump could not read ${text(f.source_url)}.${because(f)}`,
+    next: 'Use a public page with text, or pass the facts yourself and draft with stump.drafts.write.' }),
+  checks_failed: f => ({ message: `${subject(f, 'The draft')} failed its checks: ${list(f.codes)}${Array.isArray(f.words) && f.words.length ? ` (words: ${list(f.words)})` : ''}. Nothing changed.`, next: recheck }),
+  item_flagged: f => ({ message: `${subject(f, 'The post')} has an unresolved check: ${list(f.flags ?? f.flag)}. Nothing was sent.`, next: recheck }),
+  variant_flagged: f => ({ message: `${subject(f, 'The variant')} has unresolved checks${Array.isArray(f.flags) && f.flags.length ? `: ${list(f.flags)}` : ''}.${because(f)}`, next: recheck }),
+  variant_mismatch: f => ({ message: `This is not the checked variant for this hand-off.${because(f)}`,
+    next: 'Use the variant stump.drafts.check checked for this venue and target, and resend.' }),
+  variant_unavailable: f => ({ message: `${subject(f, 'The variant')} cannot be handed off${state(f)}.${because(f)}`,
+    next: 'Read the item and resolve its delivery or hold first, or hand off another variant.' }),
+  not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
+    next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
+  held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${because(f)}`,
+    next: f.release ? `A person releases it with ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) after clearing the tool it came from; carry on with other posts.`
+      : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),
+  claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
+    next: 'Use a current claim (stump.brand.manage, action claim_list) or leave the claim out.' }),
+  voice_archived: f => ({ message: `Voice ${text(f.voice_id)} is archived.`, next: 'Use an active voice (stump.brand.manage, action voice_list).' }),
+  media_too_large: f => ({ message: `The image is ${text(f.size)} bytes, over Stump's ${text(f.limit)} byte limit.`, next: 'Resize it below the limit and attach it again.' }),
+  alt_text_missing: f => ({ message: `Image ${text(f.media_id)} on item ${text(f.item_id)} has no alt text, so the post is not sent.`,
+    next: 'Set the alt text with stump.items.media (action set_alt), then resend.' }),
+  over_limit: f => ({ message: `The post is too long for ${text(f.network)}: ${list(f.problems)}.`, next: recheck }),
+  not_publishable: f => ({ message: `The post cannot publish on ${text(f.network)}: ${list(f.problems)}.`, next: recheck }),
+
+  // Scheduling and publishing
+  publishing_paused: f => ({ message: `Publishing is paused for ${f.scope === 'account' ? `account ${text(f.account_id)}` : 'this company'}. Nothing was sent or scheduled.`,
+    next: 'Read the pause with stump.calendar.pause (action state); lifting it is for the person who paused it. Keep drafting meanwhile.' }),
+  not_schedulable: f => ({ message: `${subject(f, 'The post')} cannot be scheduled${state(f)}.`,
+    next: 'Finish the draft (stump.drafts.revise, action mark_ready) or read its current state, then schedule.' }),
+  in_the_past: f => ({ message: `The time ${text(f.at)} is in the past.`, next: 'Send a future time, or leave the time out to take the next open slot.' }),
+  no_open_slot: f => ({ message: `Account ${text(f.account_id)} has no open slot in its posting schedule.`,
+    next: 'Schedule at an explicit time, or ask a person to add slots.' }),
+  signoff_required: f => ({ message: `Revision ${text(f.revision)} of item ${text(f.item_id)} needs sign-off before it is scheduled.${because(f)}`,
+    next: 'Send it for sign-off with stump.drafts.revise (action submit) and schedule it once sign-off completes; carry on with other work.' }),
+  signoff_unconfigured: f => ({ message: `Account ${text(f.account_id)} has no sign-off path.${because(f)}`,
+    next: 'Choose an account with a sign-off path, or ask a person to set one with stump.team.signoff.' }),
+  signoff_out_of_order: f => ({ message: `Sign-off steps go in order${f.next_step ? `; the next step is ${text(f.next_step)}` : ''}, and this is not the step this person signs now.`,
+    next: 'Wait for the person at the current step; send this step after theirs.' }),
+  shared_limit: f => ({ message: `The shared posting limit${f.venue_id ? ` for venue ${text(f.venue_id)}` : ''} is reached${f.next_open_at ? ` until ${text(f.next_open_at)}` : ''}.`,
+    next: f.next_open_at ? `Schedule at or after ${text(f.next_open_at)}, or carry on with other work.` : 'Schedule later, or carry on with other work.' }),
+  not_uncertain: f => ({ message: `${subject(f, 'The post')} is not waiting on an uncertain send${state(f)}, so there is nothing to resolve.`,
+    next: 'Read its current state and act on that; resolve applies only when a send\'s outcome is uncertain.' }),
+  outcome_unconfirmed: f => ({ message: `Stump cannot record this send as failed: the network has not confirmed it failed.${because(f)}`,
+    next: 'Check whether the post is on the network; if it is, resolve the item as posted, otherwise wait and check again.' }),
+  not_found_at_network: f => ({ message: `${text(f.network ?? 'The network')} has no record of this post.${because(f)}`,
+    next: 'Read the item again; if the post was never sent, schedule it again, otherwise report the item id to the person you work for.' }),
+  not_resumable: f => ({ message: `${subject(f, 'The post')} cannot resume${state(f)}; only a partly posted thread resumes.`, next: 'Read its current state and act on that.' }),
+  not_item_person: f => ({ message: `Item ${text(f.item_id)} belongs to a different person than the owner of account ${text(f.account_id)}.`,
+    next: 'Schedule it on an account its author owns, or on a company account.' }),
+  not_hold_owner: f => ({ message: `Only the hold's owner${f.owner_id ? ` (${text(f.owner_id)})` : ''} can release item ${text(f.item_id)}.`,
+    next: 'Ask the hold\'s owner to release it; carry on with other posts.' }),
+
+  // Venues and hand-offs
+  route_unavailable: f => ({ message: `Stump has no usable delivery route to venue ${text(f.venue_id)}${f.account_id ? ` through account ${text(f.account_id)}` : ''}.${because(f)}`,
+    next: 'Fix what it names in the venue\'s rules (stump.venues.rules), or give the post to a person with stump.handoffs.prepare.' }),
+  route_closed: f => ({ message: `${text(f.venue ?? f.venue_id)} is closed to this post${f.rule ? ` (rule ${text(f.rule)})` : ''}.${because(f)}`, next: 'Choose another venue.' }),
+  route_publish: f => ({ message: `${text(f.venue ?? f.venue_id)} takes posts Stump publishes, not a hand-off.${because(f)}`,
+    next: 'Schedule it with stump.items.schedule instead.' }),
+  venue_rule: f => ({ message: `A rule of venue ${text(f.venue_id)}${f.rule ? ` (${text(f.rule)})` : ''} holds this delivery.${because(f)}`,
+    next: `Follow the rule${f.source_url ? ` at ${text(f.source_url)}` : ''} or ask a person; carry on with other venues.` }),
+  venue_excluded: f => ({ message: `${text(f.name ?? f.venue_id)} is on the excluded list.${because(f)}`, next: 'Do not add it; choose another venue.' }),
+  duplicate_venue: f => ({ message: `${text(f.name)} is already registered as venue ${text(f.venue_id)}.`, next: `Use venue ${text(f.venue_id)}.` }),
+  handle_taken: f => ({ message: `The handle ${text(f.handle)} on venue ${text(f.venue_id)} already belongs to person ${text(f.person_id)}.`,
+    next: 'Use that person\'s membership, or a different handle.' }),
+  already_member: f => ({ message: `Person ${text(f.person_id)} is already a member${f.venue_id ? ` of venue ${text(f.venue_id)}` : ''}.`,
+    next: 'Nothing to do; read the members to confirm.' }),
+  gate_unmet: f => ({ message: `Person ${text(f.person_id)} does not yet meet the gates of ${text(f.venue ?? f.venue_id)}: ${list(f.gates)}.`,
+    next: 'Choose another person or venue, or wait until they meet the gates.' }),
+  person_cannot_act: f => ({ message: `${because(f).trim() || `Person ${text(f.person_id)} does not post.`}`, next: 'Hand it to an editor or owner.' }),
+  delivery_reserved: f => ({ message: `${subject(f, 'This post')} is already reserved by hand-off ${text(f.handoff_id)}.`,
+    next: 'Work through that hand-off (stump.handoffs.manage), or cancel it before delivering another way.' }),
+  link_not_on_venue: f => ({ message: `The link ${text(f.url ?? f.thread_url ?? '')} is not on ${text(f.venue ?? f.venue_id ?? 'the venue')}.${because(f)}`,
+    next: 'Send the link to the post or thread on that venue itself.' }),
+  link_check_failed: f => ({ message: `Stump could not check the link${f.network ? ` on ${text(f.network)}` : ''}.${because(f)}`,
+    next: 'Check again later; if it keeps failing, give the person the link to confirm by hand.' }),
+  link_conflict: f => ({ message: `${f.handoff_id ? `Hand-off ${text(f.handoff_id)}` : 'This hand-off'} already has a different posted link${f.recorded_url ? ` (${text(f.recorded_url)})` : ''}.${because(f)}`,
+    next: 'Confirm with the person who posted which link is the post; the recorded link stays until a person corrects it.' }),
+  post_not_found: f => ({ message: `No ${text(f.network)} post was found at ${text(f.url)}.${because(f)}`, next: 'Check the link and resend with the exact post\'s address.' }),
+  author_mismatch: f => ({ message: `The post at that link was written by ${text(f.author)}${f.handle ? `, not the hand-off's poster ${text(f.handle)}` : ''}.`,
+    next: 'Send the link to the post the named poster wrote.' }),
+  attestation_required: f => ({ message: `The poster must attest the posted words are their own${f.rule ? ` (rule ${text(f.rule)})` : ''}.${because(f)}`,
+    next: 'Only the poster can attest; ask them to record the posted link with their attestation.' }),
+  own_words_required: f => ({ message: `This venue needs the poster's own words${f.rule ? ` (rule ${text(f.rule)})` : ''}.${because(f)}`,
+    next: 'Ask the poster to record the words they posted.' }),
+  no_draft: f => ({ message: `Hand-off ${text(f.handoff_id)} carries no draft${f.rule ? ` under rule ${text(f.rule)}` : ''}: the poster writes their own words.${because(f)}`,
+    next: 'Give the poster facts only; they write and post the words themselves.' }),
+  disclosure_required: f => ({ message: `This hand-off needs its disclosure line${f.disclosure_line ? ` "${text(f.disclosure_line)}"` : ''} (rule ${text(f.rule ?? 'D-2')}).${because(f)}`,
+    next: 'Add the disclosure line to the text and resend.' }),
+  text_conflict: f => ({ message: `Entry ${text(f.entry_id)} already has the text read from the network.${because(f)}`, next: 'Leave the text as the network shows it.' }),
+  handoff_not_open: f => ({ message: `Hand-off ${text(f.handoff_id)} is not open${state(f)}.${because(f)}`, next: 'Read the hand-off with stump.handoffs.manage and act on its current state.' }),
+  not_open: f => ({ message: `Hand-off ${text(f.handoff_id)} is not open${state(f)}.`, next: 'Read the hand-off with stump.handoffs.manage and act on its current state.' }),
+  not_held: f => ({ message: `Hand-off ${text(f.handoff_id)} is not held${state(f)}, so there is nothing to release.`, next: 'Read the hand-off and act on its current state.' }),
+  rule_hold: f => ({ message: `Hand-off ${text(f.handoff_id)} is held by venue rule ${text(f.rule)}.${because(f)}`,
+    next: `Follow the rule${f.source_url ? ` at ${text(f.source_url)}` : ''}; a person releases a rule hold. Carry on with other work.` }),
+  owner_protected: f => ({ message: `The owner's record cannot be changed this way.${because(f)}`, next: 'Leave the owner out of this change.' }),
+  person_only: f => ({ message: `${text(f.field ?? f.action)} is for a signed-in person, not an agent.${because(f)}`,
+    next: 'Leave it out of the call (send the rest without it), and ask the person you work for to do this step in Stump.' }),
+  confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
+    next: 'Ask the person to clear the old tool\'s queue and release the posts in Stump.' }),
+  act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
+    next: 'Skip it and do not try it another way; carry on with permitted work.' }),
+  unknown_action: f => ({ message: `There is no action ${text(f.action)} here. Actions: ${list(f.actions)}.`, next: 'Resend with one of those actions.' }),
+
+  // Watches, inbox, stack and team
+  watch_muted: f => ({ message: `Watch ${text(f.watch_id)} is muted and sends nothing.`, next: 'Unmute it with stump.watches.manage if the person wants it, then replay.' }),
+  poll_in_progress: f => ({ message: `Another poll of watch ${text(f.watch_id)} is running.`, next: 'Read the watch\'s findings in a minute instead of resending now.' }),
+  reddit_not_a_source: f => ({ message: `Stump does not read Reddit.${because(f)}`, next: `Use ${list(f.alternatives) || 'another source'} instead.` }),
+  source_required: f => ({ message: `A contact route needs ${text(f.field)}: the public page it came from and when it was read.`, next: 'Add the source address and read_at, then resend.' }),
+  reply_target_not_found: f => ({ message: `The reply this answers is gone.${because(f)}`, next: 'Mark the inbox item done; carry on with other replies.' }),
+  not_connected: f => ({ message: `${text(f.seed)} is not connected to Stump.${because(f)}`, next: `Connect ${text(f.seed)} with stump.stack.connect, then resend.` }),
+  previous_invitation_refused: { message: 'This person\'s last invitation was refused, so Stump does not invite them again.',
+    next: 'Do not invite them again unless they ask; carry on with other work.' },
+  mail_unavailable: { message: 'Stump cannot send mail right now, so the invitation was not sent.',
+    next: 'Resend later; if it keeps failing, tell the person who runs Stump that mail is not set up.' },
+} satisfies Record<string, AnswerEntry>
+
+export type StumpCode = keyof typeof stumpAnswers

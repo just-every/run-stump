@@ -36,7 +36,7 @@ export async function sealArguments(rt: Runtime, tool: ToolDefinition, args: Rec
     if (isNode(parent) && Object.hasOwn(parent, key)) { secrets.push([path, parent[key]]); delete parent[key] }
   }
   if (!secrets.length) return { args }
-  if (!rt.options.sealing) throw new ToolRefusal('sealing_unavailable')
+  if (!rt.options.sealing) throw new ToolRefusal('sealing_unavailable', 'This installation cannot seal the secret this call carries while it waits for approval, so the call did not run.')
   return { args: kept, sealed: await rt.options.sealing.seal(`approval:${decisionId}`, secrets) }
 }
 /** The arguments a held call runs with: what the approval kept, with its sealed values opened. */

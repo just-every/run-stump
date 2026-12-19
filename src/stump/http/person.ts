@@ -2,6 +2,7 @@ import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { AuthError } from '../../modules/operator-auth/index.mjs'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import type { ActionContext } from '../actions/types.ts'
+import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
 import { cancelTeamInvitation } from '../people/cancel.ts'
 import { baseInvite, invitationHooks, type InvitationDelivery } from '../people/invite.ts'
@@ -38,7 +39,7 @@ export function personContext(request: Request, original: StumpEnv, person: Stum
       ...baseInvite(env, { async invite(input, restoredId) {
         try { return await operatorAuth(env, invitationHooks(restoredId)).invite(request, input) }
         catch (error) {
-          if (error instanceof AuthError && error.code === 'mail_unavailable') throw new ToolRefusal(error.code)
+          if (error instanceof AuthError && error.code === 'mail_unavailable') refuse('mail_unavailable')
           throw error
         }
       } }, invitation && { owner: person.role === 'owner', receive: invitation }),

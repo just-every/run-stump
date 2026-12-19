@@ -1,4 +1,4 @@
-import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { refuse } from '../actions/refusals.ts'
 import type { AuthHooks } from '../../modules/operator-auth/index.mjs'
 import type { TeamAdmin } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
@@ -76,7 +76,7 @@ export function baseInvite(env: StumpEnv, sender: Sender, notice?: { owner: bool
             FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id AND o.version=t.operator_version
             WHERE o.id=? AND o.status='invited' AND t.kind='invite'
             ORDER BY t.rowid DESC LIMIT 1`).bind(existing.id).first<{ refused: number }>()
-          if (previous?.refused) throw new ToolRefusal('previous_invitation_refused')
+          if (previous?.refused) refuse('previous_invitation_refused')
         }
         notice?.receive({ state: 'existing' })
         return existing.id

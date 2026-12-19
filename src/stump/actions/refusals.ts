@@ -1,12 +1,15 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { answerFor, type DoorCode } from '../../modules/agent-door/answers.ts'
+import { stumpAnswers, type StumpCode } from '../agent-door/answers.ts'
 import type { ActionContext } from './types.ts'
 
 /**
  * A refusal both doors return with the same code and fields: MCP as an error
- * result, the person door as a 4xx {code, ...fields}.
+ * result that also says what happened and what to do next (src/stump/agent-door/answers.ts),
+ * the person door as a 4xx {code, ...fields}.
  */
-export function refuse(code: string, fields: Record<string, unknown> = {}): never {
-  throw new ToolRefusal(code, code, fields)
+export function refuse(code: StumpCode | DoorCode | `invalid_${string}`, fields: Record<string, unknown> = {}): never {
+  throw new ToolRefusal(code, answerFor(code, fields, stumpAnswers)!.message, fields)
 }
 
 /** A product rule's source: the page it comes from and when it was read. */

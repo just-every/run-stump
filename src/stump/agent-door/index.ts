@@ -1,9 +1,11 @@
+import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
 import { createAgentDoor, operatorAuthPeople, type PeopleAdapter, type Person, type ToolContext, type Trust } from '../../modules/agent-door/index.ts'
 import { versions } from '../../modules/agent-door/wire.ts'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import { doorTool } from '../actions/runner.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { refuse } from '../actions/refusals.ts'
+import { stumpAnswers } from './answers.ts'
 import type { StumpEnv } from '../env.ts'
 import { readPerson, resolvePerson } from '../people/store.ts'
 import { stumpTools } from '../tools/index.ts'
@@ -65,6 +67,7 @@ export function stumpAgentDoor(original: StumpEnv) {
   return createAgentDoor({
     seed: 'stump', name: 'Stump', specialist: SPECIALIST, instructions: INSTRUCTIONS, origin: env.AUTH_ORIGIN, db: env.DB, trust: agentDoorTrust(env),
     capabilities: [...capabilities],
+    answers: stumpAnswers,
     tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
     people: stumpPeople(env),
     localCredentials: request => authenticateCredential(env.DB, request, toolScopes()),
@@ -95,7 +98,7 @@ export async function withProtocolHint(response: Response): Promise<Response> {
 }
 
 export const AGENT_PATHS = (path: string) => path === '/mcp' || path === '/agents' || path.startsWith('/agents/') ||
-  path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path.startsWith('/.well-known/oauth-protected-resource')
+  path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path === ACCESS_REVOCATION_PATH || path.startsWith('/.well-known/oauth-protected-resource')
 
 /** One path scheme (U17): Base's /agents dashboard is Settings · Agents in the app; its approval pages and doors stay at /agents/... */
 export function agentsPageRedirect(request: Request): Response | null {

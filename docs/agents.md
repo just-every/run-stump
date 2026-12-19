@@ -117,6 +117,8 @@ To rehearse all of this before a real account is connected, run Stump against th
 
 An agent and the app run the same action through the same checks: the person's role, the action's arguments, the venue's rules and the acts Stump refuses. A banned act asked for by name, such as `like` or `repost`, answers `act_refused` with the rule and its source.
 
+Every refused or held MCP call answers `{code, message, next, ...fields}`: `message` says what happened, naming the record, and `next` says the call, field or time that moves it on, or the step only a person can take and where. `_meta["com.runeditrun/error"]` keeps the bare `{code, ...fields}`. A Business token the Business retired answers 401 `unauthenticated`; the company's other tokens keep working.
+
 An argument the action does not take is refused with `invalid_arguments` naming it, through the app and through MCP alike; only `idempotency_key` and `expected_revision` ride along with every action. A key makes a change happen once however often it is sent. An action that only reads (listing the inbox or findings, reading a draft) still sends a key when its tool also writes, because the tool's schema asks for one on every call; the read ignores it and answers current records every time. Nothing is dropped silently, and nothing an agent sends can change how a call is classified: a publish that also says `counterparty: "internal"` is refused, not run as an internal post. The refusal is audited as a call with no decision and no classes, because Stump refuses it before it classifies the call or applies the policy. Send the call again without that argument and its audit row names the item and its computed classes.
 
 ## Company policy
