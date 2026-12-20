@@ -3,6 +3,7 @@
 // file holds those calls and the owner's words for classes, answers and outcomes
 // (the same words Base's agent pages use, in modules/agent-door/page-words.ts).
 import { CATALOGUE, classDefinition, classIds, isClass, type ClassId } from '../../../modules/agent-door/policy/catalogue.ts'
+import type { Queue } from '../../../modules/agent-door/queue.ts'
 import { ActionError } from '../../ui/api.ts'
 
 export type Disposition = 'autonomous' | 'review' | 'approval' | 'blocked'
@@ -13,19 +14,37 @@ export interface ActivityRow { sequence?: number; id: string; at: string; tool: 
 export interface ApprovalItem { id: string; state: string; tool: string; expires_at: string; prepared_by: { agent: string | { name: string }; for: string | { name: string } } }
 export interface ReviewItem { id: string; state: string; tool: string; prepared_by: { agent: string | { name: string }; for: string | { name: string } } }
 
-async function door<T>(path: string, init?: RequestInit): Promise<T> {
+async function doorResponse<T>(path: string, init?: RequestInit) {
   const response = await fetch(path, { credentials: 'same-origin', ...init, headers: { accept: 'application/json', ...(init?.body ? { 'content-type': 'application/json' } : {}) } })
   const body = await response.json().catch(() => ({})) as Record<string, unknown>
   if (!response.ok) { const { code, ...fields } = body; throw new ActionError(typeof code === 'string' ? code : 'request_failed', fields, response.status) }
-  return body as T
+  return { body: body as T, headers: response.headers }
+}
+async function door<T>(path: string, init?: RequestInit): Promise<T> {
+  return (await doorResponse<T>(path, init)).body
 }
 export const agentState = () => door<AgentState>('/agents/api/state')
 /** The policy as it stands, the latest 20 agent calls (newest first) and this week's counts, for owners, admins and editors (Stump's /app/api/agent-overview). */
 export const agentOverview = () => door<{ document: PolicyDocument | null; recent: ActivityRow[]; week: { since: string; counts: Array<{ class: string; decision: string; count: number }> } }>('/app/api/agent-overview')
 export const savePolicy = (document: PolicyDocument) => door<{ revision: number; complete: boolean }>('/agents/api/policy', { method: 'PUT', body: JSON.stringify({ document }) })
 export const setPaused = (paused: boolean) => door<{ paused: { business: boolean; local: boolean } }>('/agents/api/pause', { method: 'POST', body: JSON.stringify({ paused }) })
-export const approvals = () => door<{ approvals: ApprovalItem[] }>('/agents/api/approvals')
-export const reviews = () => door<{ reviews: ReviewItem[] }>('/agents/api/reviews')
+// A page can be empty for this person. Only the door knows where scanning stopped.
+export interface QueuePage<T> { items: T[]; paged: boolean; next?: number }
+async function queuePage<T>(queue: Queue, search: string, waiting: (item: T) => boolean): Promise<QueuePage<T>> {
+  const params = new URLSearchParams()
+  for (const value of new URLSearchParams(search).getAll(queue + 'After')) params.append('after', value)
+  const path = '/agents/api/' + queue
+  const { body, headers } = await doorResponse<Record<Queue, T[]>>(path + (params.size ? '?' + params : ''))
+  const link = headers.get('link')
+  const match = link?.match(/^<(.+)\?after=([1-9]\d*)>;\s*rel="next"$/)
+  const next = Number(match?.[2])
+  if (link !== null && (match?.[1] !== path || !Number.isSafeInteger(next) || next >= Number(params.get('after') ?? Infinity))) {
+    throw new Error('Invalid queue link')
+  }
+  return { items: body[queue].filter(waiting), paged: params.has('after'), next: match ? next : undefined }
+}
+export const approvals = (search = '') => queuePage<ApprovalItem>('approvals', search, item => item.state === 'pending')
+export const reviews = (search: string) => queuePage<ReviewItem>('reviews', search, item => item.state === 'open' || item.state === 'flagged')
 export const markReview = (id: string, action: 'reviewed' | 'flag') => door<unknown>(`/agents/api/reviews/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: '{}' })
 /** The owner's answers given so far, kept by Stump until every kind has one and the whole policy goes to Base (policy-answers.ts). */
 export const readAnswers = () => door<{ answers: Record<string, Disposition> }>('/app/api/agent-policy/answers')

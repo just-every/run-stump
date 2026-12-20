@@ -336,7 +336,7 @@ The company's policy decides which classes of action an agent runs at once and w
 
 Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 900 seconds. Stump never renews it automatically. Stop on expiration, revocation or Pause. For another request, obtain fresh authorization from Business within the current consent and scopes. A narrower bearer limits requests made with it. Retire the wider bearer separately if it must stop working.
 
-The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. An agent call that waits for approval also shows on **Today**, under **Held**, and opens its approval page.
+The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. **Today → Held** shows pending approvals from the newest page and links to older approvals in Settings.
 
 If no AI provider is set, Stump immediately refuses agent calls that require one.
 
@@ -347,6 +347,14 @@ Only a signed-in person named by policy can decide a held call. Expiring or reti
 - Reject the pending call to cancel it. Revoking its agent or consent in Business policy expires matching pending approvals. A new consent requires a fresh call and any required approval.
 - Revoking a local Stump credential prevents its held actions from executing. Create a new credential for new work.
 - Business Stop ends Business access even after a restart. If the policy names the sponsor as approver, their attempt to approve a held Business call then returns `sponsor_unavailable`. A new bearer or settings update cannot restart a detached pairing. Resume Business work only after an authorized pairing is in place.
+
+### Find an older decision
+
+In **Settings → Agents → Waiting for you**, choose **Older approvals** or **Older reviews**. Keep going even if several pages are empty. Each link moves only that queue. **Newest approvals** and **Newest reviews** return to recent work. Use **Open** to check the exact request before deciding, then use Back to return to both positions. Mark a completed action reviewed or flag it for follow-up. Settings shows pending approvals and open or flagged reviews.
+
+For a signed-in person, `GET /agents/api/approvals` and `GET /agents/api/reviews` include visible history. Each request checks up to 200 stored rows. Follow the relative `Link` with `rel="next"` on the same origin until the header is absent, even when the array is empty. The exclusive `after` cursor follows the last row checked. New arrivals stay above it. Use one positive safe decimal integer without leading zeros. Invalid or repeated cursors return 400.
+
+The dashboard uses `approvalsAfter` and `reviewsAfter`. A saved link grants no permission. The server checks current authority on each read and decision. A Business Stop ends access through Business references. A sponsor may still read their own request. If the evidence changes, check the current request before acting.
 
 ## Attribution
 

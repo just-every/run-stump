@@ -178,3 +178,40 @@ reconstruct the ledger.
 
 Follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery) and
 [the release requirements](../RELEASE.json) for hosted installations.
+
+## Update the agent queues
+
+Checked locally on 2026-12-20 at 10:18 UTC. This unreleased change starts
+at Stump `c14f80b510bee2fac6c83885dae540e2cffdcc7b`. A comparison from
+v0.1.33 also includes creative labels, Buffer clearance and partial thread
+cancellation. Keep those changes and their data when undoing pagination.
+
+The recorded agent door moves from Base `95f0b7ac` to
+`270c0a32603162ce6a0ac1c945230a0d3fe2e419`. Take #965's `queue.ts`,
+`approvals.ts`, `reviews.ts` and `pages.ts` together with #964's
+`transport.ts`, `principal.ts` and `pipeline.ts`. Keep Stump's sealed
+arguments, native input checks, read handling and visibility filters.
+The CLI pin stays at 0.2.223. There are no new dependencies, grants, policy
+defaults or migrations. Discovery now filters by scope. Any separate native
+`currentScopes` adapter belongs in the Stump door configuration. When
+integrating it, retain this copy revision and reconcile the shared pipeline,
+copy record, discovery assertions and edition lock.
+
+After building, run `node --test tests/stump/agent-queues.test.mjs` with
+Chromium available. The journey uses disposable local storage. Previously
+400 newer rows for other people hid both Older links, only reviews returned
+a continuation, and the dashboard redirect lost both cursors. Expect two
+empty windows in each queue, then exactly the authorized work. Check the
+[decision steps](./agents.md#find-an-older-decision) after a Worker restart,
+including a changed policy and Business Stop. Each read uses current data.
+Restart from Newest to see arrivals or newly visible work above a cursor.
+
+For local undo, stop the Worker and preserve a backup. Return the door,
+Stump routes and readers, copy record and source lock together to the
+pre-change revision. Remove both dashboard cursors and restart with the
+same storage. Expect the previous page limits and broader tool listings.
+Keep the migration ledger, grants and revocations, audit, review marks,
+pending decisions, drafts, clearance records and cancellations. Check the
+saved states before resuming. Undoing the code cannot reverse a completed
+decision. Do not replay effects. For hosted installations follow
+[hosted recovery](../OPERATIONS.md#hosted-worker-recovery).
