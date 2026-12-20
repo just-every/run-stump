@@ -1,5 +1,6 @@
 import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
 import { createAgentDoor, operatorAuthPeople, type PeopleAdapter, type Person, type ToolContext, type Trust } from '../../modules/agent-door/index.ts'
+import { queueCursor } from '../../modules/agent-door/queue.ts'
 import { versions } from '../../modules/agent-door/wire.ts'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import { doorTool } from '../actions/runner.ts'
@@ -105,9 +106,17 @@ export async function withProtocolHint(response: Response): Promise<Response> {
 export const AGENT_PATHS = (path: string) => path === '/mcp' || path === '/agents' || path.startsWith('/agents/') ||
   path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path === ACCESS_REVOCATION_PATH || path.startsWith('/.well-known/oauth-protected-resource')
 
+// Validate the raw query before the app router can coerce an ambiguous cursor.
+export function agentPageError(url: URL): Response | null {
+  if (queueCursor(url.searchParams, 'approvalsAfter') === null || queueCursor(url.searchParams, 'reviewsAfter') === null) {
+    return new Response('Invalid page. Open /agents to start again.', { status: 400, headers: { 'cache-control': 'no-store' } })
+  }
+  return null
+}
+
 /** One path scheme (U17): Base's /agents dashboard is Settings · Agents in the app; its approval pages and doors stay at /agents/... */
 export function agentsPageRedirect(request: Request): Response | null {
   const url = new URL(request.url)
   if ((url.pathname !== '/agents' && url.pathname !== '/agents/') || !['GET', 'HEAD'].includes(request.method)) return null
-  return new Response(null, { status: 302, headers: { location: '/app/settings/agents', 'cache-control': 'no-store' } })
+  return agentPageError(url) ?? new Response(null, { status: 302, headers: { location: '/app/settings/agents' + url.search, 'cache-control': 'no-store' } })
 }

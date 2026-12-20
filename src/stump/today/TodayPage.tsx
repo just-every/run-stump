@@ -31,12 +31,12 @@ async function loadWork() {
     reader ? page<{ id: string; name: string }>('stump.venues.manage', { action: 'list' }) : null,
     page<{ id: string; name: string }>('stump.brand.manage', { action: 'product_list' }),
     // Agent calls that wait for a decision hold work as much as a flagged draft does (Base's approvals door, as Settings · Agents reads it).
-    approvals().then(answer => answer.approvals.filter(item => item.state === 'pending')),
+    approvals(),
     toolTitles(),
   ])
-  const waiting: WaitingApproval[] = asks.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
+  const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
   return {
-    waiting,
+    waiting, olderApprovals: asks.next,
     who, queue: queue.items, items: [...held.items, ...drafts.items, ...scheduled.items, ...paused.items],
     accounts: new Map(accounts.items.map(account => [account.id, account])),
     venues: new Map((venues?.items ?? []).map(venue => [venue.id, venue.name])),
@@ -142,7 +142,7 @@ export function TodayPage() {
   const shownHeld = held ? allHeld ? held : held.slice(0, heldLimit) : []
   // Everything has answered once before the panels show, so a quiet day opens on its empty state and never flashes four empty panels.
   const ready = !!day && !!work.data && (!reader || findings.data !== null || !!findings.error) && (week.data !== null || !!week.error)
-  const quiet = ready && !!due && !due.rows.length && !due.next && !held?.length && !out?.length && !findings.data?.items.length
+  const quiet = ready && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !out?.length && !findings.data?.items.length
   // This week shows once the ledger has something to count.
   const counted = !!week.data && (week.data.posted > 0 || week.data.handed > 0)
 
@@ -176,7 +176,7 @@ export function TodayPage() {
             <section className="st-panel" aria-labelledby="today-held">
               <PanelTitle icon="arrows" id="today-held">Held</PanelTitle>
               <Failed error={work.error} />
-              {held && !held.length ? <Nothing>Nothing is held. Every draft is clear to go.</Nothing> : null}
+              {held && !held.length && !work.data?.olderApprovals ? <Nothing>Nothing is held. Every draft is clear to go.</Nothing> : null}
               {shownHeld.length ? <ul className="st-list">
                 {shownHeld.map(row => <li className="st-row" key={row.key}>
                   <div className="st-row-main"><div className="st-name">{row.name}</div><div className="st-meta st-today-reason"><Reason row={row} /></div></div>
@@ -185,6 +185,7 @@ export function TodayPage() {
               </ul> : null}
               {held && held.length > heldLimit ? <button type="button" className="st-today-all" aria-expanded={allHeld} onClick={() => setAllHeld(!allHeld)}>
                 {allHeld ? 'Show fewer' : `And ${held.length - shownHeld.length} more held`}</button> : null}
+              {work.data?.olderApprovals ? <a className="st-button small" href={`/app/settings/agents?approvalsAfter=${work.data.olderApprovals}`}>Older approvals</a> : null}
             </section>
 
             {reader ? <section className="st-panel" aria-labelledby="today-worth">

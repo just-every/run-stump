@@ -2,16 +2,20 @@
 // app shell, each a hairline panel with its disc. Every policy choice saves as it changes; Base's own /agents page
 // sends here, and its approval pages stay where Base keeps them.
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { Link, useRouterState } from '@tanstack/react-router'
+import type { Queue } from '../../../modules/agent-door/queue.ts'
 import { HydrationUnit } from '../../../base/hydration/unit'
 import { credentials, explain, issueCredential, me, revokeCredential } from '../../ui/api.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Outcome, PanelTitle, Saved, useLoaded, useRun, useSaved, when } from '../../ui/kit.tsx'
 import {
   ANSWERS, actionName, agentOverview, agentState, answerOf, approvals, classHelp, className, clearAnswers, decisionName, markReview, narrower, outcomeWords,
-  policyClasses, principal, readAnswers, reviews, saveAnswer, savePolicy, setPaused, toolTitles, withAnswer, type Disposition, type PolicyDocument,
+  policyClasses, principal, readAnswers, reviews, saveAnswer, savePolicy, setPaused, toolTitles, withAnswer,
+  type ApprovalItem, type Disposition, type PolicyDocument, type QueuePage, type ReviewItem,
 } from './policy.ts'
 
 export function AgentsSettings() {
+  const search = useRouterState({ select: state => state.location.searchStr })
   const { data, error, refresh } = useLoaded(async () => {
     const who = await me()
     // Base's state, policy and audit doors answer only the people who answer for agents; everyone else sees their own agents and approvals.
@@ -19,12 +23,10 @@ export function AgentsSettings() {
     const [creds, state, overview, answers, waiting, toReview, titles] = await Promise.all([
       credentials(), auditor ? agentState() : Promise.resolve(null), auditor ? agentOverview() : Promise.resolve(null),
       owner ? readAnswers().then(answer => answer.answers) : Promise.resolve({} as Record<string, Disposition>),
-      approvals().then(answer => answer.approvals.filter(item => item.state === 'pending')),
-      reviews().then(answer => answer.reviews.filter(item => item.state === 'open' || item.state === 'flagged')),
-      toolTitles(),
+      approvals(search), reviews(search), toolTitles(),
     ])
-    return { owner, creds, state, overview, answers, waiting, toReview, titles, activity: overview?.recent ?? null }
-  })
+    return { search, owner, creds, state, overview, answers, waiting, toReview, titles, activity: overview?.recent ?? null }
+  }, search)
   return <HydrationUnit>
     <section className="st-page st-agents" aria-labelledby="agents-title">
       <h1 id="agents-title" className="st-sr">Agents</h1>
@@ -32,7 +34,7 @@ export function AgentsSettings() {
       <Connect items={data?.creds.items ?? null} refresh={refresh} />
       {data?.state ? <Policy owner={data.owner} state={data.state} document={data.overview?.document ?? null} stored={data.answers} refresh={refresh} /> : null}
       {data?.state ? <PausePanel owner={data.owner} paused={data.state.paused} complete={data.state.policy.complete} refresh={refresh} /> : null}
-      {data && (data.waiting.length || data.toReview.length) ? <Waiting approvals={data.waiting} reviews={data.toReview} titles={data.titles} refresh={refresh} /> : null}
+      {data?.search === search ? <Waiting key={search} approvals={data.waiting} reviews={data.toReview} titles={data.titles} refresh={refresh} /> : null}
       {data?.activity ? <section className="st-panel" aria-labelledby="activity-title">
         <PanelTitle icon="clock" id="activity-title">Recent activity</PanelTitle>
         {data.activity.length ? <ul className="st-list">{data.activity.map(row => <li className="st-row" key={row.id}>
@@ -212,17 +214,31 @@ function PausePanel({ owner, paused, complete, refresh }: { owner: boolean; paus
   </section>
 }
 
-function Waiting({ approvals: asks, reviews: marks, titles, refresh }: { approvals: Awaited<ReturnType<typeof approvals>>['approvals']; reviews: Awaited<ReturnType<typeof reviews>>['reviews']; titles: Record<string, string>; refresh(): Promise<void> }) {
+function QueueLinks({ queue, page }: { queue: Queue; page: QueuePage<unknown> }) {
+  if (!page.paged && !page.next) return null
+  const position = (after?: number) => (previous: Record<string, unknown>) => ({ ...previous, [queue + 'After']: after })
+  return <nav className="st-actions" aria-label={`Browse ${queue}`}>
+    {!page.items.length ? <span className="st-meta">No pending {queue} on this page.</span> : null}
+    {page.paged ? <Link className="st-button small" to="/app/settings/agents" search={position()} resetScroll={false}>Newest {queue}</Link> : null}
+    {page.next ? <Link className="st-button small" to="/app/settings/agents" search={position(page.next)} resetScroll={false}>Older {queue}</Link> : null}
+  </nav>
+}
+
+function Waiting({ approvals: asks, reviews: marks, titles, refresh }: { approvals: QueuePage<ApprovalItem>; reviews: QueuePage<ReviewItem>; titles: Record<string, string>; refresh(): Promise<void> }) {
   const { busy, message, run } = useRun()
+  if (![asks, marks].some(page => page.items.length || page.paged || page.next)) return null
   return <section className="st-panel" aria-labelledby="agents-waiting-title">
     <PanelTitle icon="check" id="agents-waiting-title">Waiting for you</PanelTitle>
     <ul className="st-list">
-      {asks.map(item => <li className="st-row" key={item.id}>
+      {asks.items.map(item => <li className="st-row" key={item.id}>
         <div className="st-row-main"><div className="st-name">{actionName(item.tool, titles)}</div>
           <div className="st-meta">{principal(item.prepared_by.agent)} for {principal(item.prepared_by.for)} · expires {when(item.expires_at)}</div></div>
         <a className="st-button small" href={`/agents/approvals/${encodeURIComponent(item.id)}`}>Open</a>
       </li>)}
-      {marks.map(item => <li className="st-row" key={item.id}>
+    </ul>
+    <QueueLinks queue="approvals" page={asks} />
+    <ul className="st-list">
+      {marks.items.map(item => <li className="st-row" key={item.id}>
         <div className="st-row-main"><div className="st-name">{actionName(item.tool, titles)}{item.state === 'flagged' ? ' · Flagged' : ''}</div>
           <div className="st-meta">{principal(item.prepared_by.agent)} for {principal(item.prepared_by.for)} · done, to review</div></div>
         <div className="st-actions">
@@ -231,6 +247,7 @@ function Waiting({ approvals: asks, reviews: marks, titles, refresh }: { approva
         </div>
       </li>)}
     </ul>
+    <QueueLinks queue="reviews" page={marks} />
     <Outcome message={message} />
   </section>
 }
