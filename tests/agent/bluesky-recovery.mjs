@@ -4,7 +4,7 @@ export const handles = 'https://bsky.social'
 const collection = 'app.bsky.feed.post'
 const records = new Map()
 
-export async function prepareUncertain({ origin, request, cookie, fixtures }, text) {
+export async function prepareUncertain({ origin, request, cookie, fixtures }, text, parts) {
   const entry = await request(origin + '/app/api/me', { headers: { cookie }, redirect: 'manual' })
   const setup = entry.status === 303 && new URL(entry.headers.get('location'), origin).pathname === '/setup'
   await entry.body?.cancel()
@@ -35,7 +35,14 @@ export async function prepareUncertain({ origin, request, cookie, fixtures }, te
   const item = await action('drafts.write', { action: 'create', format: 'post', account_id: account.id, text })
   const sent = await action('items.schedule', { action: 'publish', item_id: item.id })
   if (sent.outcome !== 'uncertain') throw Error('Synthetic Bluesky answer was not lost')
-  return item.id
+  // Lose the first thread acknowledgement too, then read that exact post
+  // back before asking the agent to cancel the one unsent part.
+  const thread = await action('drafts.write', { action: 'create', format: 'thread', account_id: account.id, parts })
+  const attempt = await action('items.schedule', { action: 'publish', item_id: thread.id })
+  if (attempt.outcome !== 'uncertain') throw Error('Synthetic thread answer was not lost')
+  const { item: prefix } = await action('items.schedule', { action: 'resolve', item_id: thread.id, decision: 'posted' })
+  if (prefix.state !== 'partly_posted' || prefix.posted_parts.length !== 1) throw Error('Synthetic thread prefix was not confirmed')
+  return { uncertain_bsky: item.id, partial_bsky: thread.id, posted_bsky: prefix.posted_parts[0].network_id }
 }
 
 export async function blueskyRecovery(request, identity) {

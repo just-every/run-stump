@@ -31,12 +31,13 @@ interface OwnPost { network_id: string; url: string | null; text: string | null;
 async function ownPosts(db: D1Database, accountId: string, ids: string[]): Promise<Map<string, OwnPost>> {
   const found = new Map<string, OwnPost>()
   if (!ids.length) return found
-  const marks = ids.map(() => '?').join(',')
+  // A full page can have more related IDs than D1 allows bound parameters.
+  const keys = JSON.stringify(ids)
   const [parts, ledger] = await db.batch([
     db.prepare(`SELECT p.network_id,p.url,COALESCE(p.text,i.text) AS text,(SELECT l.id FROM stump_ledger l WHERE l.item_id=p.item_id AND l.account_id=p.account_id AND l.route='published') AS ledger_id
-      FROM stump_item_parts p JOIN stump_items i ON i.id=p.item_id WHERE p.account_id=? AND p.network_id IN (${marks})`).bind(accountId, ...ids),
-    db.prepare(`SELECT l.network_id,l.url,l.text,l.id AS ledger_id FROM stump_ledger l WHERE l.account_id=? AND l.network_id IN (${marks})
-      AND NOT EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=l.id AND v.kind='correction' AND json_extract(v.fields,'$.network_id') IS NOT NULL)`).bind(accountId, ...ids),
+      FROM stump_item_parts p JOIN stump_items i ON i.id=p.item_id WHERE p.account_id=? AND p.network_id IN (SELECT value FROM json_each(?))`).bind(accountId, keys),
+    db.prepare(`SELECT l.network_id,l.url,l.text,l.id AS ledger_id FROM stump_ledger l WHERE l.account_id=? AND l.network_id IN (SELECT value FROM json_each(?))
+      AND NOT EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=l.id AND v.kind='correction' AND json_extract(v.fields,'$.network_id') IS NOT NULL)`).bind(accountId, keys),
   ])
   for (const row of [...(ledger!.results as unknown as OwnPost[]), ...(parts!.results as unknown as OwnPost[])]) found.set(row.network_id, { ...found.get(row.network_id), ...row, ledger_id: row.ledger_id ?? found.get(row.network_id)?.ledger_id ?? null })
   return found
@@ -56,13 +57,12 @@ export async function inboxViews(db: D1Database, rows: InboxRow[]) {
   const own = await ownPosts(db, accountId, [...new Set(rows.filter(row => row.parent_own === 1 && row.parent_network_id).map(row => row.parent_network_id!))])
   const parentIds = [...new Set(rows.filter(row => row.parent_network_id).map(row => row.parent_network_id!))]
   const replyIds = rows.map(row => row.reply_item_id).filter((id): id is string => !!id), offerIds = rows.map(row => row.offer_id).filter((id): id is string => !!id)
-  const marks = (list: unknown[]) => list.length ? list.map(() => '?').join(',') : "''"
   const [account, parents, replies, offers] = await db.batch([
     db.prepare('SELECT handle,display_name FROM stump_accounts WHERE id=?').bind(accountId),
-    db.prepare(`SELECT * FROM stump_inbox_items WHERE account_id=? AND network_id IN (${marks(parentIds)})`).bind(accountId, ...parentIds),
+    db.prepare(`SELECT * FROM stump_inbox_items WHERE account_id=? AND network_id IN (SELECT value FROM json_each(?))`).bind(accountId, JSON.stringify(parentIds)),
     db.prepare(`SELECT i.id,i.state,i.text,i.url,i.network_id,i.flags,i.hold,i.error,i.ai,i.revision,l.id AS ledger_id,l.charge_usd
-      FROM stump_items i LEFT JOIN stump_ledger l ON l.item_id=i.id AND l.account_id=i.account_id AND l.route='published' WHERE i.id IN (${marks(replyIds)})`).bind(...replyIds),
-    db.prepare(`SELECT id,state,outcome,sent_at,attempts FROM stump_stack_offers WHERE id IN (${marks(offerIds)})`).bind(...offerIds),
+      FROM stump_items i LEFT JOIN stump_ledger l ON l.item_id=i.id AND l.account_id=i.account_id AND l.route='published' WHERE i.id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(replyIds)),
+    db.prepare(`SELECT id,state,outcome,sent_at,attempts FROM stump_stack_offers WHERE id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(offerIds)),
   ])
   const company = (account!.results as unknown as Array<{ handle: string; display_name: string | null }>)[0] ?? null
   const parentBy = new Map((parents!.results as unknown as InboxRow[]).map(row => [row.network_id, row]))

@@ -401,7 +401,7 @@
       "executable": false
     },
     "agent-surface.json": {
-      "sha256": "005186e20eec27a218e74e7d56f145b01ee66f6baee0691a9b25a88fce46b3ed",
+      "sha256": "daa75c7d1e8eaece115806f77b9a0e1bfb9a7a922a03059bb4603d6b5269a9ac",
       "executable": false
     },
     "AGENTS.md": {
@@ -4473,7 +4473,7 @@
       "executable": false
     },
     "src/stump/inbox/store.ts": {
-      "sha256": "12688664245d1db93569cdd3e293e7353ebef5dfbcbca34dced3e496ca3c546f",
+      "sha256": "d0de2e89be1cf597695c80a07eba2b15e9d6ca5e19af88e44ebe1f61554a0c21",
       "executable": false
     },
     "src/stump/inbox/styles.ts": {
@@ -5549,11 +5549,11 @@
       "executable": false
     },
     "tests/agent/bluesky-recovery.mjs": {
-      "sha256": "fad24c58ae901727f7b815f1a1fdc3bff44614ae7ebde77dde8f78cbeb4081bc",
+      "sha256": "e9a827f90062e1f1e156db42f35918da5de7c1b78170c98aa674b9902350c0b2",
       "executable": false
     },
     "tests/agent/fixtures.mjs": {
-      "sha256": "dc970a8c7e595866887c50e2e901ce89f76e5c0af0f3c89d35eafd4b2c4e4db4",
+      "sha256": "ba012179fa9fe2354081c3fa755b06279c85a9190891338921df79b1b7716b16",
       "executable": false
     },
     "tests/agent/installation-key.mjs": {
