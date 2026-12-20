@@ -14,12 +14,12 @@ import { agentRuleBroken } from './rules.ts'
 import type { DueItem, Media, Publisher, PublishOutcome } from './types.ts'
 
 export interface ItemRow extends LedgerItem {
-  state: ItemState; format: DueItem['format']; reply_to: string | null; options: string; scheduled_at: number | null; flags: string; hold: string | null; queued: number
+  utm_content: string | null; state: ItemState; format: DueItem['format']; reply_to: string | null; options: string; scheduled_at: number | null; flags: string; hold: string | null; queued: number
 }
 
 /** The due item as its network receives it: links to the company's own domains tagged. */
 export async function sendable(db: D1Database, row: ItemRow, account: AccountRow): Promise<DueItem> {
-  return outgoing(db, await dueItem(db, row, account), row.campaign)
+  return outgoing(db, await dueItem(db, row, account), row.campaign, row.utm_content)
 }
 
 export interface Flag { code: string; blocking: boolean; [fact: string]: unknown }
@@ -90,7 +90,7 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
       }
     }
   }
-  const effects = await apply(db, mover, posting, outcome)
+  const effects = await apply(db, mover, posting, outcome, env.AUTH_ORIGIN)
   await db.batch(attempt ? [postingGuard(), ...effects] : effects)
   if (outcome.state === 'posted' && account) await afterPosted(env, row.id, account.id, outcome.followers)
   return outcome
@@ -107,7 +107,7 @@ export async function afterPosted(env: StumpEnv, itemId: string, accountId: stri
   if (entry) await annotatePosted(env, entry.id)
 }
 
-async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'posting' }, outcome: PublishOutcome): Promise<D1PreparedStatement[]> {
+async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'posting' }, outcome: PublishOutcome, origin: string): Promise<D1PreparedStatement[]> {
   const now = mover.now(), owner = holdOwner(item)
   if (outcome.state === 'held') {
     const { owner_id: stepOwner, ...step } = outcome.provider_step ?? { owner_id: null }
@@ -134,7 +134,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
   }
   return [
     ...moveItem(mover, item, 'posted', 'network confirmed', { url: outcome.url, network_id: outcome.network_id, posted_at: outcome.posted_at, error: null, hold: null }),
-    ...await recordOutcome(db, item, { state: 'posted', url: outcome.url, network_id: outcome.network_id, text: outcome.text, posted_at: outcome.posted_at }, now),
+    ...await recordOutcome(db, item, { state: 'posted', origin, url: outcome.url, network_id: outcome.network_id, text: outcome.text, posted_at: outcome.posted_at }, now),
   ]
 }
 

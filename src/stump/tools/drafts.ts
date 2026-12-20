@@ -13,7 +13,7 @@ import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
 import { readAccount } from '../accounts/store.ts'
 import { mayPublishTo } from '../publish/schedule.ts'
-import { sentText } from '../publish/outgoing.ts'
+import { previewText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
 import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
 import { routesFor } from '../venues/rules.ts'
@@ -87,7 +87,7 @@ const nextText = (args: Args) => {
 
 export const draftTools: StumpTool[] = [{
   name: 'stump.drafts.write', title: 'Draft posts, threads, replies and pitches',
-  description: 'Draft a post, thread, reply or pitch for a person on the team, by hand or through the company\'s AI provider in that person\'s voice; draft from a source such as a changelog entry for several accounts and venues; or open one master post as a variant per account.',
+  description: 'Draft a post, thread, reply or pitch for a person on the team, by hand or through the company\'s AI provider in that person\'s voice; draft from a source such as a changelog entry for several accounts and venues; or open one master post as a variant per account. Use each returned utm_content as content for link previews.',
   scope: 'stump:drafts', classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-010', 'STUMP-DRAFT-001', 'STUMP-DRAFT-002', 'STUMP-DRAFT-006', 'STUMP-DRAFT-011', 'STUMP-DRAFT-007', 'STUMP-BRAND-002'],
   actions: {
     create: {
@@ -403,7 +403,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.preview', title: 'Preview items',
-  description: 'Return how each network will show an item or every variant of a master post, and the accounts a person can draft for.',
+  description: 'Preview an item or each master variant, including its utm_content and tagged_text, or list the accounts a person can draft for.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-004'],
   actions: {
     master: {
@@ -415,12 +415,12 @@ export const draftTools: StumpTool[] = [{
         const items = await Promise.all(rows.map(async row => {
           const item = itemRecord(row), text = itemText(row)
           const [sent, media] = await Promise.all([
-            sentText(ctx.db, { id: item.id, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text }),
+            previewText(ctx.db, { id: item.id, utm_content: item.utm_content, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text }),
             ctx.db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(item.id).all<ImageSummary>(),
           ])
           return { item_id: item.id, person_id: item.person_id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
-            sent_text: sent, media: media.results,
-            count: counted(item.network) ? countText({ network: item.network }, text) : null, flags: item.flags, source_changed: item.source_changed, sources: item.sources, state: item.state, revision: item.revision, differs_from_master: item.differs_from_master }
+            utm_content: item.utm_content, ...sent, media: media.results,
+            count: counted(item.network) ? countText({ network: item.network }, sent.tagged_text) : null, flags: item.flags, source_changed: item.source_changed, sources: item.sources, state: item.state, revision: item.revision, differs_from_master: item.differs_from_master }
         }))
         return plain({ master: record, items, total: items.length })
       },
@@ -432,8 +432,8 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const item = itemRecord(await readItem(ctx, args.item_id))
         const items = previewParts(item.network, item.text, item.parts)
-        const sent_text = await sentText(ctx.db, { id: item.id, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text: itemText(item) })
-        return plain({ item_id: item.id, items, total: items.length, sent_text })
+        const preview = await previewText(ctx.db, { id: item.id, utm_content: item.utm_content, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text: itemText(item) })
+        return plain({ item_id: item.id, items, total: items.length, utm_content: item.utm_content, ...preview })
       },
     },
     targets: {

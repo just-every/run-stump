@@ -9,7 +9,7 @@ Stump tags links to the company's own domains only, never links to other people'
 | Source | The network or the venue |
 | Medium | Social, community, referral, email or press |
 | Campaign | The post's campaign |
-| Content | The post: its id, or the hand-off's short id for a hand-off |
+| Content | The creative’s public label, or the hand-off’s short ID |
 
 You set your own domains and naming rules once.
 
@@ -21,4 +21,6 @@ Use **Edit destination and view history** to change where the same short link go
 
 ## Signups by post
 
-Count them where your analytics reads UTM tags: `utm_content` names the post, `utm_campaign` its campaign and `utm_source` where it went. Each [ledger](/docs/ledger) entry and its CSV row carry the same `utm_content`, so a row of signups joins to the post that brought them. Connect [Vane](/docs/stack) and each post's signups show there: Vane's attribution counts them by the post's `utm_content`, and each post is marked on its day with its link.
+New drafts receive a random lowercase label independent of the author, copy and item ID. It stays with the item through edits and retries. Earlier items retain their original tag. A URL that already has a content tag keeps it. Create a fresh tagged destination and short code for each creative you want to measure separately.
+
+The [ledger](/docs/ledger) and CSV show the assigned label. Follow the [agent guide](/docs/agents) to verify the labels actually published and check for reuse before joining analytics. Short links keep their history even after the destination changes.

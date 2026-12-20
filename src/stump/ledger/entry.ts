@@ -6,7 +6,19 @@
 // with it: when the last stored row does not hold the entry's current state, the current
 // state is the last version.
 import { shortContent } from '../handoffs/link-content.ts'
-import { tagValue } from '../lib/text/index.ts'
+import { itemContent } from '../links/content.ts'
+
+// Prefer the first confirmed snapshot, even if its text was null. A failed
+// attempt or a later correction cannot establish what the network received.
+export const published = "l.route='published' AND l.posted_at IS NOT NULL AND l.state IN ('posted','deleted','removed')"
+export const confirmed = `${published} AND l.confirmation='network'`
+export const originalPublication = `SELECT l.rowid AS n,
+    CASE WHEN v.entry_id IS NULL THEN l.text ELSE v.text END AS original
+  FROM stump_ledger l LEFT JOIN stump_ledger_versions v ON v.rowid=(
+    SELECT rowid FROM stump_ledger_versions WHERE entry_id=l.id AND kind IS NOT 'correction'
+      AND json_extract(fields,'$.state') IN ('posted','removed','deleted') ORDER BY at, rowid LIMIT 1)
+  WHERE ${confirmed}`
+
 export interface LedgerRow { [key: string]: unknown }
 
 export interface LedgerVersion {
@@ -124,7 +136,7 @@ export interface LedgerEntry {
   claims: unknown[]
   product_id: string | null
   campaign: string | null
-  /** The utm_content Stump put on the post's own links: the item's id for a published post, the hand-off's short id for a hand-off. */
+  /** Default public label. The published links determine traffic attribution. */
   utm_content: string | null
   route: 'published' | 'handed_off' | 'orbit' | 'mango'
   state: 'posted' | 'failed' | 'uncertain' | 'deleted' | 'removed'
@@ -165,7 +177,7 @@ function importedResults(value: unknown): LedgerEntry['results'] {
 function utmContent(row: LedgerRow): string | null {
   if (row.route === 'handed_off' && typeof row.handoff_id === 'string') return shortContent(row.handoff_id)
   // Linked inbox replies have mixed-case IDs. Use the same slug as tagUrl.
-  return typeof row.item_id === 'string' ? tagValue(row.item_id) : null
+  return typeof row.item_id === 'string' ? itemContent(row.item_id, row.utm_content) : null
 }
 
 export function toEntry(row: LedgerRow, versions: LedgerVersion[]): LedgerEntry {

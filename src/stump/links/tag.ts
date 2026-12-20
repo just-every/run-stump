@@ -12,7 +12,7 @@ export interface TagInput {
   campaign?: string | null
   /** Set when the item belongs to a campaign workspace. */
   replaceCampaign?: boolean
-  /** The item (its id); becomes utm_content. */
+  /** Public content label for this creative. */
   content: string
 }
 

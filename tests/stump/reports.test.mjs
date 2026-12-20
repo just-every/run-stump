@@ -155,9 +155,9 @@ async function campaignSite(t, edge) {
   }
 
   const recorded = new Set()
-  async function addEntry(id, item, campaign, account, at, format = 'post') {
+  async function addEntry(id, item, campaign, account, at, format = 'post', publishedUrl) {
     const person = ['b', 'd', 'g'].includes(id) ? writer.id : author.id
-    const url = item === 'shared' ? short_url : link(item.toLowerCase()) + (id === 'k' ? '&utm_content=invalid' : '')
+    const url = publishedUrl ?? (item === 'shared' ? short_url : link(item.toLowerCase()) + (id === 'k' ? '&utm_content=invalid' : ''))
     if (!recorded.has(item)) {
       await site.db.prepare(`INSERT INTO stump_items(id,format,person_id,created_by,created_at,updated_at)
         VALUES(?,?,?,?,?,?)`).bind(item, format, person, person, at, at).run()
@@ -265,6 +265,31 @@ test('a manager compares campaign posts and linked replies through MCP, counting
     assert.deepEqual([shared.status, shared.visits, shared.signup_goal_visits, shared.clicks], ['ambiguous', null, null, null])
   }
   assert.ok(!reads.some(filters => filters.includes('utm_content:is:shared')))
+
+  // Pre-upgrade UUID, redirects and text snapshots. Only the first destination carried this label.
+  const uuid = 'fd3b35c9-77be-4a91-a0ff-c43ae130bfd4', code = 'a1b2c3d4e5f6'
+  metrics.set(uuid, [7, 2])
+  await site.db.batch([
+    site.db.prepare('INSERT INTO stump_short_links(code,created_at,clicks) VALUES(?,?,5)').bind(code, at),
+    site.db.prepare(`INSERT INTO stump_short_link_versions(code,revision,destination,person_id,changed_at,clicks)
+      VALUES(?,1,?,'fixture',?,2),(?,2,?,'fixture',?,3)`).bind(code, link(uuid), at, code, link('unrelated'), at + 1),
+  ])
+  await addEntry('original', uuid, 'Legacy', 'west', at)
+  const short = site.origin + '/s/' + code
+  await addEntry('copy', 'another', 'Legacy', 'east', at, 'post', short + ' ' + short)
+  await manager('stump.ledger.correct', { action: 'correct', entry_id: 'copy', text: link('another'), note: 'Later copy' })
+  const legacy = await compare({ campaign: 'Legacy', limit: 1 })
+  assert.deepEqual([legacy.next_offset, legacy.items[0].utm_content, legacy.items[0].shared, legacy.coverage.tagged_entries], [null, uuid, true, 2])
+  assert.deepEqual(legacy.totals, { visits: 7, signup_goal_visits: 2, clicks: 2, preview_hits: 0, partial_clicks: false })
+  reads.length = 0
+  const westOnly = await compare({ campaign: 'Legacy', account_id: 'west' })
+  assert.deepEqual([westOnly.items[0].status, westOnly.totals.visits, westOnly.totals.clicks], ['ambiguous', null, null])
+  await manager('stump.ledger.correct', { action: 'correct', entry_id: 'copy', campaign: 'Moved', note: 'Correct campaign' })
+  for (const campaign of ['Legacy', 'Moved']) {
+    const page = await compare({ campaign })
+    assert.deepEqual([page.items[0].status, page.items[0].utm_content, page.totals.visits], ['ambiguous', uuid, null])
+  }
+  assert.equal(reads.length, 0)
 })
 
 test('a manager revisits Vane site dates independently of the UTC posting week and sees only verified coverage', async t => {

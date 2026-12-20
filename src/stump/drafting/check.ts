@@ -42,7 +42,7 @@ export async function loadBrand(db: D1Database): Promise<Brand> {
 }
 
 export interface Draft {
-  id?: string; format: string; network: string | null; account_id: string | null; venue_id: string | null
+  id?: string; utm_content?: string | null; format: string; network: string | null; account_id: string | null; venue_id: string | null
   person_id: string; product_id: string | null; master_id: string | null; text: string | null; parts: string[] | null
   /** Where the item is aimed inside its venue: the post it answers, or options.thread_url / options.post_url. */
   reply_to?: unknown; options?: Record<string, unknown> | null
@@ -138,7 +138,7 @@ export function countDraft(draft: Pick<Draft, 'network' | 'text' | 'parts'>): { 
 async function asSent(db: D1Database, draft: Draft, network: string): Promise<Pick<Draft, 'text' | 'parts'>> {
   if (!draft.id) return { text: draft.text, parts: draft.parts }
   const tags = await campaignLinkTags(db, 'item', draft.id, draft.campaign ?? null)
-  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: network, ...tags, content: draft.id! })
+  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: network, ...tags, content: draft.utm_content ?? draft.id! })
   return { text: draft.text === null ? null : await tag(draft.text), parts: draft.parts ? await Promise.all(draft.parts.map(tag)) : null }
 }
 

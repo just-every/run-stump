@@ -54,7 +54,7 @@ export async function create(ctx: ActionContext, args: Args) {
 
 interface WorkRow {
   id: string; kind: 'item' | 'handoff'; format: 'post' | 'thread' | 'reply' | 'pitch' | 'handoff'
-  state: string; label: string; text: string | null; parts: string | null; source: string | null; planned_at: number | null
+  utm_content: string | null; state: string; label: string; text: string | null; parts: string | null; source: string | null; planned_at: number | null
 }
 type WorkSummary = Pick<WorkRow, 'id' | 'kind' | 'format' | 'state' | 'label'>
 const NEW_WORK = `(w.kind='item' AND w.state IN ('draft','ready','held','paused','failed','posted','cancelled') OR w.kind='handoff')
@@ -70,8 +70,8 @@ export async function candidates(db: D1Database, campaign: Campaign, query: stri
 
 export async function workspace(db: D1Database, campaign: Campaign) {
   const [members, results, rules, launches] = await Promise.all([
-    db.prepare(`SELECT * FROM stump_campaign_members WHERE campaign_id=?
-      ORDER BY planned_at IS NULL,planned_at,updated_at DESC,id`)
+    db.prepare(`SELECT m.*, i.utm_content FROM stump_campaign_members m LEFT JOIN stump_items i ON m.kind='item' AND i.id=m.id WHERE m.campaign_id=?
+      ORDER BY m.planned_at IS NULL,m.planned_at,m.updated_at DESC,m.id`)
       .bind(campaign.id).all<WorkRow>(),
     campaignResults(db, campaign.id),
     readRules(db),
@@ -83,7 +83,7 @@ export async function workspace(db: D1Database, campaign: Campaign) {
     const sent = ['posting', 'posted', 'partly_posted', 'uncertain'].includes(row.state)
     const preview = sent ? [] : await Promise.all(parts.map(text => tagOwnLinks(db, {
       text, route: row.kind === 'handoff' ? 'handoff' : 'published', source: row.source ?? '',
-      campaign: campaign.utm_campaign, replaceCampaign: true, content: row.kind === 'handoff' ? shortContent(row.id) : row.id,
+      campaign: campaign.utm_campaign, replaceCampaign: true, content: row.kind === 'handoff' ? shortContent(row.id) : row.utm_content ?? row.id,
     }, rules)))
     return { id: row.id, kind: row.kind, format: row.format, state: row.state, label: row.label.slice(0, 150), planned_at: iso(row.planned_at), preview }
   }))

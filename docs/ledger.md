@@ -20,7 +20,7 @@ Entries are never overwritten. A correction adds a version, and the original sta
 
 ## Search and history
 
-Search every entry by text or by the `utm_content` its links carry, and filter by venue, network, person, product, campaign, route and state. Each venue and each person has a history, newest first. Any filtered view exports as CSV, with each venue, account and product named beside its id. In the CSV, a field that begins with = + - or @ carries a leading apostrophe, so a spreadsheet opens it as the words that were posted, never as a formula.
+Search every entry by text or by its assigned `utm_content`, and filter by venue, network, person, product, campaign, route and state. Each venue and each person has a history, newest first. Any filtered view exports as CSV, with each venue, account and product named beside its id. In the CSV, a field that begins with = + - or @ carries a leading apostrophe, so a spreadsheet opens it as the words that were posted, never as a formula.
 
 ## Reports
 
@@ -28,10 +28,12 @@ Open **Ledger → Reports** and choose a date and period. Weeks start Monday and
 
 ## Link traffic
 
-Open a network-confirmed post to see clicks and known preview hits on Stump short links that carried its own content tag. Each short code counts once, even if the post repeats it. A destination change keeps old counts with the tag that received them. Counts from before the upgrade on a link that already had several destinations cannot be split reliably. The ledger flags those totals as partial.
+Open a network-confirmed post to see clicks and known preview hits on Stump short links that carried a verified creative label. Each short code counts once, even if the post repeats it. A destination change keeps old counts with the tag that received them. Counts from before the upgrade on a link that already had several destinations cannot be split reliably. The ledger flags those totals as partial.
 
 With [Vane Stats access](/docs/stack), opening the entry reads visits that started with the post’s content tag across the site’s retained history. The optional signup figure counts visits reaching the named goal. One visit can include several clicks. A click may never produce a measured visit. Direct tagged links have no Stump click counter. Unavailable figures stay blank.
 
 ## Signups
 
-Every link to your own site in a post carries [UTM tags](/docs/links). Its `utm_content` names the post: the post's own id for a post Stump published, the first 8 characters of the hand-off's id for a hand-off. Each entry shows it ("Links tagged utm_content=…"), and the CSV has it in its `utm_content` column, so the visits and signups each post brought, counted by post in Vane or in any analytics tool that reads UTM tags, join to the entry they came from. With [Vane](/docs/stack) connected, each post is also marked on its day in Vane and linked to its entry here, so a rise in signups leads straight back to the post that brought it.
+The entry and CSV give the default [link label](/docs/links) assigned to the creative. A pasted short URL can carry another creative’s label. Open the post to check the tag found in the published links. Stump withholds individual traffic when several posts share a tag or the post has several known tags. A campaign report groups the confirmed sources under each actual label, even across posting weeks. [Compare the coverage](/docs/agents) before joining a signup or value report.
+
+Earlier items keep their original item-based labels. Hand-offs keep the first eight characters of the hand-off ID without hyphens. For older direct links Stump checks the original text against the current company domains. New posts retain the links recognized at network confirmation.

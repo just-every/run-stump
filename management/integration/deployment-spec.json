@@ -528,6 +528,12 @@
       "name": "0765_stump_post_traffic.sql",
       "sha256": "1bff21f5ddbfe0224dd4b648df5ff506e2b58aca25644ed4e78eec799eb18f85",
       "sql": "-- Keep redirect totals on the destination that received them, without a visitor log.\nALTER TABLE stump_short_link_versions ADD COLUMN clicks INTEGER NOT NULL DEFAULT 0;\nALTER TABLE stump_short_link_versions ADD COLUMN preview_hits INTEGER NOT NULL DEFAULT 0;\n\n-- A previously edited link has no trustworthy split. Leave its old totals on\n-- the link alone. The reader detects the difference and labels it partial.\nUPDATE stump_short_link_versions AS v\nSET (clicks, preview_hits) = (SELECT clicks, preview_hits FROM stump_short_links WHERE code=v.code)\nWHERE revision=1 AND NOT EXISTS (SELECT 1 FROM stump_short_link_versions WHERE code=v.code AND revision>1);\n\n-- The redirect's UPDATE ... RETURNING selects this same latest revision.\nCREATE TRIGGER stump_redirect_revision AFTER UPDATE OF clicks, preview_hits ON stump_short_links\nBEGIN\n  UPDATE stump_short_link_versions\n  SET clicks=clicks+NEW.clicks-OLD.clicks, preview_hits=preview_hits+NEW.preview_hits-OLD.preview_hits\n  WHERE code=NEW.code AND revision=(SELECT MAX(revision) FROM stump_short_link_versions WHERE code=NEW.code);\nEND;\n\nALTER TABLE stump_stack_connections ADD COLUMN stats_key_sealed TEXT;\nALTER TABLE stump_stack_connections ADD COLUMN signup_goal TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0766_stump_creative_links.sql",
+      "sha256": "9cbd324fea575c7c76a393877b54e0dbb46f8fc7431dd8d1facfe90859f286ad",
+      "sql": "-- NULL keeps the original item-id rule, including drafts already approved or in flight.\nALTER TABLE stump_items ADD COLUMN utm_content TEXT;\nCREATE UNIQUE INDEX stump_creative_label ON stump_items(utm_content) WHERE utm_content IS NOT NULL;\n\n-- Capture only direct tags and local short codes from the network read-back.\n-- Corrections leave this evidence alone. NULL means the record predates capture.\nALTER TABLE stump_ledger ADD COLUMN link_refs TEXT;\nALTER TABLE stump_short_link_versions ADD COLUMN utm_content TEXT;\nCREATE INDEX stump_legacy_link_posts ON stump_ledger(route, confirmation) WHERE link_refs IS NULL;\nCREATE INDEX stump_legacy_redirects ON stump_short_link_versions(code) WHERE utm_content IS NULL;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

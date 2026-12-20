@@ -42,7 +42,7 @@ export const linksTools: StumpTool[] = [{
       roles: EVERYONE, read: true,
       properties: {
         text: { type: 'string', minLength: 1, maxLength: 20000 }, route: { enum: ['published', 'handoff'] },
-        source: { type: 'string', minLength: 1, maxLength: 120 }, campaign: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', minLength: 1, maxLength: 120 },
+        source: { type: 'string', minLength: 1, maxLength: 120 }, campaign: { type: 'string', minLength: 1, maxLength: 120 }, content: { type: 'string', minLength: 1, maxLength: 120, description: 'For a published creative, use utm_content from its draft.' },
       },
       required: ['text', 'route', 'source', 'content'],
       classify: () => standard(),

@@ -76,7 +76,9 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
 
   await act('links.manage', { action: 'set_rules', own_domains: [new URL(RELEASE).hostname], mediums: { published: 'social', handoff: 'community' } })
   const campaign = 'calendar'
-  const { id: item_id, revision } = await act('drafts.write', { action: 'create', format: 'post', account_id, text: 'Calendar exports are here. ' + RELEASE, campaign })
+  const { id: item_id, revision, utm_content } = await act('drafts.write', { action: 'create', format: 'post', account_id, text: 'Calendar exports are here. ' + RELEASE, campaign })
+  assert.match(utm_content, /^[a-z]{16}$/)
+  assert.notEqual(utm_content, item_id)
   const schema = (await app.mcp(token)).result.tools.find(tool => tool.name === 'stump.items.media').inputSchema
   assert.deepEqual(schema.properties.file.required, ['name', 'type', 'base64'])
   const bytes = artwork(780)
@@ -144,12 +146,12 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
   const link = record.facets[0]
   const uri = link.features[0].uri
   assert.equal(Buffer.from(record.text).subarray(link.index.byteStart, link.index.byteEnd).toString(), uri)
-  assert.deepEqual(Object.fromEntries(new URL(uri).searchParams), { utm_source: 'bluesky', utm_medium: 'social', utm_campaign: campaign, utm_content: item_id })
+  assert.deepEqual(Object.fromEntries(new URL(uri).searchParams), { utm_source: 'bluesky', utm_medium: 'social', utm_campaign: campaign, utm_content })
   const entries = await ledger()
   assert.equal(entries.length, 1)
   const [entry] = entries
   assert.deepEqual([entry.id, entry.state, entry.network_id, entry.text, entry.utm_content, entry.revision],
-    [failure.id, 'posted', root.uri, record.text, item_id, changed.item.revision])
+    [failure.id, 'posted', root.uri, record.text, utm_content, changed.item.revision])
   assert.deepEqual([entry.account_id, entry.person_id, entry.agent.name, entry.approved_by[0].id], [account_id, owner.id, 'Campaign agent', owner.id])
   const reader = await (await fetch(network.origin + '/_test/posts', { method: 'POST',
     body: JSON.stringify({ author: 'reader.stump-test.example', reply_to: root.uri, text: 'Does the calendar include notes?' }) })).json()

@@ -107,7 +107,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 
 1. Read a release from a connected changelog or gather facts for a relevant conversation. Check the venue’s rules for the exact account, format, target and act.
 2. Use `stump.drafts.write` and `stump.drafts.check` to prepare the revision. A passing check means its claims and other checks allow the revision to proceed. Compose shows the draft and its attribution.
-3. For a branded link, use `stump.links.manage` with `preview` and the draft ID as `content`. Shorten the tagged destination, save the returned short URL in the draft, and check the saved revision.
+3. For a branded link, use `stump.links.manage` with `preview` and the draft’s `utm_content` as `content`. Shorten the tagged destination, save the returned short URL in the draft, and check the saved revision.
 4. Publish or schedule through `stump.items.schedule` when the route and company policy permit it. Read the ledger and check replies in the connected inbox. Respond through `stump.inbox.reply` when permitted. If the acknowledgement is lost, repeat the identical arguments and idempotency key. Resolve an uncertain post against network evidence before trying to publish again.
 5. Reopen the entry with `stump.ledger.search` and `action=get`. For a tagged published post, `traffic` separates clicks and preview hits from measured visits and visits reaching the configured signup goal. Check `status`, `message` and `partial_clicks` before reporting totals. A null result is unavailable. Read incoming questions and their linked answers with `stump.inbox.read`.
 6. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
@@ -160,11 +160,45 @@ After a `posted` outcome, match the ledger entry to the item and poll for direct
 
 ```js
 const page = await call('ledger.search', 'ledger', { action: 'search', account_id, campaign: 'calendar', state: 'posted' })
-const entry = page.items.find(row => row.utm_content === item_id)
+const entry = page.items.find(row => row.utm_content === draft.utm_content && row.network_id === sent.item.network_id)
 await call('inbox.read', 'poll-1', { action: 'poll', account_id, entry_id: entry.id })
 const inbox = await call('inbox.read', 'list-1', { action: 'list', account_id })
 const replies = inbox.items.filter(row => row.company_post?.ledger_id === entry.id)
 ```
+
+### Publish with a public creative label
+
+Use the `call` helper above with a fresh `run` per creative. The draft supplies a random 16-letter `utm_content`. Edits, retries and thread parts keep it. Each master variant has its own. Retrieve an existing label with `stump.drafts.revise` and `{"action":"get","item_id":"…"}`. Leave existing drafts and their approvals intact, even if the label is a legacy ID.
+
+For an ordinary link, leave the destination in the draft and inspect `tagged_text` in the item preview. For a short link, start with a clean URL on a configured company domain. Existing author tags are preserved. Check the actual destination before saving.
+
+```js
+const campaign = 'calendar'
+const draft = await call('drafts.write', 'create', {
+  action: 'create', format: 'post', account_id, campaign,
+  text: 'Export your calendar. https://company.example/export'
+})
+const item_id = draft.id
+const preview = await call('drafts.preview', 'preview', { action: 'item', item_id })
+const link = await call('links.manage', 'tag', {
+  action: 'preview', route: 'published', source: 'bluesky', campaign,
+  content: draft.utm_content, text: 'https://company.example/export'
+})
+const tags = new URL(link.text).searchParams.getAll('utm_content')
+if (!link.links[0]?.own || tags.length !== 1 || tags[0] !== draft.utm_content ||
+    !preview.tagged_text.endsWith(link.text)) throw new Error('Review destination and tags')
+const short = await call('links.manage', 'shorten', { action: 'shorten', destination: link.text })
+const saved = await call('drafts.revise', 'save', {
+  action: 'save', item_id, expected_revision: draft.revision, text: 'Export your calendar. ' + short.short_url
+})
+const check = await call('drafts.check', 'check', { action: 'run', item_id })
+if (!check.passed || check.revision !== saved.revision) throw new Error('Review this revision')
+const sent = await call('items.schedule', 'publish', {
+  action: 'publish', item_id, account_id, expected_revision: saved.revision
+})
+```
+
+Stop for the required approvals. Replay the same publish call with its original key after approval. After a confirmed post, search with `stump.ledger.search` using `{"action":"search","campaign":"calendar","state":"posted","q":"<label>"}` and match the network ID to `sent.item.network_id`. The entry and CSV give the assigned label. A pasted link can carry a different label. Use the campaign evidence below for attribution.
 
 ### Recover a Bluesky campaign thread
 
@@ -239,6 +273,28 @@ Use `stump.results.read` with the exact ledger campaign. These two calls measure
 - Follow `next_offset` until null. Each page covers up to 12 groups. Compare `coverage.measured_tags` and `coverage.signup_goal_tags` with `coverage.tags`, and `tagged_entries` with `entries`. Only `total_entries` spans all pages. Totals sum available values on that page. Keep nulls distinct from measured zeros.
 - Inspect `items[].sources` for the account, format, URL and ledger `entry_id`. Open that ID with `stump.ledger.search` and `action=get`. Only sources marked `tagged` contributed evidence. An inbox reply without its own campaign can qualify through a unique, visible company post on the same account. Its `parent_entry_id` explains the link. The activity report still groups by the ledger’s explicit campaign.
 - A shared tag has one measurement for all its sources. Leave its split by post or account unknown. A tag shared outside the selection is marked `ambiguous` and withheld. Check each group’s `status` and `message` for gaps. Stump short-link clicks and preview hits are separate lifetime counts, independent of the Vane dates. Check `partial_clicks` for incomplete revision history.
+
+### Join confirmed net with a separate analytics reader
+
+Read every page with the same campaign and site dates. For example, use the helper above, a new run identifier for each observation and a different step for each page.
+
+```js
+const pages = []
+let offset = 0
+do {
+  const page = await call('results.read', 'calendar-' + offset, {
+    action: 'campaign', campaign: 'calendar', vane_from: '2026-12-14',
+    vane_to: '2026-12-21', limit: 12, offset
+  })
+  pages.push(page)
+  offset = page.next_offset
+} while (offset !== null)
+```
+
+- Check the configured site with its owner. Require the same site, time zone, start and exclusive end on every measurement. The example covers seven site days. Confirm imports are excluded and check retention, missing dates, partial coverage and any filters on both sides. A UTC posting week does not set the analytics window.
+- Use `items[].utm_content` and the verified `sources[].entry_id` values. Stump checks network read-back and every recorded revision of a published short code across campaigns and accounts. Corrections cannot add link evidence. A post with several known tags can appear in several groups. Deduplicate entry IDs for post counts and labels for measurements. Restart pagination if the source set changes.
+- Use a separate Vane reader grant scoped to that site. The Stump credential and its Stats connection do not grant the agent checkout access. Call `vane.stats.query` with `site_id`, the measurement’s `from` and exclusive `to`, `metrics: ['visits', 'purchase_value']` and `dimension: 'utm_content'`. Compare visits for the exact content filter before adding any campaign filter. If visits or site dates disagree, leave the join unresolved. Request confirmed net grouped by `utm_content` for those same site dates, or use the exact content filter for one eligible public label. For example, for label `maplefernorchard` the Stats filter is `utm_content:is:maplefernorchard`. Join the returned label byte for byte. Keep the reader's currency, units, attribution basis, adjustments and coverage with the result. Never combine currencies or equate visits, goal visits or clicks with purchases. Stump requests visits only.
+- Credit a single post only for an unshared, verified group with one tagged source and complete matching coverage. Keep fully included shared results once at label level. Withhold a split even when one post came first. If a source lies outside the reader, campaign, account or posting dates, `ambiguous` withholds the figures. Do not use a separate read to fill them in. Keep untagged, filtered, redacted, missing and inconsistent results unknown. A legacy UUID may still have visits while purchase reporting suppresses it. Never rename a historic tag to make a match.
 
 ### Resume a Bluesky question from Listening
 

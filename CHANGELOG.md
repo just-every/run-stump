@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.34 — 2026-12-20
+
+New drafts get a stable public utm_content label. In Ledger, compare the assigned label with the published one. Use stump.results.read with action campaign to follow confirmed links across redirect revisions. Count each shared label once across all pages. Leave ambiguous results unknown. To check recorded checkout net, use a separate Vane grant for the same site, time zone and site dates with an exclusive end.
+
+Pause publishing and scheduled sends. Reconcile attempts, approvals and network receipts. Record the serving Worker and bindings and take a private backup and D1 Time Travel bookmark before upgrading. Apply migrations/core/0766_stump_creative_links.sql before serving the new Worker. Check old URLs, click history and pending revisions before resuming.
+
+For supported recovery to v0.1.33, pause publishing and scheduled sends again and reconcile every attempt. Preserve stores, bindings, grants, retirements and their enforcement, queues, approvals, history and applied migrations including 0766. Keep publishing paused. Ignore attribution from older readers. After new work, fix forward with a label-aware Worker and recheck approvals and receipts before resuming. Never replay a post to rebuild history. Follow the hosted recovery requirements in RELEASE.json.
+
 ## 0.1.33 — 2026-12-20
 
 After a lost Bluesky acknowledgement, use stump.items.schedule with resolve and posted to verify the records and reply chain. Get current approval before resuming the remaining parts. In stump.results.read, vane_from and vane_to select site dates with an exclusive end independently of UTC posting dates. Check the returned time zone and coverage. Unverified counts stay unknown.

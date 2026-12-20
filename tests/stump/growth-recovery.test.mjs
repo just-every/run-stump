@@ -282,7 +282,9 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   assert.deepEqual([...state.records.values()].filter(record => record.value.reply?.parent.uri === final.network_id).map(record => record.uri),
     [verifiedReply.network_id])
   const receipts = (await person('stump.ledger.search', { action: 'search', network: 'bluesky' })).items
-  assert.deepEqual(receipts.filter(entry => entry.utm_content === reply.id).map(entry => [entry.confirmation, entry.network_id]),
+  assert.match(reply.utm_content, /^[a-z]{16}$/)
+  assert.notEqual(reply.utm_content, reply.id)
+  assert.deepEqual(receipts.filter(entry => entry.utm_content === reply.utm_content).map(entry => [entry.confirmation, entry.network_id]),
     [['network', verifiedReply.network_id]])
   assert.ok(state.reads.every(read => read.repo === DID && read.collection === COLLECTION && read.authorization === null))
 })
