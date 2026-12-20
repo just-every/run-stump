@@ -88,7 +88,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
 | `stump.ledger.search` | `search`, `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
-| `stump.results.read` | `report` (period and optional UTC date, with CSV) |
+| `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, limit and offset) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content), `shorten` (destination), `short_links` (optional offset), `change_destination` (short_code, destination), `short_link_history` (short_code, optional before_revision) |
 | `stump.press.contacts` | `create` (kind, name), `get` (contact_id), `list` |
@@ -112,6 +112,24 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 5. Reopen the entry with `stump.ledger.search` and `action=get`. For a tagged published post, `traffic` separates clicks and preview hits from measured visits and visits reaching the configured signup goal. Check `status`, `message` and `partial_clicks` before reporting totals. A null result is unavailable. Read incoming questions and their linked answers with `stump.inbox.read`.
 6. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
 7. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
+
+### Compare campaign traffic
+
+Call `stump.results.read` once per exact ledger campaign. For example, compare the same posting week across all visible accounts with these arguments.
+
+```json
+{"action":"campaign","campaign":"Alpha","period":"week","date":"2026-12-14"}
+```
+
+```json
+{"action":"campaign","campaign":"Beta","period":"week","date":"2026-12-14"}
+```
+
+Omit both `period` and `date` for all posting dates. Add `account_id` to narrow the selection. The posting window is UTC. Vane Stats measures all-time visits starting with each verified `utm_content`, excluding imports. Repeat the read to pick up delayed measurements. A signup goal visit means a visit that reached the configured goal. One person can make several visits.
+
+- Follow `next_offset` until null. Each page covers up to 12 groups. Compare `coverage.measured_tags` and `coverage.signup_goal_tags` with `coverage.tags`, and `tagged_entries` with `entries`. Only `total_entries` spans all pages. Totals sum available values on that page. Keep nulls distinct from measured zeros.
+- Inspect `items[].sources` for the account, format, URL and ledger `entry_id`. Open that ID with `stump.ledger.search` and `action=get`. Only sources marked `tagged` contributed evidence. An inbox reply without its own campaign can qualify through a unique, visible company post on the same account. Its `parent_entry_id` explains the link. The activity report still groups by the ledger’s explicit campaign.
+- A shared tag has one measurement for all its sources. Leave its split by post or account unknown. A tag shared outside the selection is marked `ambiguous` and withheld. Check each group’s `status` and `message` for gaps. Stump counts short-link clicks and preview hits separately from Vane visits. Check `partial_clicks` for incomplete revision history.
 
 ### Resume a Bluesky question from Listening
 

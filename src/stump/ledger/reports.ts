@@ -20,7 +20,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 const dateOnly = (at: Date) => at.toISOString().split('T')[0]!
 
 /** Calendar months and Monday-starting weeks, at UTC midnight like ledger date filters. */
-function reportWindow(args: Args, now: number) {
+export function reportWindow(args: Args, now: number) {
   const period = args.period as ReportPeriod
   const date = args.date === undefined ? dateOnly(new Date(now)) : String(args.date)
   const start = new Date(`${date}T00:00:00Z`)

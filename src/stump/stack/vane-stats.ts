@@ -4,15 +4,13 @@ import { readConnection, statsKeyOf } from './connections.ts'
 
 /** Vane Stats v1 reports visits whose entry had this exact content tag.
  * A goal filter further narrows them to visits that reached the named goal.
+ * Share the connection and key within a read, never the measurement.
  * Never pass the service's response, errors or credentials through to a reader. */
-export async function vaneVisits(env: StumpEnv, content: string) {
+export async function vaneVisitReader(env: StumpEnv) {
   const connection = await readConnection(env.DB, 'vane')
   const missing = { visits: null, signups: null, revenue: null }
   if (connection?.state !== 'connected' || !connection.stats_key_sealed) {
-    return { ...missing, status: 'needs_stats_key', message: 'Connect a Vane Stats API key to see visits and a signup goal to count signups.' }
-  }
-  if (/\d[\d-]{5,}\d/.test(content)) {
-    return { ...missing, status: 'filtered', message: 'Vane drops this older tag because it resembles a phone number.' }
+    return async () => ({ ...missing, status: 'needs_stats_key', message: 'Connect Vane Stats to see visits and configure a signup goal to measure visits reaching it.' })
   }
   const { origin, external_id: site, signup_goal: goal } = connection
   const fetcher = stumpFetch(env, undefined, { named: [origin], maxBytes: 64 * 1024 })
@@ -30,11 +28,17 @@ export async function vaneVisits(env: StumpEnv, content: string) {
         && typeof total === 'number' && Number.isSafeInteger(total) && total >= 0 ? total : null
     } catch { return null }
   }
-  const key = await statsKeyOf(env, connection).catch(() => null)
-  const contentFilter = 'utm_content:is:' + content
-  const [total, signups] = key ? await Promise.all([visits(key, [contentFilter]),
-    goal ? visits(key, [contentFilter, 'goal:is:' + goal]) : null]) : [null, null]
-  if (total === null) return { ...missing, status: 'unavailable', message: 'Vane visits are unavailable. Check the site and Stats key, then reopen this post.' }
-  return { visits: total, signups, revenue: null, status: goal && signups === null ? 'partial' : 'available',
-    message: !goal ? 'Set the Vane signup goal to count visits that reached it.' : signups === null ? 'Vane could not report signups.' : null }
+  let access: Promise<string | null> | undefined
+  return async (content: string) => {
+    if (/\d[\d-]{5,}\d/.test(content)) {
+      return { ...missing, status: 'filtered', message: 'Vane drops this older tag because it resembles a phone number.' }
+    }
+    const key = await (access ??= statsKeyOf(env, connection).catch(() => null))
+    const contentFilter = 'utm_content:is:' + content
+    const [total, signups] = key ? await Promise.all([visits(key, [contentFilter]),
+      goal ? visits(key, [contentFilter, 'goal:is:' + goal]) : null]) : [null, null]
+    if (total === null) return { ...missing, status: 'unavailable', message: 'Vane visits are unavailable. Check the site and Stats key, then read again.' }
+    return { visits: total, signups, revenue: null, status: goal && signups === null ? 'partial' : 'available',
+      message: !goal ? 'Set the Vane signup goal to count visits that reached it.' : signups === null ? 'Vane could not report visits reaching the signup goal.' : null }
+  }
 }
