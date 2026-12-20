@@ -12,7 +12,7 @@ export const TRANSITIONS: Readonly<Record<ItemState, readonly ItemState[]>> = {
   posted: [],
   partly_posted: ['posting', 'held', 'cancelled'],
   failed: ['draft', 'scheduled', 'held', 'cancelled'],
-  uncertain: ['held', 'posted', 'failed'],
+  uncertain: ['held', 'partly_posted', 'posted', 'failed'],
   held: ['draft', 'ready', 'scheduled', 'cancelled'],
   paused: ['scheduled', 'held', 'draft', 'cancelled'],
   cancelled: [],

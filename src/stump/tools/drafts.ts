@@ -11,6 +11,8 @@ import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
 import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting/review-links.ts'
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
+import { readAccount } from '../accounts/store.ts'
+import { mayPublishTo } from '../publish/schedule.ts'
 import { sentText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
 import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
@@ -289,7 +291,7 @@ export const draftTools: StumpTool[] = [{
       },
     },
     discard: {
-      // A draft nobody wants ends as cancelled and stays in its history; one already scheduled or sent is unscheduled or left to its ledger, not discarded.
+      // A person can cancel a verified thread's unsent suffix. Its published parts stay on record.
       roles: CONTRIBUTORS, properties: { item_id: id, reason: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['item_id'],
       classify: () => standard(),
       summary: async (args, ctx) => { const row = await readItem(ctx, args.item_id); return { target: { id: String(row.id), name: `Discard: ${itemText(row).slice(0, 80)}` } } },
@@ -298,7 +300,13 @@ export const draftTools: StumpTool[] = [{
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
         if (row.state === 'cancelled') return itemView(ctx.db, String(row.id))
-        if (!['draft', 'ready', 'held'].includes(String(row.state))) refuse('invalid_state', { item_id: row.id, state: row.state })
+        if (row.state === 'partly_posted' && row.format === 'thread' && row.network === 'bluesky') {
+          if (ctx.agent) refuse('person_only', { action: 'discard', item_id: row.id })
+          if (!EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: row.id })
+          const account = await readAccount(ctx.db, String(row.account_id))
+          if (!account) refuse('not_found', { account_id: row.account_id })
+          mayPublishTo(ctx, account, { id: String(row.id), person_id: String(row.person_id) })
+        } else if (!['draft', 'ready', 'held'].includes(String(row.state))) refuse('invalid_state', { item_id: row.id, state: row.state })
         if (await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE item_id=? AND state IN ('open','join_first','held')").bind(row.id).first()) {
           refuse('invalid_state', { item_id: row.id, state: row.state, reason: 'A hand-off holds this draft; skip the hand-off instead.' })
         }

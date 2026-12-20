@@ -6,6 +6,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
+import { threadPartsView } from '../publish/parts.ts'
 import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
@@ -182,6 +183,8 @@ export async function itemView(db: D1Database, id: string) {
   if (!row) refuse('not_found', { item_id: id })
   return {
     ...itemRecord(row),
+    ...(row.network === 'bluesky' && row.format === 'thread' && typeof row.account_id === 'string'
+      ? { posted_parts: await threadPartsView(db, id, row.account_id) } : {}),
     history: [
       ...(history!.results as Row[]).map(entry => ({ from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id, reason: entry.reason, at: new Date(Number(entry.at)).toISOString() })),
       ...reviewEventViews(reviews!.results as Parameters<typeof reviewEventViews>[0]),

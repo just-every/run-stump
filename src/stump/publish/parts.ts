@@ -11,6 +11,12 @@ export async function postedParts(ctx: Pick<PublishContext, 'db' | 'account'>, i
   return rows.map(row => ({ ...row, ref: row.ref ? JSON.parse(row.ref) as Record<string, unknown> : null }))
 }
 
+export async function threadPartsView(db: D1Database, itemId: string, accountId: string) {
+  return (await db.prepare(`SELECT part,network_id,url,text,json_extract(ref,'$.cid') AS cid
+    FROM stump_item_parts WHERE item_id=? AND account_id=? ORDER BY part`).bind(itemId, accountId)
+    .all<{ part: number; network_id: string; url: string; text: string | null; cid: string | null }>()).results
+}
+
 export function partStatement(ctx: Pick<PublishContext, 'db' | 'account' | 'now'>, item: Pick<DueItem, 'id'>, part: PostedPart) {
   return ctx.db.prepare(`INSERT INTO stump_item_parts(item_id,account_id,part,network_id,url,ref,text,posted_at) VALUES(?,?,?,?,?,?,?,?)
     ON CONFLICT(item_id,account_id,part) DO UPDATE SET network_id=excluded.network_id,url=excluded.url,ref=excluded.ref,text=excluded.text`)

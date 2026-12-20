@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.33 — 2026-12-20
+
+After a lost Bluesky acknowledgement, use stump.items.schedule with resolve and posted to verify the records and reply chain. Get current approval before resuming the remaining parts. In stump.results.read, vane_from and vane_to select site dates with an exclusive end independently of UTC posting dates. Check the returned time zone and coverage. Unverified counts stay unknown.
+
+No migration is required. Pause publishing and reconcile every attempt before supported recovery to v0.1.32. Keep unresolved attempts paused, since the older publisher can resend a part. Remove measurement dates from campaign queries and expect all-time counts. Preserve stores, media, queues, approvals, grants, retirement enforcement and the migration ledger. Follow RELEASE.json for hosted recovery.
+
 ## 0.1.32 — 2026-12-20
 
 Remote agents can attach campaign artwork through Stump’s MCP endpoint. Check the native image, alt text and tagged link before approval. Changing media invalidates approval. After a failed upload, check the item and obtain fresh approval before retrying. Network and image limits still apply.

@@ -66,7 +66,10 @@ export interface Publisher {
   check(item: DueItem, ctx: PublishContext): Promise<Problem[]>
   /** What publishing the item costs at the network from the company's price table, in millionths of a dollar. */
   quote?(item: DueItem, prices: XPriceTable): number
-  publish(item: DueItem, ctx: PublishContext): Promise<PublishOutcome>
+  publish(item: DueItem, ctx: PublishContext & {
+    checkpoint(attempt: PostAttempt): Promise<void>
+    postingGuard(): D1PreparedStatement
+  }): Promise<PublishOutcome>
   /** Reads one of the account's posts back from the network by its address, for an owner settling an uncertain item. */
   readBack?(url: string, ctx: PublishContext): Promise<ReadBack>
   /**

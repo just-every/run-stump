@@ -16,7 +16,9 @@ test('reopening a published post counts its tagged redirects by revision and rea
     assert.deepEqual(filters, ['utm_content:is:' + content])
     assert.equal(request.headers.get('authorization'), 'Bearer ' + stats_key)
     if (refuse) return Response.json({ error: 'unavailable' }, { status: 403 })
-    return Response.json({ site_id: 'calendar', filters, results: { visits: 1 } })
+    assert.equal(url.searchParams.get('period'), 'all')
+    return Response.json({ site_id: 'calendar', from: '2026-01-01', to: '2026-12-20', time_zone: 'UTC',
+      imported: false, filters, results: { visits: 1 } })
   } })
   t.after(() => app.stop())
   await app.owner()

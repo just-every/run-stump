@@ -1,6 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
-import { vaneVisitReader } from '../stack/vane-stats.ts'
+import { isSiteDate, sameWindow, vaneVisitReader, type VaneWindow } from '../stack/vane-stats.ts'
 import { reportWindow } from './reports.ts'
 import { linkEvidence } from './traffic.ts'
 
@@ -9,6 +9,13 @@ import { linkEvidence } from './traffic.ts'
 export const CAMPAIGN_PAGE = 12
 const content = "NULLIF(lower(trim(l.item_id, '-')), '')"
 const published = "l.route='published' AND l.posted_at IS NOT NULL AND l.state IN ('posted','deleted','removed')"
+
+function vaneRange({ vane_from: from, vane_to: to }: Args) {
+  if (from === undefined && to === undefined) return null
+  if (!isSiteDate(from)) refuse('invalid_arguments', { field: 'vane_from', reason: 'Supply the first site date as YYYY-MM-DD.' })
+  if (!isSiteDate(to) || to <= from) refuse('invalid_arguments', { field: 'vane_to', reason: 'Supply an exclusive site date after vane_from as YYYY-MM-DD.' })
+  return { from, to }
+}
 
 function selection(args: Args, ctx: ActionContext) {
   if (args.date && !args.period) refuse('invalid_arguments', { field: 'period', reason: 'Choose a week or month for this date.' })
@@ -32,7 +39,9 @@ function selection(args: Args, ctx: ActionContext) {
   const sql = `WITH parents AS (
     SELECT b.reply_item_id, b.account_id, b.network, MIN(l.id) AS id
     FROM stump_inbox_items b JOIN stump_ledger l ON l.account_id=b.account_id
-      AND l.network=b.network AND l.network_id=b.parent_network_id
+      AND l.network=b.network AND (l.network_id=b.parent_network_id OR (l.network='bluesky' AND EXISTS(
+        SELECT 1 FROM stump_item_parts p JOIN stump_item_parts root ON root.item_id=p.item_id AND root.account_id=p.account_id AND root.part=0
+        WHERE p.item_id=l.item_id AND p.account_id=l.account_id AND p.network_id=b.parent_network_id AND root.network_id=l.network_id)))
     WHERE b.reply_item_id IS NOT NULL AND b.parent_own=1 AND ${published} AND l.confirmation='network'
       AND NOT EXISTS (SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=l.id
         AND v.kind='correction' AND json_extract(v.fields,'$.network_id') IS NOT NULL)
@@ -46,7 +55,7 @@ function selection(args: Args, ctx: ActionContext) {
     LEFT JOIN stump_ledger p ON p.id=b.id
     WHERE ${filters.join(' AND ')}
   )`
-  return { sql, bindings, window }
+  return { sql, bindings, window, range: vaneRange(args) }
 }
 
 export async function countCampaignEntries(args: Args, ctx: ActionContext) {
@@ -62,9 +71,9 @@ interface Source {
 }
 
 export async function campaignResults(args: Args, ctx: ActionContext) {
-  const { sql, bindings, window } = selection(args, ctx)
+  const { sql, bindings, window, range } = selection(args, ctx)
   const limit = Number(args.limit ?? CAMPAIGN_PAGE), offset = Number(args.offset ?? 0)
-  // A tag's lifetime figures cannot be assigned to a subset of its owners.
+  // A tag's figures cannot be assigned to a subset of its owners.
   // Do not return any identifiers or counts from outside the reader's selection.
   const { results } = await ctx.db.prepare(`${sql}, page AS (
     SELECT bucket, SUM(COUNT(*)) OVER () AS total_entries, COUNT(*) OVER () AS total_groups
@@ -89,7 +98,8 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   }
   const page = [...groups.values()]
   const links = await linkEvidence(ctx, results)
-  const vaneVisits = await vaneVisitReader(ctx.env)
+  const vaneVisits = await vaneVisitReader(ctx.env, range)
+  const windows: VaneWindow[] = []
   const items = await Promise.all(page.map(async group => {
     const { content, outside } = group[0]!
     const sources = group.map(row => ({
@@ -105,9 +115,26 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     if (outside) {
       return { ...missing, utm_content: content, shared: true, status: 'ambiguous', message: 'Cannot isolate this tag for the selected entries.' }
     }
-    const { visits, signups, status, message } = await vaneVisits(content)
+    const { visits, signups, status, message, window: measured } = await vaneVisits(content)
+    if (measured) windows.push(measured)
     return { sources, shared, utm_content: content, ...links.counts(content), visits, signup_goal_visits: signups, status, message }
   }))
+
+  // A page has no common measurement if Vane changed zones or retention
+  // boundaries between reads. Never choose a winner by response order.
+  const [first, ...rest] = windows
+  const inconsistent = rest.some(other => !sameWindow(first, other))
+  if (inconsistent) {
+    for (const item of items) {
+      if (item.visits === null) continue
+      item.visits = item.signup_goal_visits = null
+      item.status = 'unavailable'
+      item.message = 'Vane reported different site dates or time zones across tags. Read this page again.'
+    }
+  }
+  const measured = inconsistent ? null : first
+  const complete = items.every(item => item.status === 'available')
+  const status = measured ? (complete ? 'available' : 'partial') : (inconsistent ? 'inconsistent' : 'unavailable')
 
   function sum(field: 'visits' | 'signup_goal_visits' | 'clicks' | 'preview_hits') {
     const values = items.flatMap(item => item[field] ?? [])
@@ -118,10 +145,12 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     from: window?.start.toISOString().slice(0, 10) ?? null, through: window?.through ?? null,
     read_at: new Date(ctx.now()).toISOString(), offset, next_offset: offset + limit < (results[0]?.total_groups ?? 0) ? offset + limit : null,
     measurement: {
-      period: 'all', totals: 'Available values on this page, counted once per tag.',
+      period: range ? 'range' : 'all', requested: range,
+      from: measured?.from ?? null, to: measured?.to ?? null, to_exclusive: true, time_zone: measured?.time_zone ?? null,
+      status, totals: 'Available values on this page, counted once per tag.',
       visits: 'Vane Stats visits starting with the tag, excluding imports.',
       signup_goal_visits: 'Vane visits reaching the configured signup goal. One person can make multiple visits.',
-      clicks_and_previews: 'Stump short-link revisions matching the tag.',
+      clicks_and_previews: 'All-time Stump short-link revisions matching the tag, independent of the Vane dates.',
     },
     coverage: {
       total_entries: results[0]?.total_entries ?? (offset ? await countCampaignEntries(args, ctx) : 0),
