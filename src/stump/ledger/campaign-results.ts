@@ -1,5 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
+import { readConnection, type ConnectionRow } from '../stack/connections.ts'
 import { isSiteDate, sameWindow, vaneVisitReader, type VaneWindow } from '../stack/vane-stats.ts'
 import { reportWindow } from './reports.ts'
 import { published } from './entry.ts'
@@ -63,9 +64,42 @@ export async function countCampaignEntries(args: Args, ctx: ActionContext) {
 
 interface Source extends TrafficRow {
   id: string; bucket: string; outside: number | null
-  total_entries: number; total_groups: number
+  total_entries: number; total_groups: number; position: number; memberships: number; revisions: number | null
   format: string | null; account_id: string | null; network: string | null; network_id: string | null
   url: string | null; posted_at: number; state: string; parent_entry_id: string | null
+}
+
+// Count a multi-tag source once per group. Above this bound keep the
+// original page readable, but never attest to a prefix of the selection.
+const MAX_MEMBERSHIPS = 1024
+
+async function continuity(ctx: ActionContext, args: Args, window: ReturnType<typeof reportWindow> | null,
+  connection: ConnectionRow | null, rows: Source[], limit: number, offset: number, next: number | null) {
+  const bounded = rows.length === 0 ? offset === 0 : rows[0]!.memberships <= MAX_MEMBERSHIPS
+  const restart = () => refuse('invalid_arguments', { field: 'continuation',
+    reason: 'Cannot verify this campaign page. Discard the comparison and restart at offset zero without continuation.' })
+  if (!bounded) {
+    if (args.continuation !== undefined) restart()
+    return { selection_id: null, next_continuation: null }
+  }
+  // Keep the reader, site configuration and off-page evidence private.
+  // Sign the next offset separately so callers cannot skip a page.
+  // Live authority and measurements are checked afresh on every call.
+  const utf8 = new TextEncoder()
+  const key = await crypto.subtle.importKey('raw', utf8.encode(ctx.env.INSTALLATION_KEY),
+    { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
+  async function sign(fields: unknown[]) {
+    const bytes = await crypto.subtle.sign('HMAC', key, utf8.encode(JSON.stringify(fields)))
+    return [...new Uint8Array(bytes)].map(byte => byte.toString(16).padStart(2, '0')).join('')
+  }
+  const selection_id = await sign(['stump/campaign/v1', ctx.env.AUTH_ORIGIN, ctx.door, ctx.person.id, ctx.person.role,
+    ctx.agent?.id, ctx.consent, args.campaign, args.account_id, args.period, args.date, window?.start, window?.end,
+    args.vane_from, args.vane_to, limit, connection?.state, connection?.origin, connection?.external_id,
+    connection?.signup_goal, !!connection?.stats_key_sealed, rows])
+  const continuation = (at: number) => sign(['stump/campaign/page/v1', selection_id, at])
+  if (args.continuation !== undefined && (!offset || offset >= (rows[0]?.total_groups ?? 0)
+    || args.continuation !== await continuation(offset))) restart()
+  return { selection_id, next_continuation: next === null ? null : await continuation(next) }
 }
 
 export async function campaignResults(args: Args, ctx: ActionContext) {
@@ -73,19 +107,33 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   const limit = Number(args.limit ?? CAMPAIGN_PAGE), offset = Number(args.offset ?? 0)
   // A tag's figures cannot be assigned to a subset of its owners.
   // Do not return any identifiers or counts from outside the reader's selection.
-  const { results } = await ctx.db.prepare(`${sql}, ${evidence}, grouped AS (
+  // Derive the page and its evidence together in one statement. A new
+  // destination revision matters even when the creative label stays put.
+  const { results: rows } = await ctx.db.prepare(`${sql}, ${evidence}, grouped AS (
     SELECT s.*, o.content, o.uses, COALESCE(o.content, ':' || s.id) AS bucket
     FROM selected s LEFT JOIN owners o ON o.id=s.id
-  ), page AS (
-    SELECT bucket, MAX(uses)>COUNT(*) AS outside, COUNT(*) OVER () AS total_groups
-    FROM grouped GROUP BY bucket ORDER BY bucket LIMIT ? OFFSET ?
+  ), buckets AS (
+    SELECT bucket, MAX(uses)>COUNT(*) AS outside, COUNT(*) OVER () AS total_groups,
+      SUM(COUNT(*)) OVER () AS memberships, ROW_NUMBER() OVER (ORDER BY bucket) AS position
+    FROM grouped GROUP BY bucket
+  ), code_history AS (
+    SELECT code, COUNT(*) AS revisions FROM revisions GROUP BY code
+  ), link_history AS (
+    SELECT r.id, SUM(v.revisions) AS revisions FROM refs r JOIN selected s ON s.id=r.id
+    JOIN code_history v ON v.code=substr(r.ref,4) WHERE r.ref LIKE '/s/%' GROUP BY r.id
   )
-  SELECT g.id, g.format, g.parent_entry_id, g.content, g.bucket, page.outside, page.total_groups,
-    (SELECT COUNT(*) FROM selected) AS total_entries,
+  SELECT g.id, g.format, g.parent_entry_id, g.content, g.bucket, b.outside, b.total_groups,
+    b.memberships, b.position, h.revisions, (SELECT COUNT(*) FROM selected) AS total_entries,
     l.account_id, l.network, l.network_id, l.url, l.posted_at, l.state, d.clicks, d.preview_hits, d.partial_clicks
-  FROM page JOIN grouped g USING(bucket) JOIN stump_ledger l ON l.id=g.id
-  LEFT JOIN redirects d ON d.content=g.content AND NOT page.outside
-  ORDER BY g.bucket, l.posted_at, l.id`).bind(...bindings, ...await legacyLinks(ctx), limit, offset).all<Source>()
+  FROM buckets b JOIN grouped g USING(bucket) JOIN stump_ledger l ON l.id=g.id
+  LEFT JOIN link_history h ON h.id=g.id
+  LEFT JOIN redirects d ON d.content=g.content AND NOT b.outside
+  WHERE b.memberships<=? OR b.position BETWEEN ? AND ?
+  ORDER BY g.bucket, l.posted_at, l.id`).bind(...bindings, ...await legacyLinks(ctx), MAX_MEMBERSHIPS, offset + 1, offset + limit).all<Source>()
+  const next_offset = offset + limit < (rows[0]?.total_groups ?? 0) ? offset + limit : null
+  const connection = await readConnection(ctx.db, 'vane')
+  const checked = await continuity(ctx, args, window, connection, rows, limit, offset, next_offset)
+  const results = rows.filter(row => row.position > offset && row.position <= offset + limit)
   const groups = new Map<string, Source[]>()
   for (const row of results) {
     const group = groups.get(row.bucket) ?? []
@@ -93,7 +141,7 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     groups.set(row.bucket, group)
   }
   const page = [...groups.values()]
-  const vaneVisits = await vaneVisitReader(ctx.env, range)
+  const vaneVisits = await vaneVisitReader(ctx.env, range, connection)
   const windows: VaneWindow[] = []
   const items = await Promise.all(page.map(async group => {
     const { content, outside } = group[0]!
@@ -138,7 +186,7 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   return {
     campaign: args.campaign, account_id: args.account_id ?? null,
     from: window?.start.toISOString().slice(0, 10) ?? null, through: window?.through ?? null,
-    read_at: new Date(ctx.now()).toISOString(), offset, next_offset: offset + limit < (results[0]?.total_groups ?? 0) ? offset + limit : null,
+    read_at: new Date(ctx.now()).toISOString(), offset, next_offset, ...checked,
     measurement: {
       period: range ? 'range' : 'all', requested: range,
       from: measured?.from ?? null, to: measured?.to ?? null, to_exclusive: true, time_zone: measured?.time_zone ?? null,
@@ -148,7 +196,7 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
       clicks_and_previews: 'All-time Stump short-link revisions matching the tag, independent of the Vane dates.',
     },
     coverage: {
-      total_entries: results[0]?.total_entries ?? (offset ? await countCampaignEntries(args, ctx) : 0),
+      total_entries: rows[0]?.total_entries ?? (offset ? await countCampaignEntries(args, ctx) : 0),
       entries: new Set(results.map(row => row.id)).size, tagged_entries: new Set(results.filter(row => row.content).map(row => row.id)).size,
       tags: items.filter(item => item.utm_content).length,
       shared_tags: items.filter(item => item.shared).length, measured_tags: items.filter(item => item.visits !== null).length,

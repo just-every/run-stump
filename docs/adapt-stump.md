@@ -212,6 +212,26 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse campaign reads in v0.1.39
+
+Build the public v0.1.38 parent separately at `652eaa4d8d0f42e7c4df0a013949271e3ae1db02`.
+Set `STUMP_V38` to the absolute directory containing its `dist`. Build the
+candidate and run `node --test tests/stump/agent-grants.test.mjs tests/stump/ledger-attribution.test.mjs tests/stump/reports.test.mjs`.
+The campaign drill retains synthetic D1, bindings, ledger and item history,
+global Pause and Business Stop while switching to the parent and back.
+Confirm the older response lacks `selection_id` and refuses `continuation`.
+Discard unfinished comparisons on either switch. Start a [checked read](agents.md#check-a-comparison-across-pages)
+from zero after returning.
+
+For hosted recovery follow [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery)
+and [RELEASE.json](../RELEASE.json). Keep public history through 0766.
+Stop jobs, polling, replay, agents, decisions and writes. Pause scope all,
+verify state, reconcile every outstanding receipt and defer on uncertainty.
+Preserve the backup, bookmark, stores, bindings, keys, grants, revocations,
+queues, histories and ledgers. Keep v0.1.38 read-only and Pause in force
+through return to v0.1.39. Recheck scope, Stop, authority, destinations and
+receipts before authorized resume. Never replay effects to rebuild state.
+
 ## Check watch authority in v0.1.38
 
 Keep public migrations through 0766. This update adds no migration. Never

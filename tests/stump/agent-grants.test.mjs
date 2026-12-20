@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import { APP_PASSWORD, testNetwork } from '../../scripts/stump/test-network.mjs'
 import { setTimeout as wait } from 'node:timers/promises'
 import { claimKeys } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
@@ -265,4 +266,114 @@ test('a saved Business destination follows signed sequence, expiry, consent and 
   assert.equal((await app.mcp(replacement, tool, renew)).status, 401)
   await status('stale', 'business_stop')
   assert.equal(feed.state.webhooks.length, 0)
+})
+
+test('campaign continuations recheck Business authority, keep measurements live and survive a read-only recovery drill', async t => {
+  const net = testNetwork(), origin = 'https://stats.example.test', from = '2026-12-01', to = '2026-12-08'
+  let goal = 0, reads = 0
+  const { app, context, token, adopt, sync, settings } = await paired(t, request => {
+    const url = new URL(request.url)
+    if (url.origin !== origin) return net.handle(request)
+    reads++
+    assert.equal(url.pathname, '/api/v1/stats')
+    const filters = url.searchParams.getAll('filter')
+    assert.match(filters[0], /^utm_content:is:[a-z]{16}$/)
+    if (filters.length === 2) {
+      assert.equal(filters[1], 'goal:is:signup')
+      if (goal === null) return new Response(null, { status: 503 })
+    }
+    return Response.json({ site_id: 'calendar', from, to, time_zone: 'UTC', imported: false, filters,
+      results: { visits: filters.length === 2 ? goal : 2 } })
+  })
+  const policy = autonomousPolicy()
+  await adopt(policy)
+  const person = async (name, args) => {
+    const response = await app.action('owner', name, args)
+    assert.equal(response.status, 200, response.body.code)
+    return response.body.result
+  }
+  const connect = args => person('stump.accounts.connect', args)
+  const { connection_id } = await connect({ action: 'start', network: 'bluesky', owner: 'company', handle: net.company.handle })
+  const { account: { id: account_id } } = await connect({ action: 'complete', connection_id, app_password: APP_PASSWORD })
+  await person('stump.links.manage', { action: 'set_rules', own_domains: ['fern.example'], mediums: { published: 'social', handoff: 'community' } })
+  const campaign = 'calendar', tags = []
+  for (const title of ['Dates', 'Notes', 'Export']) {
+    let item = await person('stump.drafts.write', { action: 'create', format: 'post', campaign, account_id, text: title + ' https://fern.example/' + title })
+    tags.push(item.utm_content)
+    if (title === 'Notes') {
+      const destination = 'https://fern.example/notes?utm_source=bluesky&utm_medium=social&utm_content=' + item.utm_content
+      const { short_url, code } = await person('stump.links.manage', { action: 'shorten', destination })
+      item = await person('stump.drafts.revise', { action: 'save', item_id: item.id, expected_revision: item.revision, text: title + ' ' + short_url })
+      await person('stump.links.manage', { action: 'change_destination', short_code: code, destination: destination.replace('/notes?', '/updated?') })
+    }
+    const sent = await person('stump.items.schedule', { action: 'publish', item_id: item.id, account_id, expected_revision: item.revision })
+    assert.equal(sent.outcome, 'posted')
+  }
+  await person('stump.stack.connect', { action: 'connect', seed: 'vane', origin, site_id: 'calendar',
+    secret: crypto.randomUUID(), stats_key: crypto.randomUUID(), signup_goal: 'signup' })
+  const tool = 'stump.results.read', query = { action: 'campaign', account_id, campaign, vane_from: from, vane_to: to, limit: 1 }
+  const bearer = await token('stump:results')
+  assert.deepEqual(await names(app, bearer), [tool])
+  const page = async (args, reader = bearer) => {
+    const answer = await app.mcp(reader, tool, args)
+    assert.equal(answer.error, null, answer.error?.code)
+    return answer.result.structuredContent
+  }
+  const next = result => ({ ...query, offset: result.next_offset, continuation: result.next_continuation })
+  const first = await page(query)
+  assert.match(first.next_continuation, /^[a-f0-9]{64}$/)
+  assert.equal(first.totals.signup_goal_visits, 0)
+  goal = null
+  const second = await page(next(first))
+  assert.deepEqual([second.measurement.status, second.coverage.signup_goal_tags, second.totals.visits, second.totals.signup_goal_visits],
+    ['partial', 0, 2, null])
+  goal = 1
+  const last = await page(next(second))
+  assert.deepEqual([last.next_offset, last.next_continuation, last.totals.signup_goal_visits], [null, null, 1])
+  const pages = [first, second, last]
+  assert.deepEqual(pages.map(p => p.items[0].utm_content), tags.sort())
+  assert.ok(pages.every(p => p.selection_id === first.selection_id))
+  const repeated = await page(query)
+  assert.deepEqual([repeated.selection_id, repeated.totals.signup_goal_visits], [first.selection_id, 1])
+  assert.equal(reads, 8)
+
+  const replacement = await token('stump:results', { consent: 'replacement' })
+  assert.equal((await app.mcp(replacement, tool, next(first))).error.code, 'invalid_arguments')
+  assert.equal((await app.mcp(await token('stump:ideas'), tool, next(first))).status, 403)
+  await adopt(policy, { paused: true })
+  assert.equal((await app.mcp(bearer, tool, next(first))).error.code, 'agents_paused')
+  await adopt(policy, { revoked: { agents: [], consents: [context.consent] } })
+  assert.equal((await app.mcp(bearer, tool, next(first))).status, 401)
+  assert.equal(reads, 8)
+  const fresh = await page(query, replacement)
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+  assert.equal((await app.mcp(replacement, tool, next(fresh))).status, 401)
+  assert.equal(reads, 10)
+
+  await person('stump.calendar.pause', { action: 'pause', scope: 'all' })
+  const paused = async () => assert.deepEqual((await person('stump.calendar.pause', { action: 'state' })).paused.map(row => row.scope), ['all'])
+  const retained = async () => Promise.all(['stump_items', 'stump_ledger', 'stump_ledger_versions', 'stump_short_link_versions']
+    .map(async table => (await app.db.prepare(`SELECT * FROM ${table} ORDER BY rowid`).all()).results))
+  const snapshot = await retained()
+  assert.equal(snapshot[3].length, 2)
+  const before = await person(tool, query)
+  const legacy = await person(tool, { ...query, offset: 1 })
+  if (process.env.STUMP_V38) {
+    await app.restart(process.env.STUMP_V38)
+    await paused()
+    const old = await person(tool, query)
+    assert.equal(Object.hasOwn(old, 'selection_id'), false)
+    assert.deepEqual(old.items, before.items)
+    assert.deepEqual((await person(tool, { ...query, offset: old.next_offset })).items, legacy.items)
+    assert.equal((await app.action('owner', tool, next(before))).body.code, 'invalid_arguments')
+    assert.deepEqual(await retained(), snapshot)
+  }
+  await app.restart()
+  await paused()
+  assert.deepEqual(await retained(), snapshot)
+  assert.equal((await app.mcp(replacement, tool, next(fresh))).status, 401)
+  const returned = await person(tool, query)
+  assert.equal(returned.selection_id, before.selection_id)
+  assert.deepEqual((await person(tool, next(returned))).items, legacy.items)
+  assert.equal(net.records.size, 3)
 })

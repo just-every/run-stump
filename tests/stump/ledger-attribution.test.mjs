@@ -143,10 +143,30 @@ test('approved creatives retain public labels and a pasted short link has one re
   const original = await publish(edited, edited.text)
   const csv = await act('ledger.search', { action: 'export_csv', q: b.utm_content })
   assert.ok(csv.csv.includes(',' + b.utm_content + ',published,posted,network,'))
+  const query = { action: 'campaign', campaign, limit: 1 }
+  const next = page => ({ offset: page.next_offset, continuation: page.next_continuation })
+  const firstWeek = { ...query, period: 'week', date: '2026-12-13' }
+  const before = await person('results.read', firstWeek)
+  const entire = await person('results.read', query)
+  async function stale(args, role = 'owner') {
+    const { status, body } = await app.action(role, 'stump.results.read', args)
+    assert.equal(status, 400)
+    assert.deepEqual([body.code, body.field, body.result], ['invalid_arguments', 'continuation', undefined])
+    assert.match(body.reason, /restart/)
+  }
+  await stale({ ...firstWeek, ...next(before), date: '2026-12-12' })
+  await stale({ ...firstWeek, ...next(before), period: 'month' })
   clock += 120_000
   const repeat = await draft('How to transfer your entire archive into another planner. ' + short_url, writer.id)
   assert.equal(new Set([a, b, repeat].map(item => item.utm_content)).size, 3)
   const later = await publish(repeat, repeat.text)
+  await stale({ ...query, ...next(entire) })
+  // No selected post or group changed in the first week, but another
+  // week's publication now shares the label.
+  await stale({ ...firstWeek, ...next(before) })
+  const reused = await person('results.read', firstWeek)
+  await person('links.manage', { action: 'change_destination', short_code: code, destination: destination.replace('/b?', '/updated?') })
+  await stale({ ...firstWeek, ...next(reused) })
   // The only visitor follows the repeat. Afterwards the destination and the ledger copy change.
   const visit = await app.request('visitor', new URL(later.text.split(' ').at(-1)).pathname, { headers: { 'user-agent': 'Mozilla/5.0' } })
   visited = new URL(visit.headers.get('location')).searchParams.get('utm_content')
@@ -178,4 +198,17 @@ test('approved creatives retain public labels and a pasted short link has one re
     assert.deepEqual([traffic.status, traffic.shared, traffic.visits, traffic.clicks], ['ambiguous', true, null, null])
   }
   assert.deepEqual(reads, ['utm_content:is:' + a.utm_content])
+  const start = await person('results.read', { ...all, limit: 1 })
+  const follow = { ...all, limit: 1, ...next(start) }
+  const count = reads.length
+  for (const changed of [{ campaign: 'other' }, { account_id }, { limit: 2 }, { offset: 0 }, { offset: 2 },
+    { vane_from: '2026-12-13' }, { vane_to: '2026-12-22' }, { continuation: '0'.repeat(64) }, next(first)]) {
+    await stale({ ...follow, ...changed })
+  }
+  await stale(follow, 'poster')
+  assert.equal(reads.length, count)
+  const end = await person('results.read', follow)
+  assert.deepEqual([end.selection_id, end.next_continuation, end.next_offset], [start.selection_id, null, null])
+  assert.deepEqual([...start.items, ...end.items], groups)
+  assert.equal((await app.action('owner', 'stump.results.read', { ...follow, continuation: '' })).body.code, 'invalid_arguments')
 })

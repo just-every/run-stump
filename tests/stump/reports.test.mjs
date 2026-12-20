@@ -256,6 +256,24 @@ test('a manager compares campaign posts and linked replies through MCP, counting
   assert.equal(west.totals.visits, 14)
   assert.equal(west.totals.clicks, null)
 
+  // A hidden, unrelated post cannot disturb a comparison. Reusing a
+  // visible label elsewhere must invalidate even an unchanged page count.
+  const selected = { ...alpha, account_id: 'west', limit: 1 }
+  const start = (await site.action('owner', tool, selected)).body.result
+  const follow = { ...selected, offset: start.next_offset, continuation: start.next_continuation }
+  await addEntry('outside', 'independent', 'Other', 'east', at)
+  assert.equal((await site.action('owner', tool, follow)).body.result.selection_id, start.selection_id)
+  await addEntry('reuse', 'borrowed', 'Other', 'east', at, 'post', link('answer'))
+  reads.length = 0
+  const stale = await site.action('owner', tool, follow)
+  assert.deepEqual([stale.body.code, stale.body.field], ['invalid_arguments', 'continuation'])
+  assert.equal(reads.length, 0)
+  const narrowed = await compare({ account_id: 'west' })
+  const withheld = narrowed.items.find(item => item.utm_content === 'answer')
+  assert.deepEqual([withheld.status, withheld.visits, withheld.signup_goal_visits, withheld.clicks], ['ambiguous', null, null, null])
+  assert.ok(!JSON.stringify(narrowed).includes('net-reuse'))
+  assert.ok(!reads.some(filters => filters.includes('utm_content:is:answer')))
+
   // Moving one ledger entry cannot make both campaigns claim the shared tag.
   await manager('stump.ledger.correct', { action: 'correct', entry_id: 'c', note: 'Correct campaign', campaign: 'Beta' })
   reads.length = 0
@@ -398,4 +416,28 @@ test('a manager revisits Vane site dates independently of the UTC posting week a
   assert.deepEqual([noGoal.totals.visits, noGoal.totals.signup_goal_visits, noGoal.coverage.signup_goal_tags], [6, null, 0])
   assert.equal(reads.length, 1)
   assert.ok(!reads[0].includes('goal'))
+})
+
+test('the campaign comparison bound never certifies a truncated selection or removes offset access', async t => {
+  const instance = await stump()
+  t.after(() => instance.stop())
+  const reader = await instance.owner()
+  const query = { action: 'campaign', campaign: 'Long run', limit: 1 }
+  const insert = async (start, end) => instance.db.prepare(`WITH RECURSIVE numbers(n) AS (
+    SELECT ? UNION ALL SELECT n+1 FROM numbers WHERE n<?)
+    INSERT INTO stump_ledger (id, person_id, by_label, campaign, route, state, posted_at, created_at, updated_at)
+    SELECT printf('entry-%04d', n), ?, 'Writer', ?, 'published', 'posted', n, n, n FROM numbers`)
+    .bind(start, end, reader.id, query.campaign).run()
+  const call = args => instance.action('owner', tool, { ...query, ...args })
+  await insert(1, 1024)
+  const first = (await call({})).body.result
+  assert.match(first.next_continuation, /^[a-f0-9]{64}$/)
+  assert.equal(first.coverage.total_entries, 1024)
+  await insert(1025, 1025)
+  const stale = await call({ offset: first.next_offset, continuation: first.next_continuation })
+  assert.deepEqual([stale.body.code, stale.body.field], ['invalid_arguments', 'continuation'])
+  const over = (await call({})).body.result
+  assert.deepEqual([over.selection_id, over.next_continuation, over.next_offset], [null, null, 1])
+  const last = (await call({ offset: 1024 })).body.result
+  assert.deepEqual([last.items[0].sources[0].entry_id, last.next_offset, last.coverage.total_entries], ['entry-1025', null, 1025])
 })

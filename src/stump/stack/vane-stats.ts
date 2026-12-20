@@ -1,6 +1,6 @@
 import type { StumpEnv } from '../env.ts'
 import { stumpFetch } from '../net/fetch.ts'
-import { readConnection, statsKeyOf } from './connections.ts'
+import { readConnection, statsKeyOf, type ConnectionRow } from './connections.ts'
 
 export interface VaneRange { from: string; to: string }
 export interface VaneWindow extends VaneRange { time_zone: string }
@@ -19,8 +19,8 @@ export function sameWindow(a: VaneWindow, b: VaneWindow) {
  * A goal filter further narrows them to visits that reached the named goal.
  * Share the connection and key within a read, never the measurement.
  * Never pass the service's response, errors or credentials through to a reader. */
-export async function vaneVisitReader(env: StumpEnv, range: VaneRange | null = null) {
-  const connection = await readConnection(env.DB, 'vane')
+export async function vaneVisitReader(env: StumpEnv, range: VaneRange | null = null, selected?: ConnectionRow | null) {
+  const connection = selected === undefined ? await readConnection(env.DB, 'vane') : selected
   const missing = { window: null, visits: null, signups: null, revenue: null }
   if (connection?.state !== 'connected' || !connection.stats_key_sealed) {
     return async () => ({ ...missing, status: 'needs_stats_key', message: 'Connect Vane Stats to see visits and configure a signup goal to measure visits reaching it.' })

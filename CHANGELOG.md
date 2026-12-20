@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.39 — 2026-12-20
+
+Managers can check campaign pages for changed posts, shared tags and short links. In stump.results.read with action campaign, follow next_offset and next_continuation together. If the check fails, discard the pages and start again. Vane can report late goals even when the selection stays the same.
+
+Use the same reader, filters, dates and page size. Above 1,024 source memberships, narrow the selection. Offset-only calls remain unchecked. See [manager calls and limits](docs/agents.md#check-a-comparison-across-pages).
+
+No migration. Keep public history through 0766. Follow OPERATIONS.md and docs/adapt-stump.md for supported recovery. Keep v0.1.38 read-only and global Pause and job suspension in force through return to v0.1.39 on the same stores. Preserve bindings, histories, ledgers, queues and revocations. Verify receipts and authority before resuming. Discard comparisons across version changes. v0.1.38 omits selection_id and rejects continuation.
+
 ## 0.1.38 — 2026-12-20
 
 Listening, the signed-in API and MCP now show which Slack or signed webhook destination needs confirmation. Saving an equivalent local policy keeps the revision and preserves current destinations. Changing the policy and then changing it back still requires fresh confirmation for affected agent destinations. A pause alone needs no address change. For inherited or stale destinations, an authorized owner or admin can re-enter the approved address in Edit watch for future findings. A new secret alone cannot confirm an address. Findings still arrive while a channel is off. No catch-up or retry moves to the new address.

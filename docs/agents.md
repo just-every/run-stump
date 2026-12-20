@@ -93,7 +93,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
 | `stump.ledger.search` | `search`, `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
-| `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit and offset) |
+| `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content), `shorten` (destination), `short_links` (optional offset), `change_destination` (short_code, destination), `short_link_history` (short_code, optional before_revision) |
 | `stump.press.contacts` | `create` (kind, name), `get` (contact_id), `list` |
@@ -320,22 +320,35 @@ Use `stump.results.read` with the exact ledger campaign. These two calls measure
 - Inspect `items[].sources` for the account, format, URL and ledger `entry_id`. Open that ID with `stump.ledger.search` and `action=get`. Only sources marked `tagged` contributed evidence. An inbox reply without its own campaign can qualify through a unique, visible company post on the same account. Its `parent_entry_id` explains the link. The activity report still groups by the ledger’s explicit campaign.
 - A shared tag has one measurement for all its sources. Leave its split by post or account unknown. A tag shared outside the selection is marked `ambiguous` and withheld. Check each group’s `status` and `message` for gaps. Stump short-link clicks and preview hits are separate lifetime counts, independent of the Vane dates. Check `partial_clicks` for incomplete revision history.
 
-### Join confirmed net with a separate analytics reader
+### Check a comparison across pages
 
-Read every page with the same campaign and site dates. For example, use the helper above, a new run identifier for each observation and a different step for each page.
+Use the same authenticated reader throughout. With the MCP `call` helper above, choose a fresh `run` for each comparison. The signed-in API accepts the same arguments at `POST /app/api/actions/stump.results.read` and returns the page in `result`.
 
 ```js
+const query = { action: 'campaign', campaign: 'calendar', limit: 2,
+  vane_from: '2026-12-14', vane_to: '2026-12-21' }
 const pages = []
-let offset = 0
-do {
-  const page = await call('results.read', 'calendar-' + offset, {
-    action: 'campaign', campaign: 'calendar', vane_from: '2026-12-14',
-    vane_to: '2026-12-21', limit: 12, offset
-  })
+let page = await call('results.read', 'calendar-0', query)
+if (!page.selection_id) throw new Error('Check Worker version or narrow the selection')
+for (;;) {
   pages.push(page)
-  offset = page.next_offset
-} while (offset !== null)
+  if (page.next_offset === null) break
+  const { next_offset: offset, next_continuation: continuation } = page
+  if (!continuation) throw new Error('Discard comparison')
+  page = await call('results.read', 'calendar-' + offset, { ...query, offset, continuation })
+  if (page.offset !== offset || page.selection_id !== pages[0].selection_id)
+    throw new Error('Discard comparison')
+}
 ```
+
+- Copy the returned pair exactly once per step. Replace a retried page at the same offset. Keep the door, person, agent, consent, account, campaign, posting period and date, Vane dates and limit fixed. Set an explicit posting date to avoid rolling into a new UTC period. Each call checks live authority.
+- The opaque `selection_id` covers ordered groups and sources, parent links, ambiguity, recorded redirect revisions and visible counts, and Vane site and goal settings. A new publication, label reuse elsewhere or click can invalidate the comparison. On `invalid_arguments` for `continuation`, discard **all** pages and start at zero without a continuation. On lost authority stop. If changes persist, abandon the comparison or narrow the account or posting interval.
+- v0.1.38 omits `selection_id` and rejects `continuation`. A null ID on the first page means the selection exceeds 1,024 source memberships across groups. A post in two groups uses two places. Reducing page size cannot fix this. Offset-only reads still work without a continuity guarantee. Never silently downgrade.
+- Vane is read again on every page. A goal can arrive late even with the same ID. Keep each `read_at` and coverage, then repeat the whole run for the same fixed dates to check delayed evidence. Keep observations separate. If windows or zones differ, or necessary coverage is missing, leave the comparison unresolved. Visits and goals cannot establish lift, revenue or unique people.
+
+### Join confirmed net with a separate analytics reader
+
+Complete the checked read above before joining.
 
 - Check the configured site with its owner. Require the same site, time zone, start and exclusive end on every measurement. The example covers seven site days. Confirm imports are excluded and check retention, missing dates, partial coverage and any filters on both sides. A UTC posting week does not set the analytics window.
 - Use `items[].utm_content` and the verified `sources[].entry_id` values. Stump checks network read-back and every recorded revision of a published short code across campaigns and accounts. Corrections cannot add link evidence. A post with several known tags can appear in several groups. Deduplicate entry IDs for post counts and labels for measurements. Restart pagination if the source set changes.
