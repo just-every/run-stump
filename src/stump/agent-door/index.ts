@@ -3,12 +3,13 @@ import { createAgentDoor, operatorAuthPeople, type PeopleAdapter, type Person, t
 import { queueCursor } from '../../modules/agent-door/queue.ts'
 import { versions } from '../../modules/agent-door/wire.ts'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
-import { doorTool } from '../actions/runner.ts'
+import { doorTool, mayUse } from '../actions/runner.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { refuse } from '../actions/refusals.ts'
 import { imageFile } from '../drafting/media.ts'
 import { stumpAnswers } from './answers.ts'
 import type { StumpEnv } from '../env.ts'
+import { isRole } from '../people/roles.ts'
 import { readPerson, resolvePerson } from '../people/store.ts'
 import { stumpTools } from '../tools/index.ts'
 import { authenticateCredential, currentScopes, SPECIALIST } from './credentials.ts'
@@ -17,6 +18,7 @@ import { seal, unseal } from '../accounts/seal.ts'
 import { docsUrl } from '../docs.ts'
 
 export const capabilities = ['tools', 'policy', 'pause', 'audit', 'idempotency'] as const
+const nativeTools = new Map(stumpTools.map(tool => [tool.name, tool]))
 export const toolScopes = () => [...new Set(stumpTools.map(tool => tool.scope))].sort()
 
 /** The Business trust this installation is paired with, or null when its agent policy is local. */
@@ -76,6 +78,14 @@ export function stumpAgentDoor(original: StumpEnv) {
     answers: stumpAnswers,
     tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
     people: stumpPeople(env),
+    // stumpPeople already resolved the live native role. Base owns scopes and built-ins.
+    filterTools({ person }, names) {
+      const role = person.role
+      return names.filter(name => {
+        const tool = nativeTools.get(name)
+        return !tool || (isRole(role) && mayUse(tool, role, 'mcp'))
+      })
+    },
     localCredentials: request => authenticateCredential(env.DB, request, toolScopes()),
     currentScopes: principal => currentScopes(env.DB, principal),
     // A key, password or webhook an agent's held call carries waits sealed under the installation key.

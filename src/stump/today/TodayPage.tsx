@@ -5,7 +5,7 @@ import type { ItemRecord } from '../drafting/records.ts'
 import type { Account } from '../drafting/view.ts'
 import type { Handoff } from '../handoffs/ui/words.ts'
 import { CONTRIBUTORS, EDITORS, READERS, type Role } from '../people/roles.ts'
-import { actionName, approvals, principal, toolTitles } from '../agent-door/ui/policy.ts'
+import { actionName, approvals, principal, reviews, toolTitles } from '../agent-door/ui/policy.ts'
 import { me, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Chip, Empty, PanelTitle, Parts, useLoaded } from '../ui/kit.tsx'
@@ -21,7 +21,7 @@ const page = <T,>(tool: string, args: Record<string, unknown>) => runAction<{ it
 async function loadWork() {
   const who = await me()
   const reader = READERS.includes(who.person.role as Role)
-  const [queue, held, drafts, scheduled, paused, accounts, venues, products, asks, titles] = await Promise.all([
+  const [queue, held, drafts, scheduled, paused, accounts, venues, products, asks, marks, titles] = await Promise.all([
     page<Handoff>('stump.handoffs.manage', { action: 'queue' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'held' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'draft' }),
@@ -31,12 +31,12 @@ async function loadWork() {
     reader ? page<{ id: string; name: string }>('stump.venues.manage', { action: 'list' }) : null,
     page<{ id: string; name: string }>('stump.brand.manage', { action: 'product_list' }),
     // Agent calls that wait for a decision hold work as much as a flagged draft does (Base's approvals door, as Settings · Agents reads it).
-    approvals(),
+    approvals(), reviews(''),
     toolTitles(),
   ])
   const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
   return {
-    waiting, olderApprovals: asks.next,
+    waiting, olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
     who, queue: queue.items, items: [...held.items, ...drafts.items, ...scheduled.items, ...paused.items],
     accounts: new Map(accounts.items.map(account => [account.id, account])),
     venues: new Map((venues?.items ?? []).map(venue => [venue.id, venue.name])),
@@ -142,7 +142,7 @@ export function TodayPage() {
   const shownHeld = held ? allHeld ? held : held.slice(0, heldLimit) : []
   // Everything has answered once before the panels show, so a quiet day opens on its empty state and never flashes four empty panels.
   const ready = !!day && !!work.data && (!reader || findings.data !== null || !!findings.error) && (week.data !== null || !!week.error)
-  const quiet = ready && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !out?.length && !findings.data?.items.length
+  const quiet = ready && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !findings.data?.items.length
   // This week shows once the ledger has something to count.
   const counted = !!week.data && (week.data.posted > 0 || week.data.handed > 0)
 
@@ -185,7 +185,11 @@ export function TodayPage() {
               </ul> : null}
               {held && held.length > heldLimit ? <button type="button" className="st-today-all" aria-expanded={allHeld} onClick={() => setAllHeld(!allHeld)}>
                 {allHeld ? 'Show fewer' : `And ${held.length - shownHeld.length} more held`}</button> : null}
-              {work.data?.olderApprovals ? <a className="st-button small" href={`/app/settings/agents?approvalsAfter=${work.data.olderApprovals}`}>Older approvals</a> : null}
+              {work.data && (work.data.olderApprovals || work.data.olderReviews || work.data.hasReviews) ? <div className="st-actions">
+                {work.data.olderApprovals ? <a className="st-button small" href={`/app/settings/agents?approvalsAfter=${work.data.olderApprovals}`}>Older approvals</a> : null}
+                {work.data.hasReviews ? <a className="st-button small" href="/app/settings/agents">Open reviews</a> : null}
+                {work.data.olderReviews ? <a className="st-button small" href={`/app/settings/agents?reviewsAfter=${work.data.olderReviews}`}>Older reviews</a> : null}
+              </div> : null}
             </section>
 
             {reader ? <section className="st-panel" aria-labelledby="today-worth">

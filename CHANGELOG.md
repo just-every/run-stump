@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.36 — 2026-12-20
+
+Reviewers can follow approvals and reviews from Today to Settings → Agents. Each queue keeps its place while you browse the other. Follow the next Link on each signed-in API even when the page is empty. Open the exact request before deciding.
+
+MCP discovery checks the sponsor’s current Stump role as well as the credential’s scopes and answered policy classes. Refresh the list after changes. Shared tools can still refuse individual actions. Expired Business tokens cannot call. An eligible hold can still be decided independently before its deadline. Reject unwanted requests or withdraw the relevant consent.
+
+Before hosted upgrade and every mutation, retry or restore, use command -v rer and rer --version in the actual job to verify a released launcher qualified for secret inheritance is first on PATH. No new migration. Keep public migrations through 0766. Before upgrading or reversing, stop agent and approval traffic and scheduled jobs and other writers. As an editor, call stump.calendar.pause with action pause and scope all, then confirm all in state. Let in-flight work settle. Match Buffer removals, queue IDs, approvals, operation keys, ledger entries and network receipts including each thread URI, CID, text and parent. Use read-only evidence while paused. Pause blocks Bluesky resolution in Stump. Leave unresolved work stopped and defer reversal if any attempt is unaccounted for. Record the serving Worker and bindings and save a private backup and D1 bookmark. Move to v0.1.36 with pnpm install --frozen-lockfile and rer deploy using the same environment and private settings. For supported recovery to v0.1.35 follow RELEASE.json and OPERATIONS.md. Preserve stores, bindings, keys, grants, withdrawals, revocations, retirement enforcement, queues, dated bodies, media, cursors, histories, approvals and all migration and audit ledgers. Keep agents, decisions and publishing stopped on the older Worker. It can list tools outside the sponsor’s role and miss older decisions. Retain both cursor positions for the forward version. Fix forward before resuming. Recheck authority, destinations, pending revisions and receipts. Never replay effects. Follow the hosted recovery requirements in OPERATIONS.md and RELEASE.json.
+
 ## 0.1.35 — 2026-12-20
 
 In Settings → Import, the owner can record removal from Buffer and withdraw clearance before release. The signed-in action also accepts authorized editors. Authorized agents can release those exact posts under company policy or cancel the unsent remainder of a reconciled Bluesky thread. Posted parts and creative labels stay in history. Agents can page through drafts and inbox replies and cannot sign off their own revisions.

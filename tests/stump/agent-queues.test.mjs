@@ -89,6 +89,12 @@ test('older agent decisions survive two invisible windows in Settings and the pe
   await page.goto(app.origin + '/app')
   await expect(link('Older approvals')).toHaveAttribute('href', '/app/settings/agents?approvalsAfter=203')
   await expect(page.getByText(/Nothing is held/)).toHaveCount(0)
+  for (const [queue, after] of [['reviews', 202], ['approvals', 203]]) {
+    await link('Older ' + queue).click()
+    await expect(page).toHaveURL(app.origin + '/app/settings/agents?' + queue + 'After=' + after)
+    await expect(waiting.getByRole('link', { name: 'Newest ' + queue })).toBeVisible()
+    await page.goBack()
+  }
   await page.goto(app.origin + '/agents')
   await expect(link('Older approvals')).toBeVisible()
   await expect(link('Older reviews')).toBeVisible()

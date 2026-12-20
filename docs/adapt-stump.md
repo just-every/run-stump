@@ -179,39 +179,35 @@ reconstruct the ledger.
 Follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery) and
 [the release requirements](../RELEASE.json) for hosted installations.
 
-## Update the agent queues
+## Update the agent queues and MCP discovery
 
-Checked locally on 2026-12-20 at 10:18 UTC. This unreleased change starts
-at Stump `c14f80b510bee2fac6c83885dae540e2cffdcc7b`. A comparison from
-v0.1.33 also includes creative labels, Buffer clearance and partial thread
-cancellation. Keep those changes and their data when undoing pagination.
+Stump v0.1.36 uses the complete agent door from Base
+`3964f76b29405d0099b0c2f28637044201cf0b04` with the existing Stump
+adaptations. Keep scope checks (#964), queue pagination (#965) and
+discovery (#967) together. Keep the copy record and edition lock current.
+The CLI pin, dependencies and public migrations stay unchanged.
 
-The recorded agent door moves from Base `95f0b7ac` to
-`270c0a32603162ce6a0ac1c945230a0d3fe2e419`. Take #965's `queue.ts`,
-`approvals.ts`, `reviews.ts` and `pages.ts` together with #964's
-`transport.ts`, `principal.ts` and `pipeline.ts`. Keep Stump's sealed
-arguments, native input checks, read handling and visibility filters.
-The CLI pin stays at 0.2.223. There are no new dependencies, grants, policy
-defaults or migrations. Discovery now filters by scope. Any separate native
-`currentScopes` adapter belongs in the Stump door configuration. When
-integrating it, retain this copy revision and reconcile the shared pipeline,
-copy record, discovery assertions and edition lock.
+In `src/stump/agent-door/index.ts`, keep both callbacks. `currentScopes`
+checks the local client and sponsor or retains the Business bearer’s scopes.
+`filterTools` narrows the list using the live Stump role and the roles for
+each agent action. Preserve native checks at call, approval and effect.
+Shared tools may still have restricted actions. Stump disables subscriptions.
 
-After building, run `node --test tests/stump/agent-queues.test.mjs` with
-Chromium available. The journey uses disposable local storage. Previously
-400 newer rows for other people hid both Older links, only reviews returned
-a continuation, and the dashboard redirect lost both cursors. Expect two
-empty windows in each queue, then exactly the authorized work. Check the
-[decision steps](./agents.md#find-an-older-decision) after a Worker restart,
-including a changed policy and Business Stop. Each read uses current data.
-Restart from Newest to see arrivals or newly visible work above a cursor.
+After building, run `node --test tests/stump/agent-*.test.mjs` with
+Chromium available. Check both [queues](./agents.md#find-an-older-decision)
+through empty pages and restart. Try a demoted sponsor with both credentials.
+A held idea write refused after demotion can return `execution_failed`.
+Check stored results before retrying. The Bluesky journey verifies a lost
+acknowledgement before discarding the unsent part under standard and live
+policy. Preserve the posted prefix, creative label and original history.
 
-For local undo, stop the Worker and preserve a backup. Return the door,
-Stump routes and readers, copy record and source lock together to the
-pre-change revision. Remove both dashboard cursors and restart with the
-same storage. Expect the previous page limits and broader tool listings.
-Keep the migration ledger, grants and revocations, audit, review marks,
-pending decisions, drafts, clearance records and cancellations. Check the
-saved states before resuming. Undoing the code cannot reverse a completed
-decision. Do not replay effects. For hosted installations follow
-[hosted recovery](../OPERATIONS.md#hosted-worker-recovery).
+To rehearse reversal, stop jobs and agent and approval traffic, pause
+publishing globally and reconcile in-flight work. Back up the installation
+and open v0.1.35 on the same disposable storage with writes stopped. Keep
+both cursor positions for the forward version. The old reader can miss
+older decisions and advertise tools outside the sponsor’s role. Compare
+grants, withdrawals, retirement enforcement, reviews, approvals, queued
+work, original bodies, clearance, cancellation and ledger records. Fix
+forward before resuming. Never replay effects. Follow the
+[hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
+and [release requirements](../RELEASE.json) for hosted installations.

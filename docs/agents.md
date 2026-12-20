@@ -44,7 +44,11 @@ curl -s http://127.0.0.1:8787/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stump.team.manage","arguments":{"action":"list","idempotency_key":"by-hand-1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
 ```
 
-The answer's `structuredContent` holds the team, and `_meta` the policy's decision for the call. Each request stands alone. Send `tools/list` with `Mcp-Method: tools/list` and no `Mcp-Name` to see the tools in the current credential's scopes whose policy classes are answered. Repeat discovery when the credential or policy changes. A direct call outside the grant returns 403 `insufficient_scope`. A listed action still requires the sponsor's role, access to the record and a policy decision. Pausing agents hides all tools. Pausing publishing alone still lets agents work on drafts.
+The answer's `structuredContent` holds the team, and `_meta` holds the policy decision. Each request needs its own headers. For `tools/list`, use `Mcp-Method: tools/list` and omit `Mcp-Name`. Stump checks the credential’s effective scopes, answered policy classes and the sponsor’s current Stump role. Request a fresh list after a role, policy or credential change. Stump advertises `listChanged: false` and does not offer subscriptions.
+
+A tool appears if at least one agent action is available to that role within those scopes and policy answers. Its schema describes all its agent actions. For example, a viewer can list drafts with `stump.drafts.revise` and read the calendar with `stump.calendar.plan`. They cannot discard drafts or release imports. They can list inbox items, but only the owner can read imported Hootsuite history. A contributor can use `stump.ideas.manage` and still be refused an edit to someone else’s idea.
+
+A direct call outside the credential’s scope returns HTTP 403 with `insufficient_scope`. A native role refusal returns `forbidden`. A broader scope cannot supply a missing role. Even a listed action can require approval, account access or evidence for the exact item. Check the result before continuing. Pausing agents hides all tools. Pausing publishing alone still lets agents work on drafts.
 
 ### Claude Code
 
@@ -83,6 +87,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
+| `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
@@ -336,7 +341,7 @@ The company's policy decides which classes of action an agent runs at once and w
 
 Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 900 seconds. Stump never renews it automatically. Stop on expiration, revocation or Pause. For another request, obtain fresh authorization from Business within the current consent and scopes. A narrower bearer limits requests made with it. Retire the wider bearer separately if it must stop working.
 
-The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. **Today → Held** shows pending approvals from the newest page and links to older approvals in Settings.
+The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. **Today → Held** shows pending approvals from the newest page and links to older approvals and reviews in Settings.
 
 If no AI provider is set, Stump immediately refuses agent calls that require one.
 
