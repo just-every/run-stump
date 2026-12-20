@@ -105,7 +105,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
       'mcp-protocol-version': '2026-07-28', 'mcp-method': name ? 'tools/call' : 'tools/list', ...(name ? { 'mcp-name': name } : {}), ...clockHeader() },
       body: JSON.stringify({ jsonrpc: '2.0', id: randomUUID(), method: name ? 'tools/call' : 'tools/list', params: { ...(name ? { name, arguments: { idempotency_key: randomUUID(), ...args } } : {}), _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }) })
     const body = await response.json().catch(() => null)
-    return { status: response.status, result: body?.result, error: body?.result?._meta?.['com.runeditrun/error'] ?? null }
+    return { status: response.status, result: body?.result, error: body?.result?._meta?.['com.runeditrun/error'] ?? body?.error?.data ?? null }
   }
   async function claimOwner() {
     if (!keys) return request('owner', '/auth/bootstrap', { method: 'POST', body: JSON.stringify({ token: setupToken, displayName: 'Synthetic Owner' }) })

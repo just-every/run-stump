@@ -17,7 +17,7 @@ export default async function prepare(context) {
   const id = randomUUID()
   const exercisesRecovery = ['autonomous', 'held'].includes(context.phase) || context.phase.startsWith('blocked:')
   return { values: {
-    ...(exercisesRecovery ? { uncertain_bsky: await prepareUncertain(context, sentence()) } : {}),
+    ...(exercisesRecovery ? await prepareUncertain(context, sentence(), [sentence(), sentence()]) : {}),
     invitee: `synthetic-stump-${id}@example.com`,
     campaign_slug: `synthetic-release-${id}`,
     venue_url: `https://synthetic-stump-${id}.example/forum`,

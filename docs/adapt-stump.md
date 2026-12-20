@@ -189,7 +189,7 @@ arguments, native input checks, read handling and visibility filters.
 The CLI pin stays at 0.2.223. There are no new dependencies, grants, policy
 defaults or migrations. Discovery now filters by scope. Any separate native
 `currentScopes` adapter belongs in the Stump door configuration. When
-integrating it, retain this copy revision and reconcile the shared pipeline,
+integrating it, retain the latest recorded door and reconcile the shared pipeline,
 copy record, discovery assertions and edition lock.
 
 After building, run `node --test tests/stump/agent-queues.test.mjs` with
@@ -210,3 +210,47 @@ pending decisions, drafts, clearance records and cancellations. Check the
 saved states before resuming. Undoing the code cannot reverse a completed
 decision. Do not replay effects. For hosted installations follow
 [hosted recovery](../OPERATIONS.md#hosted-worker-recovery).
+
+## Update MCP tool discovery
+
+Checked locally on 2026-12-20 at 10:40 UTC against Stump
+`d5c7b79719f6fc008b29e3ccb3342ca1187cc8a6`. Base #967
+(`3964f76b29405d0099b0c2f28637044201cf0b04`) keeps #964 scope checks,
+#965 queue pagination and the existing Stump adaptations. Refresh the
+recorded door together, including `tool-list.ts`, `index.ts`, `transport.ts`
+and `subscriptions.ts`. The CLI pin and database stay unchanged.
+
+In `src/stump/agent-door/index.ts`, `filterTools` uses the native role
+already resolved by `stumpPeople`. It tests the declared roles of agent
+actions and leaves eligible Base tools alone. It reads no records and
+writes nothing. The door still records request capacity. Keep call,
+approval and effect checks in place. The separate local credential
+`currentScopes` change touches this same file. Keep both options when
+integrating it and regenerate the edition lock. Local credentials here
+still receive the tool scopes on authentication. Test narrower grants
+with separately scoped Business bearers. Issuing one does not revoke an
+earlier bearer.
+
+After building, run `node --test tests/stump/agent-*.test.mjs` with
+Chromium available. On the parent, a viewer still saw draft writing,
+idea management and inbox replies. Expect those names to disappear for
+both credentials while draft and inbox reads remain. The held idea write
+after demotion ends refused with `execution_failed` during approval,
+while a direct call returns `forbidden`. Check the stored result before
+retrying. Stump declines subscriptions. In a door that offers them, the
+initial list and each poll use the same eligibility checks.
+
+The parent’s journey covered only a standard draft save. Keep the existing
+single-post recovery and verify the first record of a separate synthetic
+Bluesky thread. Cancelling its one unsent part with the verified
+`after_post` must compute both `standard` and `live` for the publishing
+queue. Keep the verified prefix through approval and replay.
+
+To reverse locally, stop the Worker, back up the installation and restore
+the parent door, copy record, Stump adapter and action runner with their
+matching manifest, fixtures and source lock. Restart on the retained
+storage. The broader list returns, while direct refusals and both queue
+cursors remain in force. Compare drafts, revoked credentials and pending
+approval evidence across the switch. Preserve audit, clearance, review
+and cancellation records. Never replay a decision or publication to undo
+discovery. For hosted recovery follow [the recovery procedure](../OPERATIONS.md#hosted-worker-recovery).

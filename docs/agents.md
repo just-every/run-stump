@@ -44,7 +44,11 @@ curl -s http://127.0.0.1:8787/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stump.team.manage","arguments":{"action":"list","idempotency_key":"by-hand-1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
 ```
 
-The answer's `structuredContent` holds the team, and `_meta` the policy's decision for the call. No session carries over between the two: each request stands alone with its headers. `tools/list`, sent the same way with `Mcp-Method: tools/list` and no `Mcp-Name`, lists exposed tools covered by your scopes and answered policy classes. A listed tool can still need approval or fail a live check of scope, sponsor role or policy.
+The answer's `structuredContent` holds the team, and `_meta` holds the policy decision. Each request needs its own headers. For `tools/list`, use `Mcp-Method: tools/list` and omit `Mcp-Name`. Stump checks the credential’s effective scopes, answered policy classes and the sponsor’s current Stump role. Request a fresh list after a role, policy or credential change. Stump advertises `listChanged: false` and does not offer subscriptions.
+
+A tool appears if at least one agent action is available to that role within those scopes and policy answers. Its schema describes all its agent actions. For example, a viewer can list drafts with `stump.drafts.revise` and read the calendar with `stump.calendar.plan`. They cannot discard drafts or release imports. They can list inbox items, but only the owner can read imported Hootsuite history. A contributor can use `stump.ideas.manage` and still be refused an edit to someone else’s idea.
+
+A direct call outside the credential’s scope returns HTTP 403 with `insufficient_scope`. A native role refusal returns `forbidden`. A broader scope cannot supply a missing role. Even a listed action can require approval, account access or evidence for the exact item. Check the result before continuing.
 
 ### Claude Code
 
@@ -83,6 +87,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
+| `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |

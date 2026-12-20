@@ -4,7 +4,7 @@ export const handles = 'https://bsky.social'
 const collection = 'app.bsky.feed.post'
 const records = new Map()
 
-export async function prepareUncertain({ origin, request, cookie, fixtures }, text) {
+export async function prepareUncertain({ origin, request, cookie, fixtures }, text, parts) {
   const entry = await request(origin + '/app/api/me', { headers: { cookie }, redirect: 'manual' })
   const setup = entry.status === 303 && new URL(entry.headers.get('location'), origin).pathname === '/setup'
   await entry.body?.cancel()
@@ -32,10 +32,16 @@ export async function prepareUncertain({ origin, request, cookie, fixtures }, te
   const link = await action('accounts.connect', { action: 'start', network: 'bluesky', owner: 'me', handle: identity.handle })
   if (link.needs !== 'app_password') throw Error('Synthetic account did not ask for its app credential')
   const { account } = await action('accounts.connect', { action: 'complete', connection_id: link.connection_id, app_password: identity.pass })
-  const item = await action('drafts.write', { action: 'create', format: 'post', account_id: account.id, text })
-  const sent = await action('items.schedule', { action: 'publish', item_id: item.id })
-  if (sent.outcome !== 'uncertain') throw Error('Synthetic Bluesky answer was not lost')
-  return item.id
+  async function loseAnswer(draft) {
+    const item = await action('drafts.write', { action: 'create', account_id: account.id, ...draft })
+    const sent = await action('items.schedule', { action: 'publish', item_id: item.id })
+    if (sent.outcome !== 'uncertain') throw Error('Synthetic Bluesky answer was not lost')
+    return item.id
+  }
+  return {
+    uncertain_bsky: await loseAnswer({ format: 'post', text }),
+    uncertain_thread: await loseAnswer({ format: 'thread', parts }),
+  }
 }
 
 export async function blueskyRecovery(request, identity) {

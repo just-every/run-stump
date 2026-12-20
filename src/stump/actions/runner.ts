@@ -56,8 +56,9 @@ function checkArguments(name: string, action: StumpAction, args: Args) {
 const widensOwn = (authority: { subject: string; widens: boolean } | null, ctx: ActionContext) =>
   !!authority?.widens && [ctx.person.id, ctx.person.email, ctx.agent?.id].some(id => id?.toLowerCase() === authority.subject.trim().toLowerCase())
 
-/** Whether the person's role runs at least one of the tool's actions. */
-const mayUse = (tool: StumpTool, role: ActionContext['person']['role']) => Object.values(tool.actions).some(action => action.roles.includes(role))
+/** A shared tool stays visible while at least one action is available through this door. */
+export const mayUse = (tool: StumpTool, role: ActionContext['person']['role'], door: 'person' | 'mcp' = 'person') =>
+  Object.values(tool.actions).some(action => (door === 'person' || !action.personOnly) && action.roles.includes(role))
 
 /**
  * The action a call names, after the checks every door applies in the same
