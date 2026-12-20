@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.37 — 2026-12-20
+
+Watches queue every new finding at or above the saved minimum once per configured Slack and signed webhook destination. Poll results count channel records created in alerts_queued and confirmed deliveries in alerts_sent. A poll attempts up to ten findings. Scheduled ticks drain up to twenty more channel records each. Backfill and earlier findings stay silent. Check unknown attempts against the receiver. Never retry them blindly.
+
+No new migration. Stop jobs and writers, pause publishing globally and verify the launcher, serving version, bindings, private backup and D1 bookmark as described in OPERATIONS.md. Reconcile each alert by event ID, channel, original finding and receiver receipt before changing versions. Preserve original settings, message bytes, attempt states and evidence. Defer reversal on any unknown outcome. For supported recovery to v0.1.36 follow RELEASE.json and OPERATIONS.md. Keep jobs, writes, agent traffic, decisions, polling and replay stopped on v0.1.36. It truncates new alerts and cannot enforce the new dispatch checks. Return to v0.1.37 on the retained stores and verify pending work, authority and receipts before resuming. Never regenerate deliveries from history. For earlier reversals keep both review and approval cursors. Older readers can miss decisions and advertise tools outside the sponsor’s role. Keep public 0766 separate from private preview migrations.
+
 ## 0.1.36 — 2026-12-20
 
 Reviewers can follow approvals and reviews from Today to Settings → Agents. Each queue keeps its place while you browse the other. Follow the next Link on each signed-in API even when the page is empty. Open the exact request before deciding.

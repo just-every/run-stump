@@ -16,13 +16,14 @@ export async function pollDueWatches(env: StumpEnv, now = Date.now()) {
     .bind(now, now, PER_TICK).all<{ id: string }>()).results
   const polled: string[] = []
   for (const { id } of due) {
-    if (!await claimLease(env.DB, id, now)) continue
+    const lease = await claimLease(env.DB, id, now)
+    if (!lease) continue
     try {
       const watch = await readWatch(env.DB, id)
-      if (watch) { await pollWatch(ctx, watch, { manual: false }); polled.push(id) }
+      if (watch?.lease_until === lease) { await pollWatch(ctx, watch, { manual: false }); polled.push(id) }
     } catch (error) {
       // One watch failing never stops the others; its lease lapses and it is polled again.
-      await env.DB.prepare('UPDATE stump_watches SET lease_until=NULL WHERE id=?').bind(id).run()
+      await env.DB.prepare('UPDATE stump_watches SET lease_until=NULL WHERE id=? AND lease_until=?').bind(id, lease).run()
       console.error(`watch ${id} poll failed`, error instanceof Error ? error.message : 'unknown')
     }
   }

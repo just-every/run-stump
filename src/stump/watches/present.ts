@@ -5,7 +5,7 @@ import { WATCH_ID } from '../imports/brand24-targets.ts'
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 const shownError = (error: RecordedError | null) => error ? { ...error, at: iso(error.at), ...(error.retry_at ? { retry_at: iso(error.retry_at) } : {}) } : null
 
-interface DeliveryRow { event_id: string; channel: Channel; finding_id: string | null; state: string; attempts: number; last_error: string | null; last_attempt_at: number | null; delivered_at: number | null; created_at: number }
+interface DeliveryRow { event_id: string; channel: Channel; finding_id: string | null; state: string; attempts: number; last_error: string | null; last_attempt_at: number | null; next_attempt_at: number | null; delivered_at: number | null; created_at: number }
 
 /** A watch as the doors answer it. Alert addresses and secrets are never part of it: only where they point and that they are set. */
 export async function presentWatch(db: D1Database, watch: WatchRow, now: number) {
@@ -24,9 +24,9 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number)
   })
   const due = sources.flatMap(source => source.due === null ? [] : [source.due])
   const counts = await db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(backfill),0) AS backfill FROM stump_findings WHERE watch_id=? AND state<>'dismissed'").bind(watch.id).first<{ total: number; backfill: number }>()
-  const deliveries = (await db.prepare('SELECT event_id,channel,finding_id,state,attempts,last_error,last_attempt_at,delivered_at,created_at FROM stump_watch_deliveries WHERE watch_id=? ORDER BY created_at DESC,event_id,channel LIMIT 20').bind(watch.id).all<DeliveryRow>()).results
+  const deliveries = (await db.prepare('SELECT event_id,channel,finding_id,state,attempts,last_error,last_attempt_at,next_attempt_at,delivered_at,created_at FROM stump_watch_deliveries WHERE watch_id=? ORDER BY created_at DESC,event_id,channel LIMIT 20').bind(watch.id).all<DeliveryRow>()).results
     .map(row => ({ event_id: row.event_id, channel: row.channel, finding_id: row.finding_id, state: row.state, attempts: row.attempts, last_error: shownError(row.last_error ? JSON.parse(row.last_error) as RecordedError : null),
-      last_attempt_at: iso(row.last_attempt_at), delivered_at: iso(row.delivered_at), created_at: iso(row.created_at) }))
+      last_attempt_at: iso(row.last_attempt_at), next_attempt_at: iso(row.next_attempt_at), delivered_at: iso(row.delivered_at), created_at: iso(row.created_at) }))
   const latest = (channel: Channel) => deliveries.find(row => row.channel === channel)?.last_error ?? null
   const alerts = watch.alerts
   return {

@@ -6,13 +6,14 @@ import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../../sr
 import { signSettings, testDocument, testTrust } from '../../src/modules/business-settings/testing/index.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { stump } from './instance.mjs'
+import { watchEdge } from './watch-edge.mjs'
 
 const ideas = 'stump.ideas.manage', drafts = 'stump.drafts.revise'
 const list = { action: 'list' }
 
-async function paired(t) {
+async function paired(t, edge = null) {
   const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const app = await stump({ restartable: true, signedOwner: { keys, installationId },
+  const app = await stump({ edge, restartable: true, signedOwner: { keys, installationId },
     bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
   t.after(() => app.stop())
   await app.owner()
@@ -163,4 +164,44 @@ test('local revocation ends a held call and a fresh credential needs its own dec
   assert.deepEqual(await titles(app), [])
   assert.equal((await decide()).body.approval.state, 'executed')
   assert.deepEqual(await titles(app), ['Replacement'])
+})
+
+test('watch deliveries keep their originating consent through agent Pause, withdrawal and Business Stop', async t => {
+  const secret = crypto.randomUUID()
+  const feed = watchEdge({ webhookSecret: secret })
+  const { app, context, token, adopt, sync, settings } = await paired(t, feed.edge)
+  const policy = autonomousPolicy()
+  await adopt(policy)
+  const tool = 'stump.watches.manage'
+  const person = async args => {
+    const response = await app.action('owner', tool, args)
+    assert.equal(response.status, 200)
+    return response.body.result
+  }
+  const { id: watch_id } = await person({ action: 'create', name: 'Consent', terms: { all: ['pulsar'] },
+    sources: [{ kind: 'hn' }], alerts: { immediate_min_relevance: 0, webhook: { url: 'https://receiver.example.test/hook', secret } } })
+  let id = 900
+  const burst = async consent => {
+    for (let i = 0; i < 11; i++) feed.addHn({ id: ++id, title: 'Pulsar news', author: 'writer' + id })
+    const response = await app.mcp(await token('stump:watches', { consent }), tool, { action: 'poll', watch_id })
+    assert.equal(response.error, null)
+    const poll = response.result.structuredContent
+    assert.deepEqual([poll.alerts_queued, poll.alerts_sent], [11, 10])
+  }
+  await burst(context.consent)
+  await adopt(policy, { paused: true })
+  await app.scheduled(Date.now())
+  assert.equal(feed.state.webhooks.length, 10)
+  await adopt(policy)
+  await burst(context.consent)
+  const revoked = { agents: [], consents: [context.consent] }
+  await adopt(policy, { revoked })
+  await app.restart()
+  await app.scheduled(Date.now())
+  assert.equal(feed.state.webhooks.length, 20)
+  await burst('replacement-consent')
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+  await app.scheduled(Date.now())
+  assert.equal(feed.state.webhooks.length, 30)
+  assert.equal(await app.db.prepare("SELECT count(*) AS n FROM stump_watch_deliveries WHERE state='rejected' AND attempts=0").first('n'), 3)
 })

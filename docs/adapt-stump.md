@@ -211,3 +211,30 @@ work, original bodies, clearance, cancellation and ledger records. Fix
 forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
+
+## Update watch delivery to v0.1.37
+
+Keep the public schema through 0766. Do not apply private preview migrations.
+The Worker saves each batch of up to 16 findings and its channel records
+in one D1 transaction before advancing the cursor. Preserve alert settings,
+sealed destinations, the installation key, event IDs, messages, dispatch
+identities and attempt records. Earlier configured destinations remain
+company settings for new findings. Earlier delivery rows stay historical.
+See [Check watch alerts](./agents.md#check-watch-alerts) for limits.
+
+Build v0.1.36 separately. Set `STUMP_V36` to its absolute checkout directory
+when running `node --test tests/stump/watches.test.mjs tests/stump/agent-grants.test.mjs`
+after the candidate build. The burst test opens the earlier Worker on
+the same synthetic storage, reads the watch, compares the saved rows and
+returns to the candidate before draining. Keep discovery and the two
+decision queues under their separate checks above.
+
+Before reversal, stop jobs, polls, writes, approval and agent traffic.
+Pause publishing globally. Match each attempt to its receipt and defer
+reversal if any outcome is unclear. Retain all stores, ledgers, settings,
+grants, revocations and cursors. Back up privately and record the D1 bookmark.
+Keep v0.1.36 read-only with scheduling disabled. It can truncate bursts
+and send pending alerts without the new checks. Return to v0.1.37, confirm
+authority and compare original evidence before resuming. Never replay
+effects to rebuild a queue. Follow the [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
+and [release requirements](../RELEASE.json).

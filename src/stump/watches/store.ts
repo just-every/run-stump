@@ -1,3 +1,4 @@
+import type { AlertActor } from './authority.ts'
 import type { TermLogic } from '../lib/discovery/index.ts'
 import type { WatchSource } from './model.ts'
 
@@ -8,8 +9,8 @@ export interface RecordedError { at: number; kind: string; message: string; sour
 export interface StoredAlerts {
   immediate_min_relevance: number
   /** `host` is shown; the address (which carries Slack's credential) and the secret are sealed. */
-  slack: { url: string; host: string } | null
-  webhook: { url: string; secret: string; host: string } | null
+  slack: { url: string; host: string; actor?: AlertActor } | null
+  webhook: { url: string; secret: string; host: string; actor?: AlertActor } | null
 }
 
 export interface WatchRow {
@@ -81,12 +82,13 @@ export async function readSourceStates(db: D1Database, watchId: string): Promise
 
 export const blankState = (watchId: string, key: string): SourceState => ({ watch_id: watchId, source_key: key, state: {}, next_poll_at: null, blocked_until: null, last_polled_at: null, backfilled_at: null, failures: 0, last_error: null })
 
-export function writeSourceState(db: D1Database, state: SourceState): D1PreparedStatement {
-  return db.prepare(`INSERT INTO stump_watch_sources(watch_id,source_key,state,next_poll_at,blocked_until,last_polled_at,backfilled_at,failures,last_error) VALUES(?,?,?,?,?,?,?,?,?)
+export function writeSourceState(db: D1Database, state: SourceState, watch: WatchRow): D1PreparedStatement {
+  return db.prepare(`INSERT INTO stump_watch_sources(watch_id,source_key,state,next_poll_at,blocked_until,last_polled_at,backfilled_at,failures,last_error)
+    SELECT ?,?,?,?,?,?,?,?,? FROM stump_watches WHERE id=? AND revision=? AND lease_until=?
     ON CONFLICT(watch_id,source_key) DO UPDATE SET state=excluded.state,next_poll_at=excluded.next_poll_at,blocked_until=excluded.blocked_until,last_polled_at=excluded.last_polled_at,
       backfilled_at=excluded.backfilled_at,failures=excluded.failures,last_error=excluded.last_error`)
     .bind(state.watch_id, state.source_key, JSON.stringify(state.state), state.next_poll_at, state.blocked_until, state.last_polled_at, state.backfilled_at, state.failures,
-      state.last_error ? JSON.stringify(state.last_error) : null)
+      state.last_error ? JSON.stringify(state.last_error) : null, watch.id, watch.revision, watch.lease_until)
 }
 
 /** The next time any source of this watch is due: its own cadence, or the time its source asked it to wait for. */

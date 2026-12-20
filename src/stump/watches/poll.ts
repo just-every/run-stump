@@ -3,13 +3,15 @@ import type { StumpEnv } from '../env.ts'
 import { publicFetch } from '../net/fetch.ts'
 import { findingKey, describeError, scoreFinding, screenFindings, type Finding, type DropReason } from '../lib/discovery/index.ts'
 import { erasedAmong } from '../data/tombstones.ts'
-import { sendImmediateAlerts } from './alerts.ts'
+import type { ActionContext } from '../actions/types.ts'
+import { alertActor, type AlertActor } from './authority.ts'
+import { enqueueAlerts, sendImmediateAlerts } from './alerts.ts'
 import { blockedAuthors, blockRefs } from './blocks.ts'
 import { loadProducts, loadVenueFit, mentionsOf, rankContext, teamHandles } from './context.ts'
 import { loadVenues } from './routes.ts'
 import { filtersFor, runSource } from './sources.ts'
 import {
-  blankState, dueAt, isMuted, readSourceStates, readWatch, writeSourceState, type RecordedError, type SourceState, type WatchRow,
+  blankState, dueAt, readSourceStates, readWatch, writeSourceState, type RecordedError, type SourceState, type WatchRow,
 } from './store.ts'
 
 export interface PollContext {
@@ -31,15 +33,15 @@ export interface SourceOutcome {
   error?: RecordedError
   warnings?: string[]
 }
-export interface PollOutcome { watch_id: string; added: number; alerts: number; sources: SourceOutcome[]; next_poll_at: number | null }
+export interface PollOutcome { watch_id: string; added: number; alerts: number; queued: number; sources: SourceOutcome[]; next_poll_at: number | null }
 
 const LEASE_MS = 5 * 60_000
 const MAX_BACKOFF_MS = 6 * 3_600_000
 const KEY_CHUNK = 80
 
-/** Takes the watch's poll lease; false when another poll holds it. */
-export async function claimLease(db: D1Database, id: string, now: number): Promise<boolean> {
-  return !!await db.prepare('UPDATE stump_watches SET lease_until=? WHERE id=? AND (lease_until IS NULL OR lease_until<?) RETURNING id').bind(now + LEASE_MS, id, now).first()
+/** Takes the watch's poll lease; returning its expiry as the ownership check for writes and cleanup. */
+export async function claimLease(db: D1Database, id: string, now: number): Promise<number | null> {
+  return db.prepare('UPDATE stump_watches SET lease_until=? WHERE id=? AND (lease_until IS NULL OR lease_until<?) RETURNING lease_until').bind(now + LEASE_MS, id, now).first<number>('lease_until')
 }
 
 async function storedKeys(db: D1Database, watchId: string, findings: Finding[]): Promise<Set<string>> {
@@ -66,7 +68,7 @@ async function storedKeys(db: D1Database, watchId: string, findings: Finding[]):
   return found
 }
 
-interface Stored { id: string; finding: Finding; relevance: number; reasons: string[]; backfill: boolean }
+interface Queued { event: string; relevance: number; channels: number }
 
 /**
  * Polls a watch's sources and stores what is new. A source in its own interval or told to wait is
@@ -74,7 +76,7 @@ interface Stored { id: string; finding: Finding; relevance: number; reasons: str
  * backfill yet, or whose history a filter change cleared, is read from its 30-day history and its
  * findings are marked backfill, so they raise no immediate alert (STUMP-WATCH-013.5).
  */
-export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { manual: boolean; only?: string; backfill?: boolean }): Promise<PollOutcome> {
+export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { manual: boolean; actor?: AlertActor; only?: string; backfill?: boolean }): Promise<PollOutcome> {
   const { db } = ctx, now = ctx.now()
   const states = await readSourceStates(db, watch.id)
   const [products, venues] = await Promise.all([loadProducts(db), loadVenues(db)])
@@ -83,8 +85,8 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
   const rank = { ...rankContext(watch, products, now), venue_fit: await loadVenueFit(db, watch.product_ids, venues) }
   // Sources, and the transcripts a feed names, are read from the public web only.
   const fetch = publicFetch(ctx.env)
-  const outcome: PollOutcome = { watch_id: watch.id, added: 0, alerts: 0, sources: [], next_poll_at: null }
-  const fresh: Stored[] = []
+  const outcome: PollOutcome = { watch_id: watch.id, added: 0, alerts: 0, queued: 0, sources: [], next_poll_at: null }
+  const fresh: Queued[] = []
   let error: RecordedError | null = null
   const nextStates: SourceState[] = []
 
@@ -133,7 +135,7 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     const screened = screenFindings(run.findings, { terms: watch.terms, filters: filtersFor(source), team_handles: team, blocked_authors: blocked, known_keys: stored, erased })
     const dropped: Partial<Record<DropReason, number>> = {}
     for (const item of screened.dropped) dropped[item.reason] = (dropped[item.reason] ?? 0) + 1
-    const added = await store(ctx, watch, source.key, screened.kept, { products, rank, backfill }, fresh)
+    const added = await store(ctx, watch, source.key, screened.kept, { products, rank, backfill }, fresh, options.actor)
     outcome.added += added
     next.state = run.state
     next.failures = 0; next.last_error = null; next.blocked_until = null
@@ -144,7 +146,6 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     nextStates.push(next)
   }
 
-  if (nextStates.length) await db.batch(nextStates.map(state => writeSourceState(db, state)))
   for (const state of nextStates) states.set(state.source_key, state)
   const currentStates = [...states.values()]
   const due = currentStates.map(dueAt).filter((value): value is number => value !== null)
@@ -153,42 +154,57 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
   // while it waits keeps showing the error that made it wait.
   const waiting = currentStates.map(state => state.last_error).filter((item): item is RecordedError => item !== null)
   const shown = error ?? waiting.sort((a, b) => b.at - a.at)[0] ?? null
-  await db.prepare('UPDATE stump_watches SET last_error=?,next_poll_at=?,lease_until=NULL,updated_at=? WHERE id=?')
-    .bind(shown ? JSON.stringify(shown) : null, outcome.next_poll_at, now, watch.id).run()
+  const writes = await db.batch([
+    ...nextStates.map(state => writeSourceState(db, state, watch)),
+    db.prepare(`UPDATE stump_watches SET last_error=?,next_poll_at=?,lease_until=NULL,updated_at=?
+      WHERE id=? AND revision=? AND lease_until=? RETURNING id`)
+      .bind(shown ? JSON.stringify(shown) : null, outcome.next_poll_at, now, watch.id, watch.revision, watch.lease_until),
+  ])
+  if (!writes.at(-1)?.results.length) refuse('revision_conflict', { watch_id: watch.id })
 
-  const alerting = fresh.filter(item => !item.backfill)
-  if (alerting.length) {
-    const current = await readWatch(db, watch.id)
-    if (current) outcome.alerts = await sendImmediateAlerts(ctx, current, alerting.map(item => ({ id: item.id, finding: item.finding, relevance: item.relevance, reasons: item.reasons })))
-  }
+  outcome.queued = fresh.reduce((sum, item) => sum + item.channels, 0)
+  outcome.alerts = await sendImmediateAlerts(ctx, fresh.sort((a, b) => b.relevance - a.relevance).map(item => item.event))
   return outcome
 }
 
 interface Basis { products: Awaited<ReturnType<typeof loadProducts>>; rank: ReturnType<typeof rankContext>; backfill: boolean }
 
 /** Stores what is new (a finding already stored under its deduplication key is left as it is) and lists it in `fresh`. */
-async function store(ctx: PollContext, watch: WatchRow, sourceKey: string, kept: Finding[], basis: Basis, fresh: Stored[]): Promise<number> {
+async function store(ctx: PollContext, watch: WatchRow, sourceKey: string, kept: Finding[], basis: Basis, fresh: Queued[], actor?: AlertActor): Promise<number> {
   if (!kept.length) return 0
   const { db } = ctx, now = ctx.now()
-  const statements = kept.map(finding => {
-    const ranked = scoreFinding(finding, basis.rank)
-    const row: Stored = { id: crypto.randomUUID(), finding, relevance: ranked.relevance, reasons: ranked.reasons.filter(reason => reason.points > 0).map(reason => reason.label), backfill: basis.backfill }
-    return { row, statement: db.prepare(`INSERT INTO stump_findings(id,watch_id,source,url,url_key,title,text,author,points,published_at,relevance,reasons,routes,backfill,mentions,state,created_at,raw,source_key)
-      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,'[]',?,?,'new',?,?,?) ON CONFLICT(watch_id,url_key) DO NOTHING RETURNING id`)
-      .bind(row.id, watch.id, finding.source, finding.url, findingKey(finding), finding.title, finding.text, finding.author, finding.points, Date.parse(finding.published_at), ranked.relevance,
-        JSON.stringify(ranked.reasons), basis.backfill ? 1 : 0, JSON.stringify(mentionsOf(finding, basis.products)), now, JSON.stringify(finding), sourceKey) }
-  })
-  const results = await db.batch(statements.map(item => item.statement))
   let added = 0
-  results.forEach((result, index) => { if (result.results.length) { added += 1; fresh.push(statements[index]!.row) } })
+  // At most 48 statements per transaction including both channels. Advance
+  // the source cursor only after every batch has committed.
+  for (let start = 0; start < kept.length; start += 16) {
+    const statements = await Promise.all(kept.slice(start, start + 16).map(async finding => {
+      const ranked = scoreFinding(finding, basis.rank)
+      const row = { id: crypto.randomUUID(), finding, relevance: ranked.relevance, reasons: ranked.reasons.filter(reason => reason.points > 0).map(reason => reason.label) }
+      const deliveries = basis.backfill ? [] : await enqueueAlerts(ctx, watch, row, actor)
+      return { row, deliveries, statement: db.prepare(`INSERT INTO stump_findings(id,watch_id,source,url,url_key,title,text,author,points,published_at,relevance,reasons,routes,backfill,mentions,state,created_at,raw,source_key)
+        SELECT ?,?,?,?,?,?,?,?,?,?,?,?,'[]',?,?,'new',?,?,? FROM stump_watches
+        WHERE id=? AND revision=? AND lease_until=? ON CONFLICT(watch_id,url_key) DO NOTHING RETURNING id`)
+        .bind(row.id, watch.id, finding.source, finding.url, findingKey(finding), finding.title, finding.text, finding.author, finding.points, Date.parse(finding.published_at), ranked.relevance,
+          JSON.stringify(ranked.reasons), basis.backfill ? 1 : 0, JSON.stringify(mentionsOf(finding, basis.products)), now, JSON.stringify(finding), sourceKey, watch.id, watch.revision, watch.lease_until) }
+    }))
+    const results = await db.batch<{ id?: string; event_id?: string }>(statements.flatMap(item => [item.statement, ...item.deliveries]))
+    let index = 0
+    for (const { row, deliveries } of statements) {
+      if (results[index++]!.results.length) added++
+      const event = results[index]?.results[0]?.event_id
+      if (deliveries.length && typeof event === 'string') fresh.push({ event, relevance: row.relevance, channels: deliveries.length })
+      index += deliveries.length
+    }
+  }
   return added
 }
 
 /** A manual poll or backfill of one watch (the action's own door). */
-export async function pollNow(ctx: PollContext, id: string, options: { only?: string; backfill?: boolean } = {}): Promise<PollOutcome> {
+export async function pollNow(ctx: ActionContext, id: string, options: { only?: string; backfill?: boolean } = {}): Promise<PollOutcome> {
   const watch = await readWatch(ctx.db, id)
   if (!watch) refuse('not_found', { watch_id: id })
-  if (!await claimLease(ctx.db, id, ctx.now())) refuse('poll_in_progress', { watch_id: id })
-  try { return await pollWatch(ctx, watch, { manual: true, ...options }) }
-  catch (cause) { await ctx.db.prepare('UPDATE stump_watches SET lease_until=NULL WHERE id=?').bind(id).run(); throw cause }
+  const lease = await claimLease(ctx.db, id, ctx.now())
+  if (!lease) refuse('poll_in_progress', { watch_id: id })
+  try { return await pollWatch(ctx, { ...watch, lease_until: lease }, { manual: true, actor: await alertActor(ctx), ...options }) }
+  catch (cause) { await ctx.db.prepare('UPDATE stump_watches SET lease_until=NULL WHERE id=? AND lease_until=?').bind(id, lease).run(); throw cause }
 }

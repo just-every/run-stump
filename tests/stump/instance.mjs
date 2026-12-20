@@ -53,22 +53,27 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     return time === undefined ? {} : { 'stump-test-time': String(time) }
   }
   let db
-  const options = convertV4MiniflareOptions({
-    ...(restartable ? { resourcePersistencePath: join(directory, 'storage') } : {}),
-    https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
-    modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
-    modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
-    assets: { directory: join(checkout, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
-    bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
-    log: new Log(LogLevel.ERROR),
-    async outboundService(request) {
-      const faked = edge ? await edge(request) : null
-      if (faked) return faked
-      if (request.url !== 'https://api.sendgrid.com/v3/mail/send') return new Response('Undeclared network request', { status: 502 })
-      mail.push(await request.json())
-      return new Response(null, { status: 202, headers: { 'x-message-id': `synthetic-stump-${mail.length}` } })
-    },
-  })
+  const database = `stump-test-${randomUUID()}`
+  const optionsFor = async build => {
+    const server = join(build, 'dist/server')
+    return convertV4MiniflareOptions({
+      ...(restartable ? { resourcePersistencePath: join(directory, 'storage') } : {}),
+      https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
+      modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
+      modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: database },
+      assets: { directory: join(build, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
+      bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
+      log: new Log(LogLevel.ERROR),
+      async outboundService(request) {
+        const faked = edge ? await edge(request) : null
+        if (faked) return faked
+        if (request.url !== 'https://api.sendgrid.com/v3/mail/send') return new Response('Undeclared network request', { status: 502 })
+        mail.push(await request.json())
+        return new Response(null, { status: 202, headers: { 'x-message-id': `synthetic-stump-${mail.length}` } })
+      },
+    })
+  }
+  const options = await optionsFor(checkout)
   let worker = new Miniflare(options)
   try {
     db = await worker.getD1Database('DB')
@@ -126,10 +131,10 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   const browserCookies = who => [...(sessions.get(who) ?? [])].map(([name, value]) => ({ name, value, url: origin, httpOnly: true, secure: true }))
   return { origin, get db() { return db }, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
-    async restart() {
+    async restart(build = checkout) {
       if (!restartable) throw new Error('Restart requires disposable persistent storage')
       await worker.dispose()
-      worker = new Miniflare(options)
+      worker = new Miniflare(build === checkout ? options : await optionsFor(build))
       db = await worker.getD1Database('DB')
       await worker.ready
     },
