@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.31 — 2026-12-20
+
+Use stump.results.read with action campaign to compare visits and signup goal visits across published posts and linked replies. Each shared tag counts once. Follow next_offset for all pages and check coverage before adding page totals. UTC dates select posts. Measurements span all time and do not identify people or split shared traffic between posts.
+
+No migrations. For hosted recovery to v0.1.30 follow RELEASE.json. Keep all stores, queued items, the migration ledger, grants, retirement records and enforcement. Stop using the campaign action on the older Worker.
+
 ## 0.1.30 — 2026-12-20
 
 Match a Bluesky finding to an inbox interaction by account and network ID even after a handle change. Check the parent and reply permissions, then follow the reply to Ledger to see visits for its published tag. A finding alone grants no permission to reply. Tagged visits cannot identify a visitor or prove a conversion.

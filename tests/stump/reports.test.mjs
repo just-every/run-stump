@@ -123,3 +123,127 @@ test('a report reads only its own installation', async () => {
     await other.stop()
   }
 })
+
+test('a manager compares campaign posts and linked replies through MCP, counting each measured tag once', async t => {
+  const origin = 'https://stats.example.test', reads = []
+  const metrics = new Map([['first', [8, 2]], ['delayed', [0, 0]], ['shared', [11, 4]], ['answer', [2, 1]],
+    ['linked', [4, 1]], ['other', [6, 2]], ['partial', [3, null]], ['star', [1000, 500]]])
+  const site = await stump({ edge(request) {
+    const url = new URL(request.url)
+    if (url.origin !== origin || url.pathname !== '/api/v1/stats') return null
+    const filters = url.searchParams.getAll('filter')
+    reads.push(filters)
+    const visits = metrics.get(filters[0]?.slice('utm_content:is:'.length))?.[filters.length - 1]
+    if (visits == null) return new Response(null, { status: 503 })
+    return Response.json({ site_id: url.searchParams.get('site_id'), filters, results: { visits } })
+  } })
+  t.after(() => site.stop())
+  const author = await site.owner()
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  assert.equal((await site.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  async function reader(role) {
+    const email = site.email(role)
+    const invited = await site.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: role, role, connection: 'employee' })
+    assert.equal(invited.status, 200)
+    assert.equal(await site.signIn(role, email), 303)
+    const issued = await site.json(role, '/app/api/agent-credentials', { name: 'Campaign reader' })
+    assert.equal(issued.status, 201)
+    return async (name, args) => {
+      const answer = await site.mcp(issued.body.token, name, args)
+      assert.equal(answer.error, null, name + ' ' + answer.error?.code)
+      return answer.result.structuredContent
+    }
+  }
+  const manager = await reader('admin'), personal = await reader('poster')
+  const writer = (await site.json('poster', '/app/api/me')).body.person
+  await manager('stump.links.manage', { action: 'set_rules', own_domains: ['fern.example'], mediums: { published: 'social', handoff: 'community' } })
+  const link = tag => 'https://fern.example/?utm_source=bluesky&utm_medium=social&utm_content=' + tag
+  const { code, short_url } = await manager('stump.links.manage', { action: 'shorten', destination: link('shared') })
+  for (const agent of ['Mozilla/5.0', 'Slackbot/1.0']) {
+    assert.equal((await site.request('visitor', '/s/' + code, { headers: { 'user-agent': agent } })).status, 302)
+  }
+
+  const at = Date.parse('2026-12-14T09:00Z')
+  // Identical copy on both accounts. The inbox answer has no campaign of its own.
+  for (const [id, item, campaign, account, format = 'post'] of [
+    ['a', 'first', 'Alpha', 'west'], ['b', 'delayed', 'Alpha', 'east'],
+    ['c', 'shared', 'Alpha', 'west'], ['d', 'shared', 'Alpha', 'east'],
+    ['e', 'answer', 'Alpha', 'west', 'reply'], ['f', 'missing', 'Alpha', 'east'],
+    ['g', 'LinkED', null, 'west', 'reply'], ['h', 'other', 'Beta', 'west'], ['i', 'partial', 'Beta', 'east'],
+    ['j', 'star', 'Outside', 'east'], ['k', 'invalid', 'Alpha', 'west'],
+  ]) {
+    const person = ['b', 'd', 'g'].includes(id) ? writer.id : author.id
+    const url = item === 'shared' ? short_url : link(item.toLowerCase()) + (id === 'k' ? '&utm_content=invalid' : '')
+    if (id !== 'd') await site.db.prepare(`INSERT INTO stump_items(id,format,person_id,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?)`).bind(item, format, person, person, at, at).run()
+    await site.db.prepare(`INSERT INTO stump_ledger(id,item_id,network,network_id,url,account_id,person_id,by_label,text,campaign,
+      route,state,confirmation,posted_at,created_at,updated_at) VALUES(?,?,'bluesky',?,?,?,?,'Test',?,?,'published','posted','network',?,?,?)`)
+      .bind(id, item, 'net-' + id, 'https://posts.example/' + id, account, person, 'Same launch ' + url, campaign, at, at, at).run()
+  }
+  await site.db.prepare(`INSERT INTO stump_inbox_items(id,account_id,network,network_id,kind,url,text,parent_network_id,parent_own,engaged_first,received_at,reply_item_id)
+    VALUES('question','west','bluesky','q','reply','https://posts.example/q','When?','net-a',1,1,?,'LinkED')`).bind(at).run()
+  await manager('stump.ledger.correct', { action: 'correct', entry_id: 'k', note: 'Corrected link', text: link('invalid') })
+
+  const alpha = { action: 'campaign', campaign: 'Alpha', period: 'week', date: '2026-12-14' }
+  const compare = (args = {}) => manager(tool, { ...alpha, ...args })
+  const local = await compare()
+  assert.deepEqual(local.totals, { visits: null, signup_goal_visits: null, clicks: 1, preview_hits: 1, partial_clicks: false })
+  assert.equal(local.items.find(item => item.utm_content === 'shared').status, 'needs_stats_key')
+  assert.equal(reads.length, 0)
+  await manager('stump.stack.connect', { action: 'connect', seed: 'vane', origin, site_id: 'demo',
+    secret: crypto.randomUUID(), stats_key: crypto.randomUUID(), signup_goal: 'Signup' })
+  const first = await compare()
+  assert.deepEqual(first.coverage, { total_entries: 8, entries: 8, tagged_entries: 7, tags: 6, shared_tags: 1,
+    measured_tags: 5, signup_goal_tags: 5, short_link_tags: 1 })
+  assert.deepEqual(first.totals, { visits: 25, signup_goal_visits: 8, clicks: 1, preview_hits: 1, partial_clicks: false })
+  assert.deepEqual(reads.map(filters => filters.join(',')).sort(), ['answer', 'delayed', 'first', 'linked', 'missing', 'shared']
+    .flatMap(tag => ['utm_content:is:' + tag, 'utm_content:is:' + tag + ',goal:is:Signup']).sort())
+  const byTag = tag => first.items.find(item => item.utm_content === tag)
+  assert.deepEqual(byTag('shared').sources.map(row => [row.entry_id, row.account_id]), [['c', 'west'], ['d', 'east']])
+  assert.equal(byTag('shared').shared, true)
+  const [reply] = byTag('linked').sources
+  assert.deepEqual([reply.entry_id, reply.format, reply.parent_entry_id, byTag('linked').signup_goal_visits], ['g', 'reply', 'a', 1])
+  assert.equal((await manager('stump.ledger.search', { action: 'get', entry_id: reply.entry_id })).url, reply.url)
+  assert.equal(byTag('delayed').visits, 0)
+  assert.equal(byTag('missing').visits, null)
+  assert.equal(byTag(null).status, 'untagged')
+
+  metrics.set('delayed', [5, 3])
+  const pages = []
+  let offset = 0
+  do {
+    const page = await compare({ limit: 2, offset })
+    assert.equal(page.coverage.total_entries, 8)
+    pages.push(page)
+    assert.ok(page.next_offset === null || page.next_offset > offset)
+    offset = page.next_offset
+  } while (offset !== null)
+  assert.deepEqual(pages.flatMap(page => page.items.map(item => item.utm_content)), first.items.map(item => item.utm_content))
+  assert.equal(pages.reduce((sum, page) => sum + (page.totals.visits ?? 0), 0), 30)
+  assert.equal(pages.reduce((sum, page) => sum + (page.totals.signup_goal_visits ?? 0), 0), 11)
+  const beta = await compare({ campaign: 'Beta' })
+  assert.deepEqual([beta.totals.visits, beta.totals.signup_goal_visits, beta.coverage.measured_tags, beta.coverage.signup_goal_tags], [9, 2, 2, 1])
+  assert.equal(beta.items.find(item => item.utm_content === 'partial').status, 'partial')
+  assert.equal((await compare({ date: '2026-12-21' })).coverage.entries, 0)
+  assert.ok(!reads.some(filters => filters.includes('utm_content:is:star')))
+
+  reads.length = 0
+  const own = await personal(tool, alpha)
+  assert.deepEqual(own.items.flatMap(item => item.sources.map(source => source.entry_id)), ['b', 'd'])
+  assert.equal(own.items.find(item => item.utm_content === 'shared').status, 'ambiguous')
+  assert.equal(own.totals.visits, 5)
+  assert.ok(reads.every(filters => filters[0] === 'utm_content:is:delayed'))
+  const west = await compare({ account_id: 'west' })
+  assert.equal(west.totals.visits, 14)
+  assert.equal(west.totals.clicks, null)
+
+  // Moving one ledger entry cannot make both campaigns claim the shared tag.
+  await manager('stump.ledger.correct', { action: 'correct', entry_id: 'c', note: 'Correct campaign', campaign: 'Beta' })
+  reads.length = 0
+  for (const campaign of ['Alpha', 'Beta']) {
+    const result = await compare({ campaign })
+    const shared = result.items.find(item => item.utm_content === 'shared')
+    assert.deepEqual([shared.status, shared.visits, shared.signup_goal_visits, shared.clicks], ['ambiguous', null, null, null])
+  }
+  assert.ok(!reads.some(filters => filters.includes('utm_content:is:shared')))
+})
