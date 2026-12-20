@@ -6,6 +6,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
+import { newContent } from '../links/content.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
@@ -32,7 +33,7 @@ export async function readItem(ctx: Pick<ActionContext, 'db' | 'person'>, id: un
 
 /** An item row as the draft check reads it, with new text when a save is being checked. */
 export const draftOf = (row: Row, next?: { text: string | null; parts: string[] | null }): Draft => ({
-  id: String(row.id), format: String(row.format), network: row.network as string | null, account_id: row.account_id as string | null, venue_id: row.venue_id as string | null,
+  id: String(row.id), utm_content: row.utm_content as string | null, format: String(row.format), network: row.network as string | null, account_id: row.account_id as string | null, venue_id: row.venue_id as string | null,
   person_id: String(row.person_id), product_id: row.product_id as string | null, master_id: row.master_id as string | null,
   text: next ? next.text : row.text as string | null, parts: next ? next.parts : parse<string[] | null>(row.parts, null),
   reply_to: parse(row.reply_to, null), options: parse(row.options, {}), ai: parse(row.ai, null), agent: parse(row.agent, null), campaign: (row.campaign as string | null) ?? null,
@@ -86,7 +87,8 @@ export interface NewItem extends Draft {
 export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewItem): Promise<{ statements: D1PreparedStatement[]; check: CheckResult; state: ItemState }> {
   const person = await readPerson(ctx.db, item.person_id), now = ctx.now()
   const agent = ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null
-  const check = await checkDraft(ctx.db, brand, { ...item, agent }, person, now)
+  const utm_content = newContent()
+  const check = await checkDraft(ctx.db, brand, { ...item, agent, utm_content }, person, now)
   const state = nextState('draft', check, false)
   // An item at a venue carries the routes its rules allow from its first revision (STUMP-VENUE-002.1, .4).
   const venue = item.venue_id ? await readVenue(ctx.db, item.venue_id) : null
@@ -94,9 +96,9 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
   return {
     check, state,
     statements: [
-      ctx.db.prepare(`INSERT INTO stump_items(id,format,network,account_id,venue_id,person_id,product_id,master_id,state,revision,text,parts,flags,claims_used,sources,ai,
-        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
-        .bind(item.id, item.format, item.network, item.account_id, item.venue_id, item.person_id, item.product_id, item.master_id, state, item.parts?.length ? null : item.text,
+      ctx.db.prepare(`INSERT INTO stump_items(id,utm_content,format,network,account_id,venue_id,person_id,product_id,master_id,state,revision,text,parts,flags,claims_used,sources,ai,
+        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        .bind(item.id, utm_content, item.format, item.network, item.account_id, item.venue_id, item.person_id, item.product_id, item.master_id, state, item.parts?.length ? null : item.text,
           item.parts?.length ? JSON.stringify(item.parts) : null, JSON.stringify(check.flags), JSON.stringify(check.claims_used), JSON.stringify(item.sources ?? []),
           item.ai ? JSON.stringify(item.ai) : null, holdOf(check, item.person_id), item.recipient ? JSON.stringify(item.recipient) : null, item.subject ?? null,
           item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now),

@@ -2,13 +2,12 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { isSiteDate, sameWindow, vaneVisitReader, type VaneWindow } from '../stack/vane-stats.ts'
 import { reportWindow } from './reports.ts'
-import { linkEvidence } from './traffic.ts'
+import { published } from './entry.ts'
+import { counts, evidence, legacyLinks, type TrafficRow } from './traffic.ts'
 
 // At most two Vane reads per group. Page by tag so a shared result cannot
-// reappear on the next page. Stump generates UUID and base64url item IDs.
+// reappear on the next page.
 export const CAMPAIGN_PAGE = 12
-const content = "NULLIF(lower(trim(l.item_id, '-')), '')"
-const published = "l.route='published' AND l.posted_at IS NOT NULL AND l.state IN ('posted','deleted','removed')"
 
 function vaneRange({ vane_from: from, vane_to: to }: Args) {
   if (from === undefined && to === undefined) return null
@@ -47,8 +46,7 @@ function selection(args: Args, ctx: ActionContext) {
         AND v.kind='correction' AND json_extract(v.fields,'$.network_id') IS NOT NULL)
     GROUP BY b.reply_item_id, b.account_id, b.network HAVING COUNT(DISTINCT l.id)=1
   ), selected AS (
-    SELECT l.id, i.format, p.id AS parent_entry_id, ${content} AS content,
-      COALESCE(${content}, ':' || l.id) AS bucket
+    SELECT l.id, i.format, p.id AS parent_entry_id
     FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id
     LEFT JOIN parents b ON l.campaign IS NULL AND i.format='reply' AND b.reply_item_id=l.item_id
       AND b.account_id=l.account_id AND b.network=l.network
@@ -63,8 +61,8 @@ export async function countCampaignEntries(args: Args, ctx: ActionContext) {
   return await ctx.db.prepare(`${sql} SELECT COUNT(*) AS n FROM selected`).bind(...bindings).first<number>('n') ?? 0
 }
 
-interface Source {
-  id: string; content: string | null; bucket: string; text: string | null; outside: number | null
+interface Source extends TrafficRow {
+  id: string; bucket: string; outside: number | null
   total_entries: number; total_groups: number
   format: string | null; account_id: string | null; network: string | null; network_id: string | null
   url: string | null; posted_at: number; state: string; parent_entry_id: string | null
@@ -75,21 +73,19 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   const limit = Number(args.limit ?? CAMPAIGN_PAGE), offset = Number(args.offset ?? 0)
   // A tag's figures cannot be assigned to a subset of its owners.
   // Do not return any identifiers or counts from outside the reader's selection.
-  const { results } = await ctx.db.prepare(`${sql}, page AS (
-    SELECT bucket, SUM(COUNT(*)) OVER () AS total_entries, COUNT(*) OVER () AS total_groups
-    FROM selected GROUP BY bucket ORDER BY bucket LIMIT ? OFFSET ?
-  ), other_tags(content) AS (
-    SELECT ${content} FROM stump_ledger l WHERE ${published} AND l.confirmation='network'
-      AND l.item_id IS NOT NULL AND l.id NOT IN (SELECT id FROM selected)
+  const { results } = await ctx.db.prepare(`${sql}, ${evidence}, grouped AS (
+    SELECT s.*, o.content, o.uses, COALESCE(o.content, ':' || s.id) AS bucket
+    FROM selected s LEFT JOIN owners o ON o.id=s.id
+  ), page AS (
+    SELECT bucket, MAX(uses)>COUNT(*) AS outside, COUNT(*) OVER () AS total_groups
+    FROM grouped GROUP BY bucket ORDER BY bucket LIMIT ? OFFSET ?
   )
-  SELECT s.*, page.total_entries, page.total_groups, s.content IN (SELECT content FROM other_tags) AS outside,
-    l.account_id, l.network, l.network_id, l.url, l.posted_at, l.state,
-    CASE WHEN l.confirmation='network' THEN CASE WHEN v.entry_id IS NULL THEN l.text ELSE v.text END END AS text
-  FROM page JOIN selected s USING(bucket) JOIN stump_ledger l ON l.id=s.id
-  LEFT JOIN stump_ledger_versions v ON v.rowid=(
-    SELECT rowid FROM stump_ledger_versions WHERE entry_id=l.id AND json_extract(fields,'$.state')='posted'
-    ORDER BY at, rowid LIMIT 1)
-  ORDER BY s.bucket, l.posted_at, l.id`).bind(...bindings, limit, offset).all<Source>()
+  SELECT g.id, g.format, g.parent_entry_id, g.content, g.bucket, page.outside, page.total_groups,
+    (SELECT COUNT(*) FROM selected) AS total_entries,
+    l.account_id, l.network, l.network_id, l.url, l.posted_at, l.state, d.clicks, d.preview_hits, d.partial_clicks
+  FROM page JOIN grouped g USING(bucket) JOIN stump_ledger l ON l.id=g.id
+  LEFT JOIN redirects d ON d.content=g.content AND NOT page.outside
+  ORDER BY g.bucket, l.posted_at, l.id`).bind(...bindings, ...await legacyLinks(ctx), limit, offset).all<Source>()
   const groups = new Map<string, Source[]>()
   for (const row of results) {
     const group = groups.get(row.bucket) ?? []
@@ -97,7 +93,6 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     groups.set(row.bucket, group)
   }
   const page = [...groups.values()]
-  const links = await linkEvidence(ctx, results)
   const vaneVisits = await vaneVisitReader(ctx.env, range)
   const windows: VaneWindow[] = []
   const items = await Promise.all(page.map(async group => {
@@ -105,19 +100,19 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     const sources = group.map(row => ({
       entry_id: row.id, parent_entry_id: row.parent_entry_id, account_id: row.account_id, network: row.network,
       network_id: row.network_id, url: row.url, format: row.format, state: row.state,
-      posted_at: new Date(row.posted_at).toISOString(), tagged: links.verified.has(row.id),
+      posted_at: new Date(row.posted_at).toISOString(), tagged: !!row.content,
     }))
-    const shared = sources.filter(source => source.tagged).length > 1
+    const shared = sources.length > 1
     const missing = { sources, shared, visits: null, signup_goal_visits: null, clicks: null, preview_hits: null, partial_clicks: false }
-    if (!content || !sources.some(source => source.tagged)) {
-      return { ...missing, utm_content: null, status: 'untagged', message: 'No verified link with the recorded item tag.' }
+    if (!content) {
+      return { ...missing, utm_content: null, status: 'untagged', message: 'No verified link with a known creative label.' }
     }
     if (outside) {
       return { ...missing, utm_content: content, shared: true, status: 'ambiguous', message: 'Cannot isolate this tag for the selected entries.' }
     }
     const { visits, signups, status, message, window: measured } = await vaneVisits(content)
     if (measured) windows.push(measured)
-    return { sources, shared, utm_content: content, ...links.counts(content), visits, signup_goal_visits: signups, status, message }
+    return { sources, shared, utm_content: content, ...counts(group[0]!), visits, signup_goal_visits: signups, status, message }
   }))
 
   // A page has no common measurement if Vane changed zones or retention
@@ -154,7 +149,8 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     },
     coverage: {
       total_entries: results[0]?.total_entries ?? (offset ? await countCampaignEntries(args, ctx) : 0),
-      entries: results.length, tagged_entries: links.verified.size, tags: items.filter(item => item.utm_content).length,
+      entries: new Set(results.map(row => row.id)).size, tagged_entries: new Set(results.filter(row => row.content).map(row => row.id)).size,
+      tags: items.filter(item => item.utm_content).length,
       shared_tags: items.filter(item => item.shared).length, measured_tags: items.filter(item => item.visits !== null).length,
       signup_goal_tags: items.filter(item => item.signup_goal_visits !== null).length,
       short_link_tags: items.filter(item => item.clicks !== null).length,

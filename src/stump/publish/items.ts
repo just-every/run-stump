@@ -1,3 +1,4 @@
+import { itemContent } from '../links/content.ts'
 import { threadPartsView } from './parts.ts'
 import type { ItemRow } from './tick.ts'
 
@@ -22,7 +23,7 @@ export async function itemView(db: D1Database, row: FullItemRow) {
     : (await db.prepare('SELECT part,network_id,url FROM stump_item_parts WHERE item_id=? ORDER BY part').bind(row.id).all<{ part: number; network_id: string; url: string }>()).results
   const charge = await db.prepare('SELECT COALESCE(SUM(usd_micro),0) AS micro FROM stump_network_calls WHERE item_id=?').bind(row.id).first<{ micro: number }>()
   return {
-    id: row.id, format: row.format, network: row.network, account_id: row.account_id, venue_id: row.venue_id, person_id: row.person_id, product_id: row.product_id,
+    id: row.id, utm_content: itemContent(row.id, row.utm_content), format: row.format, network: row.network, account_id: row.account_id, venue_id: row.venue_id, person_id: row.person_id, product_id: row.product_id,
     master_id: row.master_id, state: row.state, revision: row.revision, text: row.text, parts: json<string[]>(row.parts), flags: json<unknown[]>(row.flags) ?? [],
     routes: json<unknown[]>(row.routes) ?? [], claims_used: json<unknown[]>(row.claims_used) ?? [], sources: json<unknown[]>(row.sources) ?? [], ai: json(row.ai),
     media, url: row.url, network_id: row.network_id, posted_parts: parts, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone, queued: row.queued === 1,

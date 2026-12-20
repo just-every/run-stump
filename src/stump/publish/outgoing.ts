@@ -1,3 +1,4 @@
+import { originalPublication } from '../ledger/entry.ts'
 import { tagOwnLinks } from '../links/index.ts'
 import { campaignLinkTags } from '../links/tag.ts'
 import type { DueItem } from './types.ts'
@@ -9,9 +10,9 @@ import type { DueItem } from './types.ts'
  * (STUMP-LINK-001). Checks and the send both use this text, so a limit is
  * measured on what actually goes out.
  */
-export async function outgoing(db: D1Database, item: DueItem, campaign: string | null): Promise<DueItem> {
+export async function outgoing(db: D1Database, item: DueItem, campaign: string | null, label: string | null): Promise<DueItem> {
   const campaignTags = await campaignLinkTags(db, 'item', item.id, campaign)
-  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: item.network, ...campaignTags, content: item.id })
+  const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: item.network, ...campaignTags, content: label ?? item.id })
   const link = item.options.link
   return {
     ...item,
@@ -27,12 +28,14 @@ const SENDING = new Set(['scheduled', 'posting', 'posted', 'partly_posted', 'unc
 /**
  * The text an item goes out with, as Compose shows it once scheduled: the text its network
  * read back once posted (on the ledger), else its text with the company's links tagged as
- * they will leave. `null` while it is still a draft, or once cancelled.
+ * they will leave. Only sent_text stays null while drafting or after cancellation.
  */
-export async function sentText(db: D1Database, item: { id: string; state: string; network: string | null; campaign: string | null; text: string }): Promise<string | null> {
-  if (!SENDING.has(item.state)) return null
-  const posted = await db.prepare("SELECT text FROM stump_ledger WHERE item_id=? AND route='published' AND text IS NOT NULL ORDER BY posted_at DESC LIMIT 1").bind(item.id).first<{ text: string }>()
-  if (posted) return posted.text
+export async function previewText(db: D1Database, item: { id: string; state: string; network: string | null; campaign: string | null; utm_content: string; text: string }) {
+  const sending = SENDING.has(item.state)
+  const posted = sending && await db.prepare(`${originalPublication} AND l.item_id=? ORDER BY l.posted_at DESC LIMIT 1`)
+    .bind(item.id).first<{ original: string | null }>()
+  if (posted && posted.original !== null) return { sent_text: posted.original, tagged_text: posted.original }
   const campaignTags = await campaignLinkTags(db, 'item', item.id, item.campaign)
-  return tagOwnLinks(db, { text: item.text, route: 'published', source: item.network ?? '', ...campaignTags, content: item.id })
+  const tagged_text = await tagOwnLinks(db, { text: item.text, route: 'published', source: item.network ?? '', ...campaignTags, content: item.utm_content })
+  return { tagged_text, sent_text: sending ? tagged_text : null }
 }

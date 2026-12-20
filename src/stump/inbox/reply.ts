@@ -130,7 +130,7 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   // The claim, disclosure and limit checks stop a reply before anything is written, as they stop every other publish door
   // (item_flagged). A near-duplicate is the one finding that is written and held until rewritten (STUMP-TRUTH-004).
   if (text !== null) {
-    const flags = (await checkText(ctx, account, speaker, text, inbox.url, source, pending?.id)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
+    const flags = (await checkText(ctx, account, speaker, text, inbox.url, source, pending)).flags.filter(flag => flag.blocking && !HELD.includes(flag.code))
     if (flags.length) refuse('item_flagged', { item_id: pending?.id ?? null, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })
   }
   // X keeps an AI-drafted reply for its own prior approval, which Stump has no record of yet (STUMP-CONNECT-002.3).
@@ -143,8 +143,8 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
 const HELD = ['near_duplicate']
 
 /** The drafting module's full check of a reply's text from this account, for the person it speaks for. Writes nothing. */
-async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, url: string, source: SourcePost | null, itemId?: string) {
-  return checkDraft(ctx.db, await loadBrand(ctx.db), { ...(itemId ? { id: itemId } : {}), format: 'reply', network: account.network,
+async function checkText(ctx: ActionContext, account: AccountRow, speaker: string, text: string, url: string, source: SourcePost | null, item?: Pick<FullItemRow, 'id' | 'utm_content'> | null) {
+  return checkDraft(ctx.db, await loadBrand(ctx.db), { id: item?.id, utm_content: item?.utm_content, format: 'reply', network: account.network,
     account_id: account.id, venue_id: source?.venue_id ?? null, person_id: speaker, product_id: null, master_id: null, text, parts: null,
     reply_to: { url }, agent: ctx.agent }, await readPerson(ctx.db, speaker), ctx.now())
 }
@@ -236,7 +236,7 @@ export async function runReply(ctx: ActionContext, args: Args) {
     const current = await blueskySource(ctx.db, account, { uri: plan.source.network_id })
     if (current.id !== plan.source.id || current.venue_id !== plan.source.venue_id) refuse('conflict', { entry_id: current.id })
     await currentVenue(ctx, current, inbox, plan.speaker, plan.text!, !!(ctx.agent || row.agent || row.ai))
-    const flags = (await checkText(ctx, account, plan.speaker, plan.text!, inbox.url, current, itemId)).flags.filter(flag => flag.blocking)
+    const flags = (await checkText(ctx, account, plan.speaker, plan.text!, inbox.url, current, row)).flags.filter(flag => flag.blocking)
     if (flags.length) refuse('item_flagged', { item_id: itemId, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })
   }
   const sendable = await prepare(ctx, 'reply', { item_id: itemId, account_id: account.id }, { now: true })
@@ -282,7 +282,7 @@ export async function checkReply(ctx: ActionContext, args: Args) {
   const speaker = speakerOf(ctx, account), text = String(args.text)
   const earlier = inbox.reply_item_id ? await readItem(ctx.db, inbox.reply_item_id) : null
   const source = account.network === 'bluesky' && inbox.parent_network_id ? await blueskySource(ctx.db, account, { uri: inbox.parent_network_id }) : null
-  const result = await checkText(ctx, account, speaker, text, inbox.url, source, earlier && PENDING.includes(earlier.state) ? earlier.id : undefined)
+  const result = await checkText(ctx, account, speaker, text, inbox.url, source, earlier && PENDING.includes(earlier.state) ? earlier : null)
   return {
     ...checkView(result), may_reply: inbox.engaged_first === 1 && !result.venue_hold && !(earlier && (ANSWERED as readonly string[]).includes(earlier.state))
       && !(account.network === 'x' && await earlierReply(ctx.db, account.id, inbox.network_id, [inbox.reply_item_id])),

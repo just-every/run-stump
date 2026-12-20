@@ -1,4 +1,5 @@
 // Rows of the drafting tables and the records both doors return for them.
+import { itemContent } from '../links/content.ts'
 import type { Claim, ClaimProof, ProductProfile } from '../lib/claims/index.ts'
 
 export type Row = Record<string, unknown>
@@ -65,7 +66,7 @@ export interface Flag { code: string; blocking: boolean; [fact: string]: unknown
 export interface SourceRef { url: string; title?: string | null; release_id?: string; version?: number }
 
 export const itemRecord = (row: Row) => ({
-  id: String(row.id), format: row.format, network: row.network ?? null, account_id: row.account_id ?? null, venue_id: row.venue_id ?? null,
+  id: String(row.id), utm_content: itemContent(String(row.id), row.utm_content), format: row.format, network: row.network ?? null, account_id: row.account_id ?? null, venue_id: row.venue_id ?? null,
   person_id: row.person_id, product_id: row.product_id ?? null, master_id: row.master_id ?? null, state: row.state, revision: Number(row.revision),
   ...(typeof row.signoff_state === 'string' ? { signoff_state: row.signoff_state } : {}),
   text: row.text ?? null, parts: parse(row.parts, null), flags: parse<Flag[]>(row.flags, []), routes: parse(row.routes, []),

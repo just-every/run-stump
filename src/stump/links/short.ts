@@ -1,6 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { isOwnHost } from '../lib/text/index.ts'
+import { contentOf } from './content.ts'
 import { readRules } from './rules.ts'
 
 const SHORT_PATH = '/s/'
@@ -56,8 +57,8 @@ export async function createShortLink(ctx: ActionContext, input: string) {
   const at = ctx.now()
   await ctx.db.batch([
     ctx.db.prepare('INSERT INTO stump_short_links (code, created_at) VALUES (?, ?)').bind(code, at),
-    ctx.db.prepare(`INSERT INTO stump_short_link_versions (code, revision, destination, person_id, agent_id, changed_at)
-      VALUES (?, 1, ?, ?, ?, ?)`).bind(code, destination, ctx.person.id, ctx.agent?.id ?? null, at),
+    ctx.db.prepare(`INSERT INTO stump_short_link_versions (code, revision, destination, utm_content, person_id, agent_id, changed_at)
+      VALUES (?, 1, ?, ?, ?, ?, ?)`).bind(code, destination, contentOf(new URL(destination)), ctx.person.id, ctx.agent?.id ?? null, at),
   ])
   ctx.emit('links.shortened', `stump://links/${code}`)
   return linkView({ code, destination, clicks: 0, preview_hits: 0 }, ctx.env.AUTH_ORIGIN)
@@ -65,9 +66,9 @@ export async function createShortLink(ctx: ActionContext, input: string) {
 
 export async function changeShortDestination(ctx: ActionContext, code: string, input: string) {
   const destination = await checkedDestination(ctx, input)
-  const version = await ctx.db.prepare(`INSERT INTO stump_short_link_versions (code, revision, destination, person_id, agent_id, changed_at)
-    SELECT code, revision + 1, ?, ?, ?, ? FROM stump_short_link_versions WHERE code = ? ORDER BY revision DESC LIMIT 1
-    RETURNING revision`).bind(destination, ctx.person.id, ctx.agent?.id ?? null, ctx.now(), code).first<{ revision: number }>()
+  const version = await ctx.db.prepare(`INSERT INTO stump_short_link_versions (code, revision, destination, utm_content, person_id, agent_id, changed_at)
+    SELECT code, revision + 1, ?, ?, ?, ?, ? FROM stump_short_link_versions WHERE code = ? ORDER BY revision DESC LIMIT 1
+    RETURNING revision`).bind(destination, contentOf(new URL(destination)), ctx.person.id, ctx.agent?.id ?? null, ctx.now(), code).first<{ revision: number }>()
   if (!version) refuse('not_found', { short_code: code })
   ctx.emit('links.destination_changed', `stump://links/${code}`, { revision: version.revision })
   return { code, destination, revision: version.revision }

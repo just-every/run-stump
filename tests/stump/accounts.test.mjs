@@ -123,7 +123,9 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   assert.equal(posted.outcome, 'posted'); assert.equal(x.posts.size, 1)
   const [id] = x.posts.keys()
   const sentText = x.posts.get(id).text
-  assert.equal(sentText, text.replace(ownLink, `https://example.com/changelog?utm_source=x&utm_medium=social&utm_campaign=recurring-bookings&utm_content=${draft.id}`))
+  assert.match(draft.utm_content, /^[a-z]{16}$/)
+  assert.notEqual(draft.utm_content, draft.id)
+  assert.equal(sentText, text.replace(ownLink, `https://example.com/changelog?utm_source=x&utm_medium=social&utm_campaign=recurring-bookings&utm_content=${draft.utm_content}`))
   assert.equal(posted.item.network_id, id); assert.equal(posted.item.url, `https://x.com/synthetic_co/status/${id}`)
   const entry = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(item => item.network_id === id)
   assert.deepEqual([entry.url, entry.state, entry.text, entry.charge_usd, entry.by, entry.confirmation, entry.route, entry.account_id, entry.person_id],

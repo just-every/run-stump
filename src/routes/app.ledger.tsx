@@ -193,7 +193,7 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
       {[entry.disclosure_line ? `Disclosure: ${entry.disclosure_line}` : null, entry.campaign ? `Campaign ${entry.campaign}` : null, entry.network_id ? `${networkName(entry.network) || 'Network'} id ${entry.network_id}` : null,
         entry.confirmation === 'network' ? 'Read back from the network' : entry.confirmation === 'person' ? `Link recorded by ${person(entry.person_id) ?? 'the member'}`
           : entry.id.startsWith('sprout_') ? 'Publication reported by Sprout Social' : entry.by === 'Hootsuite' ? 'Imported from Hootsuite' : null,
-        entry.charge_usd ? `Charge $${Number(entry.charge_usd).toFixed(2)}` : null, entry.utm_content ? `Links tagged utm_content=${entry.utm_content}` : null].filter(Boolean).join(' · ')}
+        entry.charge_usd ? `Charge $${Number(entry.charge_usd).toFixed(2)}` : null, entry.utm_content ? `Assigned utm_content=${entry.utm_content}` : null].filter(Boolean).join(' · ')}
     </div>
     {entry.results && Object.keys(entry.results.values).length ? <div>
       <h3>{entry.results.source === 'hootsuite' ? 'Hootsuite results' : 'Imported metrics'}</h3>
@@ -248,6 +248,7 @@ function PostResults({ entry }: { entry: FullEntry }) {
   return <>
     {traffic ? <section className="st-traffic" aria-label="Link traffic">
       <h3>Link traffic</h3>
+      {traffic.utm_content ? <p className="st-meta">Published utm_content={traffic.utm_content}{traffic.shared ? ' · Shared' : ''}</p> : null}
       <dl>{([
         ['Short link clicks', traffic.clicks], ['Previews', traffic.preview_hits],
         ['Vane visits', traffic.visits], ['Visits with signup', traffic.signups],

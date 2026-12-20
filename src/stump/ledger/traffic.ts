@@ -1,78 +1,93 @@
 import type { ActionContext } from '../actions/types.ts'
-import { extractUrls, isOwnHost } from '../lib/text/index.ts'
+import { contentOf } from '../links/content.ts'
+import { publishedLinks } from '../links/evidence.ts'
 import { readRules } from '../links/rules.ts'
-import { SHORT_CODE } from '../links/short.ts'
 import { vaneVisitReader } from '../stack/vane-stats.ts'
-import type { LedgerEntry } from './entry.ts'
+import { confirmed, originalPublication, type LedgerEntry } from './entry.ts'
 
-const shortPath = new RegExp(`^/s/(${SHORT_CODE})$`)
-const tagOf = (url: URL) => {
-  const tags = url.searchParams.getAll('utm_content')
-  return tags.length === 1 ? tags[0] : null
-}
-
-interface Redirect {
-  code: string
-  destination: string
-  clicks: number
-  preview_hits: number
-  incomplete: number
-}
-
-interface PublishedLinkSource { id: string; text: string | null; content: string | null }
-
-/** Match only the network-confirmed text. Keep each matching redirect revision
- * once per content tag, even if several accounts published the same code. */
-export async function linkEvidence(ctx: ActionContext, posts: PublishedLinkSource[]) {
-  const codes = new Map<string, PublishedLinkSource[]>()
-  const verified = new Set<string>()
-  let rules: Awaited<ReturnType<typeof readRules>> | undefined
-  for (const post of posts) {
-    if (!post.content) continue
-    for (const link of extractUrls(post.text ?? '')) {
-      const url = URL.parse(link.protocol ? link.url : 'https://' + link.url)
-      if (!url || url.username || url.password) continue
-      const code = url.origin === ctx.env.AUTH_ORIGIN && shortPath.exec(url.pathname)?.[1]
-      if (code) {
-        const sources = codes.get(code) ?? []
-        sources.push(post)
-        codes.set(code, sources)
-      } else if (tagOf(url) === post.content) {
-        if (rules === undefined) rules = await readRules(ctx.db)
-        if (rules && isOwnHost(url.hostname, rules.own_domains)) verified.add(post.id)
-      }
+/** Old rows predate link capture. Parse only those rows, in batches, without
+ * writing on a read or using corrected text as proof of publication. */
+export async function legacyLinks(ctx: ActionContext) {
+  const domains = (await readRules(ctx.db))?.own_domains ?? []
+  const refs: [number, string][] = [], destinations: [number, string][] = []
+  const batch = 1000
+  let cursor = 0
+  for (;;) {
+    const { results } = await ctx.db.prepare(`${originalPublication}
+      AND l.link_refs IS NULL AND l.rowid>? ORDER BY l.rowid LIMIT ?`)
+      .bind(cursor, batch).all<{ n: number; original: string | null }>()
+    for (const row of results) {
+      for (const ref of publishedLinks(row.original ?? '', ctx.env.AUTH_ORIGIN, domains)) refs.push([row.n, ref])
     }
+    if (results.length < batch) break
+    cursor = results.at(-1)!.n
   }
-  const versions = codes.size ? (await ctx.db.prepare(`SELECT v.code, v.destination, v.clicks, v.preview_hits,
+  cursor = 0
+  for (;;) {
+    const { results } = await ctx.db.prepare(`SELECT rowid AS n,destination FROM stump_short_link_versions
+      WHERE utm_content IS NULL AND rowid>? ORDER BY rowid LIMIT ?`).bind(cursor, batch).all<{ n: number; destination: string }>()
+    for (const row of results) {
+      const url = URL.parse(row.destination)
+      if (url) destinations.push([row.n, contentOf(url)])
+    }
+    if (results.length < batch) break
+    cursor = results.at(-1)!.n
+  }
+  return [JSON.stringify(refs), JSON.stringify(destinations)]
+}
+
+/** Resolve every published code against its entire revision history. Only a
+ * known creative label can cause a Stats read. An item's assigned label alone
+ * never makes it a source. Count a revision once, even for repeated codes. */
+export const evidence = `network_posts AS (
+  SELECT l.rowid AS n, l.id, l.link_refs, COALESCE(i.utm_content, NULLIF(lower(trim(l.item_id, '-')), '')) AS assigned
+  FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id WHERE ${confirmed}
+), refs(id, ref) AS (
+  SELECT p.id, j.value FROM network_posts p, json_each(p.link_refs) j
+  UNION ALL
+  SELECT p.id, j.value->>1 FROM json_each(?) j JOIN network_posts p ON p.n=j.value->>0
+), old_destinations AS MATERIALIZED (
+  SELECT value->>0 AS n, value->>1 AS content FROM json_each(?)
+), revisions AS (
+  SELECT v.code, COALESCE(v.utm_content, old.content) AS content, v.clicks, v.preview_hits,
     (l.clicks != SUM(v.clicks) OVER (PARTITION BY v.code)
-      OR l.preview_hits != SUM(v.preview_hits) OVER (PARTITION BY v.code)) AS incomplete
-    FROM stump_short_link_versions v JOIN stump_short_links l USING(code)
-    WHERE v.code IN (SELECT value FROM json_each(?))`).bind(JSON.stringify([...codes.keys()])).all<Redirect>()).results : []
-  const redirects = new Map<string, Redirect[]>()
-  for (const row of versions) {
-    const content = tagOf(new URL(row.destination))
-    if (!content) continue
-    const sources = codes.get(row.code)!.filter(post => post.content === content)
-    if (!sources.length) continue
-    for (const post of sources) verified.add(post.id)
-    const matching = redirects.get(content) ?? []
-    matching.push(row)
-    redirects.set(content, matching)
-  }
-  function counts(content: string) {
-    const matching = redirects.get(content) ?? []
-    const sum = (field: 'clicks' | 'preview_hits') => matching.length ? matching.reduce((n, row) => n + row[field], 0) : null
-    return { clicks: sum('clicks'), preview_hits: sum('preview_hits'), partial_clicks: matching.some(row => row.incomplete) }
-  }
-  return { verified, counts }
+     OR l.preview_hits != SUM(v.preview_hits) OVER (PARTITION BY v.code)) AS incomplete
+  FROM stump_short_link_versions v JOIN stump_short_links l USING(code)
+  LEFT JOIN old_destinations old ON old.n=v.rowid
+  WHERE v.code IN (SELECT substr(ref,4) FROM refs WHERE ref LIKE '/s/%')
+), observed(id, content) AS (
+  SELECT id, ref FROM refs WHERE ref NOT LIKE '/s/%'
+  UNION
+  SELECT r.id, v.content FROM refs r JOIN revisions v ON v.code=substr(r.ref,4) WHERE r.ref LIKE '/s/%'
+), owners AS (
+  SELECT id, content, COUNT(*) OVER (PARTITION BY content) AS uses FROM observed
+  WHERE content IN (SELECT p.assigned FROM network_posts p JOIN observed o ON o.id=p.id AND o.content=p.assigned)
+), redirects AS (
+  SELECT content, SUM(clicks) AS clicks, SUM(preview_hits) AS preview_hits, MAX(incomplete) AS partial_clicks
+  FROM revisions GROUP BY content
+)`
+
+export interface TrafficRow {
+  content: string | null; clicks: number | null; preview_hits: number | null; partial_clicks: number | null
+}
+
+export function counts(row: TrafficRow) {
+  return { clicks: row.clicks, preview_hits: row.preview_hits, partial_clicks: !!row.partial_clicks }
 }
 
 export async function postTraffic(ctx: ActionContext, entry: LedgerEntry) {
-  const content = entry.utm_content
-  if (entry.route !== 'published' || entry.confirmation !== 'network' || !content || !entry.posted_at) return null
-  const published = entry.versions.find(version => version.fields.state === 'posted')
-  const links = await linkEvidence(ctx, [{ id: entry.id, content, text: published ? published.text : entry.text }])
-  if (!links.verified.has(entry.id)) return null
+  if (entry.route !== 'published' || entry.confirmation !== 'network' || !entry.posted_at) return null
+  const { results } = await ctx.db.prepare(`WITH ${evidence}
+    SELECT content, uses, clicks, preview_hits, partial_clicks FROM owners LEFT JOIN redirects USING(content)
+    WHERE id=?`).bind(...await legacyLinks(ctx), entry.id).all<TrafficRow & { uses: number }>()
+  const [row] = results
+  if (!row?.content) return null
+  const shared = results.some(source => source.uses > 1)
+  if (shared || results.length > 1) {
+    return { shared, utm_content: results.length === 1 ? row.content : null, status: 'ambiguous',
+      clicks: null, preview_hits: null, partial_clicks: false, visits: null, signups: null, revenue: null, window: null,
+      message: 'Cannot isolate traffic for this post. Check the campaign report by tag.' }
+  }
   const vaneVisits = await vaneVisitReader(ctx.env)
-  return { ...links.counts(content), ...await vaneVisits(content) }
+  return { shared, utm_content: row.content, ...counts(row), ...await vaneVisits(row.content) }
 }

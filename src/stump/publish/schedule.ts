@@ -350,7 +350,7 @@ async function settleBlueskyRecord(ctx: ActionContext, row: FullItemRow, url: st
   const move = moveItem(mover(ctx), row, complete ? 'posted' : 'partly_posted', 'network confirmed', {
     url: first.url, network_id: first.network_id, posted_at: complete ? now : null, hold: null, error: null,
   }, guard)
-  const ledger = complete ? await recordOutcome(ctx.db, row, { state: 'posted', url: first.url, network_id: first.network_id,
+  const ledger = complete ? await recordOutcome(ctx.db, row, { state: 'posted', origin: ctx.env.AUTH_ORIGIN, url: first.url, network_id: first.network_id,
     text: parts.map(part => part.text).join('\n\n'), posted_at: now }, now) : []
   try {
     await ctx.db.batch([
@@ -389,7 +389,7 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
     if (!back.ok) refuse('not_found_at_network', { url, network: account.network, message: back.message })
     await ctx.db.batch([
       ...moveItem(mover(ctx), row, 'posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null }),
-      ...await recordOutcome(ctx.db, row, { state: 'posted', url: back.url, network_id: back.network_id,
+      ...await recordOutcome(ctx.db, row, { state: 'posted', origin: ctx.env.AUTH_ORIGIN, url: back.url, network_id: back.network_id,
         text: back.text ?? (row.parts ? (JSON.parse(row.parts) as string[]).join('\n\n') : row.text ?? ''), posted_at: now }, now),
     ])
     await afterPosted(ctx.env, row.id, account.id, back.followers)

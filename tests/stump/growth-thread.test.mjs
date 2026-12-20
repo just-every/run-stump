@@ -66,16 +66,18 @@ async function campaignThread(t, { interrupt, lostPart = 3 } = {}) {
   await tags('social')
   const campaign = 'calendar'
   const parts = ['Calendar exports are here. ' + RELEASE, 'Create an event.', 'Check dates.', 'Read the guide. ' + RELEASE]
-  const { id: item_id, revision } = await act('drafts.write', { action: 'create', format: 'thread', account_id, parts, campaign })
+  const { id: item_id, revision, utm_content } = await act('drafts.write', { action: 'create', format: 'thread', account_id, parts, campaign })
+  assert.match(utm_content, /^[a-z]{16}$/)
+  assert.notEqual(utm_content, item_id)
   const file = { name: 'campaign.png', type: 'image/png', base64: pixel }
   const alt = 'One pixel'
   const attached = await act('items.media', { action: 'attach', item_id, expected_revision: revision, file, alt })
   const target = { item_id, expected_revision: attached.item.revision }
-  return { app, act, call, ask, decide, tags, network, uploads, writes, reads, blobs, owner, account_id, campaign, parts, item_id, alt, target }
+  return { app, act, call, ask, decide, tags, network, uploads, writes, reads, blobs, owner, account_id, campaign, parts, item_id, utm_content, alt, target }
 }
 
 test('verify an uncertain Bluesky thread after restart and approve only its remaining posts', async t => {
-  const { app, act, call, ask, decide, tags, network, uploads, writes, reads, blobs, owner, account_id, campaign, parts, item_id, alt, target } = await campaignThread(t)
+  const { app, act, call, ask, decide, tags, network, uploads, writes, reads, blobs, owner, account_id, campaign, parts, item_id, utm_content, alt, target } = await campaignThread(t)
   const publish = { ...target, action: 'publish', account_id, idempotency_key: 'publish' }
   assert.equal((await decide(await ask(publish))).state, 'executed')
   const first = await act('items.schedule', publish)
@@ -135,7 +137,7 @@ test('verify an uncertain Bluesky thread after restart and approve only its rema
     if (parts[i].includes(RELEASE)) {
       const uri = row.value.facets[0].features[0].uri
       assert.ok(row.value.text.endsWith(uri))
-      assert.deepEqual(Object.fromEntries(new URL(uri).searchParams), { utm_source: 'bluesky', utm_medium: 'social', utm_campaign: campaign, utm_content: item_id })
+      assert.deepEqual(Object.fromEntries(new URL(uri).searchParams), { utm_source: 'bluesky', utm_medium: 'social', utm_campaign: campaign, utm_content })
     }
   }
   const ledger = await act('ledger.search', { action: 'search', campaign })
@@ -151,7 +153,7 @@ test('verify an uncertain Bluesky thread after restart and approve only its rema
   const inbox = await act('inbox.read', { action: 'list', account_id, network_id: reader.uri })
   assert.deepEqual([inbox.total, inbox.items[0].company_post.ledger_id, inbox.items[0].thread.network_id], [1, entry.id, third.uri])
   const results = await act('results.read', { action: 'campaign', account_id, campaign })
-  assert.deepEqual([results.coverage.entries, results.coverage.tags, results.items[0].utm_content], [1, 1, item_id])
+  assert.deepEqual([results.coverage.entries, results.coverage.tags, results.items[0].utm_content], [1, 1, utm_content])
   assert.equal(writes.length, 4)
   const reply = { action: 'reply', account_id, inbox_item_id: inbox.items[0].id, text: 'Yes, open the event to edit its dates.', idempotency_key: 'answer' }
   assert.equal((await decide(await ask(reply, 'inbox.reply'))).state, 'executed')

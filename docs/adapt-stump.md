@@ -156,3 +156,20 @@ SEED_VERIFY_SHARD=source python3 scripts/reap-local.py rer verify
 On a host with a normal init, omit the Python prefix. The application shards
 are declared in `verification.json`. Use the full command for a fresh release
 check.
+
+## Reverse a creative label upgrade
+
+Before migration 0766, stop publishing and take a private backup with the
+matching Worker revision. Rehearse on a disposable copy. The migration adds
+nullable columns and indexes. Old drafts and approved work retain their
+original tags. Compare a pending approval’s summary, its revision and the
+original ledger text before resuming.
+
+For a local check before new work, keep the added columns and inspect the
+old Worker with writes and scheduled jobs stopped. It cannot interpret new
+labels or detect reused links correctly. For a full reversal before any
+writes, restore the matching pre-change backup and code together. If work
+has continued, preserve the newer records and fix forward with a
+label-aware Worker. Reconcile provider receipts and pending approvals
+before resuming. Never replay publication to reconstruct the ledger.
+Follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery) for a hosted installation.
