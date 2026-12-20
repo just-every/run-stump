@@ -43,7 +43,7 @@ const SOURCE_NAMES: Record<string, string> = { hn: 'Hacker News', rss: 'The feed
  * matched nothing at all says the terms are matched as written, so fewer or shorter terms find more.
  */
 export function pollWords(result: PollView, watch: Pick<WatchView, 'sources'>): string {
-  if (result.added) return `${result.added} new ${result.added === 1 ? 'finding' : 'findings'}.`
+  if (result.added) return `${result.added} new ${result.added === 1 ? 'finding' : 'findings'}. ${result.alerts_queued} alert ${result.alerts_queued === 1 ? 'delivery' : 'deliveries'} queued, ${result.alerts_sent} confirmed during this check.`
   const name = (key: string) => SOURCE_NAMES[watch.sources.find(source => source.key === key)?.kind ?? ''] ?? 'A source'
   const parts: string[] = []
   for (const source of result.sources) {

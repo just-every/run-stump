@@ -51,7 +51,8 @@ export async function sealAlerts(ctx: ActionContext, watchId: string, input: unk
         }
       }
       next.webhook = {
-        actor,
+        // Rotating a secret never transfers authority for a saved address.
+        actor: parsed ? actor : existing!.webhook!.actor,
         url: parsed ? await seal(env, `${watchId}:webhook.url`, parsed.href) : existing!.webhook!.url,
         secret: secret === undefined ? existing!.webhook!.secret : await seal(env, `${watchId}:webhook.secret`, secret),
         host: parsed ? parsed.hostname : existing!.webhook!.host,

@@ -11,6 +11,7 @@ import { CONTRIBUTORS, type Role } from '../stump/people/roles.ts'
 import { downloadCsv } from '../stump/ui/download.ts'
 import { DEFAULT_WATCH_INTERVAL } from '../stump/watches/cadence.ts'
 import { CATEGORY_MAX_LENGTH, matchingWatches, WATCH_QUERY_MAX_LENGTH } from '../stump/watches/category.ts'
+import { DeliveryHistory } from '../stump/watches/DeliveryHistory.tsx'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
@@ -131,7 +132,7 @@ function Listening() {
         {editing || selected ? <div className="st-card" aria-label={editing ? 'Watch' : 'Top findings'}>
           {editing === 'new' ? <Editor role={role} onDone={async id => { setQuery(''); await reload(); choose(id) }} onCancel={() => setEditing(null)} /> : null}
           {editing === 'edit' && selected ? <Editor key={selected.id} role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
-          {!editing ? <Findings watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
+          {!editing ? <Findings key={selected?.id} watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
             history={history} offset={offset}
             context={{ me: watches.data?.me.person.id ?? '', role, maySaveIdeas: watches.data?.me.actions.includes('stump.ideas.manage') === true, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
             onFocus={id => void navigate({ search: { ...search, watch: selected?.id, finding: id, act: undefined } })}
@@ -180,6 +181,7 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     {onHistory ? <button className="st-button" type="button" onClick={onHistory}>{history ? 'Top findings' : 'Browse Brand24 history'}</button> : null}
     {!history ? <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p> : null}
     <Outcome message={message} />
+    {!history ? <DeliveryHistory watch={watch} /> : null}
     {discourseIssues.map(source => <div key={source.key} className="st-banner error" role="status">
       <strong>{source.url}{source.category ? ` · ${source.category}` : ''}</strong>
       {source.last_error ? <p>{source.last_error.message}.</p> : null}
@@ -484,9 +486,9 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
         <SelectField label="Check every" value={draft.interval} onChange={event => set('interval', Number(event.target.value))}>{intervals.map(minutes => <option key={minutes} value={minutes}>{intervalLabel(minutes)}</option>)}</SelectField>
       </div>
       {admin ? <>
-        {watch?.alerts?.slack ? <div className="st-actions"><span>Slack alerts go to {watch.alerts.slack.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('slack')}>Remove Slack alerts</button></div> : null}
+        {watch?.alerts?.slack ? <div className="st-actions"><span>{watch.alerts.slack.requires_confirmation ? 'Slack alerts are off. Re-enter the address for' : 'Slack alerts go to'} {watch.alerts.slack.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('slack')}>Remove Slack alerts</button></div> : null}
         <label className="st-field">{watch?.alerts?.slack ? 'Replace the Slack incoming webhook' : 'Slack incoming webhook'}<input value={draft.slack} onChange={event => set('slack', event.target.value)} type="password" autoComplete="off" placeholder="https://hooks.slack.com/services/…" /></label>
-        {watch?.alerts?.webhook ? <div className="st-actions"><span>Signed webhook alerts go to {watch.alerts.webhook.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('webhook')}>Remove webhook</button></div> : null}
+        {watch?.alerts?.webhook ? <div className="st-actions"><span>{watch.alerts.webhook.requires_confirmation ? 'Signed webhook alerts are off. Re-enter the address for' : 'Signed webhook alerts go to'} {watch.alerts.webhook.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('webhook')}>Remove webhook</button></div> : null}
         <div className="st-form">
           <label className="st-field">{watch?.alerts?.webhook ? 'Replace the webhook address' : 'Signed webhook address'}<input value={draft.webhookUrl} onChange={event => set('webhookUrl', event.target.value)} autoComplete="off" /></label>
           <label className="st-field">{watch?.alerts?.webhook ? 'Replace the signing secret' : 'Signing secret'}<input value={draft.webhookSecret} onChange={event => set('webhookSecret', event.target.value)} type="password" autoComplete="new-password" /></label>

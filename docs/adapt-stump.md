@@ -218,23 +218,32 @@ Keep the public schema through 0766. Do not apply private preview migrations.
 The Worker saves each batch of up to 16 findings and its channel records
 in one D1 transaction before advancing the cursor. Preserve alert settings,
 sealed destinations, the installation key, event IDs, messages, dispatch
-identities and attempt records. Earlier configured destinations remain
-company settings for new findings. Earlier delivery rows stay historical.
+identities and attempt records. Preserve inherited destinations sealed.
+Without the original actor, the scheduler cannot authorize them. An owner
+or admin must re-enter each approved address for future findings. Old
+pending and retry rows stay historical, even when overdue.
 See [Check watch alerts](./agents.md#check-watch-alerts) for limits.
 
 Build v0.1.36 separately. Set `STUMP_V36` to its absolute checkout directory
-when running `node --test tests/stump/watches.test.mjs tests/stump/agent-grants.test.mjs`
+when running `node --test tests/stump/watch-delivery.test.mjs tests/stump/agent-grants.test.mjs`
 after the candidate build. The burst test opens the earlier Worker on
 the same synthetic storage, reads the watch, compares the saved rows and
 returns to the candidate before draining. Keep discovery and the two
 decision queues under their separate checks above.
 
 Before reversal, stop jobs, polls, writes, approval and agent traffic.
-Pause publishing globally. Match each attempt to its receipt and defer
+Pause publishing globally with `stump.calendar.pause` (action `pause`,
+scope `all`), then verify `all` in `state`. Wait for in-flight work to
+settle. Pause alone does not stop the scheduler. Match each attempt by
+event ID, channel, original finding, destination and time to its receipt and defer
 reversal if any outcome is unclear. Retain all stores, ledgers, settings,
 grants, revocations and cursors. Back up privately and record the D1 bookmark.
 Keep v0.1.36 read-only with scheduling disabled. It can truncate bursts
-and send pending alerts without the new checks. Return to v0.1.37, confirm
-authority and compare original evidence before resuming. Never replay
+and send pending alerts without the new checks. Keep Pause and the job suspension
+through the return to v0.1.37. Check `state`, authority and every page of
+alert history. Confirm the original bodies, IDs, attempts, times and
+receiver outcomes. Do not send to resolve uncertainty. Once reconciled,
+resume scope all, check `will_post` and `held_overdue`, then restore
+authorized jobs. Monitor pending and due records as they drain. Never replay
 effects to rebuild a queue. Follow the [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json).

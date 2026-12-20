@@ -24,7 +24,7 @@ export const watchPage = (env: Pick<StumpEnv, 'AUTH_ORIGIN'>, watchId: string, f
   `${env.AUTH_ORIGIN.replace(/\/+$/, '')}/app/listening?watch=${encodeURIComponent(watchId)}${findingId ? `&finding=${encodeURIComponent(findingId)}` : ''}`
 
 const iso = (ms: number) => new Date(ms).toISOString()
-const channelsOf = (watch: WatchRow): Channel[] => [...(watch.alerts?.slack ? ['slack' as const] : []), ...(watch.alerts?.webhook ? ['webhook' as const] : [])]
+const channelsOf = (watch: WatchRow): Channel[] => [...(watch.alerts?.slack?.actor ? ['slack' as const] : []), ...(watch.alerts?.webhook?.actor ? ['webhook' as const] : [])]
 
 function messageFor(ctx: AlertContext, watch: WatchRow, subject: AlertSubject): AlertMessage {
   const f = subject.finding
@@ -52,8 +52,8 @@ export async function enqueueAlerts(ctx: AlertContext, watch: WatchRow, subject:
   const event = await deriveEventId(['watch.alert', watch.id, subject.id])
   const message = messageFor(ctx, watch, subject)
   return Promise.all(channelsOf(watch).map(async channel => {
-    const owner = watch.alerts![channel]?.actor
-    const actors = [...(owner ? [owner] : []), ...(actor ? [actor] : [])]
+    const owner = watch.alerts![channel]!.actor!
+    const actors = [owner, ...(actor ? [actor] : [])]
     const dispatch = { destination: await destination(watch, channel), actors }
     return ctx.db.prepare(`INSERT INTO stump_watch_deliveries(event_id,channel,watch_id,finding_id,message,state,attempts,created_at)
       SELECT ?,?,f.watch_id,f.id,?,'pending',0,? FROM stump_findings f JOIN stump_watches w ON w.id=f.watch_id
@@ -70,7 +70,7 @@ async function attempt(ctx: AlertContext, row: DeliveryRow, replay?: AlertActor)
   const watch = await readWatch(ctx.db, row.watch_id)
   const { dispatch, ...message } = JSON.parse(row.message) as StoredMessage
   const match = [row.event_id, row.channel, row.state, row.attempts, row.message]
-  const allowed = watch?.alerts?.[row.channel] && dispatch && !isMuted(watch, ctx.now())
+  const allowed = watch?.alerts?.[row.channel]?.actor && dispatch?.actors?.length && !isMuted(watch, ctx.now())
     && message.findings[0]?.id === row.finding_id
     && (message.findings[0]?.relevance ?? -1) >= watch.alerts.immediate_min_relevance
     && dispatch.destination === await destination(watch, row.channel)
@@ -81,7 +81,7 @@ async function attempt(ctx: AlertContext, row: DeliveryRow, replay?: AlertActor)
     WHERE ${unchanged} AND EXISTS(SELECT 1 FROM stump_watches WHERE id=? AND revision=?)
     AND EXISTS(SELECT 1 FROM stump_findings WHERE id=? AND watch_id=? AND backfill=0 AND relevance>=?)
     AND ${guard.sql} RETURNING event_id`)
-    .bind(now, JSON.stringify({ at: now, kind: 'unknown', message: 'Attempt started. Check the receiver before deciding what to do.' }),
+    .bind(now, JSON.stringify({ at: now, kind: 'unknown', in_flight: true, message: 'Attempt started. Check the receiver before deciding what to do.' }),
       ...match, watch.id, watch.revision, row.finding_id, watch.id, watch.alerts!.immediate_min_relevance, ...guard.values).first()
   if (!claimed || !watch) {
     // If a concurrent edit won, evaluate that revision on the next tick.
@@ -108,12 +108,16 @@ async function attempt(ctx: AlertContext, row: DeliveryRow, replay?: AlertActor)
     result = { outcome: 'rejected', detail: described.kind === 'unexpected' ? 'The alert could not be sent.' : described.message }
   }
   const attempts = row.attempts + 1
+  if (result.outcome === 'unknown') result.detail = 'Check the receiver for this finding and channel. Do not resend.'
   const error: RecordedError | null = result.outcome === 'delivered' ? null : { at: now, kind: result.outcome, message: result.detail, ...(result.status ? { status: result.status } : {}), ...(result.code ? { code: result.code } : {}) }
   const next = !replay && result.outcome === 'retry' && attempts < MAX_ATTEMPTS ? result.retry_at ?? now + RETRY_MS[Math.min(attempts - 1, RETRY_MS.length - 1)]! : null
-  await ctx.db.prepare(`UPDATE stump_watch_deliveries SET state=?,last_error=?,next_attempt_at=?,delivered_at=COALESCE(delivered_at,?)
-    WHERE event_id=? AND channel=? AND state='unknown' AND attempts=?`)
-    .bind(result.outcome, error ? JSON.stringify(error) : null, next, result.outcome === 'delivered' ? now : null, row.event_id, row.channel, attempts).run()
-  return result
+  // An opt-out during I/O still permits recording the answer, never another try.
+  const saved = await ctx.db.prepare(`UPDATE stump_watch_deliveries SET state=?,last_error=?,
+    next_attempt_at=CASE WHEN json_extract(last_error,'$.cancelled_at') IS NULL THEN ? END,
+    delivered_at=COALESCE(delivered_at,?)
+    WHERE event_id=? AND channel=? AND state='unknown' AND attempts=? AND message=? AND last_attempt_at=? RETURNING event_id`)
+    .bind(result.outcome, error ? JSON.stringify(error) : null, next, result.outcome === 'delivered' ? now : null, row.event_id, row.channel, attempts, row.message, now).first()
+  return saved ? result : null
 }
 
 export async function sendImmediateAlerts(ctx: AlertContext, events: string[]): Promise<number> {

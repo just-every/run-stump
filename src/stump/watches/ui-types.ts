@@ -23,9 +23,10 @@ export interface WatchView {
   history_source?: 'brand24'
   terms: { all?: string[]; any?: string[]; none?: string[] }
   sources: WatchSourceView[]
-  alerts: { immediate_min_relevance: number; slack: { configured: boolean; host: string; last_error: ShownError | null } | null; webhook: { configured: boolean; host: string; secret_set: boolean; last_error: ShownError | null } | null } | null
+  alerts: { immediate_min_relevance: number; slack: { configured: boolean; requires_confirmation: boolean; host: string; last_error: ShownError | null } | null; webhook: { configured: boolean; requires_confirmation: boolean; host: string; secret_set: boolean; last_error: ShownError | null } | null } | null
   interval_minutes: number; muted: boolean; muted_until: string | null
   last_error: ShownError | null; next_poll_at: string | null
+  deliveries: Array<{ event_id: string }>
   findings: { total: number; backfill: number }
   revision: number
 }

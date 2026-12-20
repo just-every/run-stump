@@ -32,6 +32,10 @@ export const listeningStyles = `
 .st-listen .st-watch-main { flex: 1 1 auto; min-width: 0; }
 .st-listen .st-watch-name { display: block; font-weight: 600; overflow-wrap: anywhere; color: var(--stump-ink); }
 .st-listen .st-pick { display: none; font: inherit; font-size: var(--stump-size-body); font-weight: 600; color: var(--stump-ink); background: var(--stump-emerald-tint); border: 0; border-radius: 999px; padding: 10px 16px; min-height: 44px; width: 100%; box-sizing: border-box; }
+.st-listen .st-deliveries { margin: var(--stump-space) 0 calc(var(--stump-space) * 2); overflow-wrap: anywhere; }
+.st-listen .st-deliveries summary { cursor: pointer; font-weight: 600; padding: var(--stump-space) 0; }
+.st-listen .st-deliveries ol { list-style: none; padding: 0; max-height: 46vh; overflow: auto; }
+.st-listen .st-deliveries li { padding: var(--stump-space) 0; border-top: 1px solid var(--stump-hairline); }
 .st-listen .st-findings { list-style: none; margin: 0; padding: 0; display: grid; gap: calc(var(--stump-space) * 1.5); }
 .st-listen .st-finding { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: calc(var(--stump-space) * 1.5) calc(var(--stump-space) * 2); border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); padding: calc(var(--stump-space) * 2.5); position: relative; }
 .st-listen .st-finding.focal { background: var(--stump-focus-tint); border-color: transparent; }
