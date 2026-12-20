@@ -33,7 +33,7 @@ export const Route = createFileRoute('/app/listening')({
 const key = () => crypto.randomUUID()
 const KINDS: Record<string, string> = SOURCE_NAMES
 const NEW_WATCH = '+new'
-const HISTORY_PAGE_SIZE = 50
+const HISTORY_PAGE_SIZE = 50, RANKED_PAGE_SIZE = 100
 const alertNotice = (watch: WatchView) => {
   const affected = (['slack', 'webhook'] as const).filter(channel =>
     watch.alerts?.[channel]?.requires_confirmation || watch.alerts?.[channel]?.blocked_by)
@@ -79,12 +79,19 @@ function Listening() {
   const selected = items.find(watch => watch.id === search.watch) ?? items[0] ?? null
   const canBrowseHistory = selected?.history_source === 'brand24'
   const history = canBrowseHistory && (search.history ?? selected.sources.length === 0)
-  const offset = history ? search.offset ?? 0 : 0
   const selectedId = selected?.id
-  const findings = useLoaded(async () => selectedId ? runAction<FindingList>('stump.findings.work', {
-    action: 'list', watch_id: selectedId, ...(focused ? { finding_id: focused } : {}), ...(history ? { history_offset: offset, limit: HISTORY_PAGE_SIZE } : {}),
-  }) : null, JSON.stringify([selectedId, focused, history, offset]))
-  const focusedFinding = findings.data?.watch.id === selectedId ? findings.data?.items.find(item => item.id === focused) : undefined
+  const offset = selectedId === search.watch ? search.offset ?? 0 : 0
+  const findings = useLoaded(async () => {
+    if (!selectedId) return null
+    const page = await runAction<FindingList>('stump.findings.work', {
+      action: 'list', watch_id: selectedId, ...(focused ? { finding_id: focused } : {}),
+      ...(history ? { history_offset: offset, limit: HISTORY_PAGE_SIZE } : { offset, limit: RANKED_PAGE_SIZE }),
+    })
+    return { ...page, history, offset }
+  }, JSON.stringify([selectedId, focused, history, offset]))
+  const current = findings.data
+  const page = !findings.error && current && current.watch.id === selectedId && current.history === history && current.offset === offset ? current : null
+  const focusedFinding = page?.items.find(item => item.id === focused)
   useEffect(() => { if (focusedFinding && !editing) document.getElementById(`finding-${focusedFinding.id}`)?.scrollIntoView({ block: 'center' }) }, [editing, focusedFinding])
   const choose = (id: string) => { setEditing(null); void navigate({ search: { watch: id } }) }
   const reload = async () => { await watches.refresh(); await findings.refresh(); setMentionsRevision(value => value + 1) }
@@ -137,11 +144,11 @@ function Listening() {
         {editing || selected ? <div className="st-card" aria-label={editing ? 'Watch' : 'Top findings'}>
           {editing === 'new' ? <Editor role={role} onDone={async id => { setQuery(''); await reload(); choose(id) }} onCancel={() => setEditing(null)} /> : null}
           {editing === 'edit' && selected ? <Editor key={selected.id} role={role} watch={selected} blocked={watches.data?.list.blocked_authors ?? []} onDone={async () => { setEditing(null); await reload() }} onCancel={() => setEditing(null)} /> : null}
-          {!editing ? <Findings key={selected?.id} watch={selected} data={findings.data?.watch.id === selected?.id ? findings.data : null} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
+          {!editing ? <Findings key={selected?.id} watch={selected} data={page} error={findings.error} focus={search.finding} act={search.act === true} may={mayEdit}
             history={history} offset={offset}
             context={{ me: watches.data?.me.person.id ?? '', role, maySaveIdeas: watches.data?.me.actions.includes('stump.ideas.manage') === true, products: watches.data?.products ?? [], accounts: watches.data?.accounts ?? [] }}
             onFocus={id => void navigate({ search: { ...search, watch: selected?.id, finding: id, act: undefined } })}
-            onPage={page => void navigate({ search: { watch: selected?.id, history: true, offset: page } })}
+            onPage={offset => void navigate({ search: { watch: selected?.id, history, offset } })}
             onHistory={canBrowseHistory && selected.sources.length ? () => void navigate({ search: { watch: selected.id, history: !history } }) : undefined}
             onEdit={() => setEditing('edit')} onChange={reload} /> : null}
         </div> : null}
@@ -156,6 +163,7 @@ interface Context { me: string; role: string; maySaveIdeas: boolean; products: A
 
 function Findings({ watch, data, error, focus, act, may, history, offset, context, onFocus, onPage, onHistory, onEdit, onChange }: { watch: WatchView | null; data: FindingList | null; error: string | null; focus?: string; act: boolean; may: boolean; history: boolean; offset: number; context: Context; onFocus(id: string): void; onPage(offset: number): void; onHistory?(): void; onEdit(): void; onChange(): Promise<void> }) {
   const { busy, message, run } = useRun()
+  const [expanded, setExpanded] = useState(false)
   if (!watch) return <><h2>Top findings</h2><p className="st-listen-none">Create a watch to see the threads worth answering.</p></>
   async function checkNow() {
     await run(() => runAction<PollView>('stump.watches.manage', { action: 'poll', watch_id: watch!.id, idempotency_key: key() }),
@@ -176,6 +184,9 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     if (!first) listed.set(thread, row)
     threads.push(row)
   }
+  const next = data?.next_offset
+  const canExpand = !history && data && threads.length < data.items.length
+  const displayed = expanded && canExpand ? data.items.map(finding => ({ finding, more: 0 })) : threads
   const focalId = threads.find(row => row.finding.id === focus)?.finding.id ?? threads[0]?.finding.id
   return <>
     <div className="st-card-head">
@@ -197,12 +208,21 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     {failing ? <div className="st-banner error" role="status">The last check failed {ago(failing.at)}: {failing.message}. Earlier findings are kept.</div> : null}
     {error ? <p className="st-error">{error}</p> : null}
     {focus && data && !data.items.some(finding => finding.id === focus) ? <p className="st-meta" role="status">This finding is no longer available in this watch.</p> : null}
-    {data && !data.items.length ? <p className="st-listen-none">{history ? 'No Brand24 mentions on this page.' : showHn ? 'No Show HN comments yet.' : 'No findings yet. Matches from the last 30 days and anything new will show here.'}</p> : null}
+    {data && !data.items.length ? <p className="st-listen-none">{history ? 'No Brand24 mentions on this page.' : offset ? 'No findings on this page.' : showHn ? 'No Show HN comments yet.' : 'No findings yet. Matches from the last 30 days and anything new will show here.'}</p> : null}
     {!data && !error ? <p className="st-listen-none">Loading findings.</p> : null}
+    {canExpand ? <button className="st-button" type="button" onClick={() => setExpanded(!expanded)}>
+      {expanded ? 'Group by thread' : 'Show every finding on this page'}
+    </button> : null}
     <ol className="st-findings">
-      {threads.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={offset + index + 1} more={more} watch={watch} focal={finding.id === focalId} act={act && finding.id === focus} may={may} context={context}
+      {displayed.map(({ finding, more }, index) => <Finding key={finding.id} finding={finding} rank={offset + index + 1} more={more} watch={watch} focal={finding.id === focalId} act={act && finding.id === focus} may={may} context={context}
         onFocus={() => onFocus(finding.id)} onChange={onChange} />)}
     </ol>
+    {!history && data && (offset > 0 || next != null) ? <nav className="st-actions st-spaced" aria-label="Ranked finding pages">
+      {offset > 0 ? <button className="st-button" type="button" onClick={() => onPage(0)}>Start over</button> : null}
+      {offset > RANKED_PAGE_SIZE ? <button className="st-button" type="button" onClick={() => onPage(offset - RANKED_PAGE_SIZE)}>Previous findings</button> : null}
+      {next != null ? <button className="st-button" type="button" onClick={() => onPage(next)}>Next findings</button> : null}
+      <span className="st-meta">Rankings can change between pages. Start over after changes.</span>
+    </nav> : null}
     {history && data && (offset > 0 || data.total > HISTORY_PAGE_SIZE) ? <nav className="st-actions st-spaced" aria-label="Brand24 history pages">
       {offset > 0 ? <button className="st-button" type="button" onClick={() => onPage(Math.max(0, offset - HISTORY_PAGE_SIZE))}>Newer mentions</button> : null}
       {offset + HISTORY_PAGE_SIZE < data.total ? <button className="st-button" type="button" onClick={() => onPage(offset + HISTORY_PAGE_SIZE)}>Older mentions</button> : null}

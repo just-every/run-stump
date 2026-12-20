@@ -203,8 +203,9 @@ export const watchesTools: StumpTool[] = [{
       roles: READERS, read: true, properties: { q: schemas.q },
       classify: () => [standard(0)],
       async run(args, ctx) {
-        const items = await Promise.all((await listedWatches(args, ctx)).map(watch => presentWatch(ctx.db, watch, ctx.now())))
-        return { items, total: items.length, blocked_authors: await blockedAuthors(ctx.db) }
+        const blocks = await blockedAuthors(ctx.db)
+        const items = await Promise.all((await listedWatches(args, ctx)).map(watch => presentWatch(ctx.db, watch, ctx.now(), undefined, blocks)))
+        return { items, total: items.length, blocked_authors: blocks }
       },
     },
     export_csv: {

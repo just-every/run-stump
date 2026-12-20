@@ -1,4 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
+import { blockedAuthors, blockRefs, type BlockedAuthor } from './blocks.ts'
+import { eligibleFindings } from './eligibility.ts'
 import { isMuted, readSourceStates, dueAt, type RecordedError, type WatchRow } from './store.ts'
 import { destinationStatuses } from './authority.ts'
 import { receiverFailure, type Channel } from './alerts.ts'
@@ -28,7 +30,7 @@ function position(cursor: string): [number, string, Channel] {
 }
 
 /** A watch as the doors answer it. Alert addresses and secrets are never part of it: only where they point and that they are set. */
-export async function presentWatch(db: D1Database, watch: WatchRow, now: number, cursor?: string) {
+export async function presentWatch(db: D1Database, watch: WatchRow, now: number, cursor?: string, blocks?: BlockedAuthor[]) {
   const states = await readSourceStates(db, watch.id)
   const forums = [...new Set(watch.sources.flatMap(source => source.kind === 'discourse' ? [new URL(source.url!).origin] : []))]
   const backoffs = forums.length ? (await db.prepare(`SELECT origin,retry_at FROM stump_discourse_backoffs WHERE retry_at>? AND origin IN (${forums.map(() => '?').join(',')})`)
@@ -43,7 +45,7 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number,
     }
   })
   const due = sources.flatMap(source => source.due === null ? [] : [source.due])
-  const counts = await db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(backfill),0) AS backfill FROM stump_findings WHERE watch_id=? AND state<>'dismissed'").bind(watch.id).first<{ total: number; backfill: number }>()
+  const { counts } = await eligibleFindings(db, watch.id, blockRefs(blocks ?? await blockedAuthors(db)))
   const after = cursor ? position(cursor) : null
   const rows = (await db.prepare(`SELECT event_id,channel,finding_id,state,attempts,last_error,last_attempt_at,next_attempt_at,delivered_at,created_at,
       json_type(message,'$.dispatch') IS NULL AS historical FROM stump_watch_deliveries WHERE watch_id=?
@@ -79,7 +81,7 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number,
     interval_minutes: watch.interval_minutes,
     muted: isMuted(watch, now), muted_until: iso(watch.muted_until),
     last_error: shownError(watch.last_error), next_poll_at: iso(backoffs.length && due.length ? Math.min(...due) : watch.next_poll_at),
-    findings: { total: counts?.total ?? 0, backfill: counts?.backfill ?? 0 },
+    findings: counts,
     deliveries, next_delivery_cursor,
     revision: watch.revision, created_at: iso(watch.created_at), updated_at: iso(watch.updated_at),
   }

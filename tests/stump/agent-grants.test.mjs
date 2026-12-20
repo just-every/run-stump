@@ -266,3 +266,36 @@ test('a saved Business destination follows signed sequence, expiry, consent and 
   await status('stale', 'business_stop')
   assert.equal(feed.state.webhooks.length, 0)
 })
+
+test('a finding page carries no authority through Pause, withdrawal or Business Stop', async t => {
+  const { app, context, token, adopt, sync, settings } = await paired(t)
+  const policy = autonomousPolicy(), tool = 'stump.findings.work'
+  await adopt(policy)
+  const created = await app.action('owner', 'stump.watches.manage', { action: 'create', name: 'Watch pages' })
+  const watch_id = created.body.result.id
+  await app.db.prepare(`INSERT INTO stump_findings(id,watch_id,source,url,url_key,relevance,created_at)
+    VALUES('first',?,'hn','https://news.ycombinator.com/item?id=1','hn:1',20,1),
+          ('second',?,'hn','https://news.ycombinator.com/item?id=2','hn:2',10,1)`).bind(watch_id, watch_id).run()
+  const reader = await token('stump:findings')
+  const first = { action: 'list', watch_id, limit: 1 }
+  const page = (await app.mcp(reader, tool, first)).result.structuredContent
+  assert.deepEqual(page.items.map(item => item.id), ['first'])
+  const definition = (await app.mcp(reader)).result.tools.find(entry => entry.name === tool)
+  assert.equal(definition.inputSchema.properties.offset.type, 'integer')
+  assert.match(definition.description, /next_offset/)
+  assert.equal(page.next_offset, 1)
+  const next = { ...first, offset: page.next_offset }
+  assert.equal((await app.mcp(reader, tool, next)).result.structuredContent.items[0].id, 'second')
+  assert.equal((await app.mcp(await token('stump:watches'), tool, next)).status, 403)
+  await adopt(policy, { paused: true })
+  assert.deepEqual(await names(app, reader), [])
+  assert.equal((await app.mcp(reader, tool, next)).error.code, 'agents_paused')
+  await adopt(policy, { revoked: { agents: [], consents: [context.consent] } })
+  assert.equal((await app.mcp(reader, tool, next)).status, 401)
+  const fresh = await token('stump:findings', { consent: 'fresh-reader' })
+  assert.equal((await app.mcp(fresh, tool, first)).result.structuredContent.total, 2)
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+  await app.restart()
+  assert.equal((await app.mcp(fresh, tool, next)).status, 401)
+  assert.equal((await app.mcp(await token('stump:findings', { consent: 'another-reader' }), tool, next)).status, 401)
+})
