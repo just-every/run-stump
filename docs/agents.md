@@ -88,7 +88,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
 | `stump.ledger.search` | `search`, `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
-| `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, limit and offset) |
+| `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit and offset) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content), `shorten` (destination), `short_links` (optional offset), `change_destination` (short_code, destination), `short_link_history` (short_code, optional before_revision) |
 | `stump.press.contacts` | `create` (kind, name), `get` (contact_id), `list` |
@@ -222,21 +222,23 @@ The thread contributes one ledger entry and one campaign tag even when several p
 
 ### Compare campaign traffic
 
-Call `stump.results.read` once per exact ledger campaign. For example, compare the same posting week across all visible accounts with these arguments.
+Use `stump.results.read` with the exact ledger campaign. These two calls measure traffic on the same six site dates for posts from different weeks.
 
 ```json
-{"action":"campaign","campaign":"Alpha","period":"week","date":"2026-12-14"}
+{"action":"campaign","campaign":"Alpha","period":"week","date":"2026-12-07","vane_from":"2026-12-14","vane_to":"2026-12-20"}
 ```
 
 ```json
-{"action":"campaign","campaign":"Beta","period":"week","date":"2026-12-14"}
+{"action":"campaign","campaign":"Alpha","period":"week","date":"2026-12-14","vane_from":"2026-12-14","vane_to":"2026-12-20"}
 ```
 
-Omit both `period` and `date` for all posting dates. Add `account_id` to narrow the selection. The posting window is UTC. Vane Stats measures all-time visits starting with each verified `utm_content`, excluding imports. Repeat the read to pick up delayed measurements. A signup goal visit means a visit that reached the configured goal. One person can make several visits.
-
+- **Choose the posts.** `period` and `date` select a UTC posting week or month. The result gives its first and last dates in `from` and `through`. Omit both inputs for all posting dates. Add `account_id` to narrow the selection. Change `campaign` to compare another campaign.
+- **Choose the traffic dates.** Supply both Vane dates as YYYY-MM-DD in the site's time zone. The start is inclusive and the end is exclusive, so the examples cover December 14 through 19. Omit both for all retained history. To compare intervals for the same posts, change only the Vane dates. Repeat the call with a fresh idempotency key to check for delayed goal visits.
+- **Check the evidence.** `measurement.requested` records the requested interval or null for all time. Compare `measurement.from`, `measurement.to` (exclusive) and `measurement.time_zone` across calls and pages before combining results. These are null without verified coverage. A `partial` page retains available counts, including verified visits when the goal read fails. An `inconsistent` page withholds Vane counts because tags returned conflicting dates or zones.
+- Vane counts visits starting with each verified `utm_content`, excluding imports. Signup goal visits reached the configured goal. One person can make several visits. These counts cannot establish unique people or revenue.
 - Follow `next_offset` until null. Each page covers up to 12 groups. Compare `coverage.measured_tags` and `coverage.signup_goal_tags` with `coverage.tags`, and `tagged_entries` with `entries`. Only `total_entries` spans all pages. Totals sum available values on that page. Keep nulls distinct from measured zeros.
 - Inspect `items[].sources` for the account, format, URL and ledger `entry_id`. Open that ID with `stump.ledger.search` and `action=get`. Only sources marked `tagged` contributed evidence. An inbox reply without its own campaign can qualify through a unique, visible company post on the same account. Its `parent_entry_id` explains the link. The activity report still groups by the ledger’s explicit campaign.
-- A shared tag has one measurement for all its sources. Leave its split by post or account unknown. A tag shared outside the selection is marked `ambiguous` and withheld. Check each group’s `status` and `message` for gaps. Stump counts short-link clicks and preview hits separately from Vane visits. Check `partial_clicks` for incomplete revision history.
+- A shared tag has one measurement for all its sources. Leave its split by post or account unknown. A tag shared outside the selection is marked `ambiguous` and withheld. Check each group’s `status` and `message` for gaps. Stump short-link clicks and preview hits are separate lifetime counts, independent of the Vane dates. Check `partial_clicks` for incomplete revision history.
 
 ### Resume a Bluesky question from Listening
 

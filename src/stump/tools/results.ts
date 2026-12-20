@@ -11,13 +11,15 @@ const calendar = {
 
 export const resultsTools: StumpTool[] = [{
   name: 'stump.results.read', title: 'Read ledger reports',
-  description: 'Read a weekly or monthly ledger report with CSV, or use campaign to trace all-time visits and signup goal visits by tag to published posts and replies across accounts. Compare campaigns with separate calls.',
+  description: 'Read a weekly or monthly ledger report with CSV, or use campaign to trace Vane visits and signup goal visits by tag to published posts and replies. Supply both vane_from and vane_to for site dates or omit both for all time.',
   scope: 'stump:results', classes: ['standard'], clauses: ['STUMP-LEDGER-004', 'STUMP-LINK-003'],
   actions: {
     campaign: {
       roles: EVERYONE, read: true,
       properties: {
         ...calendar,
+        vane_from: { type: 'string', pattern: calendar.date.pattern, description: 'First Vane site date included (YYYY-MM-DD). Requires vane_to. Independent of posting dates.' },
+        vane_to: { type: 'string', pattern: calendar.date.pattern, description: 'Exclusive end date in the Vane site time zone (YYYY-MM-DD). Must follow vane_from.' },
         campaign: { type: 'string', minLength: 1, maxLength: 200, description: 'Exact ledger campaign. Optional period selects posting dates only.' },
         account_id: { type: 'string', minLength: 1, maxLength: 64 },
         limit: { type: 'integer', minimum: 1, maximum: CAMPAIGN_PAGE, description: 'Maximum groups per page. Shared tags stay together.' },

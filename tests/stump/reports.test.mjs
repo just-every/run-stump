@@ -124,19 +124,11 @@ test('a report reads only its own installation', async () => {
   }
 })
 
-test('a manager compares campaign posts and linked replies through MCP, counting each measured tag once', async t => {
-  const origin = 'https://stats.example.test', reads = []
-  const metrics = new Map([['first', [8, 2]], ['delayed', [0, 0]], ['shared', [11, 4]], ['answer', [2, 1]],
-    ['linked', [4, 1]], ['other', [6, 2]], ['partial', [3, null]], ['star', [1000, 500]]])
-  const site = await stump({ edge(request) {
-    const url = new URL(request.url)
-    if (url.origin !== origin || url.pathname !== '/api/v1/stats') return null
-    const filters = url.searchParams.getAll('filter')
-    reads.push(filters)
-    const visits = metrics.get(filters[0]?.slice('utm_content:is:'.length))?.[filters.length - 1]
-    if (visits == null) return new Response(null, { status: 503 })
-    return Response.json({ site_id: url.searchParams.get('site_id'), filters, results: { visits } })
-  } })
+const origin = 'https://stats.example.test'
+const link = tag => 'https://fern.example/?utm_source=bluesky&utm_medium=social&utm_content=' + tag
+
+async function campaignSite(t, edge) {
+  const site = await stump({ edge })
   t.after(() => site.stop())
   const author = await site.owner()
   const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
@@ -157,12 +149,43 @@ test('a manager compares campaign posts and linked replies through MCP, counting
   const manager = await reader('admin'), personal = await reader('poster')
   const writer = (await site.json('poster', '/app/api/me')).body.person
   await manager('stump.links.manage', { action: 'set_rules', own_domains: ['fern.example'], mediums: { published: 'social', handoff: 'community' } })
-  const link = tag => 'https://fern.example/?utm_source=bluesky&utm_medium=social&utm_content=' + tag
   const { code, short_url } = await manager('stump.links.manage', { action: 'shorten', destination: link('shared') })
   for (const agent of ['Mozilla/5.0', 'Slackbot/1.0']) {
     assert.equal((await site.request('visitor', '/s/' + code, { headers: { 'user-agent': agent } })).status, 302)
   }
 
+  const recorded = new Set()
+  async function addEntry(id, item, campaign, account, at, format = 'post') {
+    const person = ['b', 'd', 'g'].includes(id) ? writer.id : author.id
+    const url = item === 'shared' ? short_url : link(item.toLowerCase()) + (id === 'k' ? '&utm_content=invalid' : '')
+    if (!recorded.has(item)) {
+      await site.db.prepare(`INSERT INTO stump_items(id,format,person_id,created_by,created_at,updated_at)
+        VALUES(?,?,?,?,?,?)`).bind(item, format, person, person, at, at).run()
+      recorded.add(item)
+    }
+    await site.db.prepare(`INSERT INTO stump_ledger(id,item_id,network,network_id,url,account_id,person_id,by_label,text,campaign,
+      route,state,confirmation,posted_at,created_at,updated_at) VALUES(?,?,'bluesky',?,?,?,?,'Test',?,?,'published','posted','network',?,?,?)`)
+      .bind(id, item, 'net-' + id, 'https://posts.example/' + id, account, person, 'Same launch ' + url, campaign, at, at, at).run()
+  }
+  return { site, manager, personal, addEntry }
+}
+
+test('a manager compares campaign posts and linked replies through MCP, counting each measured tag once', async t => {
+  const reads = []
+  const metrics = new Map([['first', [8, 2]], ['delayed', [0, 0]], ['shared', [11, 4]], ['answer', [2, 1]],
+    ['linked', [4, 1]], ['other', [6, 2]], ['partial', [3, null]], ['star', [1000, 500]]])
+  const { site, manager, personal, addEntry } = await campaignSite(t, request => {
+    const url = new URL(request.url)
+    if (url.origin !== origin || url.pathname !== '/api/v1/stats') return null
+    const filters = url.searchParams.getAll('filter')
+    reads.push(filters)
+    const visits = metrics.get(filters[0]?.slice('utm_content:is:'.length))?.[filters.length - 1]
+    if (visits == null) return new Response(null, { status: 503 })
+    assert.equal(url.searchParams.get('period'), 'all')
+    assert.ok(!url.searchParams.has('from') && !url.searchParams.has('to'))
+    return Response.json({ site_id: url.searchParams.get('site_id'), from: '2026-01-01', to: '2026-12-20',
+      time_zone: 'America/Chicago', imported: false, filters, results: { visits } })
+  })
   const at = Date.parse('2026-12-14T09:00Z')
   // Identical copy on both accounts. The inbox answer has no campaign of its own.
   for (const [id, item, campaign, account, format = 'post'] of [
@@ -172,13 +195,7 @@ test('a manager compares campaign posts and linked replies through MCP, counting
     ['g', 'LinkED', null, 'west', 'reply'], ['h', 'other', 'Beta', 'west'], ['i', 'partial', 'Beta', 'east'],
     ['j', 'star', 'Outside', 'east'], ['k', 'invalid', 'Alpha', 'west'],
   ]) {
-    const person = ['b', 'd', 'g'].includes(id) ? writer.id : author.id
-    const url = item === 'shared' ? short_url : link(item.toLowerCase()) + (id === 'k' ? '&utm_content=invalid' : '')
-    if (id !== 'd') await site.db.prepare(`INSERT INTO stump_items(id,format,person_id,created_by,created_at,updated_at)
-      VALUES(?,?,?,?,?,?)`).bind(item, format, person, person, at, at).run()
-    await site.db.prepare(`INSERT INTO stump_ledger(id,item_id,network,network_id,url,account_id,person_id,by_label,text,campaign,
-      route,state,confirmation,posted_at,created_at,updated_at) VALUES(?,?,'bluesky',?,?,?,?,'Test',?,?,'published','posted','network',?,?,?)`)
-      .bind(id, item, 'net-' + id, 'https://posts.example/' + id, account, person, 'Same launch ' + url, campaign, at, at, at).run()
+    await addEntry(id, item, campaign, account, at, format)
   }
   await site.db.prepare(`INSERT INTO stump_inbox_items(id,account_id,network,network_id,kind,url,text,parent_network_id,parent_own,engaged_first,received_at,reply_item_id)
     VALUES('question','west','bluesky','q','reply','https://posts.example/q','When?','net-a',1,1,?,'LinkED')`).bind(at).run()
@@ -193,6 +210,8 @@ test('a manager compares campaign posts and linked replies through MCP, counting
   await manager('stump.stack.connect', { action: 'connect', seed: 'vane', origin, site_id: 'demo',
     secret: crypto.randomUUID(), stats_key: crypto.randomUUID(), signup_goal: 'Signup' })
   const first = await compare()
+  assert.deepEqual([first.measurement.period, first.measurement.from, first.measurement.to, first.measurement.time_zone],
+    ['all', '2026-01-01', '2026-12-20', 'America/Chicago'])
   assert.deepEqual(first.coverage, { total_entries: 8, entries: 8, tagged_entries: 7, tags: 6, shared_tags: 1,
     measured_tags: 5, signup_goal_tags: 5, short_link_tags: 1 })
   assert.deepEqual(first.totals, { visits: 25, signup_goal_visits: 8, clicks: 1, preview_hits: 1, partial_clicks: false })
@@ -246,4 +265,112 @@ test('a manager compares campaign posts and linked replies through MCP, counting
     assert.deepEqual([shared.status, shared.visits, shared.signup_goal_visits, shared.clicks], ['ambiguous', null, null, null])
   }
   assert.ok(!reads.some(filters => filters.includes('utm_content:is:shared')))
+})
+
+test('a manager revisits Vane site dates independently of the UTC posting week and sees only verified coverage', async t => {
+  const early = { vane_from: '2026-12-07', vane_to: '2026-12-14' }
+  const later = { vane_from: '2026-12-14', vane_to: '2026-12-20' }
+  const zone = 'America/Los_Angeles', reads = []
+  let delayed = false, change = () => ({})
+  const { site, manager, personal, addEntry } = await campaignSite(t, request => {
+    const url = new URL(request.url)
+    if (url.origin !== origin || url.pathname !== '/api/v1/stats') return null
+    const p = url.searchParams, filters = p.getAll('filter')
+    const from = p.get('from'), to = p.get('to'), goal = filters.length === 2
+    const tag = filters[0].slice('utm_content:is:'.length)
+    const params = new URLSearchParams(p)
+    params.sort()
+    reads.push(request.method + ' ' + params)
+    const counts = tag === 'new' ? [4, 0] : from === early.vane_from ? [3, 1] : [6, delayed ? 2 : 1]
+    return Response.json({ site_id: 'demo', from, to, time_zone: zone, imported: false, filters,
+      results: { visits: counts[Number(goal)] }, ...change(tag, goal) })
+  })
+  const last = Date.parse('2026-12-13T23:59:59.999Z')
+  await addEntry('c', 'shared', 'Alpha', 'west', last)
+  await addEntry('d', 'shared', 'Alpha', 'east', last)
+  await addEntry('b', 'new', 'Alpha', 'east', last + 1)
+  const campaign = { action: 'campaign', campaign: 'Alpha' }
+  const week = { ...campaign, period: 'week', date: '2026-12-07' }
+  const compare = dates => manager(tool, { ...week, ...dates })
+  const local = await compare(early)
+  assert.equal(local.items[0].status, 'needs_stats_key')
+  assert.deepEqual([local.measurement.from, local.measurement.to, local.measurement.time_zone], [null, null, null])
+  assert.deepEqual(local.measurement.requested, { from: early.vane_from, to: early.vane_to })
+  assert.deepEqual(local.totals, { visits: null, signup_goal_visits: null, clicks: 1, preview_hits: 1, partial_clicks: false })
+  await manager('stump.stack.connect', { action: 'connect', seed: 'vane', origin, site_id: 'demo',
+    secret: crypto.randomUUID(), stats_key: crypto.randomUUID(), signup_goal: 'Signup' })
+  for (const invalid of [{ vane_from: early.vane_from }, { vane_to: early.vane_to }, { ...early, vane_from: '2026-02-29' },
+    { ...early, vane_to: '2026-12-14T00:00Z' }, { ...early, vane_to: early.vane_from }, { ...early, vane_to: '2026-12-01' },
+    { ...early, action: 'report' }]) {
+    const result = await site.action('admin', tool, { ...week, ...invalid })
+    assert.equal(result.body.code, 'invalid_arguments')
+  }
+  assert.equal(reads.length, 0)
+
+  function checkReads({ vane_from, vane_to }, tag) {
+    const query = new URLSearchParams({ site_id: 'demo', metrics: 'visits', imported: 'off',
+      from: vane_from, to: vane_to, filter: 'utm_content:is:' + tag })
+    query.sort()
+    const visits = 'GET ' + query
+    query.append('filter', 'goal:is:Signup')
+    query.sort()
+    assert.deepEqual(reads.splice(0).sort(), [visits, 'GET ' + query].sort())
+  }
+  async function checkWindow(dates, visits, goals) {
+    const page = await compare(dates)
+    checkReads(dates, 'shared')
+    assert.deepEqual([page.from, page.through, page.coverage.entries, page.coverage.shared_tags], ['2026-12-07', '2026-12-13', 2, 1])
+    const m = page.measurement
+    assert.deepEqual([m.period, m.from, m.to, m.to_exclusive, m.time_zone, m.status],
+      ['range', dates.vane_from, dates.vane_to, true, zone, 'available'])
+    assert.deepEqual(page.totals, { visits, signup_goal_visits: goals, clicks: 1, preview_hits: 1, partial_clicks: false })
+  }
+  await checkWindow(early, 3, 1)
+  await checkWindow(later, 6, 1)
+  delayed = true
+  await checkWindow(later, 6, 2)
+
+  const nextWeek = await manager(tool, { ...week, date: '2026-12-14', ...later })
+  checkReads(later, 'new')
+  assert.deepEqual([nextWeek.from, nextWeek.through, nextWeek.coverage.entries, nextWeek.totals.visits,
+    nextWeek.totals.signup_goal_visits], ['2026-12-14', '2026-12-20', 1, 4, 0])
+
+  const allPosts = { ...campaign, ...later, limit: 1 }
+  const newest = (await site.action('admin', tool, allPosts)).body.result
+  checkReads(later, 'new')
+  assert.deepEqual([newest.from, newest.through, newest.next_offset, newest.totals.visits, newest.totals.signup_goal_visits], [null, null, 1, 4, 0])
+  const older = await manager(tool, { ...allPosts, offset: newest.next_offset })
+  checkReads(later, 'shared')
+  assert.deepEqual([older.next_offset, older.coverage.entries, older.totals.visits], [null, 2, 6])
+  const scoped = await personal(tool, { ...campaign, ...later })
+  checkReads(later, 'new')
+  assert.deepEqual(scoped.items.map(item => item.status), ['available', 'ambiguous'])
+  assert.deepEqual([scoped.totals.visits, scoped.totals.clicks], [4, null])
+
+  for (const mismatch of [{ site_id: 'different' }, { filters: [] }, { imported: true }, { imported: undefined },
+    { from: early.vane_from }, { to: '2026-12-19' }, { time_zone: 'invalid/zone' }, { time_zone: undefined }, { results: { visits: -1 } }]) {
+    change = (_, goal) => goal ? {} : mismatch
+    const page = await compare(later)
+    assert.deepEqual([page.items[0].status, page.totals.visits, page.totals.signup_goal_visits, page.measurement.from,
+      page.coverage.measured_tags, page.coverage.signup_goal_tags], ['unavailable', null, null, null, 0, 0])
+  }
+  for (const mismatch of [{ time_zone: 'UTC' }, { to: '2026-12-19' }, { results: { visits: 7 } }, { imported: 'false' }]) {
+    change = (_, goal) => goal ? mismatch : {}
+    const page = await compare(later)
+    assert.deepEqual([page.measurement.status, page.items[0].status, page.totals.visits, page.totals.signup_goal_visits,
+      page.coverage.measured_tags, page.coverage.signup_goal_tags], ['partial', 'partial', 6, null, 1, 0])
+  }
+  change = tag => tag === 'new' ? { time_zone: 'UTC' } : {}
+  const conflict = await manager(tool, { ...campaign, ...later })
+  assert.equal(conflict.measurement.status, 'inconsistent')
+  assert.deepEqual([conflict.measurement.time_zone, conflict.coverage.measured_tags, conflict.coverage.signup_goal_tags], [null, 0, 0])
+  assert.deepEqual(conflict.totals, local.totals)
+
+  reads.length = 0
+  await manager('stump.stack.connect', { action: 'connect', seed: 'vane', origin, site_id: 'demo',
+    secret: crypto.randomUUID(), stats_key: crypto.randomUUID() })
+  const noGoal = await compare(later)
+  assert.deepEqual([noGoal.totals.visits, noGoal.totals.signup_goal_visits, noGoal.coverage.signup_goal_tags], [6, null, 0])
+  assert.equal(reads.length, 1)
+  assert.ok(!reads[0].includes('goal'))
 })
