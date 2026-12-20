@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.30 — 2026-12-20
+
+Match a Bluesky finding to an inbox interaction by account and network ID even after a handle change. Check the parent and reply permissions, then follow the reply to Ledger to see visits for its published tag. A finding alone grants no permission to reply. Tagged visits cannot identify a visitor or prove a conversion.
+
+No migrations. For recovery to v0.1.29, follow the hosted recovery requirements in RELEASE.json. Keep the data, migration ledger, queued items, access retirement records and checks. Reconcile uncertain replies before taking any further action.
+
 ## 0.1.29 — 2026-12-20
 
 Reopen a published post in Ledger to see tagged clicks and previews by destination revision. Connect a site-scoped Vane Stats key to see visits and visits reaching the signup goal. Unavailable counts stay blank and ambiguous older clicks remain in link totals. Agent refusals explain what happened and what to do next. The agent door honors Business token retirements.
