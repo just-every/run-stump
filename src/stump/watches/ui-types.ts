@@ -1,4 +1,5 @@
 // The watches doors' answers, as the Listening screen reads them (src/stump/tools/watches.ts, findings.ts).
+import type { DestinationStatus } from './authority.ts'
 import type { SourceKind } from './model.ts'
 
 export interface MentionFilters { source?: SourceKind | 'brand24'; venue_id?: string; product_id?: string }
@@ -18,12 +19,13 @@ export interface WatchSourceView {
   backfilled_at: string | null; last_polled_at: string | null; next_poll_at: string | null; last_error: ShownError | null
   forum_retry_at?: string
 }
+export interface DestinationView extends DestinationStatus { configured: boolean; host: string; last_error: ShownError | null }
 export interface WatchView {
   id: string; name: string; category: string | null; product_ids: string[]
   history_source?: 'brand24'
   terms: { all?: string[]; any?: string[]; none?: string[] }
   sources: WatchSourceView[]
-  alerts: { immediate_min_relevance: number; slack: { configured: boolean; requires_confirmation: boolean; host: string; last_error: ShownError | null } | null; webhook: { configured: boolean; requires_confirmation: boolean; host: string; secret_set: boolean; last_error: ShownError | null } | null } | null
+  alerts: { immediate_min_relevance: number; slack: DestinationView | null; webhook: (DestinationView & { secret_set: boolean }) | null } | null
   interval_minutes: number; muted: boolean; muted_until: string | null
   last_error: ShownError | null; next_poll_at: string | null
   deliveries: Array<{ event_id: string }>

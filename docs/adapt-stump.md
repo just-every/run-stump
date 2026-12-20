@@ -212,6 +212,66 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Check watch authority in v0.1.38
+
+Keep public migrations through 0766. This update adds no migration. Never
+mix private preview migrations into the public store. Inventory each saved
+channel through [Check watch alerts](./agents.md#check-watch-alerts).
+The status is a snapshot of the original destination authority. Changes
+to a sponsor, role, membership, credential, consent, policy or signed
+expiry can block it. A poll's actor is checked separately. Queueing and
+claiming both check live authority. A previously queued attempt can still
+be rejected. Missing, stale, muted and paused periods generate no catch-up.
+Authority says nothing about receiver health. The existing burst limits,
+uncertain attempts and lack of email and digests still apply.
+
+### Local policy and the Base handoff
+
+With rer 0.2.223, even an identical owner `PUT /agents/api/policy` advances
+`local_revision`. In v0.1.37 a new finding then produced a rejected delivery
+while both `get` responses still reported `requires_confirmation: false`.
+Avoid needless saves. Read the revision from the PUT and
+`GET /agents/api/state`. If the revision changed, review and explicitly
+confirm affected agent destinations. Changing the policy back still counts
+as a new revision. Never compare document contents to restore authority.
+
+Base owns the identical-save correction in `localPolicy`. At a future
+reviewed pin move rerun the journeys below. An identical PUT that retains
+the revision should leave a current destination working. An actual change
+and restoration must still invalidate it. Keep the original signed
+Business sequence, revision, expiry and revocation checks. An unexpired
+refresh of the same signed authority is distinct from a new sequence.
+Do not patch the recorded copies or rewrite existing actors.
+
+### Rehearse reversal and return
+
+Build v0.1.37 separately and set `STUMP_V37` to its absolute build root
+(containing `dist`). After building the candidate, run
+`node --test tests/stump/watch-delivery.test.mjs tests/stump/agent-grants.test.mjs tests/stump/watches.test.mjs`.
+The reversal journey opens the older Worker read-only on the same synthetic
+D1 and bindings, checks Pause and retained evidence, then returns to the
+candidate before resuming. The separate `STUMP_V36` burst drill still
+targets v0.1.36.
+
+Before upgrade or reversal follow [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery)
+and [RELEASE.json](../RELEASE.json). Stop jobs, polls, replay, writes,
+agent traffic and decisions. Pause publishing with `stump.calendar.pause`
+using `pause`, scope `all`, then verify `all` in `state`. Pause alone
+does not stop jobs. Drain in-flight work. Reconcile receipts across every
+history page by event ID, channel, finding, time and destination. Defer
+reversal on any unknown outcome. Take a private backup and D1 bookmark.
+Preserve bindings, installation key, sealed settings, message bytes,
+attempts, cursors, queues, grants, withdrawals, revocations, approvals
+and all ledgers.
+
+Keep v0.1.37 read-only. Its status misses stale authority and it can
+queue rejected deliveries. Keep Pause and jobs suspended through the
+return to v0.1.38 on the same stores. Recheck scope, history, original
+IDs and receipts. Never replay effects to reconstruct missing work.
+Once reconciled, resume scope all with approval. Verify `will_post` and
+`held_overdue`, review current authority, and confirm only approved
+addresses for future findings before restoring authorized jobs.
+
 ## Update watch delivery to v0.1.37
 
 Keep the public schema through 0766. Do not apply private preview migrations.

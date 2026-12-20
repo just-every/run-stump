@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { runAction } from '../ui/api.ts'
 import { useLoaded } from '../ui/kit.tsx'
-import type { WatchView } from './ui-types.ts'
+import type { DestinationView, WatchView } from './ui-types.ts'
 
 interface Delivery {
   event_id: string
@@ -22,7 +22,7 @@ interface Page {
 const channelName = { slack: 'Slack', webhook: 'Webhook' }
 const status = { delivered: 'confirmed', retry: 'retry', unknown: 'uncertain', pending: 'pending', rejected: 'rejected' }
 
-function Records({ id }: { id: string }) {
+function Records({ id, onRefresh }: { id: string; onRefresh(): Promise<void> }) {
   const [cursor, setCursor] = useState<string>()
   const { data, error, refresh } = useLoaded(async () => {
     const page = await runAction<Page>('stump.watches.manage', { action: 'get', watch_id: id, delivery_cursor: cursor })
@@ -40,7 +40,7 @@ function Records({ id }: { id: string }) {
     <div className="st-actions">
       {cursor ? <button className="st-button" onClick={() => setCursor(undefined)}>Newest alerts</button> : null}
       {data.next_delivery_cursor ? <button className="st-button" onClick={() => setCursor(data.next_delivery_cursor!)}>Older alerts</button> : null}
-      <button className="st-button" onClick={() => void refresh()}>Refresh status</button>
+      <button className="st-button" onClick={() => void Promise.all([refresh(), onRefresh()])}>Refresh status</button>
     </div>
     <ol aria-label="Alert records">{data.deliveries.map(row =>
       <li key={row.event_id + row.channel}>
@@ -52,15 +52,31 @@ function Records({ id }: { id: string }) {
   </>
 }
 
-export function DeliveryHistory({ watch }: { watch: WatchView }) {
+export function destinationNote(channel: Delivery['channel'], destination: DestinationView) {
+  const { host, authority, blocked_by, requires_confirmation } = destination
+  const label = channel === 'slack' ? 'Slack' : 'Signed webhook'
+  if (blocked_by === 'business_stop') return `${label} alerts are off. Business Stop prevents confirmation and delivery.`
+  const pause = blocked_by === 'global_pause' ? 'Global Pause is on.' : blocked_by === 'agent_pause' ? 'Agents are paused.' : ''
+  if (!requires_confirmation) return pause
+    ? `${label} alerts are on hold. ${pause} Check again after resume. No address change is needed.`
+    : `${label} destination confirmed for ${host}.`
+  const reason = authority === 'inherited' ? 'This address was inherited.' : 'The saved authorization is no longer valid.'
+  const next = pause ? `${pause} After resume, an owner or admin` : 'An owner or admin'
+  return `${label} alerts are off. ${reason} ${next} must re-enter the approved address for ${host} in Edit watch for future findings only.`
+}
+
+export function DeliveryHistory({ watch, onRefresh }: { watch: WatchView; onRefresh(): Promise<void> }) {
   const [open, setOpen] = useState(false)
-  const missing = (['slack', 'webhook'] as const).filter(channel => watch.alerts?.[channel]?.requires_confirmation)
   if (!watch.alerts?.slack && !watch.alerts?.webhook && !watch.deliveries.length) return null
   return <>
-    {missing.length ? <p className="st-note">{missing.map(c => channelName[c]).join(' and ')} alerts are off. An owner or admin must re-enter the destination in Edit watch.</p> : null}
+    {(['slack', 'webhook'] as const).map(channel => {
+      const destination = watch.alerts?.[channel]
+      return destination?.requires_confirmation || destination?.blocked_by
+        ? <p key={channel} className="st-note">{destinationNote(channel, destination)}</p> : null
+    })}
     <details className="st-deliveries" onToggle={event => setOpen(event.currentTarget.open)}>
       <summary>Alert history</summary>
-      {open ? <Records key={watch.deliveries[0]?.event_id} id={watch.id} /> : null}
+      {open ? <Records key={watch.deliveries[0]?.event_id} id={watch.id} onRefresh={onRefresh} /> : null}
     </details>
   </>
 }

@@ -1,10 +1,20 @@
 import { refuse } from '../actions/refusals.ts'
 import { isMuted, readSourceStates, dueAt, type RecordedError, type WatchRow } from './store.ts'
-import type { Channel } from './alerts.ts'
+import { destinationStatuses } from './authority.ts'
+import { receiverFailure, type Channel } from './alerts.ts'
 import { WATCH_ID } from '../imports/brand24-targets.ts'
 
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 const shownError = (error: RecordedError | null) => error ? { ...error, at: iso(error.at), ...(error.retry_at ? { retry_at: iso(error.retry_at) } : {}) } : null
+
+function deliveryError(raw: string | null | undefined) {
+  if (!raw) return null
+  const error = JSON.parse(raw) as RecordedError
+  if (error.status && (error.kind === 'retry' || error.kind === 'rejected')) {
+    return shownError({ at: error.at, kind: error.kind, status: error.status, message: receiverFailure(error.status) })
+  }
+  return shownError(error)
+}
 
 interface DeliveryRow { event_id: string; channel: Channel; finding_id: string | null; state: string; attempts: number; last_error: string | null; last_attempt_at: number | null; next_attempt_at: number | null; delivered_at: number | null; created_at: number }
 
@@ -43,15 +53,16 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number,
   const last = rows[19]
   const next_delivery_cursor = rows.length > 20 && last ? JSON.stringify([last.created_at, last.event_id, last.channel]) : null
   const deliveries = rows.slice(0, 20)
-    .map(row => ({ historical: !!row.historical, event_id: row.event_id, channel: row.channel, finding_id: row.finding_id, state: row.state, attempts: row.attempts, last_error: shownError(row.last_error ? JSON.parse(row.last_error) as RecordedError : null),
+    .map(row => ({ historical: !!row.historical, event_id: row.event_id, channel: row.channel, finding_id: row.finding_id, state: row.state, attempts: row.attempts, last_error: deliveryError(row.last_error),
       last_attempt_at: iso(row.last_attempt_at), next_attempt_at: iso(row.next_attempt_at), delivered_at: iso(row.delivered_at), created_at: iso(row.created_at) }))
   const recent = after ? (await db.prepare('SELECT channel,last_error FROM stump_watch_deliveries WHERE watch_id=? ORDER BY created_at DESC,event_id,channel LIMIT 20')
     .bind(watch.id).all<Pick<DeliveryRow, 'channel' | 'last_error'>>()).results : rows
   const latest = (channel: Channel) => {
     const error = recent.find(row => row.channel === channel)?.last_error
-    return shownError(error ? JSON.parse(error) as RecordedError : null)
+    return deliveryError(error)
   }
   const alerts = watch.alerts
+  const status = await destinationStatuses(db, alerts, now)
   return {
     id: watch.id, name: watch.name, category: watch.category, product_ids: watch.product_ids, terms: watch.terms,
     ...(watch.id === WATCH_ID ? { history_source: 'brand24' as const } : {}),
@@ -62,8 +73,8 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number,
     })),
     alerts: alerts ? {
       immediate_min_relevance: alerts.immediate_min_relevance,
-      slack: alerts.slack ? { configured: true, requires_confirmation: !alerts.slack.actor, host: alerts.slack.host, last_error: latest('slack') } : null,
-      webhook: alerts.webhook ? { configured: true, requires_confirmation: !alerts.webhook.actor, host: alerts.webhook.host, secret_set: true, last_error: latest('webhook') } : null,
+      slack: alerts.slack ? { configured: true, ...status.slack, host: alerts.slack.host, last_error: latest('slack') } : null,
+      webhook: alerts.webhook ? { configured: true, ...status.webhook, host: alerts.webhook.host, secret_set: true, last_error: latest('webhook') } : null,
     } : null,
     interval_minutes: watch.interval_minutes,
     muted: isMuted(watch, now), muted_until: iso(watch.muted_until),

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.38 — 2026-12-20
+
+Listening, the signed-in API and MCP now show which Slack or signed webhook destination needs confirmation. Check each channel after saving agent policy, even if the text stayed the same. A pause alone needs no address change. For inherited or stale destinations, an authorized owner or admin can re-enter the approved address in Edit watch for future findings. A new secret alone cannot confirm an address. Findings still arrive while a channel is off. No catch-up or retry moves to the new address.
+
+Blocked channels add no new delivery records to `alerts_queued`. Existing attempts stay in history. Read `authority`, `blocked_by` and `requires_confirmation` for each saved channel on `get` or `list`. On rer 0.2.223 an identical local policy PUT advances the revision. Restoring the old policy text cannot authorize a saved destination across revisions.
+
+No migration. Keep public 0766 separate from private previews. Follow RELEASE.json, OPERATIONS.md and docs/adapt-stump.md. Stop jobs and writes, pause globally and reconcile each attempt with receiver evidence. Defer reversal on uncertainty. Keep v0.1.37 read-only because it misses stale authority. Preserve settings, keys, grants, revocations, bindings, cursors, histories, queues and ledgers. Keep Pause through the return to v0.1.38. Check receipts and authority before restoring jobs. Never replay to rebuild a queue.
+
 ## 0.1.37 — 2026-12-20
 
 Watches queue every new finding at or above the saved minimum once per authorized Slack and signed webhook destination. Poll results count channel records created in alerts_queued and confirmed deliveries in alerts_sent. A poll attempts up to ten findings. Scheduled ticks drain up to twenty more channel records each. Backfill and earlier findings stay silent. Check unknown attempts against the receiver. Do not resend them. In Listening, open Alert history and choose Older alerts. The signed-in API and MCP get action return next_delivery_cursor for the same history. After upgrading, an owner or admin must re-enter each inherited destination address to enable future alerts. Old pending and retry rows remain historical.

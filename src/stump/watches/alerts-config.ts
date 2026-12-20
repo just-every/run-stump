@@ -1,6 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
-import { alertActor } from './authority.ts'
+import { alertActor, type AlertActor } from './authority.ts'
 import { assertNamedService, NotPublicError } from '../net/fetch.ts'
 import { assertSlackWebhookUrl, assertWebhookUrl, SourceError } from '../lib/discovery/index.ts'
 import { DEFAULT_IMMEDIATE_MIN_RELEVANCE, type AlertsInput } from './model.ts'
@@ -25,10 +25,11 @@ export const setsDestination = (input: unknown): boolean => {
  * (`slack: {}`) removes it; a webhook given a new address keeps its secret unless a new one comes
  * with it. The Slack address and the webhook address and secret are sealed under this watch.
  */
-export async function sealAlerts(ctx: ActionContext, watchId: string, input: unknown, existing: StoredAlerts | null): Promise<StoredAlerts> {
+export async function sealAlerts(ctx: ActionContext, watchId: string, input: unknown, existing: StoredAlerts | null): Promise<{ alerts: StoredAlerts | null; confirmation?: AlertActor }> {
+  if (input === undefined) return { alerts: existing }
   const { env } = ctx
-  const actor = setsDestination(input) ? await alertActor(ctx) : undefined
   const given = (input && typeof input === 'object' ? input : {}) as AlertsInput
+  const actor = given.slack?.webhook_url !== undefined || given.webhook?.url !== undefined ? await alertActor(ctx) : undefined
   const next: StoredAlerts = { immediate_min_relevance: given.immediate_min_relevance ?? existing?.immediate_min_relevance ?? DEFAULT_IMMEDIATE_MIN_RELEVANCE, slack: existing?.slack ?? null, webhook: existing?.webhook ?? null }
   if (given.slack !== undefined) {
     if (given.slack.webhook_url === undefined) next.slack = null
@@ -59,5 +60,5 @@ export async function sealAlerts(ctx: ActionContext, watchId: string, input: unk
       }
     }
   }
-  return next
+  return { alerts: next, confirmation: actor }
 }

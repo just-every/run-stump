@@ -11,7 +11,7 @@ import { CONTRIBUTORS, type Role } from '../stump/people/roles.ts'
 import { downloadCsv } from '../stump/ui/download.ts'
 import { DEFAULT_WATCH_INTERVAL } from '../stump/watches/cadence.ts'
 import { CATEGORY_MAX_LENGTH, matchingWatches, WATCH_QUERY_MAX_LENGTH } from '../stump/watches/category.ts'
-import { DeliveryHistory } from '../stump/watches/DeliveryHistory.tsx'
+import { DeliveryHistory, destinationNote } from '../stump/watches/DeliveryHistory.tsx'
 import { listeningStyles } from '../stump/watches/styles.ts'
 import type { BlockedAuthor, FindingList, FindingView, PollView, WatchList, WatchView } from '../stump/watches/ui-types.ts'
 import { JOB_WORDS, chipsFor, jobOf, pollWords } from '../stump/watches/finding-view.ts'
@@ -34,6 +34,11 @@ const key = () => crypto.randomUUID()
 const KINDS: Record<string, string> = SOURCE_NAMES
 const NEW_WATCH = '+new'
 const HISTORY_PAGE_SIZE = 50
+const alertNotice = (watch: WatchView) => {
+  const affected = (['slack', 'webhook'] as const).filter(channel =>
+    watch.alerts?.[channel]?.requires_confirmation || watch.alerts?.[channel]?.blocked_by)
+  return affected.length ? `Check ${affected.map(channel => channel === 'slack' ? 'Slack' : 'webhook').join(' and ')}` : null
+}
 const kindsOf = (watch: WatchView) => [...new Set(watch.sources.map(source => KINDS[source.kind]))].join(', ') || 'No sources yet'
 const intervalOptions = [5, 15, 30, 60, 240]
 const intervalLabel = (minutes: number) => minutes % 60 ? `${minutes} minutes` : minutes === 60 ? '1 hour' : `${minutes / 60} hours`
@@ -123,7 +128,7 @@ function Listening() {
             {items.map(watch => <li key={watch.id}>
               <button type="button" className="st-watch" aria-current={watch.id === selected?.id} onClick={() => choose(watch.id)}>
                 <span className="st-watch-mark" aria-hidden="true">{watch.id === selected?.id ? <Icon name="check" /> : null}</span>
-                <span className="st-watch-main"><span className="st-watch-name">{watch.name}</span><span className="st-meta"><Parts parts={[watch.category, kindsOf(watch), watch.muted ? 'muted' : null]} /></span></span>
+                <span className="st-watch-main"><span className="st-watch-name">{watch.name}</span><span className="st-meta"><Parts parts={[watch.category, kindsOf(watch), watch.muted ? 'muted' : null, alertNotice(watch)]} /></span></span>
               </button>
             </li>)}
           </ul>
@@ -181,7 +186,7 @@ function Findings({ watch, data, error, focus, act, may, history, offset, contex
     {onHistory ? <button className="st-button" type="button" onClick={onHistory}>{history ? 'Top findings' : 'Browse Brand24 history'}</button> : null}
     {!history ? <p className="st-meta st-listen-next">{watch.muted ? 'Muted, alerts are off' : `Next check ${until(watch.next_poll_at)}`}</p> : null}
     <Outcome message={message} />
-    {!history ? <DeliveryHistory watch={watch} /> : null}
+    {!history ? <DeliveryHistory watch={watch} onRefresh={onChange} /> : null}
     {discourseIssues.map(source => <div key={source.key} className="st-banner error" role="status">
       <strong>{source.url}{source.category ? ` · ${source.category}` : ''}</strong>
       {source.last_error ? <p>{source.last_error.message}.</p> : null}
@@ -416,7 +421,7 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
     const alerts = { immediate_min_relevance: draft.minRelevance,
       ...(admin && draft.slack.trim() ? { slack: { webhook_url: draft.slack.trim() } } : {}),
       ...(admin && (draft.webhookUrl.trim() || draft.webhookSecret) ? { webhook: { ...(draft.webhookUrl.trim() ? { url: draft.webhookUrl.trim() } : {}), ...(draft.webhookSecret ? { secret: draft.webhookSecret } : {}) } } : {}) }
-    const saved = await run(() => runAction<WatchView>('stump.watches.manage', { action: watch ? 'update' : 'create', ...(watch ? { watch_id: watch.id } : {}),
+    const saved = await run(() => runAction<WatchView>('stump.watches.manage', { action: watch ? 'update' : 'create', ...(watch ? { watch_id: watch.id, expected_revision: watch.revision } : {}),
       idempotency_key: key(), name: draft.name, terms, sources, alerts,
       ...(draft.category !== (watch?.category ?? '') ? { category: draft.category } : {}),
       ...(!watch || draft.interval !== watch.interval_minutes ? { interval_minutes: draft.interval } : {}) }))
@@ -486,14 +491,14 @@ function Editor({ watch, role, blocked = [], onDone, onCancel }: { watch?: Watch
         <SelectField label="Check every" value={draft.interval} onChange={event => set('interval', Number(event.target.value))}>{intervals.map(minutes => <option key={minutes} value={minutes}>{intervalLabel(minutes)}</option>)}</SelectField>
       </div>
       {admin ? <>
-        {watch?.alerts?.slack ? <div className="st-actions"><span>{watch.alerts.slack.requires_confirmation ? 'Slack alerts are off. Re-enter the address for' : 'Slack alerts go to'} {watch.alerts.slack.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('slack')}>Remove Slack alerts</button></div> : null}
+        {watch?.alerts?.slack ? <div className="st-actions"><span>{destinationNote('slack', watch.alerts.slack)}</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('slack')}>Remove Slack alerts</button></div> : null}
         <label className="st-field">{watch?.alerts?.slack ? 'Replace the Slack incoming webhook' : 'Slack incoming webhook'}<input value={draft.slack} onChange={event => set('slack', event.target.value)} type="password" autoComplete="off" placeholder="https://hooks.slack.com/services/…" /></label>
-        {watch?.alerts?.webhook ? <div className="st-actions"><span>{watch.alerts.webhook.requires_confirmation ? 'Signed webhook alerts are off. Re-enter the address for' : 'Signed webhook alerts go to'} {watch.alerts.webhook.host}.</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('webhook')}>Remove webhook</button></div> : null}
+        {watch?.alerts?.webhook ? <div className="st-actions"><span>{destinationNote('webhook', watch.alerts.webhook)}</span><button className="st-button" type="button" disabled={busy} onClick={() => void remove('webhook')}>Remove webhook</button></div> : null}
         <div className="st-form">
-          <label className="st-field">{watch?.alerts?.webhook ? 'Replace the webhook address' : 'Signed webhook address'}<input value={draft.webhookUrl} onChange={event => set('webhookUrl', event.target.value)} autoComplete="off" /></label>
+          <label className="st-field">{watch?.alerts?.webhook ? 'Replace the webhook address' : 'Signed webhook address'}<input type="password" value={draft.webhookUrl} onChange={event => set('webhookUrl', event.target.value)} autoComplete="off" /></label>
           <label className="st-field">{watch?.alerts?.webhook ? 'Replace the signing secret' : 'Signing secret'}<input value={draft.webhookSecret} onChange={event => set('webhookSecret', event.target.value)} type="password" autoComplete="new-password" /></label>
         </div>
-        <span className="st-note">Addresses and secrets are stored sealed and never shown again.</span>
+        <span className="st-note">Addresses and secrets are stored sealed and never shown again. Changing only the signing secret does not confirm a webhook address.</span>
       </> : <span className="st-note">Owners and admins set Slack and webhook alerts.</span>}
     </fieldset> : null}
     {watch && blocked.length ? <fieldset>

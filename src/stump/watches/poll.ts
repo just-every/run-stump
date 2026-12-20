@@ -191,8 +191,10 @@ async function store(ctx: PollContext, watch: WatchRow, sourceKey: string, kept:
     let index = 0
     for (const { row, deliveries } of statements) {
       if (results[index++]!.results.length) added++
-      const event = results[index]?.results[0]?.event_id
-      if (deliveries.length && typeof event === 'string') fresh.push({ event, relevance: row.relevance, channels: deliveries.length })
+      // Either channel can independently lose authority before this batch.
+      const queued = results.slice(index, index + deliveries.length).flatMap(result => result.results)
+      const event = queued[0]?.event_id
+      if (event) fresh.push({ event, relevance: row.relevance, channels: queued.length })
       index += deliveries.length
     }
   }

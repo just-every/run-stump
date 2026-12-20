@@ -11,9 +11,9 @@ import { watchEdge } from './watch-edge.mjs'
 const ideas = 'stump.ideas.manage', drafts = 'stump.drafts.revise'
 const list = { action: 'list' }
 
-async function paired(t, edge = null) {
+async function paired(t, edge = null, clock = null) {
   const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const app = await stump({ edge, restartable: true, signedOwner: { keys, installationId },
+  const app = await stump({ edge, clock, restartable: true, signedOwner: { keys, installationId },
     bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
   t.after(() => app.stop())
   await app.owner()
@@ -217,4 +217,52 @@ test('watch deliveries keep their originating consent through agent Pause, withd
   await app.scheduled(Date.now())
   assert.equal(feed.state.webhooks.length, 50)
   assert.equal(await app.db.prepare("SELECT count(*) AS n FROM stump_watch_deliveries WHERE state='rejected' AND attempts=0").first('n'), 5)
+})
+
+test('a saved Business destination follows signed sequence, expiry, consent and Stop', async t => {
+  let now
+  const secret = crypto.randomUUID(), url = 'https://receiver.example.test/hook'
+  const feed = watchEdge({ webhookSecret: secret })
+  const { app, context, token, adopt, sync, settings } = await paired(t, feed.edge, () => now)
+  const policy = autonomousPolicy(), tool = 'stump.watches.manage'
+  const exp = Math.floor(Date.now() / 1000) + 60
+  await adopt(policy, { exp })
+  const bearer = await token('stump:watches')
+  const created = await app.mcp(bearer, tool, { action: 'create', name: 'Polaris', terms: { all: ['polaris'] },
+    sources: [{ kind: 'hn' }], alerts: { immediate_min_relevance: 0, webhook: { url, secret } } })
+  assert.equal(created.error?.code, undefined)
+  const watch_id = created.result.structuredContent.id
+  const status = async (authority, block = null) => {
+    const response = await app.action('owner', tool, { action: 'get', watch_id })
+    assert.equal(response.status, 200)
+    const channel = response.body.result.alerts.webhook
+    assert.deepEqual([channel.authority, channel.requires_confirmation, channel.blocked_by], [authority, authority !== 'current', block])
+  }
+  const renew = { action: 'update', watch_id, alerts: { webhook: { url } } }
+  await status('current')
+  now = exp * 1000
+  await status('stale')
+  assert.equal((await app.mcp(bearer, tool, renew)).error?.code, 'policy_unavailable')
+  feed.addHn({ id: 4000, author: 'writer', title: 'Polaris news' })
+  const poll = (await app.action('owner', tool, { action: 'poll', watch_id })).body.result
+  assert.deepEqual([poll.added, poll.alerts_queued, poll.alerts_sent], [1, 0, 0])
+  await adopt(policy, { paused: true })
+  await status('stale', 'agent_pause')
+  await adopt(policy)
+  await status('stale') // A newer signed sequence still needs the address.
+  assert.equal((await app.mcp(bearer, tool, renew)).result.structuredContent.alerts.webhook.authority, 'current')
+  const revoked = { agents: [], consents: [context.consent] }
+  await adopt(policy, { revoked })
+  assert.equal((await app.mcp(bearer, tool, renew)).status, 401)
+  await status('stale')
+  const replacement = await token('stump:watches', { consent: 'replacement' })
+  const read = await app.mcp(replacement, tool, { action: 'get', watch_id })
+  assert.equal(read.result.structuredContent.alerts.webhook.requires_confirmation, true)
+  assert.equal((await app.mcp(replacement, tool, renew)).result.structuredContent.alerts.webhook.authority, 'current')
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+  await status('stale', 'business_stop')
+  assert.equal((await app.action('owner', tool, renew)).status, 403)
+  assert.equal((await app.mcp(replacement, tool, renew)).status, 401)
+  await status('stale', 'business_stop')
+  assert.equal(feed.state.webhooks.length, 0)
 })

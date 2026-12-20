@@ -1,4 +1,6 @@
 import type { ActionContext } from '../actions/types.ts'
+import type { Channel } from './alerts.ts'
+import type { StoredAlerts } from './store.ts'
 
 // Store identities only. A scheduler cannot borrow a later caller's authority.
 export interface AlertActor {
@@ -35,10 +37,10 @@ const membership = `CASE WHEN ?=(SELECT o.id FROM oa_operators o LEFT JOIN oa_bo
   THEN (SELECT owner_id FROM bs_settings WHERE singleton=1)
   ELSE (SELECT business_id FROM bs_team WHERE operator_id=? AND state<>'conflict' AND business_id IS NOT NULL) END`
 
-/** Part of the atomic claim. A changed policy needs fresh authorization. */
-export function authorityFor(actors: AlertActor[], now: number) {
-  const clauses = [`NOT EXISTS(SELECT 1 FROM stump_pause WHERE scope_key='all')`,
-    'NOT EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1)']
+// Pause is reversible without a new binding. Test the binding independently
+// so a pause cannot hide a changed revision, sequence or revoked principal.
+function conditions(actors: AlertActor[], now: number) {
+  const clauses: string[] = []
   const values: (string | number | null)[] = []
   for (const { person, role, agent, consent, business, revision, sequence, member } of actors) {
     clauses.push("EXISTS(SELECT 1 FROM stump_people p JOIN oa_operators o ON o.id=p.id WHERE p.id=? AND p.role=? AND p.status='active' AND o.status='active')")
@@ -56,17 +58,56 @@ export function authorityFor(actors: AlertActor[], now: number) {
       values.push(agent, person)
     }
     if (business) {
-      clauses.push(`EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0
+      clauses.push(`EXISTS(SELECT 1 FROM agent_door_state WHERE id=1
         AND json_extract(envelope,'$.business')=? AND json_extract(envelope,'$.revision')=?
         AND json_extract(envelope,'$.seq')=? AND json_type(envelope,'$.document')='object'
-        AND json_extract(envelope,'$.paused')=0 AND json_extract(envelope,'$.exp')*1000>?
+        AND json_extract(envelope,'$.exp')*1000>?
         AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.agents') WHERE value=?)
         AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.consents') WHERE value=?))`)
       values.push(business, revision, sequence, now, agent, consent)
     } else {
-      clauses.push('EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0 AND envelope IS NULL AND local_revision=? AND local_document IS NOT NULL)')
+      clauses.push('EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND envelope IS NULL AND local_revision=? AND local_document IS NOT NULL)')
       values.push(revision)
     }
   }
-  return { sql: clauses.join(' AND '), values }
+  const agents = actors.some(actor => actor.agent)
+  const blocked = `CASE
+    WHEN EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=1) THEN 'business_stop'
+    WHEN EXISTS(SELECT 1 FROM stump_pause WHERE scope_key='all') THEN 'global_pause'
+    ${agents ? `WHEN EXISTS(SELECT 1 FROM agent_door_state WHERE id=1
+      AND (local_paused<>0 OR (envelope IS NOT NULL AND json_extract(envelope,'$.paused') IS NOT 0))) THEN 'agent_pause'` : ''}
+    END`
+  return { current: clauses.join(' AND ') || '0', blocked, values }
+}
+
+/** Embed in the write itself. A status read is never permission to send. */
+export function authorityFor(actors: AlertActor[], now: number) {
+  const { current, blocked, values } = conditions(actors, now)
+  return { sql: `(${blocked}) IS NULL AND ${current}`, values }
+}
+
+export interface DestinationStatus {
+  authority: 'inherited' | 'stale' | 'current'
+  blocked_by: 'global_pause' | 'agent_pause' | 'business_stop' | null
+  requires_confirmation: boolean
+}
+
+/** Read both bindings against the same policy snapshot. Return no actor details. */
+export async function destinationStatuses(db: D1Database, alerts: StoredAlerts | null, now: number) {
+  const status: Partial<Record<Channel, DestinationStatus>> = {}
+  const channels = (['slack', 'webhook'] as const).filter(channel => alerts?.[channel])
+  if (!channels.length) return status
+  const checks = channels.map(channel => {
+    const actor = alerts![channel]!.actor
+    const { current, blocked, values } = conditions(actor ? [actor] : [], now)
+    return { sql: `SELECT ? AS channel, (${current}) AS valid, ${blocked} AS blocked_by`, values: [channel, ...values] }
+  })
+  const rows = await db.prepare(checks.map(check => check.sql).join(' UNION ALL '))
+    .bind(...checks.flatMap(check => check.values))
+    .all<{ channel: Channel; valid: number; blocked_by: DestinationStatus['blocked_by'] }>()
+  for (const { channel, valid, blocked_by } of rows.results) {
+    const authority = !alerts![channel]!.actor ? 'inherited' : valid && blocked_by !== 'business_stop' ? 'current' : 'stale'
+    status[channel] = { authority, blocked_by, requires_confirmation: authority !== 'current' }
+  }
+  return status
 }

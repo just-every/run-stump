@@ -55,12 +55,17 @@ export async function enqueueAlerts(ctx: AlertContext, watch: WatchRow, subject:
     const owner = watch.alerts![channel]!.actor!
     const actors = [owner, ...(actor ? [actor] : [])]
     const dispatch = { destination: await destination(watch, channel), actors }
+    const guard = authorityFor(actors, ctx.now())
     return ctx.db.prepare(`INSERT INTO stump_watch_deliveries(event_id,channel,watch_id,finding_id,message,state,attempts,created_at)
       SELECT ?,?,f.watch_id,f.id,?,'pending',0,? FROM stump_findings f JOIN stump_watches w ON w.id=f.watch_id
-      WHERE f.id=? AND f.backfill=0 AND w.revision=? RETURNING event_id`)
-      .bind(event, channel, JSON.stringify({ ...message, dispatch }), now, subject.id, watch.revision)
+      WHERE f.id=? AND f.backfill=0 AND w.revision=? AND ${guard.sql} RETURNING event_id`)
+      .bind(event, channel, JSON.stringify({ ...message, dispatch }), now, subject.id, watch.revision, ...guard.values)
   }))
 }
+
+// A receiver can echo the private URL in its response body. Use only the
+// HTTP status in new failure records, replay results and older history views.
+export const receiverFailure = (status: number) => `The receiver answered HTTP ${status}.`
 
 const unchanged = 'event_id=? AND channel=? AND state=? AND attempts=? AND message=?'
 
@@ -109,6 +114,10 @@ async function attempt(ctx: AlertContext, row: DeliveryRow, replay?: AlertActor)
   }
   const attempts = row.attempts + 1
   if (result.outcome === 'unknown') result.detail = 'Check the receiver for this finding and channel. Do not resend.'
+  if (result.status && (result.outcome === 'retry' || result.outcome === 'rejected')) {
+    result.detail = receiverFailure(result.status)
+    delete result.code
+  }
   const error: RecordedError | null = result.outcome === 'delivered' ? null : { at: now, kind: result.outcome, message: result.detail, ...(result.status ? { status: result.status } : {}), ...(result.code ? { code: result.code } : {}) }
   const next = !replay && result.outcome === 'retry' && attempts < MAX_ATTEMPTS ? result.retry_at ?? now + RETRY_MS[Math.min(attempts - 1, RETRY_MS.length - 1)]! : null
   // An opt-out during I/O still permits recording the answer, never another try.
