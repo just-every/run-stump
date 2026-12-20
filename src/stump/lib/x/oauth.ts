@@ -140,7 +140,7 @@ async function postForm(
   }
 }
 
-function toTokenSet(json: any, now: number, fallbackScopes: readonly string[]): XTokenSet | XError {
+function toTokenSet(json: any, now: number): XTokenSet | XError {
   if (!json || typeof json.access_token !== 'string' || json.access_token === '') {
     return {
       kind: 'invalid_request', status: 200, message: 'X answered without an access token.', type: null, code: 'no_access_token',
@@ -153,7 +153,7 @@ function toTokenSet(json: any, now: number, fallbackScopes: readonly string[]): 
     accessToken: json.access_token,
     refreshToken: typeof json.refresh_token === 'string' && json.refresh_token ? json.refresh_token : null,
     expiresAt: new Date(now + seconds * 1000).toISOString(),
-    scopes: typeof json.scope === 'string' && json.scope ? json.scope.split(/\s+/) : [...fallbackScopes],
+    scopes: typeof json.scope === 'string' && json.scope ? json.scope.split(/\s+/) : [],
   }
 }
 
@@ -172,7 +172,7 @@ export async function exchangeXCode(input: XExchangeInput): Promise<XResult<XTok
     code_verifier: input.codeVerifier,
   })
   if (!sent.ok) return sent
-  const set = toTokenSet(sent.json, (input.now ?? Date.now)(), X_DEFAULT_SCOPES)
+  const set = toTokenSet(sent.json, (input.now ?? Date.now)())
   if ('kind' in set) return { ok: false, error: set }
   return { ok: true, value: set, status: sent.status, rateLimit: null }
 }
@@ -198,7 +198,7 @@ export async function refreshXTokens(input: XRefreshInput): Promise<XResult<XTok
     }
     return sent
   }
-  const set = toTokenSet(sent.json, (input.now ?? Date.now)(), X_DEFAULT_SCOPES)
+  const set = toTokenSet(sent.json, (input.now ?? Date.now)())
   if ('kind' in set) return { ok: false, error: set }
   // A refresh answer without a new refresh token keeps the old one.
   if (!set.refreshToken) set.refreshToken = input.refreshToken

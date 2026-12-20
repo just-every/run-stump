@@ -5,6 +5,7 @@ import { brandTools } from './brand.ts'
 import { calendarTools } from './calendar.ts'
 import { dataTools } from './data.ts'
 import { draftTools } from './drafts.ts'
+import { engagementTools } from './engagement.ts'
 import { findingsTools } from './findings.ts'
 import { handoffTools } from './handoffs.ts'
 import { ideaTools } from './ideas.ts'
@@ -29,6 +30,7 @@ export const stumpTools: readonly StumpTool[] = [
   ...calendarTools,
   ...dataTools,
   ...draftTools,
+  ...engagementTools,
   ...findingsTools,
   ...handoffTools,
   ...ideaTools,

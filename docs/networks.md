@@ -8,8 +8,8 @@ The prices, limits, gates and link-check methods Stump reads as data. Clauses in
 | --- | --- | --- | --- | --- |
 | X (pay-per-use) | Post without a URL | 0.015 | https://docs.x.com/x-api/getting-started/pricing | 30 Oct 2026 |
 | X (pay-per-use) | Post with a URL | 0.20 | same | 30 Oct 2026 |
-| X (pay-per-use) | Post read (search, mentions) | 0.005 | same | 30 Oct 2026 |
-| X (pay-per-use) | Owned read (the account's own posts and their metrics) | 0.001 | same | 30 Oct 2026 |
+| X (pay-per-use) | Post read (single post, search, mentions) | 0.005 | same | 20 Dec 2026 |
+| X (pay-per-use) | Owned read (eligible account endpoints) | 0.001 | same | 20 Dec 2026 |
 | X (pay-per-use) | Monthly read cap | 3,000,000 reads | same | 30 Oct 2026 |
 
 X's pricing page carries no date and also advertises new-user credits; prices can change without notice, so Stump never hard-codes them.
@@ -45,6 +45,57 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 | Pinterest | Standard access | Trial limits |
 | Google Business Profile | Approved Business Profile API access (quota is 0 until then) | Posts and updates become hand-offs |
 | Reddit | Written approval for commercial use of its data; a licensed supplier | "Reddit: not watched" unless a supplier or alert tool covers it |
+
+## Engagement access
+
+Checked 20 Dec 2026 against the public provider references. The [manager
+calls](agents.md#measure-one-published-post) use existing sealed user access.
+They add no provider permissions. Only the network can confirm current
+entitlement, quota and billing. A 401 or 403 stops collection. Check the
+account's access before reconnecting. Historical evidence remains.
+
+**X.** The connected account needs an authorized pay-per-use app, available
+credits and OAuth 2 user access with `tweet.read` and `users.read`. Renewal
+needs existing `offline.access` and a refresh token. Keep the refreshed
+scope check. X token answers without scopes now record an empty list. Older
+installations may have stored requested defaults when X omitted scopes.
+Provider denial always overrides local scope evidence.
+
+One [lookup](https://docs.x.com/x-api/posts/get-post-by-id) uses
+`GET /2/tweets/{id}` and the [documented fields](https://docs.x.com/x-api/fundamentals/fields)
+`tweet.fields=author_id,public_metrics`. For posts under 30 days old it also
+requests `non_public_metrics` for link clicks and engagements. The [metrics
+guide](https://docs.x.com/x-api/fundamentals/metrics) uses `retweet_count`
+and the lookup schema uses `repost_count`. A post and its author must match
+exactly. There is no user expansion. The [price list](https://docs.x.com/x-api/getting-started/pricing)
+lists the account timeline for owned reads and omits the individual lookup.
+Policy reserves the installation's `read` price for one post. A returned
+resource records that estimate even if its identity fails validation. Actual
+X charges can differ, including same-day deduplication. Check the developer
+console for the bill. Only the app owner handles access or credit changes.
+
+**LinkedIn.** Stump connects members, including when an account is managed
+by the company. Its ordinary `openid profile w_member_social` request cannot
+obtain member analytics. The [Community Management API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview)
+requires LinkedIn vetting. Only a member token that already reports
+`r_member_postAnalytics` qualifies. App approval alone and `r_member_social`
+are insufficient. If absent, report the gap. The app administrator handles
+LinkedIn vetting and the member handles consent. Repeating the current
+sign-in cannot add this permission. An installation that lacks it would need
+a separately authorized integration change. No Page or organization lookup
+is available here.
+
+[Member post statistics](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/members/post-statistics)
+uses `GET /rest/memberCreatorPostAnalytics` with `LinkedIn-Version: 202610`,
+`X-Restli-Protocol-Version: 2.0.0`, `q=entity`, `aggregation=TOTAL` and no date
+range. The entity is `(share:urn%3Ali%3Ashare%3A…)` or `(ugc:urn%3Ali%3AugcPost%3A…)`.
+One observation asks for IMPRESSION, REACTION, COMMENT, RESHARE, POST_SAVE
+and LINK_CLICKS individually. Only a single lifetime result with the exact
+target and metric counts. An empty result is unknown. Stump checks six
+requests against the Development limits above using its recorded LinkedIn
+calls that UTC day. A provider can impose a lower limit. On 429 respect
+Retry-After or reset time, otherwise wait until midnight UTC for LinkedIn
+or 15 minutes for X. No background polling is added.
 
 ## How a hand-off link is checked
 

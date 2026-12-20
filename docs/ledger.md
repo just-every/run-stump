@@ -26,6 +26,16 @@ Search every entry by text or by its assigned `utm_content`, and filter by venue
 
 Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. To restore the records that these figures come from, use the installation archive.
 
+## Network engagement
+
+Use the [manager calls](agents.md#measure-one-published-post) for dated
+X and eligible LinkedIn member snapshots through MCP or the signed-in
+action API. They attach to the original publishing receipt. A correction
+cannot redirect the read. Each snapshot keeps its own source and date.
+An unavailable count stays unknown, while an explicit zero stays zero.
+Imported statistics, scheduled Bluesky and Mastodon results and link
+traffic remain separate.
+
 ## Link traffic
 
 Open a network-confirmed post to see clicks and known preview hits on Stump short links that carried a verified creative label. Each short code counts once, even if the post repeats it. A destination change keeps old counts with the tag that received them. Counts from before the upgrade on a link that already had several destinations cannot be split reliably. The ledger flags those totals as partial.

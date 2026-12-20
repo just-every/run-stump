@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.42 — 2026-12-20
+
+Managers can collect dated engagement for a confirmed X post or an eligible LinkedIn member post with stump.engagement.read. Missing metrics stay unknown. Provider clicks and signup attribution remain separate.
+
+See the [manager guide](docs/agents.md#measure-one-published-post) and [provider requirements](docs/networks.md#engagement-access). Existing Business scopes and OAuth requests stay unchanged. X single-post lookup uses the configured post-read price. Normal Share on LinkedIn consent lacks member analytics.
+
+Apply the [additive migration](migrations/core/0767_stump_post_engagement.sql) before serving this version. Follow [recovery instructions](docs/adapt-stump.md#rehearse-engagement-in-v0142). Keep v0.1.41 read-only during supported recovery. It lacks the engagement tool. Keep global Pause, stopped jobs and retained stores through return to v0.1.42. Preserve migration 0767, observations, operation keys, policy, revocations and audit. Reconcile pending reads before authorized resume.
+
 ## 0.1.41 — 2026-12-20
 
 Managers can scan large watch results on the signed-in API and MCP. In stump.findings.work use list with view compact, then get with watch_id and finding_id to read one eligible story in full. List still defaults to full. Brand24 history stays separate.

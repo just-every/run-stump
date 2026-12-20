@@ -64,7 +64,7 @@ async function x(request, url) {
   }
   const read = /^\/2\/tweets\/(\d+)$/.exec(url.pathname)
   if (read && request.method === 'DELETE') return posts.delete(read[1]) ? json({ data: { deleted: true } }) : json({ title: 'Not Found', status: 404 }, 404)
-  if (read && posts.has(read[1])) return json({ data: posts.get(read[1]), includes: { users: [COMPANY] } })
+  if (read && posts.has(read[1])) return json({ data: { ...posts.get(read[1]), public_metrics: { impression_count: 8, like_count: 0 } }, includes: { users: [COMPANY] } })
   return json({ title: 'Not Found', status: 404 }, 404)
 }
 

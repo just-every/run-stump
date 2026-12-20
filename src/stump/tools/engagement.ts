@@ -1,0 +1,42 @@
+import type { Args, StumpTool } from '../actions/types.ts'
+import { collect, history } from '../ledger/engagement.ts'
+import { checkedPlan, receipt } from '../ledger/engagement-plan.ts'
+import { EDITORS } from '../people/roles.ts'
+
+const id = { type: 'string', minLength: 1, maxLength: 64 }
+const source = { entry_id: id, account_id: id }
+const target = (args: Args) => ({ kind: 'ledger', id: String(args.entry_id) })
+const standard = () => ({ class: 'standard' as const, facts: { measure: 1 } })
+
+export const engagementTools: StumpTool[] = [{
+  name: 'stump.engagement.read', title: 'Measure a published post',
+  scope: 'stump:engagement', classes: ['standard', 'money'], clauses: ['STUMP-LEDGER-003'],
+  description: 'Use history with a confirmed ledger entry and its account for dated X or LinkedIn member metrics, access requirements and exact collect arguments. Collect once with a fresh idempotency key. X policy uses the price of one post read. Unknown counts are null. Signup evidence is separate in stump.ledger.search get.',
+  actions: {
+    history: {
+      roles: EDITORS, read: true, target,
+      properties: { ...source, before: { type: 'integer', minimum: 1, maximum: Number.MAX_SAFE_INTEGER } },
+      required: Object.keys(source), classify: () => [standard()], run: history,
+    },
+    collect: {
+      roles: EDITORS, target,
+      properties: { ...source, network_id: id, selection_id: { type: 'string', pattern: '^[0-9a-f]{64}$' } },
+      required: [...Object.keys(source), 'network_id', 'selection_id'],
+      async revision(args, ctx) { return (await receipt(ctx, args)).post.sequence },
+      async classify(args, ctx, completed) {
+        // A completed operation consumed its selection. Recheck the sponsor and
+        // resource, then evaluate the original cost under today's policy.
+        if (completed) { await receipt(ctx, args); return [...completed] }
+        const { price, post } = await checkedPlan(ctx, args)
+        return [standard(), ...(post.network === 'x' ? [{ class: 'money' as const,
+          facts: { measure: price / 1e6, currency: 'usd', counterparty: 'x' } }] : [])]
+      },
+      async summary(args, ctx) {
+        const { price, post } = await checkedPlan(ctx, args)
+        return { target: { id: post.entry_id, name: `Read ${post.network} engagement for ${post.network_id} on account ${post.account_id}` },
+          ...(post.network === 'x' ? { amount: { value: price / 1e6, currency: 'USD' }, payee: 'X' } : {}) }
+      },
+      run: collect,
+    },
+  },
+}]

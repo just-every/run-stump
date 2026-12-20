@@ -534,6 +534,12 @@
       "name": "0766_stump_creative_links.sql",
       "sha256": "9cbd324fea575c7c76a393877b54e0dbb46f8fc7431dd8d1facfe90859f286ad",
       "sql": "-- NULL keeps the original item-id rule, including drafts already approved or in flight.\nALTER TABLE stump_items ADD COLUMN utm_content TEXT;\nCREATE UNIQUE INDEX stump_creative_label ON stump_items(utm_content) WHERE utm_content IS NOT NULL;\n\n-- Capture only direct tags and local short codes from the network read-back.\n-- Corrections leave this evidence alone. NULL means the record predates capture.\nALTER TABLE stump_ledger ADD COLUMN link_refs TEXT;\nALTER TABLE stump_short_link_versions ADD COLUMN utm_content TEXT;\nCREATE INDEX stump_legacy_link_posts ON stump_ledger(route, confirmation) WHERE link_refs IS NULL;\nCREATE INDEX stump_legacy_redirects ON stump_short_link_versions(code) WHERE utm_content IS NULL;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0767_stump_post_engagement.sql",
+      "sha256": "a8abc5e13ac5b4a9843e2b1a10978f73ab15c1ae122822178352fb3244bfbabd",
+      "sql": "-- One attempted observation of the publisher's original receipt. An interrupted\n-- claim stays visible for reconciliation and cannot dispatch twice.\nCREATE TABLE stump_post_engagement (\n  entry_id TEXT NOT NULL REFERENCES stump_ledger(id) ON DELETE CASCADE,\n  sequence INTEGER NOT NULL,\n  operation_id TEXT NOT NULL,\n  account_id TEXT NOT NULL,\n  account_revision INTEGER NOT NULL,\n  network TEXT NOT NULL CHECK(network IN ('x','linkedin')),\n  network_id TEXT NOT NULL,\n  posted_at INTEGER NOT NULL,\n  started_at INTEGER NOT NULL,\n  read_at INTEGER,\n  status TEXT NOT NULL DEFAULT 'pending',\n  metrics TEXT CHECK(metrics IS NULL OR json_valid(metrics)),\n  requests INTEGER NOT NULL DEFAULT 0,\n  charge_micro INTEGER,\n  retry_at INTEGER,\n  PRIMARY KEY(entry_id,sequence)\n);\nCREATE UNIQUE INDEX stump_engagement_claim ON stump_post_engagement(account_id) WHERE read_at IS NULL;\nCREATE INDEX stump_engagement_account ON stump_post_engagement(account_id,started_at);\nCREATE INDEX stump_parts_by_network_id ON stump_item_parts(network_id,account_id);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

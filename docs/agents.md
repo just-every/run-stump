@@ -83,6 +83,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
 | `stump.drafts.check` | `run` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
+| `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
@@ -190,6 +191,61 @@ Before release the owner can choose **Withdraw clearance**. An authorized editor
 5. Reopen the entry with `stump.ledger.search` and `action=get`. For a tagged published post, `traffic` separates clicks and preview hits from measured visits and visits reaching the configured signup goal. Check `status`, `message` and `partial_clicks` before reporting totals. A null result is unavailable. Read incoming questions and their linked answers with `stump.inbox.read`.
 6. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
 7. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
+
+### Measure one published post
+
+Use the Business manager's own authorization at `POST /mcp`. Refresh `tools/list`.
+An owner, admin or editor can measure a company account. For a personal account,
+the sponsor must also own it. The Business scope is `stump:engagement`.
+Ledger and inbox grants alone cannot spend on this tool. The policy must
+answer standard and money. Collection runs without a click under autonomous
+policy. Follow any review or approval the policy requires. An approval is
+for one specific observation. Never borrow a person's session.
+
+1. For discovery use `stump.accounts.connect` with `{"action":"list"}` and
+   `stump.ledger.search` with `{"action":"search","account_id":"A","route":"published","state":"posted"}`.
+   These use `stump:accounts` and `stump:ledger` respectively. Match the exact
+   connected account, network, post ID and `confirmation: "network"`. If
+   those IDs are already known, only the engagement scope is needed.
+2. Suppose the account is `A` and the entry is `L`. Pass
+   `{"action":"history","account_id":"A","entry_id":"L"}` to
+   `stump.engagement.read`. This only reads local records. Check the original
+   `network_id`, `posted_at`, `source`, `required_scopes`, `max_requests` and
+   `post_read_usd`. For a thread this measures the first post alone.
+   A changed ID or URL, a removal, or a disconnected account leaves past
+   evidence readable. Imports, hand-offs and receipts without a matching
+   publisher record cannot authorize a lookup.
+3. If `collect` is present, send that whole object back to the same tool,
+   adding a new `idempotency_key`. For example, the arguments for X have
+   this shape. Replace the sample values with the actual returned fields.
+
+   ```json
+   {"action":"collect","entry_id":"L","account_id":"A","network_id":"1800000000000000000",
+    "selection_id":"<64 hex characters from history>","idempotency_key":"<new UUID>"}
+   ```
+
+   A lost MCP response calls for the identical arguments and key. A new key
+   cannot reuse a consumed selection. On a conflict, check history and the
+   original audit operation before preparing another billable read. A token
+   may be renewed under the same active consent. Retired bearers cannot be
+   used again. Stop on withdrawal, Business Stop or agent Pause.
+4. Repeat `history`. Each observation has a sequence, UTC times, audit
+   `operation_id`, status, request count, estimated charge and metrics.
+   Follow `next_before` as `before` for older pages of 20. These are cumulative
+   snapshots. Never add them together. For example, 302 impressions, zero
+   likes and null bookmarks mean no observed likes and unknown bookmarks.
+   A LinkedIn reaction is a reaction of any kind. Provider link clicks say
+   nothing about signups. Use `stump.ledger.search` with `{"action":"get","entry_id":"L"}`
+   for separate `traffic` evidence from short links and Vane.
+
+When `collect` is null, inspect `blocked_by`. Respect global and account Pause.
+For throttling, wait until `retry_at` and obtain a fresh selection. A partial
+response can preserve individual verified values. Treat absent values as
+unknown. For `pending`, `network_error`, `stale` or ambiguous identity, check
+the audit, account and receipt before further work. An interrupted pending
+claim blocks new observations for the account. Preserve the stores and
+escalate unresolved attempts for reconciliation. Never republish to obtain
+analytics. For provider access issues follow the [access table](networks.md#engagement-access).
 
 ### Attach campaign artwork from a remote agent
 

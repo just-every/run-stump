@@ -212,6 +212,34 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse engagement in v0.1.42
+
+Save the pinned v0.1.41 build at `8823fceb34e2596359364a711ff483a6a4240e4d`.
+Point `STUMP_V41` to its absolute directory containing `dist`. With Node
+22.20.0 and pnpm 10.12.4, run `pnpm install --frozen-lockfile`, `pnpm run build`
+and `node --test --test-concurrency=2 tests/stump/engagement*.test.mjs`.
+The built Workers use disposable D1 stores and synthetic network responses.
+The reversal exercise opens the previous build when that variable is set.
+Check both histories, global Pause, the ledger, the agent audit and same-key
+receipts on return. No network read should repeat. The older build has no
+engagement tool. This exercise cannot prove live access, billing or hosted recovery.
+
+Before upgrading, follow [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery)
+and [the release instructions](../RELEASE.json). Stop scheduled jobs, decisions,
+agents and writers. Apply global Pause and verify it. Let in-flight operations
+settle and reconcile pending reads against audit and provider records. Preserve
+a private backup, D1 bookmark, release receipts and bindings. Apply additive
+migration `0767_stump_post_engagement.sql` before serving the candidate.
+No OAuth changes or historical backfill are required.
+
+To stop collecting, stop issuing `collect`. For supported reversal keep
+v0.1.41 read-only with Pause and job suspension in force. Keep the same
+stores including 0767, sealed settings, grants, withdrawals, retired tokens'
+enforcement, receipts, queues, decisions and audit. Do not drop tables or
+replay effects. Return to v0.1.42 on those stores. Discard old selections.
+Recheck authority, Pause, attempts and dated observations by original ID
+before authorized resume. Defer reversal when recovery proof is incomplete.
+
 ## Rehearse compact findings in v0.1.41
 
 Retain a separate build of v0.1.40 at `d7b0700eb688006d0f72f4cfd2c85f0d9234acb5`.

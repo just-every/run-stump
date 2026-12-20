@@ -216,7 +216,7 @@ Core · published · **partial** · From new
 
 Core · published · **partial** · From new · Register R-1, R-3, R-4
 
-**Requirement.** Stump reads each published post's results from its network on a schedule (likes, reposts, replies, quotes, saves, link clicks, and impressions where the network gives them) and keeps them over time on the ledger entry. It reads each connected account's follower count daily and shows its growth. X results are owned reads at X's metered price from the price table, recorded on the entry. LinkedIn member-post results come from LinkedIn's member post analytics once the company's app holds Community Management API access with that permission. Until then, and on any network that gives no results to outside apps, a person records them, and they read as entered by that person.
+**Requirement.** Stump reads each published post's results from its network on a schedule (likes, reposts, replies, quotes, saves, link clicks, and impressions where the network gives them) and keeps them over time on the ledger entry. It reads each connected account's follower count daily and shows its growth. X results record the price table estimate for the endpoint on the entry. A single-post lookup uses the post-read rate. Only a qualifying endpoint and account can use the owned-read discount. LinkedIn member-post results come from LinkedIn's member post analytics once the company's app holds Community Management API access with that permission. Until then, and on any network that gives no results to outside apps, a person records them, and they read as entered by that person.
 
 **Acceptance.** Through the app and MCP, against the network fakes:
 1. A Bluesky post's likes, reposts and replies read back at each poll.
@@ -228,8 +228,8 @@ Core · published · **partial** · From new · Register R-1, R-3, R-4
 7. Results over time show for a post's first week.
 8. Each account's follower count shows daily over a fixture month.
 
-**Evidence.** `tests/stump/ledger-performance.test.mjs`, `src/routes/app.ledger.tsx`
-**Gap.** The ledger and MCP show first-week public likes, reposts and replies for Bluesky and Mastodon, with temporary read failures retried in the same 24-hour window (points 1, 2 and 7 in part). X, Threads and LinkedIn results (points 3–6), manual results, additional metrics and daily follower history (point 8) remain open.
+**Evidence.** `tests/stump/ledger-performance.test.mjs`, `src/routes/app.ledger.tsx`, `tests/stump/engagement.test.mjs`, `tests/stump/engagement-policy.test.mjs`
+**Gap.** Scheduled first-week public counts for Bluesky and Mastodon. Signed-in API and MCP collect dated X metrics and LinkedIn member analytics on demand with existing access. Scheduled X and LinkedIn reads, their screens, LinkedIn Pages, Threads, manual entry and daily follower history remain open.
 
 ### Discovery on open sources
 
