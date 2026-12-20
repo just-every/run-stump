@@ -10,7 +10,7 @@ import { stumpAnswers } from './answers.ts'
 import type { StumpEnv } from '../env.ts'
 import { readPerson, resolvePerson } from '../people/store.ts'
 import { stumpTools } from '../tools/index.ts'
-import { authenticateCredential, SPECIALIST } from './credentials.ts'
+import { authenticateCredential, currentScopes, SPECIALIST } from './credentials.ts'
 import { baseInvite } from '../people/invite.ts'
 import { seal, unseal } from '../accounts/seal.ts'
 import { docsUrl } from '../docs.ts'
@@ -76,6 +76,7 @@ export function stumpAgentDoor(original: StumpEnv) {
     tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
     people: stumpPeople(env),
     localCredentials: request => authenticateCredential(env.DB, request, toolScopes()),
+    currentScopes: principal => currentScopes(env.DB, principal),
     // A key, password or webhook an agent's held call carries waits sealed under the installation key.
     sealing: { seal: (purpose, value) => seal(env, purpose, value), open: (purpose, sealed) => unseal(env, purpose, sealed) },
     notTools: [

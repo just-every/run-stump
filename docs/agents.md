@@ -44,7 +44,7 @@ curl -s http://127.0.0.1:8787/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stump.team.manage","arguments":{"action":"list","idempotency_key":"by-hand-1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
 ```
 
-The answer's `structuredContent` holds the team, and `_meta` the policy's decision for the call. No session carries over between the two: each request stands alone with its headers. `tools/list`, sent the same way with `Mcp-Method: tools/list` and no `Mcp-Name`, lists the policy catalogue. Check your scopes and sponsor role separately. A listed tool can still return 403 for insufficient scope.
+The answer's `structuredContent` holds the team, and `_meta` the policy's decision for the call. Each request stands alone. Send `tools/list` with `Mcp-Method: tools/list` and no `Mcp-Name` to see the tools in the current credential's scopes whose policy classes are answered. Repeat discovery when the credential or policy changes. A direct call outside the grant returns 403 `insufficient_scope`. A listed action still requires the sponsor's role, access to the record and a policy decision. Pausing agents hides all tools. Pausing publishing alone still lets agents work on drafts.
 
 ### Claude Code
 
@@ -62,7 +62,7 @@ Any MCP client that speaks streamable HTTP at `2025-11-25` or later connects wit
 {"mcpServers": {"stump": {"type": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer <token>"}}}}
 ```
 
-`tools/list` lists the tools your person may use, each with its classes. Each tool's `action` argument lists the actions it runs, and its description says what each action needs and takes, so an agent reads them before its first call.
+`tools/list` includes each tool's classes. Each tool's `action` argument lists the actions it runs, and its description says what each action needs and takes, so an agent reads them before its first call.
 
 ## Tools and their actions
 
@@ -334,11 +334,19 @@ An argument the action does not take is refused with `invalid_arguments` naming 
 
 The company's policy decides which classes of action an agent runs at once and which wait for a person to approve. In **Settings, Agents**, the owner answers each kind of action: Allow, Allow then review, Ask first or Block. Each answer saves as it is given, and agents wait until every kind has one. When a policy holds an agent's post, Stump saves the exact revision, account, venue and time, and publishes only that revision once it is approved.
 
-Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 15 minutes. Renew through Business within the existing consent and scopes. Stop on revocation, expiration or Pause.
+Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 900 seconds. Stump never renews it automatically. Stop on expiration, revocation or Pause. For another request, obtain fresh authorization from Business within the current consent and scopes. A narrower bearer limits requests made with it. Retire the wider bearer separately if it must stop working.
 
 The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. An agent call that waits for approval also shows on **Today**, under **Held**, and opens its approval page.
 
-An agent call that drafts through the AI provider while none is set is refused at once, with the reason, rather than waiting for an approval it could never use.
+If no AI provider is set, Stump immediately refuses agent calls that require one.
+
+### When authority changes during approval
+
+Only a signed-in person named by policy can decide a held call. Expiring or retiring the original Business bearer blocks further use of that token. A pending call has its own deadline and can still execute once approved if its original authority, policy and evidence remain valid.
+
+- Reject the pending call to cancel it. Revoking its agent or consent in Business policy expires matching pending approvals. A new consent requires a fresh call and any required approval.
+- Revoking a local Stump credential prevents its held actions from executing. Create a new credential for new work.
+- Business Stop ends Business access even after a restart. If the policy names the sponsor as approver, their attempt to approve a held Business call then returns `sponsor_unavailable`. A new bearer or settings update cannot restart a detached pairing. Resume Business work only after an authorized pairing is in place.
 
 ## Attribution
 

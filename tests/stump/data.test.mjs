@@ -234,7 +234,7 @@ test('a paired Business queue agent needs current scope, consent and a running B
   const schema = name => catalog.find(tool => tool.name === name).inputSchema.properties
   assert.ok(schema('stump.calendar.plan').clearance_id && schema('stump.drafts.revise').after_post)
   assert.ok(!schema('stump.calendar.plan').action.enum.includes('record_clearance'))
-  // Base discovery lists the policy catalogue. Calling a tool still requires its scope.
+  assert.ok(!catalog.some(tool => tool.name === 'stump.team.manage'))
   assert.equal((await paired.mcp(token, 'stump.team.manage', { action: 'list' })).status, 403)
   const list = { action: 'list', state: 'paused' }
   const { items: [item] } = (await paired.mcp(token, 'stump.drafts.revise', list)).result.structuredContent
