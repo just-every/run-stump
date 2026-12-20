@@ -50,7 +50,7 @@ export const NOT_PAUSED = (item: string) => `NOT EXISTS(SELECT 1 FROM stump_paus
 
 /**
  * An imported post waits, paused, until the person confirms the tool it came from no longer
- * queues it and releases it (stump.calendar.plan release_import). Nothing else schedules it or
+ * queues it. The editor or a policy-authorized agent can then use release_import. Nothing else schedules it or
  * lifts that hold, so it never posts twice.
  */
 export const IMPORT_HOLD_SQL = "COALESCE(json_extract(hold,'$.kind'),'')='import'"

@@ -11,7 +11,7 @@
     {"name": "stump.data.erase", "scope": "stump:data", "readOnly": false, "classes": ["destructive", "sensitive", "external"], "clauses": ["STUMP-DATA-002", "STUMP-SURFACE-008", "STUMP-SURFACE-015"]},
     {"name": "stump.drafts.check", "scope": "stump:drafts", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-BRAND-004", "STUMP-DRAFT-005", "STUMP-TRUTH-002", "STUMP-TRUTH-004"]},
     {"name": "stump.drafts.preview", "scope": "stump:drafts", "readOnly": true, "classes": ["standard"], "clauses": ["STUMP-DRAFT-004"]},
-    {"name": "stump.drafts.revise", "scope": "stump:drafts", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-DRAFT-003", "STUMP-TEAM-002"]},
+    {"name": "stump.drafts.revise", "scope": "stump:drafts", "readOnly": false, "classes": ["standard", "live"], "clauses": ["STUMP-DRAFT-003", "STUMP-TEAM-002"]},
     {"name": "stump.drafts.share", "scope": "stump:drafts", "readOnly": false, "classes": ["standard", "external"], "clauses": ["STUMP-DRAFT-014"]},
     {"name": "stump.ideas.manage", "scope": "stump:ideas", "readOnly": false, "classes": ["standard"], "clauses": ["STUMP-DRAFT-012"]},
     {"name": "stump.drafts.write", "scope": "stump:drafts", "readOnly": false, "classes": ["standard", "external"], "clauses": ["STUMP-DRAFT-010", "STUMP-DRAFT-001", "STUMP-DRAFT-002", "STUMP-DRAFT-006", "STUMP-DRAFT-011", "STUMP-DRAFT-007", "STUMP-BRAND-002"]},

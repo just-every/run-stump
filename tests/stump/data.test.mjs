@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { after, before, test } from 'node:test'
+import { claimKeys } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { signSettings, testDocument, testTrust } from '../../src/modules/business-settings/testing/index.mjs'
+import surface from '../../agent-surface.json' with { type: 'json' }
 import { stump } from './instance.mjs'
 
 // Switching from Buffer through the import door, and erasing an engager. The network edge answers
@@ -16,7 +20,7 @@ async function outbound(request) {
 }
 
 let app
-before(async () => { app = await stump({ edge: outbound }) })
+before(async () => { app = await stump({ edge: outbound, restartable: true }) })
 after(() => app?.stop())
 
 const bundle = {
@@ -35,19 +39,19 @@ const bundle = {
   },
 }
 
-async function door(verb, body) {
-  const response = await app.request('owner', `/api/operator/import/${verb}?source=buffer`, { method: 'POST', body: JSON.stringify(body) })
+async function door(verb, body, installation = app) {
+  const response = await installation.request('owner', `/api/operator/import/${verb}?source=buffer`, { method: 'POST', body: JSON.stringify(body) })
   return { status: response.status, body: await response.json() }
 }
-async function plan(text) {
+async function plan(text, installation = app) {
   const bytes = Buffer.from(text), sha = value => createHash('sha256').update(value).digest('hex')
-  const upload = await door('uploads', { name: 'buffer.json', bundleSha256: sha(bytes), totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: sha(bytes), base64: bytes.toString('base64') })
+  const upload = await door('uploads', { name: 'buffer.json', bundleSha256: sha(bytes), totalBytes: bytes.length, totalChunks: 1, index: 0, chunkSha256: sha(bytes), base64: bytes.toString('base64') }, installation)
   assert.equal(upload.status, 200, JSON.stringify(upload.body))
-  return door('plan', { uploadId: upload.body.uploadId })
+  return door('plan', { uploadId: upload.body.uploadId }, installation)
 }
-async function until(verb, planned, done) {
+async function until(verb, planned, done, installation = app) {
   for (let round = 0; round < 50; round++) {
-    const answer = await door(verb, { planId: planned.planId, ...(verb === 'apply' ? { reviewedFingerprint: planned.fingerprint } : {}) })
+    const answer = await door(verb, { planId: planned.planId, ...(verb === 'apply' ? { reviewedFingerprint: planned.fingerprint } : {}) }, installation)
     assert.equal(answer.status, 200, JSON.stringify(answer.body))
     if (done.includes(answer.body.job.state)) return answer.body
   }
@@ -87,13 +91,13 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
 
   const unconfirmed = await app.action('owner', 'stump.calendar.plan', { action: 'release_import', item_ids: [queued.id], confirm_source_cleared: false })
   assert.ok(unconfirmed.status >= 400)
-  // Only the person confirms the old tool's queue is cleared: an agent cannot release it under any policy, and a Pause and resume leaves it waiting.
+  // A bare assertion cannot clear an import, even with wildcard autonomy.
   const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
   assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic importer' })).body
-  assert.equal((await app.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids: [queued.id], confirm_source_cleared: true })).error?.code, 'person_only')
+  assert.equal((await app.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids: [queued.id], confirm_source_cleared: true })).error?.code, 'confirm_source_cleared')
   // Nor can an agent put it on the schedule another way, and a person's schedule points to the release.
-  assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: queued.id, account_id: account.id, at: queued.scheduled_at })).error?.code, 'person_only')
+  assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: queued.id, account_id: account.id, at: queued.scheduled_at })).error?.code, 'held')
   assert.equal((await app.action('owner', 'stump.items.schedule', { action: 'schedule', item_id: queued.id, account_id: account.id, at: queued.scheduled_at })).body.code, 'held')
   await act('stump.calendar.pause', { action: 'pause', scope: 'all' })
   await act('stump.calendar.pause', { action: 'resume', scope: 'all' })
@@ -115,6 +119,149 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   assert.deepEqual((await act('stump.drafts.revise', { action: 'list', q: 'Waitlists' })).items, [], 'Undo removes the released post that has not gone out')
   assert.equal((await act('stump.ledger.search', { action: 'search' })).total, 0)
   assert.deepEqual((await act('stump.calendar.plan', { action: 'slots', account_id: account.id })).slots, [])
+})
+
+test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {
+  await app.owner()
+  const pending = [0, 1].map(i => ({ id: 'blue-' + i, status: 'buffer', text: i ? 'Queue drill: Read the calendar guide.' : 'Queue drill: Blue sky update.', due_at: next + i * 3600 }))
+  const source = { format: bundle.format, profiles: [{ id: 'blue', service: 'bluesky', service_username: 'sky.example', timezone: 'UTC' }], updates: { blue: { sent: [], pending } } }
+  const planned = await plan(JSON.stringify(source))
+  await until('apply', planned.body, ['completed'])
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
+  const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
+  await policy(document.rules)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Queue manager' })).body
+  const call = args => app.mcp(agent.token, 'stump.calendar.plan', args)
+  const list = async offset => (await app.mcp(agent.token, 'stump.drafts.revise', { action: 'list', state: 'paused', q: 'Queue drill', offset })).result.structuredContent
+  const { items, total } = await list(0)
+  assert.equal(total, 2)
+  assert.deepEqual((await list(1)).items, items.slice(1))
+  const item_ids = items.map(item => item.id)
+  const attest = { action: 'record_clearance', item_ids, confirm_source_cleared: true }
+  assert.equal((await call(attest)).error.code, 'person_only')
+  const record = args => act('stump.calendar.plan', args)
+  const stale = await record(attest)
+  assert.deepEqual(stale.recorded, item_ids)
+  const release = { action: 'release_import', item_ids, confirm_source_cleared: true, clearance_id: stale.clearance_id }
+  await record({ ...attest, confirm_source_cleared: false })
+  assert.equal((await call(release)).error.code, 'confirm_source_cleared')
+  const { clearance_id } = await record(attest)
+  await app.restart()
+  assert.equal((await list(0)).items[0].hold.clearance.id, clearance_id)
+  assert.equal((await call(release)).error.code, 'confirm_source_cleared')
+  const first = { ...release, item_ids: [item_ids[0]], clearance_id, idempotency_key: 'first' }
+  await policy([...document.rules, { id: 'block', class: 'live', do: 'blocked' }])
+  assert.equal((await call(first)).error.code, 'policy_blocked')
+  await policy([...document.rules, { id: 'review', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const held = await call({ ...first, idempotency_key: 'reviewed' })
+  const approval = held.result?.structuredContent?.approval ?? held.result?._meta?.['com.runeditrun/approval']
+  assert.ok(approval?.id, held.error?.code)
+  const path = '/agents/api/approvals/' + approval.id
+  const { revision, summary_sha256 } = (await app.json('owner', path)).body.approval
+  assert.equal((await app.json('owner', path + '/approve', { revision, summary_sha256 })).body.approval.state, 'executed')
+  const get = item_id => act('stump.drafts.revise', { action: 'get', item_id })
+  assert.equal((await get(item_ids[0])).state, 'scheduled')
+  await policy(document.rules)
+  const second = { ...first, item_ids: [item_ids[1]], idempotency_key: 'second' }
+  await act('stump.calendar.pause', { action: 'pause', scope: 'all' })
+  assert.deepEqual((await call({ ...second, idempotency_key: 'paused' })).result.structuredContent.still_paused, second.item_ids)
+  await act('stump.calendar.pause', { action: 'resume', scope: 'all' })
+  for (let i = 0; i < 2; i++) assert.deepEqual((await call(second)).result.structuredContent.released, second.item_ids)
+  const scheduled = await get(item_ids[1])
+  assert.equal(scheduled.history.filter(h => h.agent_id === agent.client_id && h.to === 'scheduled').length, 1)
+  assert.equal((await app.json('owner', '/app/api/agent-credentials/' + agent.client_id + '/revoke', {})).body.revoked, true)
+  assert.equal((await call(second)).status, 401)
+  await app.scheduled((next + 7200) * 1000)
+  for (const id of item_ids) assert.equal((await get(id)).hold.kind, 'agent_revoked')
+  await until('undo', planned.body, ['undone'])
+})
+
+test('a changed redirect invalidates Buffer release evidence and stops delivery without rewriting its history', async () => {
+  await app.owner()
+  await act('stump.links.manage', { action: 'set_rules', own_domains: ['fern.example'], mediums: { published: 'social', handoff: 'community' } })
+  const destination = 'https://fern.example/?utm_source=bluesky&utm_medium=social&utm_content=garden'
+  const { code, short_url } = await act('stump.links.manage', { action: 'shorten', destination })
+  const change = url => act('stump.links.manage', { action: 'change_destination', short_code: code, destination: url })
+  const pending = [{ id: 'fern-1', status: 'buffer', text: 'Planting instructions ' + short_url, due_at: next }]
+  const planned = await plan(JSON.stringify({ format: bundle.format, profiles: [{ id: 'fern', service: 'bluesky', service_username: 'fern.example', timezone: 'UTC' }],
+    updates: { fern: { sent: [], pending } } }))
+  await until('apply', planned.body, ['completed'])
+  const { items: [item] } = await act('stump.drafts.revise', { action: 'list', q: 'Planting instructions' })
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Planting agent' })).body
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const target = { item_ids: [item.id], confirm_source_cleared: true }
+  const attest = async () => (await act('stump.calendar.plan', { action: 'record_clearance', ...target })).clearance_id
+  const release = clearance_id => app.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', ...target, clearance_id })
+  const stale = await attest()
+  await change(destination.replace('garden', 'meadow'))
+  assert.equal((await release(stale)).error.code, 'confirm_source_cleared')
+  assert.deepEqual((await release(await attest())).result.structuredContent.released, [item.id])
+  await change(destination)
+  await app.scheduled(next * 1000)
+  const held = await act('stump.drafts.revise', { action: 'get', item_id: item.id })
+  assert.deepEqual([held.state, held.hold.code, held.utm_content], ['held', 'approval_evidence_changed', item.utm_content])
+  const history = await act('stump.links.manage', { action: 'short_link_history', short_code: code })
+  assert.deepEqual(history.items.map(version => version.revision), [3, 2, 1])
+  await until('undo', planned.body, ['undone'])
+})
+
+test('a paired Business queue agent needs current scope, consent and a running Business', async t => {
+  const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
+  const paired = await stump({ signedOwner: { keys, installationId }, bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
+  t.after(() => paired.stop())
+  await paired.owner()
+  const settings = testDocument({ owner_id: 'business-owner' })
+  const sync = async document => assert.equal((await paired.json('business', '/api/rer/business-settings', { settings: await signSettings(document) })).status, 200)
+  await sync(settings)
+  const context = { origin: paired.origin, signer: { ...keys, issuer: paired.origin, installationId }, person: { sub: settings.owner_id, email: trust.email },
+    agentId: 'queue-agent', consent: 'queue-consent', business: settings.business, surface, revision: 0, seq: 0 }
+  async function adopt(seq, options = {}) {
+    const { policy } = await policyEnvelope(context, autonomousPolicy(), { seq, ...options })
+    assert.equal((await paired.json('business', '/api/rer/agent-policy', { policy })).status, 200)
+  }
+  const { policy: unset } = await policyEnvelope(context, null, { seq: 0, revision: null })
+  assert.equal((await paired.json('business', '/api/rer/agent-policy', { policy: unset })).status, 200)
+  const scope = 'stump:calendar stump:drafts'
+  const token = await accessToken(context, { scope })
+  assert.equal((await paired.mcp(token, 'stump.drafts.revise', { action: 'list' })).error.code, 'policy_unset')
+  await adopt(1)
+  const pending = [{ id: 'paired-1', status: 'buffer', text: 'Opening hours for the winter.', due_at: next }]
+  const planned = await plan(JSON.stringify({ format: bundle.format, profiles: [{ id: 'winter', service: 'bluesky', service_username: 'winter.example', timezone: 'UTC' }],
+    updates: { winter: { sent: [], pending } } }), paired)
+  await until('apply', planned.body, ['completed'], paired)
+  const catalog = (await paired.mcp(token)).result.tools
+  const schema = name => catalog.find(tool => tool.name === name).inputSchema.properties
+  assert.ok(schema('stump.calendar.plan').clearance_id && schema('stump.drafts.revise').after_post)
+  assert.ok(!schema('stump.calendar.plan').action.enum.includes('record_clearance'))
+  // Base discovery lists the policy catalogue. Calling a tool still requires its scope.
+  assert.equal((await paired.mcp(token, 'stump.team.manage', { action: 'list' })).status, 403)
+  const list = { action: 'list', state: 'paused' }
+  const { items: [item] } = (await paired.mcp(token, 'stump.drafts.revise', list)).result.structuredContent
+  const target = { item_ids: [item.id], confirm_source_cleared: true }
+  const { clearance_id } = (await paired.action('owner', 'stump.calendar.plan', { action: 'record_clearance', ...target })).body.result
+  const call = bearer => paired.mcp(bearer, 'stump.calendar.plan', { action: 'release_import', ...target, clearance_id })
+  assert.equal((await call(await accessToken(context, { scope: 'stump:drafts' }))).status, 403)
+  const now = Math.floor(Date.now() / 1000)
+  assert.equal((await call(await accessToken(context, { scope, iat: now - 120, exp: now - 1 }))).status, 401)
+  assert.equal((await call(await accessToken(context, { scope, iat: now, exp: now + 901 }))).status, 401)
+  await adopt(2, { paused: true })
+  assert.equal((await call(token)).error.code, 'agents_paused')
+  await adopt(3)
+  assert.deepEqual((await call(token)).result.structuredContent.released, target.item_ids)
+  const audit = (await paired.json('owner', '/app/api/agent-overview')).body.recent
+  const entry = audit.find(row => row.tool === 'stump.calendar.plan' && row.outcome === 'done')
+  assert.deepEqual([entry.decision, entry.agent.id, entry.consent], ['autonomous', context.agentId, context.consent])
+  assert.deepEqual(entry.classes.map(fact => fact.class).sort(), ['external', 'live'])
+  await adopt(4, { revoked: { agents: [], consents: [context.consent] } })
+  assert.equal((await call(token)).status, 401)
+  await paired.scheduled(next * 1000)
+  const get = () => paired.action('owner', 'stump.drafts.revise', { action: 'get', item_id: item.id })
+  assert.equal((await get()).body.result.hold.kind, 'agent_revoked')
+  const reader = await accessToken(context, { scope: 'stump:drafts', consent: 'reader-consent' })
+  assert.equal((await paired.mcp(reader, 'stump.drafts.revise', list)).status, 200)
+  await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))
+  assert.equal((await paired.mcp(reader, 'stump.drafts.revise', list)).status, 401)
 })
 
 test('erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry', async () => {

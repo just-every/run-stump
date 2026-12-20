@@ -96,6 +96,14 @@ async function waitingFor(ctx: ActionContext, step: SignoffStep, signed: string[
   return { remaining, eligible }
 }
 
+/** An agent may review another author's work for its sponsor, but cannot
+ * provide the independent sign-off for a revision it prepared itself. */
+async function preparedByAgent(ctx: ActionContext, item: FullItemRow) {
+  if (!ctx.agent) return false
+  return !!await ctx.db.prepare('SELECT 1 FROM stump_item_revisions WHERE item_id=? AND revision=? AND agent_id=?')
+    .bind(item.id, item.revision, ctx.agent.id).first()
+}
+
 export async function reviewStatus(ctx: ActionContext, args: Args): Promise<SignoffStatus> {
   const { item, accountId, path, review } = await loadReview(ctx, args)
   const step = review && !review.comment ? path?.steps[review.next_step - 1] : null
@@ -107,7 +115,7 @@ export async function reviewStatus(ctx: ActionContext, args: Args): Promise<Sign
     next_step: step ? review!.next_step : null, total_steps: path?.steps.length ?? 0,
     remaining: waiting?.eligible.map(person => person.display_name) ?? [],
     may_submit: !!path && !review && canAct && (item.person_id === ctx.person.id || ctx.person.role !== 'contributor'),
-    may_sign: canAct && !!waiting?.eligible.some(person => person.id === ctx.person.id), comment: review?.comment ?? null,
+    may_sign: canAct && !!waiting?.eligible.some(person => person.id === ctx.person.id) && !await preparedByAgent(ctx, item), comment: review?.comment ?? null,
   }
 }
 
@@ -164,6 +172,7 @@ export async function decideReview(ctx: ActionContext, args: Args) {
   })
   const comment = typeof args.comment === 'string' ? args.comment.trim() : null
   if (comment === '') refuse('invalid_arguments', { field: 'comment' })
+  if (!comment && await preparedByAgent(ctx, item)) refuse('self_escalation', { item_id: item.id, reason: 'An agent cannot sign off its own revision.' })
   const advanced = !comment && (step.mode === 'one' || remaining.length === 1)
   const [changed] = await ctx.db.batch([
     ctx.db.prepare(`UPDATE stump_item_signoff SET next_step=?,signed_by=?,comment=?

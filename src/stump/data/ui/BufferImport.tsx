@@ -17,7 +17,7 @@ const WORDS: Record<string, string> = {
 const explain = (error: unknown) => error instanceof ImportError ? WORDS[error.code] ?? `The import was refused: ${error.code.replace(/_/g, ' ')}.` : error instanceof Error ? error.message : 'Something went wrong. Try again.'
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
-interface Item { id: string; state: string; network: string | null; account_id: string | null; text: string | null; scheduled_at: string | null; options: { imported_from?: string } }
+interface Item { id: string; state: string; network: string | null; account_id: string | null; text: string | null; scheduled_at: string | null; hold: { kind?: string; clearance?: { at: number } } | null; options: { imported_from?: string } }
 interface Account { id: string; network: string; handle: string }
 interface Summary { channels?: number; sent?: number; queued?: number }
 interface Status { head: { planId?: string; job?: { state: string } } | null }
@@ -28,18 +28,19 @@ export function BufferImport() {
   const [released, setReleased] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
+  const [offset, setOffset] = useState(0)
   const [file, setFile] = useState<string | null>(null)
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(null); try { await work() } catch (cause) { setError(explain(cause)) } finally { setBusy(false) } }
   const { data, refresh } = useLoaded(async () => {
     const [items, accounts, status] = await Promise.all([
-      runAction<{ items: Item[] }>('stump.drafts.revise', { action: 'list', state: 'paused' }),
+      runAction<{ items: Item[]; total: number }>('stump.drafts.revise', { action: 'list', state: 'paused', offset }),
       runAction<{ items: Account[] }>('stump.accounts.connect', { action: 'list', include_unconnected: true }),
       fetch(`/api/operator/import/status?source=${SOURCE}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' })
         .then(response => response.ok ? response.json() as Promise<Status> : { head: null }),
     ])
     const applied = status.head?.job?.state === 'completed' ? status.head.planId ?? null : null
-    return { waiting: items.items.filter(item => item.options.imported_from === 'buffer'), accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
-  })
+    return { offset, more: offset + items.items.length < items.total, waiting: items.items.filter(item => item.options.imported_from === 'buffer' && item.hold?.kind === 'import'), accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
+  }, String(offset))
 
   async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -78,7 +79,11 @@ export function BufferImport() {
     {kept ? <p className="st-note" role="status">{kept.length ? `Undone. Kept ${plural(kept.length, 'record')} edited or used since: ${kept.map(item => item.name ?? item.id).join(', ')}.` : 'Undone. Everything the import created is gone.'}</p> : null}
     {error ? <p className="st-error" role="alert">{error}</p> : null}
     {released ? <p className="st-note" role="status">{released}</p> : null}
-    {data?.waiting.length ? <Waiting items={data.waiting} accounts={data.accounts} onReleased={async text => { setReleased(text); await refresh() }} /> : null}
+    {data && (data.offset || data.more) ? <div className="st-actions st-spaced">
+      <button className="st-button" type="button" disabled={!data.offset} onClick={() => setOffset(Math.max(0, data.offset - 200))}>Previous paused posts</button>
+      <button className="st-button" type="button" disabled={!data.more} onClick={() => setOffset(data.offset + 200)}>Next paused posts</button>
+    </div> : null}
+    {data?.waiting.length ? <Waiting key={data.offset} items={data.waiting} accounts={data.accounts} onReleased={async text => { setReleased(text); await refresh() }} /> : null}
   </section>
 }
 
@@ -86,6 +91,14 @@ export function BufferImport() {
 function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map<string, Account>; onReleased(text: string): Promise<void> }) {
   const { busy, message, run } = useRun()
   const [cleared, setCleared] = useState(false)
+  async function record(confirmed: boolean) {
+    const result = await run(() => runAction<{ recorded: string[] }>('stump.calendar.plan',
+      { action: 'record_clearance', item_ids: items.map(item => item.id), confirm_source_cleared: confirmed }))
+    if (result) {
+      setCleared(false)
+      await onReleased(`Clearance ${confirmed ? 'recorded' : 'withdrawn'} for ${plural(result.recorded.length, 'post')}. Check remaining holds below.`)
+    }
+  }
   async function release() {
     const done = await run(() => runAction<{ released: string[]; held_overdue: string[]; still_paused: string[] }>('stump.calendar.plan',
       { action: 'release_import', item_ids: items.map(item => item.id), confirm_source_cleared: cleared, idempotency_key: key() }))
@@ -100,11 +113,15 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
       const account = item.account_id ? accounts.get(item.account_id) : undefined
       return <li className="st-row" key={item.id}><span className="st-row-main">
         <div className="st-name" style={{ overflowWrap: 'anywhere' }}>{item.text}</div>
-        <div className="st-meta">{account ? `${NETWORKS[account.network] ?? account.network} · ${account.handle}` : ''}{item.scheduled_at ? ` · ${when(item.scheduled_at)}` : ''}</div>
+        <div className="st-meta">{account ? `${NETWORKS[account.network] ?? account.network} · ${account.handle}` : ''}{item.scheduled_at ? ` · ${when(item.scheduled_at)}` : ''}{item.hold?.clearance ? ' · Removal recorded' : ''}</div>
       </span></li>
     })}</ul>
     <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from Buffer's queue</label>
+    <p className="st-meta">Record removal to keep these posts paused for release under your agent policy. Withdraw clearance before release to keep them on hold.</p>
     <Outcome message={message} />
-    <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>Release {plural(items.length, 'post')}</button></div>
+    <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>Release {plural(items.length, 'post')}</button>
+      <button className="st-button" type="button" disabled={busy || !cleared} onClick={() => void record(true)}>Record removal only</button>
+      {items.some(item => item.hold?.clearance) ? <button className="st-button" type="button" disabled={busy} onClick={() => void record(false)}>Withdraw clearance</button> : null}
+    </div>
   </div>
 }

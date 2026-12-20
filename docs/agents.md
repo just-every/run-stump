@@ -44,7 +44,7 @@ curl -s http://127.0.0.1:8787/mcp \
   -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stump.team.manage","arguments":{"action":"list","idempotency_key":"by-hand-1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
 ```
 
-The answer's `structuredContent` holds the team, and `_meta` the policy's decision for the call. No session carries over between the two: each request stands alone with its headers. `tools/list`, sent the same way with `Mcp-Method: tools/list` and no `Mcp-Name`, lists every tool you may call.
+The answer's `structuredContent` holds the team, and `_meta` the policy's decision for the call. No session carries over between the two: each request stands alone with its headers. `tools/list`, sent the same way with `Mcp-Method: tools/list` and no `Mcp-Name`, lists the policy catalogue. Check your scopes and sponsor role separately. A listed tool can still return 403 for insufficient scope.
 
 ### Claude Code
 
@@ -73,17 +73,17 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.accounts.connect` | `start` (network, owner), `complete`, `list`, `disconnect` (account_id), `reconnect` (account_id), `record_label` (account_id, automated_label) |
 | `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_retire` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
 | `stump.calendar.pause` | `pause`, `resume`, `state` |
-| `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared) |
+| `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared, clearance_id) |
 | `stump.data.erase` | `erase` (subject) |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
-| `stump.drafts.revise` | `get` (item_id), `list`, `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id), `save_master` (master_id, text) |
+| `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
 | `stump.drafts.check` | `run` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
 | `stump.findings.work` | `list` (watch_id), `dismiss` (finding_id) |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
-| `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
+| `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
@@ -96,12 +96,23 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.setup.ai` | `get`, `set` (base_url, model), `clear` |
 | `stump.stack.connect` | `connect` (seed, origin, secret, site_id for Vane, optional stats_key and signup_goal), `list`, `disconnect` (seed) |
 | `stump.stack.send` | `offers`, `send` (offer_id) |
+| `stump.team.signoff` | `get` (account_id, editors and above), `set` (account_id, steps, owner only) |
 | `stump.team.manage` | `invite` (email, display_name, role), `list`, `set_role` (person_id, role), `update` (person_id), `remove` (person_id) |
 | `stump.venues.manage` | `create` (kind, name), `propose` (url), `get` (venue_id), `list`, `update` (venue_id), `exclude` (venue_id, reason, alternative), `archive` (venue_id), `restore` (venue_id) |
 | `stump.venues.rules` | `set` (venue_id, rules), `routes` (venue_id), `review` (venue_id), `check_page` (venue_id, source_url), `accept_change` (venue_id, review_id, optional rule edits), `set_check_schedule` (check_every_hours, max_rule_age_days) |
 | `stump.venues.fit` | `set_limit` (venue_id, limit), `usage` (venue_id) |
 | `stump.venues.members` | `add` (venue_id, person_id, handle), `list`, `eligibility` (venue_id, person_id), `apply` (venue_id, handle), `approve_application` (application_id) |
 | `stump.watches.manage` | `create` (name; optional category, interval_minutes), `get` (watch_id), `list` (optional q), `export_csv` (optional q), `poll` (watch_id), `update` (watch_id; optional category, interval_minutes), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |
+
+## Take over a Buffer queue
+
+1. Read `stump.drafts.revise` with `{"action":"list","state":"paused","offset":0}`. Keep rows with `hold.kind` equal to `import`. Draft and inbox lists return up to 200 rows. Advance the offset by the number returned until you reach `total`. Collect IDs before changing states, then refresh each with `get`.
+2. Check the Buffer update ID in `options.buffer_update_id`, account, text, links and scheduled time. Stump cannot inspect the live Buffer queue. A signed-in editor verifies removal in Buffer and uses **Settings → Import → Record removal only**. This leaves the posts paused. The agent cannot make that attestation. Use the saved `hold.clearance.id` until withdrawn or invalidated. Never infer clearance from a missing export row.
+3. Check `stump.team.signoff` with `{"action":"get","account_id":"…"}`. If the company requires sign-off, use `stump.drafts.revise` with `review` and `submit` for the exact revision. Only the assigned reviewers can act in order. An agent cannot sign off a revision it prepared.
+4. Group items by clearance ID and call `stump.calendar.plan` with small batches. For example, send `{"action":"release_import","item_ids":["…"],"confirm_source_cleared":true,"clearance_id":"…","idempotency_key":"buffer-release-1"}`. Release uses live and external policy and any applicable money policy. Wait for any required approval and replay the identical call with the original key.
+5. Check `released`, `still_paused`, `held_overdue` and each `skipped` reason. A released item may still need reconnection. Resolve any hold and get a fresh decision for a new attempt. Verify the scheduled state and later read the posted record. Never publish a second copy to clear a hold.
+
+Before release an editor can choose **Withdraw clearance**. After release, pause publishing before correcting the queue. Import Undo keeps edited or used records. A changed destination calls for fresh review. Leave historical labels and redirect revisions intact.
 
 ## Publish and follow up
 
@@ -231,16 +242,22 @@ if (item.state === 'uncertain' || (item.state === 'posting' && item.hold?.kind =
   const verified = await call('items.schedule', 'verify-1', { action: 'resolve', decision: 'posted', ...target })
   item = verified.item
 }
-if (item.state === 'partly_posted') {
+// Set decision from the company's instructions before running this step.
+if (item.state === 'partly_posted' && decision === 'cancel') {
+  item = await call('drafts.revise', 'cancel-1', {
+    action: 'discard', ...target, after_post: item.posted_parts.at(-1).network_id,
+    reason: 'Cancel remaining parts'
+  })
+} else if (item.state === 'partly_posted' && decision === 'resume') {
   const resumed = await call('items.schedule', 'resume-1', { action: 'resume', ...target })
   item = resumed.item
 }
-if (item.state !== 'posted') throw new Error('Stop and inspect the item')
+if (!['posted', 'cancelled'].includes(item.state)) throw new Error('Stop and inspect the item')
 ```
 
 Review `posted_parts` in order for the network URI, CID, URL and sent text. Verification reads the saved addresses from the connected PDS and checks the exact records, including facets, image references, alt text and reply parents. A missing record, different account or conflicting content leaves delivery unresolved. Stop there. Never change the decision to `retry` or `not_posted`. A legacy thread without fingerprints may require manual investigation.
 
-Resume requires the current publishing authority and any fresh approval. Stop on cancellation or changed evidence. A signed-in editor authorized to publish to the account can cancel the remainder of a partly posted thread with `stump.drafts.revise` and `{ action: 'discard', ...target, reason: 'Cancel remaining parts' }`. The existing posts remain visible.
+Resume requires current publishing authority and any fresh approval. An editor authorized for this account or their authorized agent can cancel the unsent remainder. Agent cancellation uses standard and live policy. Compare the returned `posted_parts` with the verified prefix. Cancellation is final and leaves the existing posts visible. If a send is in flight or the last record changed, read again and reconcile before making a new decision.
 
 Use the ledger search, inbox poll and list above. Each poll checks the recorded parts. Match `company_post.ledger_id` to the thread and `company_post.network_id` to the exact part. If authorized to answer a specific reader, use their inbox ID and approved text.
 
@@ -317,7 +334,7 @@ An argument the action does not take is refused with `invalid_arguments` naming 
 
 The company's policy decides which classes of action an agent runs at once and which wait for a person to approve. In **Settings, Agents**, the owner answers each kind of action: Allow, Allow then review, Ask first or Block. Each answer saves as it is given, and agents wait until every kind has one. When a policy holds an agent's post, Stump saves the exact revision, account, venue and time, and publishes only that revision once it is approved.
 
-Reading never needs an approval: listing the team, the connected accounts and the network apps, reading the AI provider and reading the ledger are standard work, so a policy that blocks access or security changes still lets an agent find the person ids, account ids and records it needs.
+Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 15 minutes. Renew through Business within the existing consent and scopes. Stop on revocation, expiration or Pause.
 
 The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. An agent call that waits for approval also shows on **Today**, under **Held**, and opens its approval page.
 

@@ -57,19 +57,20 @@ export const inboxTools: StumpTool[] = [{
     },
     list: {
       roles: READERS, read: true,
-      properties: { account_id: id, network_id: { type: 'string', minLength: 1, maxLength: 2048,
+      properties: { account_id: id, offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, network_id: { type: 'string', minLength: 1, maxLength: 2048,
         description: 'Match an existing inbox interaction by exact network ID, such as a Bluesky finding’s network_id.' } }, required: ['account_id'],
       async classify(args, ctx) {
         const row = await account(ctx, args)
-        const measure = await countInbox(ctx.db, row.id, args.network_id as string | undefined)
+        const total = await countInbox(ctx.db, row.id, args.network_id as string | undefined)
+        const measure = Math.min(200, Math.max(0, total - Number(args.offset ?? 0)))
         return [{ class: 'standard' as const, facts: { measure } }]
       },
-      async run(args, ctx) { return listInbox(ctx.db, (await account(ctx, args)).id, args.network_id as string | undefined) },
+      async run(args, ctx) { return listInbox(ctx.db, (await account(ctx, args)).id, args.network_id as string | undefined, Number(args.offset ?? 0)) },
     },
     hootsuite_history: {
       roles: OWNER, read: true,
       properties: { kind: { enum: HOOTSUITE_HISTORY_KINDS }, source_id: { type: 'string', minLength: 1, maxLength: 128 },
-        offset: { type: 'integer', minimum: 0, maximum: 100_000 } },
+        offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER } },
       required: ['kind'],
       async classify(args, ctx) {
         const page = await listHootsuiteHistory(ctx.db, args.kind as HootsuiteHistoryKind, Number(args.offset ?? 0), args.source_id as string | undefined)

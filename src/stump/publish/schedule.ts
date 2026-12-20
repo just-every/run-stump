@@ -19,6 +19,7 @@ import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
 import { partStatement, textsOf } from './parts.ts'
 import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } from './tick.ts'
+import { deliveryEvidence } from './evidence.ts'
 import { claimToSend } from './dispatch.ts'
 import { parseAt, validZone } from './time.ts'
 import type { BlueskyReplyTarget, DueItem } from './types.ts'
@@ -151,9 +152,8 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
     || row.scheduled_at === null || row.scheduled_at !== parseAt(input.previous_at, 'UTC')))
     refuse('conflict', { item_id: row.id, reason: 'This item’s schedule changed. Reload the calendar and try again.' })
   if (!SCHEDULABLE.includes(row.state)) refuse('not_schedulable', { item_id: row.id, state: row.state })
-  // An imported post goes on the schedule only when the person releases it, confirming the tool it came from no longer queues it.
+  // An imported post goes on the schedule only through release_import, confirming the tool it came from no longer queues it.
   if (heldForImport(row) && action !== 'release_import') {
-    if (ctx.agent) refuse('person_only', { item_id: row.id, field: 'confirm_source_cleared', reason: 'The person confirms the old tool no longer holds this post, and releases it.' })
     refuse('held', { item_id: row.id, reason: 'import', release: { tool: 'stump.calendar.plan', action: 'release_import' }, detail: (JSON.parse(row.hold!) as { reason?: string }).reason ?? null })
   }
   const accountId = typeof input.account_id === 'string' ? input.account_id : row.account_id
@@ -239,7 +239,7 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * Puts a checked item on the schedule: paused while a Pause covers its account. Only the
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
-export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string; blueskyReply?: BlueskyReplyTarget } = {}) {
+export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string }; blueskyReply?: BlueskyReplyTarget } = {}) {
   const { item: row, account, venue } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
   const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
@@ -247,9 +247,14 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
       AND EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=?)=?${capacity ? ` AND (${capacity.sql})` : ''}`,
     values: [row.scheduled_at, row.account_id, account.id, account.id, Number(plan.signoff), ...(capacity?.values ?? [])],
   }
+  if (options.release) {
+    if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
+    condition.sql += ` AND hold=? AND ${NOT_PAUSED('stump_items')} AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?) AND ${options.release.guard.sql}`
+    condition.values.push(row.hold, account.id, account.revision, ...options.release.guard.values)
+  }
   const guard = { revision: row.revision, condition }
   // A Business agent's consent is kept so the send can check it still stands (dispatch.ts).
-  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
+  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), ...(options.release && ctx.agent ? { import_evidence: options.release.evidence } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
     // The check for the account it now goes out on replaces the one made for another account.
@@ -297,18 +302,27 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   const pause = await pauseFor(ctx.db, row.account_id)
   if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
   if (row.account_id) await requireSignoff(ctx.db, row, row.account_id)
+  let prefix
   if (from === 'partly_posted' && row.network === 'bluesky') {
     const account = row.account_id && await readAccount(ctx.db, row.account_id)
     if (!account || account.state !== 'connected') refuse('account_not_connected', { account_id: row.account_id })
     mayPublishTo(ctx, account, row)
     const due = await sendable(ctx.db, row, account)
+    const before = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
     const checked = await inspectBlueskyThread(due, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now })
     if (!checked.ok) refuse('not_found_at_network', { item_id: row.id, message: checked.message })
     if (checked.parts.some(part => part.text !== due.parts?.[part.part])) refuse('revision_conflict', { item_id: row.id })
+    // PDS reads may outlast a destination edit or another resume. Only claim
+    // the exact prefix and destination we just inspected.
+    const current = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, await sendable(ctx.db, row, account))
+    if (current.evidence !== before.evidence) refuse('approval_evidence_changed', { item_id: row.id })
+    prefix = { count: checked.parts.length, accountRevision: account.revision }
   }
   // An agent's send is decided at the moment it goes out, as the scheduler's is (dispatch.ts); a person's is their own act.
   const sender = { person: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, consent: ctx.consent ?? null } : null, approved: ctx.approvers.length > 0 }
-  const claimed = await claimToSend(ctx.env, row, from, sender, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')
+  const claimed = await claimToSend(ctx.env, row, from, sender, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed', prefix)
+  // A failed authorization must not turn a verified prefix into an editable held draft.
+  if (!claimed.claimed && claimed.stop && prefix) refuse('conflict', { item_id: row.id, reason: claimed.stop.reason })
   if (!claimed.claimed && claimed.stop && (await ctx.db.batch(holdFor(mover(ctx), row, claimed.stop)))[0]!.meta.changes) {
     return { outcome: 'held' as const, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
   }

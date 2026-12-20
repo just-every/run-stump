@@ -30,8 +30,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   const server = join(checkout, 'dist/server')
   const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
     MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
-  const keys = signedOwner ? await claimKeys() : null
-  const installationId = randomUUID()
+  const keys = signedOwner ? signedOwner.keys ?? await claimKeys() : null
+  const installationId = signedOwner?.installationId ?? randomUUID()
   if (keys) Object.assign(workerBindings, {
     RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
     RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),

@@ -103,9 +103,9 @@ function inboxSelection(accountId: string, networkId?: string) {
 }
 
 /** Match a known interaction before limiting the page, even after newer replies arrive. */
-export async function listInbox(db: D1Database, accountId: string, networkId?: string) {
+export async function listInbox(db: D1Database, accountId: string, networkId?: string, offset = 0) {
   const { where, args } = inboxSelection(accountId, networkId)
-  const rows = (await db.prepare(`SELECT * FROM stump_inbox_items WHERE ${where} ORDER BY COALESCE(occurred_at,received_at) DESC,network_id DESC LIMIT 200`).bind(...args).all<InboxRow>()).results
+  const rows = (await db.prepare(`SELECT * FROM stump_inbox_items WHERE ${where} ORDER BY COALESCE(occurred_at,received_at) DESC,network_id DESC LIMIT 200 OFFSET ?`).bind(...args, offset).all<InboxRow>()).results
   const total = await countInbox(db, accountId, networkId)
   const cursor = await db.prepare('SELECT polled_at,reads,charge_micro,last_error FROM stump_inbox_cursors WHERE account_id=?').bind(accountId)
     .first<{ polled_at: number; reads: number; charge_micro: number; last_error: string | null }>()

@@ -792,7 +792,7 @@ Core · published · **done** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 **Acceptance.** Through the import screen, against a Buffer fixture:
 1. A dry run reports what will arrive and writes nothing.
 2. Apply brings sent posts into the ledger with their results, and schedules into queue slots.
-3. Queued posts arrive paused, and only the person's confirmation releases them.
+3. Queued posts arrive paused. A person confirms removal from Buffer and can release them immediately or record that confirmation for an authorized agent to release under company policy.
 4. Running the import again changes nothing.
 5. Undo removes what it created.
 

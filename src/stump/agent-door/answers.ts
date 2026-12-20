@@ -98,7 +98,7 @@ export const stumpAnswers = {
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
     next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
   held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${because(f)}`,
-    next: f.release ? `A person releases it with ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) after clearing the tool it came from; carry on with other posts.`
+    next: f.release ? `Read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) once removal is recorded.`
       : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),
   claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
     next: 'Use a current claim (stump.brand.manage, action claim_list) or leave the claim out.' }),
@@ -183,7 +183,7 @@ export const stumpAnswers = {
   person_only: f => ({ message: `${text(f.field ?? f.action)} is for a signed-in person, not an agent.${because(f)}`,
     next: 'Leave it out of the call (send the rest without it), and ask the person you work for to do this step in Stump.' }),
   confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
-    next: 'Ask the person to clear the old tool\'s queue and release the posts in Stump.' }),
+    next: 'Read hold.clearance.id with stump.drafts.revise get. If missing or stale, have an editor verify removal and choose Record removal only in Settings → Import. Retry release_import with the current clearance_id.' }),
   act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
     next: 'Skip it and do not try it another way; carry on with permitted work.' }),
   unknown_action: f => ({ message: `There is no action ${text(f.action)} here. Actions: ${list(f.actions)}.`, next: 'Resend with one of those actions.' }),

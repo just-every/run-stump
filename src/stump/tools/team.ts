@@ -1,6 +1,6 @@
 import { refuse, NO_PERSONAS } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
-import { ADMINS, CONNECTIONS, CONTRIBUTORS, EVERYONE, OWNER, ROLES, isRole, rank, type Role } from '../people/roles.ts'
+import { ADMINS, CONNECTIONS, CONTRIBUTORS, EDITORS, EVERYONE, OWNER, ROLES, isRole, rank, type Role } from '../people/roles.ts'
 import { listPeople, readPerson, type StumpPerson } from '../people/store.ts'
 import { answerRemovedPerson } from '../handoffs/lapse.ts'
 import { outsideVoice } from '../handoffs/brief.ts'
@@ -284,7 +284,7 @@ teamTools.push({
   scope: 'stump:team', classes: ['access', 'standard'], clauses: ['STUMP-TEAM-002'],
   actions: {
     get: {
-      roles: OWNER, read: true, properties: { account_id: personId }, required: ['account_id'],
+      roles: EDITORS, read: true, properties: { account_id: personId }, required: ['account_id'],
       classify: () => [{ class: 'standard', facts: { measure: 0 } }],
       async run(args, ctx) {
         const { id } = await companyAccount(ctx, String(args.account_id))

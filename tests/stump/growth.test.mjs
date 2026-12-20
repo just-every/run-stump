@@ -13,8 +13,15 @@ test('an agent publishes a release to its own account through the test network, 
   t.after(() => network.close())
   const app = await stump({ bindings: { AUTH_LOCAL: 'true', STUMP_NETWORK_EDGE: network.origin },
     // Miniflare hands every outbound request here; only the loopback edge is served, by the network itself.
-    edge: async request => request.url.startsWith(network.origin + '/') ? fetch(request.url, { method: request.method, headers: request.headers,
-      body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer() }) : null })
+    edge: async request => {
+      if (!request.url.startsWith(network.origin + '/')) return null
+      // Node computes the length of the forwarded bytes. Miniflare may combine
+      // the Worker's length and its own into an invalid comma-separated header.
+      const headers = new Headers(request.headers)
+      headers.delete('content-length')
+      return fetch(request.url, { method: request.method, headers,
+        body: ['GET', 'HEAD'].includes(request.method) ? undefined : await request.arrayBuffer() })
+    } })
   t.after(() => app.stop())
   const owner = await app.owner()
   const control = async (path, body) => (await fetch(network.origin + path, body ? { method: 'POST', body: JSON.stringify(body) } : {})).json()

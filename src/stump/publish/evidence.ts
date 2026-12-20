@@ -1,3 +1,5 @@
+import type { AccountRow } from '../accounts/store.ts'
+import { publishedLinks } from '../links/evidence.ts'
 import { textsOf } from './parts.ts'
 import type { DueItem } from './types.ts'
 
@@ -12,11 +14,33 @@ const hex = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.
 const EXCERPT = 120
 
 /** One planned post as the approval shows and binds it. */
-export async function approvalLine(item: { id: string; revision: number }, accountId: string, due: DueItem): Promise<string> {
+async function approvalDetails(item: { id: string; revision: number }, accountId: string, due: DueItem) {
   const media = await Promise.all(due.media.map(async file => ({ id: file.id, sha256: await hex(file.bytes), alt: file.alt ?? null })))
   const content = await hex(enc.encode(JSON.stringify({ account_id: accountId, format: due.format, text: due.text, parts: due.parts, reply_to: due.reply_to, options: due.options, media })))
   const words = textsOf(due).join(' / ').replace(/\s+/g, ' ').trim()
   const excerpt = words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1)}…` : words
   const images = media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}` : ''
-  return `"${excerpt}"${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})`
+  return { content, post: `"${excerpt}"${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})` }
+}
+
+export async function approvalLine(item: { id: string; revision: number }, accountId: string, due: DueItem): Promise<string> {
+  return (await approvalDetails(item, accountId, due)).post
+}
+
+/** Bind a local short URL to the current redirect revision, including a
+ * change back to an earlier destination. Reading this never counts a hit. */
+async function destinations(db: D1Database, origin: string, due: DueItem) {
+  const refs = publishedLinks([...textsOf(due), due.options.link?.url].join('\n'), origin, [])
+  return Promise.all(refs.map(async path => {
+    const current = await db.prepare('SELECT revision,destination FROM stump_short_link_versions WHERE code=? ORDER BY revision DESC LIMIT 1')
+      .bind(path.slice(3)).first<{ revision: number; destination: string }>()
+    return current ? `${path} v${current.revision} → ${current.destination}` : `${path} missing`
+  }))
+}
+
+export async function deliveryEvidence(db: D1Database, origin: string, account: AccountRow, due: DueItem) {
+  const { post, content } = await approvalDetails(due, account.id, due)
+  const links = await destinations(db, origin, due)
+  const evidence = await hex(enc.encode(JSON.stringify([account.network, account.handle, account.network_user_id, due.id, due.revision, content, links])))
+  return { post, links, evidence }
 }

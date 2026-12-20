@@ -12,6 +12,8 @@ import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today
 import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting/review-links.ts'
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
 import { readAccount } from '../accounts/store.ts'
+import { queueGuard } from '../publish/dispatch.ts'
+import { threadPartsView } from '../publish/parts.ts'
 import { mayPublishTo } from '../publish/schedule.ts'
 import { previewText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
@@ -49,6 +51,30 @@ const targetSchema = { type: 'object', additionalProperties: false, properties: 
 const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value)) as T
 const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measure } }]
 const itemTarget = (args: Args) => ({ kind: 'item', id: String(args.item_id) })
+
+async function cancellationAccount(ctx: ActionContext, row: Row) {
+  if (!EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: row.id })
+  const account = await readAccount(ctx.db, String(row.account_id))
+  if (!account) refuse('not_found', { account_id: row.account_id })
+  mayPublishTo(ctx, account, { id: String(row.id), person_id: String(row.person_id) })
+  return account
+}
+
+// Posting advances the prefix without advancing the draft revision. Bind a
+// cancellation to the last verified record so a delayed call cannot stop a
+// different remainder, even if a resume leaves the item partly posted again.
+async function remainder(ctx: ActionContext, row: Row, args: Args) {
+  if (row.state !== 'partly_posted' || row.format !== 'thread' || row.network !== 'bluesky') return null
+  const account = await cancellationAccount(ctx, row)
+  const posted = await threadPartsView(ctx.db, String(row.id), account.id)
+  const parts = parse<string[]>(row.parts, [])
+  const last = posted.at(-1)
+  if (!last || posted.length >= parts.length || posted.some((part, index) => part.part !== index || !part.cid
+    || !part.network_id.startsWith(`at://${account.network_user_id}/app.bsky.feed.post/`))) refuse('not_resumable', { item_id: row.id })
+  if (ctx.agent && !args.after_post) refuse('invalid_arguments', { field: 'after_post', reason: 'Supply the last verified posted_parts network_id.' })
+  if (args.after_post !== undefined && args.after_post !== last.network_id) refuse('revision_conflict', { item_id: row.id, current_revision: row.revision })
+  return { account, posted, last, unsent: parts.slice(posted.length) }
+}
 
 async function itemRevision(args: Args, ctx: ActionContext) { return Number((await readItem(ctx, args.item_id)).revision) }
 async function master(ctx: ActionContext, masterId: unknown) {
@@ -131,8 +157,8 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft, and change a master post.',
-  scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post.',
+  scope: 'stump:drafts', classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {
       roles: EVERYONE, read: true, properties: { item_id: id }, required: ['item_id'],
@@ -141,7 +167,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) { await readItem(ctx, args.item_id); return itemView(ctx.db, String(args.item_id)) },
     },
     list: {
-      roles: EVERYONE, read: true, properties: { venue_id: id, product_id: id, master_id: id, q: { type: 'string', minLength: 1, maxLength: 200 }, state: { type: 'string', minLength: 1, maxLength: 32 } },
+      roles: EVERYONE, read: true, properties: { offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, venue_id: id, product_id: id, master_id: id, q: { type: 'string', minLength: 1, maxLength: 200 }, state: { type: 'string', minLength: 1, maxLength: 32 } },
       classify: () => standard(0),
       async run(args, ctx) {
         const filters: string[] = [], values: unknown[] = []
@@ -155,7 +181,7 @@ export const draftTools: StumpTool[] = [{
           WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
           FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
           WHERE review.item_id=i.id AND review.revision=i.revision) AS signoff_state
-          FROM stump_items i${where} ORDER BY updated_at DESC,id LIMIT 200`).bind(...values), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
+          FROM stump_items i${where} ORDER BY updated_at DESC,id LIMIT 200 OFFSET ?`).bind(...values, args.offset ?? 0), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
         return { items: (rows!.results as Row[]).map(itemRecord), total: Number((total!.results as Row[])[0]?.n ?? 0) }
       },
     },
@@ -291,28 +317,46 @@ export const draftTools: StumpTool[] = [{
       },
     },
     discard: {
-      // A person can cancel a verified thread's unsent suffix. Its published parts stay on record.
-      roles: CONTRIBUTORS, properties: { item_id: id, reason: { type: 'string', minLength: 1, maxLength: 500 } }, required: ['item_id'],
-      classify: () => standard(),
-      summary: async (args, ctx) => { const row = await readItem(ctx, args.item_id); return { target: { id: String(row.id), name: `Discard: ${itemText(row).slice(0, 80)}` } } },
+      roles: CONTRIBUTORS, properties: { item_id: id, reason: { type: 'string', minLength: 1, maxLength: 500 },
+        after_post: { type: 'string', minLength: 1, maxLength: 2048, description: 'For a partly posted Bluesky thread, supply the last posted_parts network_id from get.' } }, required: ['item_id'],
+      async classify(args, ctx, completed) {
+        const row = await readItem(ctx, args.item_id)
+        mayWrite(ctx, row.person_id)
+        if (completed) {
+          if (completed.some(fact => fact.class === 'live')) await cancellationAccount(ctx, row)
+          return [...completed]
+        }
+        const rest = await remainder(ctx, row, args)
+        if (!rest && args.after_post !== undefined) {
+          if (ctx.approvers.length) refuse('approval_evidence_changed', { item_id: row.id })
+          refuse('invalid_state', { item_id: row.id, state: row.state })
+        }
+        return rest ? [...standard(), { class: 'live', facts: { measure: rest.unsent.length, service: 'publishing queue' } }] : standard()
+      },
+      async summary(args, ctx) {
+        const row = await readItem(ctx, args.item_id)
+        const rest = await remainder(ctx, row, args)
+        return rest ? { target: { id: String(row.id), name: `Cancel ${rest.unsent.length} unsent on Bluesky @${rest.account.handle} after ${rest.last.network_id} (revision ${row.revision})` },
+          items: rest.unsent } : { target: { id: String(row.id), name: `Discard: ${itemText(row).slice(0, 80)}` } }
+      },
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
         if (row.state === 'cancelled') return itemView(ctx.db, String(row.id))
-        if (row.state === 'partly_posted' && row.format === 'thread' && row.network === 'bluesky') {
-          if (ctx.agent) refuse('person_only', { action: 'discard', item_id: row.id })
-          if (!EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: row.id })
-          const account = await readAccount(ctx.db, String(row.account_id))
-          if (!account) refuse('not_found', { account_id: row.account_id })
-          mayPublishTo(ctx, account, { id: String(row.id), person_id: String(row.person_id) })
-        } else if (!['draft', 'ready', 'held'].includes(String(row.state))) refuse('invalid_state', { item_id: row.id, state: row.state })
+        const guard = row.state === 'partly_posted' ? await queueGuard(ctx) : null
+        const rest = await remainder(ctx, row, args)
+        if (!rest && (args.after_post !== undefined || !['draft', 'ready', 'held'].includes(String(row.state)))) refuse('invalid_state', { item_id: row.id, state: row.state })
         if (await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE item_id=? AND state IN ('open','join_first','held')").bind(row.id).first()) {
           refuse('invalid_state', { item_id: row.id, state: row.state, reason: 'A hand-off holds this draft; skip the hand-off instead.' })
         }
         const now = ctx.now()
         const [update] = await ctx.db.batch([
-          ctx.db.prepare("UPDATE stump_items SET state='cancelled',hold=NULL,scheduled_at=NULL,updated_at=? WHERE id=? AND state=? AND revision=?").bind(now, row.id, row.state, row.revision),
+          ctx.db.prepare(`UPDATE stump_items SET state='cancelled',hold=NULL,scheduled_at=NULL,updated_at=? WHERE id=? AND state=? AND revision=?${rest ? `
+            AND account_id=? AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?)
+            AND (SELECT COUNT(*) FROM stump_item_parts WHERE item_id=stump_items.id)=?
+            AND EXISTS(SELECT 1 FROM stump_item_parts WHERE item_id=stump_items.id AND part=? AND network_id=?) AND ${guard!.sql}` : ''}`)
+            .bind(now, row.id, row.state, row.revision, ...(rest ? [rest.account.id, rest.account.id, rest.account.revision, rest.posted.length, rest.last.part, rest.last.network_id, ...guard!.values] : [])),
           ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,'cancelled',?,?,?,? WHERE changes()=1")
             .bind(crypto.randomUUID(), row.id, row.state, ctx.person.id, ctx.agent?.id ?? null, typeof args.reason === 'string' ? `discarded: ${args.reason}` : 'discarded', now),
         ])
