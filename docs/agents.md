@@ -113,6 +113,59 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 6. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
 7. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
 
+### Attach campaign artwork from a remote agent
+
+Use approved artwork and an account you may publish to. Check the venue rules and the owner's link settings first. Stump tags links to configured company domains at publication. Put the destination in the post text so Bluesky can show a clickable link alongside the native image.
+
+These Node examples use an authenticated MCP client's `callTool`. Set `account_id` to the connected Bluesky account and `run` to a unique, saved identifier for this post. Run each step separately and keep the same arguments and operation key when checking a pending call. Stop on any refusal or approval request. Let the named approver decide in Stump.
+
+```js
+import { readFile } from 'node:fs/promises'
+
+async function call(tool, step, args) {
+  const result = await client.callTool({
+    name: 'stump.' + tool, arguments: { ...args, idempotency_key: run + '-' + step }
+  })
+  const approval = result._meta?.['com.runeditrun/approval'] ?? result.structuredContent?.approval
+  if (approval || result.isError) throw new Error(approval?.id ?? result._meta?.['com.runeditrun/error']?.code ?? 'Check the MCP response')
+  return result.structuredContent
+}
+
+const draft = await call('drafts.write', 'draft', {
+  action: 'create', format: 'post', account_id, campaign: 'calendar',
+  text: 'Calendar exports are here. https://company.example/releases/calendar'
+})
+const item_id = draft.id
+const file = { name: 'campaign.png', type: 'image/png',
+  base64: (await readFile('campaign.png')).toString('base64') }
+const attached = await call('items.media', 'attach', {
+  action: 'attach', item_id, expected_revision: draft.revision, file,
+  alt: 'Calendar export showing the notes for each event'
+})
+const check = await call('drafts.check', 'check', { action: 'run', item_id })
+```
+
+The file lives on the agent's machine. Send plain base64 without a data URL prefix. A path or URL alone cannot supply the bytes. PNG, JPEG, GIF and WebP files may contain up to 1,900,000 decoded bytes each. The MCP request limit is 2,665,536 bytes including JSON. Compare `attached.media.sha256` with the approved file. To correct the description, call `items.media` with `{ action: 'set_alt', media_id: attached.media.id, alt }` and a new key. A media change requires checking the new revision and obtaining any required approval again.
+
+When `check.passed` is true and the revision is still current, request publication.
+
+```js
+const publish = { action: 'publish', item_id, account_id, expected_revision: attached.item.revision }
+const sent = await call('items.schedule', 'publish', publish)
+```
+
+Replay that exact call after approval or a lost response. A confirmed failed upload remains failed on replay. After fixing the cause, request a fresh decision with `call('items.schedule', 'retry-1', publish)` if the revision is unchanged. For an uncertain outcome, reconcile the existing record first. Never submit a new publish attempt to resolve uncertainty.
+
+After a `posted` outcome, match the ledger entry to the item and poll for direct replies. Use a fresh key for each later poll and list.
+
+```js
+const page = await call('ledger.search', 'ledger', { action: 'search', account_id, campaign: 'calendar', state: 'posted' })
+const entry = page.items.find(row => row.utm_content === item_id)
+await call('inbox.read', 'poll-1', { action: 'poll', account_id, entry_id: entry.id })
+const inbox = await call('inbox.read', 'list-1', { action: 'list', account_id })
+const replies = inbox.items.filter(row => row.company_post?.ledger_id === entry.id)
+```
+
 ### Compare campaign traffic
 
 Call `stump.results.read` once per exact ledger campaign. For example, compare the same posting week across all visible accounts with these arguments.

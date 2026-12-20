@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.32 — 2026-12-20
+
+Remote agents can attach campaign artwork through Stump’s MCP endpoint. Check the native image, alt text and tagged link before approval. Changing media invalidates approval. After a failed upload, check the item and obtain fresh approval before retrying. Network and image limits still apply.
+
+No migrations. Before supported recovery to v0.1.31, pause uploads and reconcile pending or uncertain posts. Keep media, approvals, queues, the migration ledger, grants and retirement enforcement. The older MCP endpoint may reject larger requests. Follow RELEASE.json for hosted recovery.
+
 ## 0.1.31 — 2026-12-20
 
 Use stump.results.read with action campaign to compare visits and signup goal visits across published posts and linked replies. Each shared tag counts once. Follow next_offset for all pages and check coverage before adding page totals. UTC dates select posts. Measurements span all time and do not identify people or split shared traffic between posts.
