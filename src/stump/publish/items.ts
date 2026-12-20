@@ -1,3 +1,4 @@
+import { threadPartsView } from './parts.ts'
 import type { ItemRow } from './tick.ts'
 
 // The item record every door answers (V1 "Records": Item). Media bytes stay in Stump.
@@ -16,7 +17,9 @@ export async function itemView(db: D1Database, row: FullItemRow) {
   const media = (await db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(row.id).all<{ id: string; name: string; type: string; size: number; alt: string | null }>()).results
   const history = (await db.prepare('SELECT from_state,to_state,person_id,agent_id,reason,at FROM stump_item_history WHERE item_id=? ORDER BY at DESC,id LIMIT 50').bind(row.id)
     .all<{ from_state: string | null; to_state: string; person_id: string | null; agent_id: string | null; reason: string | null; at: number }>()).results
-  const parts = (await db.prepare('SELECT part,network_id,url FROM stump_item_parts WHERE item_id=? ORDER BY part').bind(row.id).all<{ part: number; network_id: string; url: string }>()).results
+  const parts = row.network === 'bluesky' && row.format === 'thread' && row.account_id
+    ? await threadPartsView(db, row.id, row.account_id)
+    : (await db.prepare('SELECT part,network_id,url FROM stump_item_parts WHERE item_id=? ORDER BY part').bind(row.id).all<{ part: number; network_id: string; url: string }>()).results
   const charge = await db.prepare('SELECT COALESCE(SUM(usd_micro),0) AS micro FROM stump_network_calls WHERE item_id=?').bind(row.id).first<{ micro: number }>()
   return {
     id: row.id, format: row.format, network: row.network, account_id: row.account_id, venue_id: row.venue_id, person_id: row.person_id, product_id: row.product_id,

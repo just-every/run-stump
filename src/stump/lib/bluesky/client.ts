@@ -46,7 +46,7 @@ export interface CreatePostOptions {
   /** An explicit record key, used as is. */
   rkey?: string;
   /** Receives the exact record identity and content fingerprint before the write. */
-  onAttempt?: (attempt: PostAttempt) => void;
+  onAttempt?: (attempt: PostAttempt) => void | Promise<void>;
 }
 
 export interface FindOptions {
@@ -173,7 +173,7 @@ export function createBlueskyClient(config: BlueskyClientConfig): BlueskyClient 
       const repo = did();
       const uri = rkey ? `at://${repo}/${POST_COLLECTION}/${rkey}` : null;
       const digest = uri && options.onAttempt ? await postRecordDigest(record) : null;
-      if (uri && digest) options.onAttempt?.({ uri, digest });
+      if (uri && digest) await options.onAttempt?.({ uri, digest });
       const answer = await createRecord(transport, { repo, collection: POST_COLLECTION, ...(rkey ? { rkey } : {}), record });
       const at = answer.ok ? parseAtUri(answer.value.uri) : null;
       if (answer.ok && at?.repo === repo && at.collection === POST_COLLECTION && (!uri || answer.value.uri === uri) && isRecordCid(answer.value.cid)) {

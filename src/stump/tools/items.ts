@@ -9,7 +9,8 @@ import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
 import { parse } from '../drafting/records.ts'
 import { moveItem, pauseFor } from '../items/state.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
-import { isSingleBlueskyRecord } from '../publish/bluesky.ts'
+import { canVerifyBluesky } from '../publish/bluesky.ts'
+import { sendable } from '../publish/tick.ts'
 import { approvalLine } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
@@ -53,8 +54,13 @@ async function masterRevision(args: Args, ctx: ActionContext) {
 /** What sending the rest of one item computes: its remaining posts and their charge. */
 async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const left = await remaining(ctx, row)
-  return { left, summary: { target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: [row.id], ...money(left.charge_micro) } }
+  const account = row.network === 'bluesky' && row.account_id ? await readAccount(ctx.db, row.account_id) : null
+  const evidence = account ? await approvalLine(row, account.id, await sendable(ctx.db, row, account)) : row.id
+  return { left, summary: { target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: [evidence], ...money(left.charge_micro) } }
 }
+
+const verifiable = (row: FullItemRow) => row.state === 'uncertain' || (row.state === 'posting' && row.network === 'bluesky'
+  && row.format === 'thread' && parse<{ kind?: string } | null>(row.hold, null)?.kind === 'bluesky_thread')
 
 /** May this person settle an uncertain item: whoever holds it, the account's owner, or an admin. */
 async function maySettle(ctx: ActionContext, row: FullItemRow) {
@@ -78,6 +84,7 @@ async function resumable(ctx: ActionContext, args: Args): Promise<{ row: FullIte
     }
     return { row, plan: await prepare(ctx, 'resume', { item_id: row.id }, { now: true }) }
   }
+  if (row.state === 'cancelled' && ctx.approvers.length) refuse('approval_evidence_changed', { item_id: row.id })
   if (row.state !== 'partly_posted') refuse('not_resumable', { item_id: row.id, state: row.state })
   const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
   if (!account || account.state !== 'connected') refuse('account_not_connected', { account_id: row.account_id, state: account?.state ?? null, reconnect_url: account?.reconnect_url ?? null })
@@ -151,7 +158,7 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
 
 export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
-  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
+  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
   scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
   actions: {
     schedule: {
@@ -187,7 +194,11 @@ export const itemTools: StumpTool[] = [{
     resume: {
       roles: EDITORS,
       properties: { item_id: id }, required: ['item_id'],
-      async classify(args, ctx) {
+      async classify(args, ctx, completed) {
+        if (completed) {
+          await mayReadPublication(ctx, await item(ctx, args.item_id))
+          return [...completed]
+        }
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return [{ class: 'gated', facts: { measure: 1, provider: 'bluesky', step: 'reconnect_account' } }]
         if (plan) return scheduleClasses([plan])
@@ -215,13 +226,13 @@ export const itemTools: StumpTool[] = [{
       properties: { item_id: id, decision: { enum: ['posted', 'not_posted', 'retry'] }, url: { type: 'string', minLength: 8, maxLength: 2048 } }, required: ['item_id', 'decision'],
       async classify(args, ctx, completed) {
         const row = await item(ctx, args.item_id)
-        if (!completed && row.state !== 'uncertain') refuse('not_uncertain', { item_id: row.id, state: row.state })
+        if (!completed && !verifiable(row)) refuse('not_uncertain', { item_id: row.id, state: row.state })
         await maySettle(ctx, row)
         if (completed) {
           await mayReadPublication(ctx, row)
           return [...completed]
         }
-        if (isSingleBlueskyRecord(row)) {
+        if (canVerifyBluesky(row)) {
           if (args.decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
           return [{ class: 'standard', facts: { measure: 1 } }]
         }
@@ -233,7 +244,7 @@ export const itemTools: StumpTool[] = [{
       },
       async summary(args, ctx) {
         const row = await item(ctx, args.item_id)
-        if (isSingleBlueskyRecord(row)) {
+        if (canVerifyBluesky(row)) {
           return { target: { id: row.id, name: 'Verify the scheduled Bluesky record' },
             items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`] }
         }
@@ -243,7 +254,7 @@ export const itemTools: StumpTool[] = [{
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const row = await item(ctx, args.item_id)
-        if (row.state !== 'uncertain') refuse('not_uncertain', { item_id: row.id, state: row.state })
+        if (!verifiable(row)) refuse('not_uncertain', { item_id: row.id, state: row.state })
         await maySettle(ctx, row)
         const decision = args.decision as 'posted' | 'not_posted' | 'retry'
         const settled = await resolveUncertain(ctx, row, decision, typeof args.url === 'string' ? args.url : undefined)

@@ -166,6 +166,60 @@ const inbox = await call('inbox.read', 'list-1', { action: 'list', account_id })
 const replies = inbox.items.filter(row => row.company_post?.ledger_id === entry.id)
 ```
 
+### Recover a Bluesky campaign thread
+
+Use the MCP helper, approved file and connected account above. Save the item ID, revision and each operation key outside the Worker. For a new thread, supply ordered parts and attach the artwork once.
+
+```js
+const campaign = 'calendar'
+const draft = await call('drafts.write', 'draft', {
+  action: 'create', format: 'thread', account_id, campaign,
+  parts: ['Calendar exports are here. https://company.example/releases/calendar',
+    'Create an event.', 'Check dates.', 'Read the guide. https://company.example/guide']
+})
+const item_id = draft.id
+const attached = await call('items.media', 'attach', {
+  action: 'attach', item_id, expected_revision: draft.revision, file,
+  alt: 'Calendar export showing the notes for each event'
+})
+const target = { item_id, expected_revision: attached.item.revision }
+const check = await call('drafts.check', 'check', { action: 'run', item_id })
+if (!check.passed) throw new Error('Review the draft checks')
+const sent = await call('items.schedule', 'publish', { action: 'publish', account_id, ...target })
+```
+
+After interruption, start here with the saved identifiers. Use a fresh key for each new observation. A lost MCP response can be replayed with the original key and identical arguments. A lost network acknowledgement requires verification.
+
+```js
+let item = await call('drafts.revise', 'inspect-1', { action: 'get', item_id })
+if (item.revision !== target.expected_revision) throw new Error('Review the changed revision')
+if (item.state === 'uncertain' || (item.state === 'posting' && item.hold?.kind === 'bluesky_thread')) {
+  const verified = await call('items.schedule', 'verify-1', { action: 'resolve', decision: 'posted', ...target })
+  item = verified.item
+}
+if (item.state === 'partly_posted') {
+  const resumed = await call('items.schedule', 'resume-1', { action: 'resume', ...target })
+  item = resumed.item
+}
+if (item.state !== 'posted') throw new Error('Stop and inspect the item')
+```
+
+Review `posted_parts` in order for the network URI, CID, URL and sent text. Verification reads the saved addresses from the connected PDS and checks the exact records, including facets, image references, alt text and reply parents. A missing record, different account or conflicting content leaves delivery unresolved. Stop there. Never change the decision to `retry` or `not_posted`. A legacy thread without fingerprints may require manual investigation.
+
+Resume requires the current publishing authority and any fresh approval. Stop on cancellation or changed evidence. A signed-in editor authorized to publish to the account can cancel the remainder of a partly posted thread with `stump.drafts.revise` and `{ action: 'discard', ...target, reason: 'Cancel remaining parts' }`. The existing posts remain visible.
+
+Use the ledger search, inbox poll and list above. Each poll checks the recorded parts. Match `company_post.ledger_id` to the thread and `company_post.network_id` to the exact part. If authorized to answer a specific reader, use their inbox ID and approved text.
+
+```js
+const answer = await call('inbox.reply', 'answer-1', {
+  action: 'reply', account_id, inbox_item_id, text: approvedText
+})
+const results = await call('results.read', 'results-1', { action: 'campaign', campaign, account_id })
+const detail = await call('ledger.search', 'detail-1', { action: 'get', entry_id: entry.id })
+```
+
+The thread contributes one ledger entry and one campaign tag even when several parts use it. A linked answer has its own entry with the thread's `parent_entry_id` in campaign results. The ledger's public performance snapshots measure the root post. Unavailable analytics remain null.
+
 ### Compare campaign traffic
 
 Call `stump.results.read` once per exact ledger campaign. For example, compare the same posting week across all visible accounts with these arguments.

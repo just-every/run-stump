@@ -13,7 +13,7 @@ import { requireSignoff, SIGNOFF_PENDING } from '../signoff/store.ts'
 import { itemVenueIssue } from '../venues/delivery.ts'
 import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
-import { inspectBlueskyRecord, isSingleBlueskyRecord } from './bluesky.ts'
+import { inspectBlueskyRecord, inspectBlueskyThread, canVerifyBluesky } from './bluesky.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
@@ -46,7 +46,7 @@ export async function item(ctx: ActionContext, id: unknown): Promise<FullItemRow
 }
 
 /** Who may publish to an account: a company account's editors, or a personal account's own person. */
-export function mayPublishTo(ctx: ActionContext, account: AccountRow, row: FullItemRow) {
+export function mayPublishTo(ctx: ActionContext, account: AccountRow, row: Pick<FullItemRow, 'person_id' | 'id'>) {
   if (account.owner_kind === 'company') {
     if (!EDITORS.includes(ctx.person.role)) refuse('forbidden', { reason: 'company_accounts_need_editor', role: ctx.person.role })
   } else {
@@ -296,7 +296,16 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   const row = await item(ctx, id)
   const pause = await pauseFor(ctx.db, row.account_id)
   if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
-  if (from === 'scheduled' && row.account_id) await requireSignoff(ctx.db, row, row.account_id)
+  if (row.account_id) await requireSignoff(ctx.db, row, row.account_id)
+  if (from === 'partly_posted' && row.network === 'bluesky') {
+    const account = row.account_id && await readAccount(ctx.db, row.account_id)
+    if (!account || account.state !== 'connected') refuse('account_not_connected', { account_id: row.account_id })
+    mayPublishTo(ctx, account, row)
+    const due = await sendable(ctx.db, row, account)
+    const checked = await inspectBlueskyThread(due, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now })
+    if (!checked.ok) refuse('not_found_at_network', { item_id: row.id, message: checked.message })
+    if (checked.parts.some(part => part.text !== due.parts?.[part.part])) refuse('revision_conflict', { item_id: row.id })
+  }
   // An agent's send is decided at the moment it goes out, as the scheduler's is (dispatch.ts); a person's is their own act.
   const sender = { person: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, consent: ctx.consent ?? null } : null, approved: ctx.approvers.length > 0 }
   const claimed = await claimToSend(ctx.env, row, from, sender, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed')
@@ -308,7 +317,7 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
 }
 
-/** A single Bluesky record can be settled from the provider record through either door. */
+/** Settle only the verified records. Sending any suffix is a separate external act. */
 async function settleBlueskyRecord(ctx: ActionContext, row: FullItemRow, url: string | undefined) {
   const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
   if (!account || account.network !== 'bluesky' || account.state !== 'connected') {
@@ -323,42 +332,50 @@ async function settleBlueskyRecord(ctx: ActionContext, row: FullItemRow, url: st
   if (row.scheduled_at === null) refuse('not_found_at_network', { item_id: row.id, reason: 'This post has no scheduled Bluesky record address.' })
   const publish = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
   const hold = row.hold ? JSON.parse(row.hold) as { bluesky_attempt?: PostAttempt } : null
-  const back = await inspectBlueskyRecord(await sendable(ctx.db, row, account), publish, hold?.bluesky_attempt, url, row.updated_at)
+  const due = await sendable(ctx.db, row, account)
+  const back = row.format === 'thread'
+    ? await inspectBlueskyThread(due, publish, hold?.bluesky_attempt, url)
+    : await inspectBlueskyRecord(due, publish, hold?.bluesky_attempt, url, row.updated_at)
   if (!back.ok) refuse('not_found_at_network', { item_id: row.id, network: 'bluesky', message: back.message })
+  const parts = 'parts' in back ? back.parts : [{ part: 0, network_id: back.network_id, url: back.url, ref: { cid: back.cid }, text: back.text }]
+  const first = parts[0]!
+  const complete = parts.length === textsOf(due).length
+  if (!complete && !hold?.bluesky_attempt) refuse('outcome_unconfirmed', { item_id: row.id })
   const now = ctx.now()
   const guard = { revision: row.revision, condition: {
     sql: `scheduled_at=? AND updated_at=? AND account_id=? AND hold IS ? AND ${NOT_PAUSED('stump_items')}
       AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND state='connected' AND revision=?)`,
     values: [row.scheduled_at, row.updated_at, account.id, row.hold, account.id, account.revision],
   } }
-  const move = moveItem(mover(ctx), row, 'posted', 'network confirmed', {
-    url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null,
+  const move = moveItem(mover(ctx), row, complete ? 'posted' : 'partly_posted', 'network confirmed', {
+    url: first.url, network_id: first.network_id, posted_at: complete ? now : null, hold: null, error: null,
   }, guard)
-  const ledger = await recordOutcome(ctx.db, row, { state: 'posted', url: back.url, network_id: back.network_id, text: back.text ?? '', posted_at: now }, now)
+  const ledger = complete ? await recordOutcome(ctx.db, row, { state: 'posted', url: first.url, network_id: first.network_id,
+    text: parts.map(part => part.text).join('\n\n'), posted_at: now }, now) : []
   try {
     await ctx.db.batch([
       ...move,
       // Only the winner of the transition writes the part and the ledger effect.
       ctx.db.prepare("SELECT CASE WHEN changes()=1 THEN 1 ELSE json('stump_settlement_conflict') END"),
-      partStatement(publish, row, { part: 0, network_id: back.network_id, url: back.url, ref: { cid: back.cid }, text: back.text }),
+      ...parts.map(part => partStatement(publish, row, part)),
       ...ledger,
     ])
   } catch (error) {
     await checkPause()
     const current = await readItem(ctx.db, row.id)
-    if (current?.state !== 'uncertain') refuse('not_uncertain', { item_id: row.id, state: current?.state ?? null })
+    if (current?.state !== row.state) refuse('not_uncertain', { item_id: row.id, state: current?.state ?? null })
     const currentAccount = await readAccount(ctx.db, account.id)
-    if (current.revision !== row.revision || current.updated_at !== row.updated_at || current.account_id !== row.account_id
+    if (current.revision !== row.revision || current.updated_at !== row.updated_at || current.hold !== row.hold || current.account_id !== row.account_id
       || currentAccount?.revision !== account.revision) refuse('revision_conflict', { item_id: row.id, current_revision: current.revision })
     throw error
   }
-  await afterPosted(ctx.env, row.id, account.id, undefined)
+  if (complete) await afterPosted(ctx.env, row.id, account.id, undefined)
   return itemView(ctx.db, (await readItem(ctx.db, row.id))!)
 }
 
 /** The owner's decision about an item whose outcome the network never confirmed (D-5). */
 export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, decision: 'posted' | 'not_posted' | 'retry', url: string | undefined) {
-  if (isSingleBlueskyRecord(row)) {
+  if (canVerifyBluesky(row)) {
     if (decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
     return settleBlueskyRecord(ctx, row, url)
   }

@@ -12,7 +12,7 @@ const POST = 'app.bsky.feed.post'
 const THREAD = 'app.bsky.feed.defs#threadViewPost'
 const APP_VIEW = 'https://public.api.bsky.app/xrpc/app.bsky.feed.getPostThread'
 
-interface OwnPost { id: string; network_id: string; url: string; text: string | null; venue_id: string | null }
+interface OwnPost { id: string; ledger_uri: string; cid: string | null; root_cid: string | null; network_id: string; url: string; text: string | null; venue_id: string | null }
 interface PostView {
   uri: string; cid: string; author: { did: string; handle: string; displayName?: string }
   record: unknown; indexedAt: string; viewer?: { replyDisabled?: boolean }
@@ -23,18 +23,32 @@ interface ThreadResponse {
   threadgate?: { record?: { allow?: unknown[]; hiddenReplies?: string[] } }
 }
 
-/** Only an account's network-confirmed ledger entry can supply this inbox thread. */
-export async function blueskySource(db: D1Database, account: AccountRow, key: { entryId: string } | { uri: string }) {
-  const source = await db.prepare(`SELECT l.id,l.network_id,l.url,l.text,l.venue_id FROM stump_ledger l
+/** One network-confirmed ledger entry owns all its thread parts. Require the
+ * recorded root on this account before accepting a non-root parent. */
+async function sources(db: D1Database, account: AccountRow, key: { entryId: string } | { uri: string }) {
+  const { results } = await db.prepare(`SELECT l.id,l.network_id AS ledger_uri,l.venue_id,
+      COALESCE(p.network_id,l.network_id) AS network_id,COALESCE(p.url,l.url) AS url,COALESCE(p.text,l.text) AS text,
+      json_extract(p.ref,'$.cid') AS cid,json_extract(root.ref,'$.cid') AS root_cid
+    FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id AND i.format='thread' AND i.revision=l.revision
+    LEFT JOIN stump_item_parts root ON root.item_id=i.id AND root.account_id=l.account_id AND root.part=0 AND root.network_id=l.network_id
+    LEFT JOIN stump_item_parts p ON p.item_id=root.item_id AND p.account_id=root.account_id
     WHERE l.account_id=? AND l.network='bluesky' AND l.route='published' AND l.state='posted' AND l.confirmation='network'
-      AND l.url IS NOT NULL AND l.network_id IS NOT NULL AND ${'entryId' in key ? 'l.id' : 'l.network_id'}=?
+      AND l.url IS NOT NULL AND l.network_id IS NOT NULL AND ${'entryId' in key ? 'l.id' : 'COALESCE(p.network_id,l.network_id)'}=?
       AND NOT EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=l.id AND v.kind='correction'
         AND json_extract(v.fields,'$.network_id') IS NOT NULL)
-    LIMIT 1`).bind(account.id, 'entryId' in key ? key.entryId : key.uri).first<OwnPost>()
-  const at = source && parseAtUri(source.network_id)
-  if (!source || !at || !account.network_user_id || at.collection !== POST || at.repo !== account.network_user_id)
+    ORDER BY p.part`).bind(account.id, 'entryId' in key ? key.entryId : key.uri).all<OwnPost>()
+  const own = (uri: string) => {
+    const at = parseAtUri(uri)
+    return at?.collection === POST && at.repo === account.network_user_id
+  }
+  if (!results.length || ('uri' in key && results.length !== 1) || results.some(row => !own(row.network_id) || !own(row.ledger_uri)
+    || (row.network_id !== row.ledger_uri && (!row.cid || !row.root_cid))))
     refuse('not_found', { account_id: account.id, ...('entryId' in key ? { entry_id: key.entryId } : {}), reason: 'The inbox reads replies to a network-confirmed Bluesky post on this account.' })
-  return source
+  return results
+}
+
+export async function blueskySource(db: D1Database, account: AccountRow, key: { uri: string }) {
+  return (await sources(db, account, key))[0]!
 }
 
 function view(node: ThreadView | undefined) {
@@ -65,6 +79,10 @@ async function directReplies(ctx: ActionContext, source: OwnPost) {
   const parent = view(body?.thread)
   if (!parent || parent.post.uri !== source.network_id) return { error: { status: 404, retry_at: null } } as const
   const root = parent.record.reply?.root ?? { uri: parent.post.uri, cid: parent.post.cid }
+  if ((source.cid && source.cid !== parent.post.cid)
+    || (source.root_cid && (root.uri !== source.ledger_uri || root.cid !== source.root_cid))) {
+    return { error: { status: 409, retry_at: null } } as const
+  }
   const gate = body.threadgate?.record
   const hidden = Array.isArray(gate?.hiddenReplies) ? new Set(gate.hiddenReplies) : new Set<string>()
   const replies = (Array.isArray(body.thread?.replies) ? body.thread.replies : []).flatMap(node => {
@@ -99,18 +117,22 @@ export async function blueskyReplyAvailability(ctx: ActionContext, source: OwnPo
 
 export async function pollBlueskyReplies(ctx: ActionContext, account: AccountRow, entryId: string) {
   const { db } = ctx, now = ctx.now()
-  const source = await blueskySource(db, account, { entryId })
-  const read = await directReplies(ctx, source)
+  const posts = await sources(db, account, { entryId })
   const cursor = (reads: number, error: string | null) => db.prepare(`INSERT INTO stump_inbox_cursors(account_id,polled_at,polled_by,reads,charge_micro,last_error)
     VALUES(?,?,?,?,0,?) ON CONFLICT(account_id) DO UPDATE SET polled_at=excluded.polled_at,polled_by=excluded.polled_by,
     reads=excluded.reads,charge_micro=0,last_error=excluded.last_error`).bind(account.id, now, ctx.person.id, reads, error)
-  if (read.error) {
-    await cursor(0, JSON.stringify({ ...read.error, message: 'Bluesky did not return the requested thread.' })).run()
-    readRefusal(read.error)
+  const unique = new Map<string, NonNullable<ReturnType<typeof view>> & { source: OwnPost }>()
+  for (const source of posts) {
+    const read = await directReplies(ctx, source)
+    if (read.error) {
+      await cursor(0, JSON.stringify({ ...read.error, message: 'Bluesky did not return the requested thread.' })).run()
+      readRefusal(read.error)
+    }
+    for (const reply of read.replies) unique.set(reply.post.uri, { ...reply, source })
   }
-  const erased = await erasedAuthors(db, 'bluesky', read.replies.flatMap(({ post }) => [post.author.did, post.author.handle]))
-  const unique = new Map(read.replies.map(reply => [reply.post.uri, reply]))
-  const inserts = [...unique.values()].filter(({ post }) => !erased.has(post.author.did) && !erased.has(post.author.handle)).map(({ post, record, url }) =>
+  const replies = [...unique.values()]
+  const erased = await erasedAuthors(db, 'bluesky', replies.flatMap(({ post }) => [post.author.did, post.author.handle]))
+  const inserts = replies.filter(({ post }) => !erased.has(post.author.did) && !erased.has(post.author.handle)).map(({ post, record, url, source }) =>
     db.prepare(`INSERT INTO stump_inbox_items(id,account_id,network,network_id,kind,url,text,author_id,author_handle,author_name,conversation_id,
       parent_network_id,parent_url,parent_own,engaged_first,engagement,occurred_at,received_at)
       SELECT ?,?,'bluesky',?,'reply',?,?,?,?,?,?,?,?,1,1,?,?,? WHERE EXISTS(
@@ -119,9 +141,9 @@ export async function pollBlueskyReplies(ctx: ActionContext, account: AccountRow
       ON CONFLICT(account_id,network_id) DO NOTHING`)
       .bind(crypto.randomUUID(), account.id, post.uri, url, record.text, post.author.did, post.author.handle,
         typeof post.author.displayName === 'string' ? post.author.displayName : null, record.reply!.root.uri, source.network_id, source.url,
-        engagementOf(record.text), Date.parse(post.indexedAt) || now, now, source.id, account.id, source.network_id, account.network_user_id))
-  const results = await db.batch([...inserts, cursor(1, null)])
+        engagementOf(record.text), Date.parse(post.indexedAt) || now, now, source.id, account.id, source.ledger_uri, account.network_user_id))
+  const results = await db.batch([...inserts, cursor(posts.length, null)])
   const added = results.slice(0, -1).reduce((total, result) => total + result.meta.changes, 0)
-  if (added) ctx.emit('inbox.received', `stump://inbox/${account.id}`, { added, entry_id: source.id })
-  return { account_id: account.id, entry_id: source.id, reads: 1, charge_usd: 0, added, offered: 0 }
+  if (added) ctx.emit('inbox.received', `stump://inbox/${account.id}`, { added, entry_id: entryId })
+  return { account_id: account.id, entry_id: entryId, reads: posts.length, charge_usd: 0, added, offered: 0 }
 }

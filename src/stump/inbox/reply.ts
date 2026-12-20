@@ -233,8 +233,8 @@ export async function runReply(ctx: ActionContext, args: Args) {
   if (refused.length) refuse('item_flagged', { item_id: row.id, inbox_item_id: inbox.id, flag: refused[0]!.code, flags: refused })
   if (flagged.length) return answer(ctx, plan, itemId, {})
   if (plan.source) {
-    const current = await blueskySource(ctx.db, account, { entryId: plan.source.id })
-    if (current.network_id !== plan.source.network_id || current.venue_id !== plan.source.venue_id) refuse('conflict', { entry_id: current.id })
+    const current = await blueskySource(ctx.db, account, { uri: plan.source.network_id })
+    if (current.id !== plan.source.id || current.venue_id !== plan.source.venue_id) refuse('conflict', { entry_id: current.id })
     await currentVenue(ctx, current, inbox, plan.speaker, plan.text!, !!(ctx.agent || row.agent || row.ai))
     const flags = (await checkText(ctx, account, plan.speaker, plan.text!, inbox.url, current, itemId)).flags.filter(flag => flag.blocking)
     if (flags.length) refuse('item_flagged', { item_id: itemId, inbox_item_id: inbox.id, flag: flags[0]!.code, flags })

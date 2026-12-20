@@ -20,7 +20,7 @@ const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
 
 /** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write; `checkout` serves another checkout's build; `clock()` optionally supplies a test time for sequential requests. */
-export async function stump({ bindings = {}, edge = null, signedOwner = false, checkout = root, clock = null } = {}) {
+export async function stump({ bindings = {}, edge = null, signedOwner = false, checkout = root, clock = null, restartable = false } = {}) {
   const socket = createServer(); await new Promise(resolve => socket.listen(0, '127.0.0.1', resolve))
   const port = socket.address().port; await new Promise(resolve => socket.close(resolve))
   const directory = await mkdtemp(join(tmpdir(), 'stump-test-'))
@@ -53,7 +53,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     return time === undefined ? {} : { 'stump-test-time': String(time) }
   }
   let db
-  const worker = new Miniflare(convertV4MiniflareOptions({
+  const options = convertV4MiniflareOptions({
+    ...(restartable ? { resourcePersistencePath: join(directory, 'storage') } : {}),
     https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
     modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
     modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: `stump-test-${randomUUID()}` },
@@ -67,7 +68,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
       mail.push(await request.json())
       return new Response(null, { status: 202, headers: { 'x-message-id': `synthetic-stump-${mail.length}` } })
     },
-  }))
+  })
+  let worker = new Miniflare(options)
   try {
     db = await worker.getD1Database('DB')
     for (const name of (await readdir(join(checkout, 'migrations/core'))).filter(file => file.endsWith('.sql')).sort()) {
@@ -122,7 +124,14 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     return ownerReady.then(async () => (await json('owner', '/app/api/me')).body.person)
   }
   const browserCookies = who => [...(sessions.get(who) ?? [])].map(([name, value]) => ({ name, value, url: origin, httpOnly: true, secure: true }))
-  return { origin, db, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
+  return { origin, get db() { return db }, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
+    async restart() {
+      if (!restartable) throw new Error('Restart requires disposable persistent storage')
+      await worker.dispose()
+      worker = new Miniflare(options)
+      db = await worker.getD1Database('DB')
+      await worker.ready
+    },
     async stop() { await dispatcher.close(); await worker.dispose(); await rm(directory, { recursive: true, force: true }) } }
 }

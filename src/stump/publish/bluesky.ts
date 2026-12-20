@@ -4,7 +4,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { buildPostRecord, parseAtUri, postRecordDigest, tidFromKey, webUrlFor, type BlobRef, type BlueskyClient, type ImageDraft, type NetworkError as BlueskyError, type PostAttempt, type PostDraft, type ThreadItem, type ThreadPosted } from '../lib/bluesky/index.ts'
 import { publicReplyTarget } from '../lib/bluesky/public-thread.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { postedParts, partKey, recordCall, savePart, textsOf } from './parts.ts'
+import { postedParts, partKey, partStatement, recordCall, savePart, textsOf, type PostedPart } from './parts.ts'
 import type { BlueskyReplyTarget, DueItem, PublishContext, PublishOutcome, Publisher, ReadBack } from './types.ts'
 
 // Bluesky: posts and threads as reply chains on the account's own PDS, with
@@ -68,6 +68,46 @@ const error = (e: BlueskyError) => ({ code: e.code ?? e.kind, message: e.message
 export const isSingleBlueskyRecord = (item: { network: string | null; format: DueItem['format'] }) =>
   item.network === 'bluesky' && (item.format === 'reply' || item.format === 'post')
 
+export const canVerifyBluesky = (item: Parameters<typeof isSingleBlueskyRecord>[0]) =>
+  isSingleBlueskyRecord(item) || (item.network === 'bluesky' && item.format === 'thread')
+
+/** The saved acknowledgements and, at most, one unacknowledged write must
+ * form an exact prefix. Never search by text or promote a lone root URL. */
+export async function inspectBlueskyThread(item: DueItem, ctx: PublishContext, attempt?: PostAttempt, url?: string):
+Promise<{ ok: true; parts: PostedPart[] } | { ok: false; message: string }> {
+  const prior = await postedParts(ctx, item)
+  // A restart can also fall just after the acknowledgement was saved.
+  const last = prior.at(-1)
+  const acknowledged = attempt && last && attempt.uri === last.network_id && attempt.digest === last.ref?.digest
+  const count = prior.length + (attempt && !acknowledged ? 1 : 0)
+  const mismatch = { ok: false as const, message: 'Bluesky did not confirm the exact thread records and reply chain.' }
+  if (!count || count > textsOf(item).length) return mismatch
+  const opened = await blueskyFor(ctx.env, ctx.db, ctx.account, ctx.now)
+  if (!opened.ok) return { ok: false, message: opened.message }
+  const { client } = opened
+  const did = client.auth().did
+  if (did !== ctx.account.network_user_id) return mismatch
+  const parts: PostedPart[] = []
+  for (let index = 0; index < count; index++) {
+    const saved = prior[index]
+    const digest = saved ? saved.ref?.digest : attempt?.digest
+    const key = await tidFromKey(partKey(item, index), item.scheduled_at + index)
+    const uri = `at://${did}/app.bsky.feed.post/${key}`
+    if (!digest || (saved ? saved.part !== index || saved.network_id !== uri : attempt?.uri !== uri)) return mismatch
+    if (url && index === count - 1 && url !== uri && url !== webUrlFor(did, key)) return mismatch
+    const back = await client.getPost(uri)
+    await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'read' })
+    if (!back.ok) return { ok: false, message: back.error.message }
+    const post = back.value
+    if ((saved && post.cid !== saved.ref?.cid) || await postRecordDigest(post.value) !== digest) return mismatch
+    const root = parts[0], parent = parts[index - 1]
+    if (root && parent && (post.reply?.root.uri !== root.network_id || post.reply.root.cid !== root.ref?.cid
+      || post.reply.parent.uri !== parent.network_id || post.reply.parent.cid !== parent.ref?.cid)) return mismatch
+    parts.push({ part: index, network_id: uri, url: post.webUrl, text: post.text, ref: { cid: post.cid, digest } })
+  }
+  return { ok: true, parts }
+}
+
 /** Independently read the one scheduled post or reply. */
 export async function inspectBlueskyRecord(item: DueItem, ctx: PublishContext, attempt: PostAttempt | undefined, url: string | undefined, uncertainAt: number):
 Promise<(Extract<ReadBack, { ok: true }> & { cid: string }) | Extract<ReadBack, { ok: false }>> {
@@ -129,8 +169,10 @@ export const blueskyPublisher: Publisher = {
     if (item.reply_to && !reply) {
       return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'reply_target_not_found', message: 'The post this replies to is deleted, private or unreachable on Bluesky. Reply to another post with stump.inbox.reply, or discard this item with stump.drafts.revise.' } }
     }
+    const prior = await postedParts(ctx, item)
     const images: ImageDraft[] = []
-    for (const media of item.media) {
+    // Only the root carries artwork. A confirmed root already owns its blob.
+    for (const media of item.format === 'thread' && prior.length ? [] : item.media) {
       const blob = await client.uploadBlob(media.bytes, media.type)
       await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'media_upload' })
       if (!blob.ok) return fault(ctx, blob.error, 0, null)
@@ -139,23 +181,31 @@ export const blueskyPublisher: Publisher = {
     const single = isSingleBlueskyRecord(item)
     const attempts: PostAttempt[] = []
     const threadItems: ThreadItem[] = drafts(item, images).map((draft, index) => ({
-      key: partKey(item, index), atMs: item.scheduled_at + index, onAttempt: attempt => { attempts[index] = attempt },
+      key: partKey(item, index), atMs: item.scheduled_at + index,
+      async onAttempt(attempt) {
+        attempts[index] = attempt
+        if (!single) {
+          await ctx.checkpoint(attempt)
+          await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'post' })
+        }
+      },
+      async onPosted(post) {
+        if (single) return recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'post' })
+        await ctx.db.batch([ctx.postingGuard(), partStatement(ctx, item, {
+          part: index, network_id: post.uri, url: post.webUrl, ref: { cid: post.cid, digest: attempts[index]!.digest }, text: draft.text,
+        })])
+      },
       draft: index === 0 && reply ? { ...draft, reply } as PostDraft : draft,
     }))
-    const prior = await postedParts(ctx, item)
     const done: ThreadPosted[] = prior.map(part => ({ key: partKey(item, part.part), uri: part.network_id, cid: String(part.ref?.cid ?? '') }))
     const outcome = await client.publishThread(threadItems, done)
     const uncertain = (result: PublishOutcome): PublishOutcome => result.state === 'uncertain' && single && attempts[0]
       ? { ...result, bluesky_attempt: attempts[0] } : result
-    for (const [index, posted] of outcome.posted.entries()) {
-      if (index < done.length) continue
-      await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'post' })
-      if (!single) {
-        const at = parseAtUri(posted.uri)!
-        await savePart(ctx, item, { part: index, network_id: posted.uri, url: webUrlFor(at.repo, at.rkey), ref: { cid: posted.cid }, text: null })
-      }
-    }
     if (outcome.failure) {
+      const { index, error: failure } = outcome.failure
+      if (!single && failure.outcomeUnknown) {
+        return { state: 'uncertain', error: error(failure), bluesky_attempt: attempts[index] }
+      }
       const first = outcome.posted[0]
       return uncertain(await fault(ctx, outcome.failure.error, outcome.posted.length, first ? { network_id: first.uri, url: (await postedParts(ctx, item))[0]!.url } : null))
     }
@@ -166,9 +216,9 @@ export const blueskyPublisher: Publisher = {
       const back = await client.getPost(posted.uri)
       await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'read' })
       if (!back.ok) return uncertain({ state: 'uncertain', error: { code: 'readback_failed', message: back.error.message } })
-      const attempt = attempts[index]
+      const digest = attempts[index]?.digest ?? prior[index]?.ref?.digest
       if (back.value.cid !== posted.cid || back.value.text !== threadItems[index]!.draft.text
-        || (attempt && await postRecordDigest(back.value.value) !== attempt.digest)) {
+        || (!digest || await postRecordDigest(back.value.value) !== digest)) {
         return uncertain({ state: 'uncertain', error: { code: 'record_mismatch', message: 'The record at Bluesky does not match the post Stump sent.' } })
       }
       if (single) await savePart(ctx, item, { part: index, network_id: posted.uri, url: back.value.webUrl, ref: { cid: back.value.cid }, text: back.value.text })
@@ -216,8 +266,7 @@ async function fault(ctx: PublishContext, e: BlueskyError, postedCount: number, 
       account_id: ctx.account.id, reconnect_url: account?.reconnect_url ?? null } }
   }
   if (e.kind === 'rate_limited') return { state: 'held', kind: 'rate_limit', next_attempt_at: e.retryAtMs ?? null, error: error(e) }
-  // Earlier parts that are up make the item partly posted; resuming writes the rest under the same
-  // record keys, so a part that did land is read back, never posted twice (STUMP-PUBLISH-004.4).
+  // Only a definite refusal can leave a prefix directly resumable.
   if (postedCount > 0 && first) return { state: 'partly_posted', ...first, posted_parts: postedCount, error: error(e) }
   // The library already looked under the post's record key; an outcome it still cannot tell stays unknown.
   if (e.outcomeUnknown) return { state: 'uncertain', error: error(e) }

@@ -32,7 +32,9 @@ function selection(args: Args, ctx: ActionContext) {
   const sql = `WITH parents AS (
     SELECT b.reply_item_id, b.account_id, b.network, MIN(l.id) AS id
     FROM stump_inbox_items b JOIN stump_ledger l ON l.account_id=b.account_id
-      AND l.network=b.network AND l.network_id=b.parent_network_id
+      AND l.network=b.network AND (l.network_id=b.parent_network_id OR (l.network='bluesky' AND EXISTS(
+        SELECT 1 FROM stump_item_parts p JOIN stump_item_parts root ON root.item_id=p.item_id AND root.account_id=p.account_id AND root.part=0
+        WHERE p.item_id=l.item_id AND p.account_id=l.account_id AND p.network_id=b.parent_network_id AND root.network_id=l.network_id)))
     WHERE b.reply_item_id IS NOT NULL AND b.parent_own=1 AND ${published} AND l.confirmation='network'
       AND NOT EXISTS (SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=l.id
         AND v.kind='correction' AND json_extract(v.fields,'$.network_id') IS NOT NULL)

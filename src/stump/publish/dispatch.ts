@@ -158,7 +158,7 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
 export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled' | 'partly_posted', sender: Sender, now: number, reason: string): Promise<Claim> {
   const db = env.DB
   const base = `id=? AND state=? AND revision=? AND scheduled_at IS ? AND account_id IS ? AND ${NOT_PAUSED('stump_items')}
-    ${from === 'scheduled' ? `AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}` : ''}`
+    AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}`
   const values = [row.id, from, row.revision, row.scheduled_at, row.account_id]
   const write = (gate: string, gateValues: unknown[]) => db.batch([
     db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE ${base}${gate}`).bind(now, ...values, ...gateValues),
@@ -169,7 +169,7 @@ export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled'
   if (!agent) return (await write('', []))[0]!.meta.changes ? { claimed: true } : { claimed: false, stop: null }
 
   const sponsor = sender.person ?? parse<ScheduledBy>(row.scheduled_by)?.person_id ?? row.person_id
-  const approved = !!sender.approved || !!parse<ScheduledBy>(row.scheduled_by)?.approved_by?.length
+  const approved = !!sender.approved || (from === 'scheduled' && !!parse<ScheduledBy>(row.scheduled_by)?.approved_by?.length)
   const day = Math.floor(now / DAY) * DAY
   for (let attempt = 0; attempt < TRIES; attempt++) {
     const view = await snapshot(db, row, agent.id, sponsor, day)

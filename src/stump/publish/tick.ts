@@ -1,3 +1,4 @@
+import type { PostAttempt } from '../lib/bluesky/index.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { readAccount, saveFollowers, type AccountRow } from '../accounts/store.ts'
 import type { StumpEnv } from '../env.ts'
@@ -53,6 +54,23 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
   const db = env.DB, posting = { ...row, state: 'posting' as const }
   const account = row.account_id ? await readAccount(db, row.account_id) : null
   const publisher = account ? publishers[account.network] : undefined
+  // Write the address and fingerprint before each thread request. Settlement
+  // can then take over even if the Worker disappears while awaiting the PDS.
+  // A concurrent settlement fences the old sender out of every later write.
+  let attempt: PostAttempt | undefined
+  const checkpoint = async (next: PostAttempt) => {
+    const value = hold(holdOwner(row), 'Verify the attempted Bluesky thread part before resuming.', {
+      kind: 'bluesky_thread', bluesky_attempt: next, request: crypto.randomUUID(),
+    })
+    const changed = await db.prepare(`UPDATE stump_items SET hold=? WHERE id=? AND state='posting' AND revision=? AND hold IS ?`)
+      .bind(value, row.id, row.revision, posting.hold).run()
+    if (!changed.meta.changes) throw new Error('This thread is no longer being sent.')
+    posting.hold = value
+    attempt = next
+  }
+  const postingGuard = () => db.prepare(`SELECT CASE WHEN EXISTS(
+    SELECT 1 FROM stump_items WHERE id=? AND state='posting' AND revision=? AND hold IS ?
+  ) THEN 1 ELSE json('stump_posting_conflict') END`).bind(row.id, row.revision, posting.hold)
   let outcome: PublishOutcome
   if (!account || !publisher) {
     outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'no_publisher', message: `${account ? `Stump has no publisher for ${account.network}` : 'This item has no connected account to publish from'}; Stump publishes to ${Object.keys(publishers).join(', ')}. Draft it for an account on one of those networks, or hand it to a person with stump.handoffs.prepare.` } }
@@ -65,14 +83,15 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
     else if (broken) outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: broken.reason, message: broken.message } }
     else {
       try {
-        outcome = await publisher.publish(await sendable(db, row, account), { db, env, account, prices: await xPrices(db), now: () => Date.now() })
+        outcome = await publisher.publish(await sendable(db, row, account), { db, env, account, prices: await xPrices(db), now: () => Date.now(), checkpoint, postingGuard })
       } catch (error) {
         // An exception after a request left may hide a post that went out: never retry it blindly (D-5).
-        outcome = { state: 'uncertain', error: { code: 'publisher_error', message: error instanceof Error ? error.message : 'The publisher failed.' } }
+        outcome = { state: 'uncertain', bluesky_attempt: attempt, error: { code: 'publisher_error', message: error instanceof Error ? error.message : 'The publisher failed.' } }
       }
     }
   }
-  await db.batch(await apply(db, mover, posting, outcome))
+  const effects = await apply(db, mover, posting, outcome)
+  await db.batch(attempt ? [postingGuard(), ...effects] : effects)
   if (outcome.state === 'posted' && account) await afterPosted(env, row.id, account.id, outcome.followers)
   return outcome
 }
@@ -110,7 +129,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
       ...await recordOutcome(db, item, { state: 'uncertain', url: null, network_id: null, error: outcome.error, hold: { owner_id: owner, reason } }, now)]
   }
   if (outcome.state === 'partly_posted') {
-    return [...moveItem(mover, item, 'partly_posted', outcome.error.code, { url: outcome.url, network_id: outcome.network_id, error: JSON.stringify(outcome.error) }),
+    return [...moveItem(mover, item, 'partly_posted', outcome.error.code, { hold: null, url: outcome.url, network_id: outcome.network_id, error: JSON.stringify(outcome.error) }),
       ...await recordOutcome(db, item, { state: 'failed', url: outcome.url, network_id: outcome.network_id, error: outcome.error }, now)]
   }
   return [

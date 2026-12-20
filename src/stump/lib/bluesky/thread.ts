@@ -13,6 +13,7 @@ export interface ThreadItem {
   atMs?: number;
   draft: Omit<PostDraft, 'reply'>;
   onAttempt?: CreatePostOptions['onAttempt'];
+  onPosted?: (post: CreatedPost) => Promise<void>;
 }
 
 export interface ThreadPosted {
@@ -54,6 +55,7 @@ export async function publishThread(poster: ThreadPoster, items: ThreadItem[], a
     if (item.atMs !== undefined) options.atMs = item.atMs;
     const res = await poster.createPost(draft, options);
     if (!res.ok) return { posted, failure: { index: i, key: item.key, error: res.error }, complete: false };
+    await item.onPosted?.(res.value);
     posted.push({ key: item.key, uri: res.value.uri, cid: res.value.cid });
   }
   return { posted, failure: null, complete: true };
