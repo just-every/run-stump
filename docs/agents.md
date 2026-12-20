@@ -83,7 +83,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
-| `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
+| `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
@@ -113,7 +113,14 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 6. If a permitted step requires the member, use the existing hand-off to give them that step, its rule and the material they may use. Original authorship means source facts for the person to write and post themselves. Verify what appeared when the step clears. Skip prohibited promotion.
 7. When delivery is uncertain, keep the same item and check the provider’s evidence. Repeating the publish request could create a second post.
 
-To rehearse all of this before a real account is connected, run Stump against the [test network](/docs/test-network): a test Bluesky and release feed on your own computer, with readers who reply, members who post hand-offs and answers that get lost.
+### Resume a Bluesky question from Listening
+
+1. Reopen `stump.findings.work` with `list`, `watch_id` and `finding_id`. Keep the original link and question. A handle can change. Use the finding’s `network_id` to identify the post.
+2. For a direct reply to a company post, find the confirmed parent in `stump.ledger.search`. Poll that entry with `stump.inbox.read`, then call `list` with its `account_id` and the finding’s `network_id`. An empty result gives no evidence of engagement. Never use a matching name or text to choose a recipient.
+3. Check `company_post.ledger_id`, the question and the current venue rules. If there is no answer and `may_reply` is true, use `stump.inbox.read` with `check` and then `stump.inbox.reply` if permitted. Respect a hand-off or skip.
+4. If `reply.state` is `uncertain`, use `stump.items.schedule` with `resolve`, `decision=posted`, `reply.item_id` and its revision as `expected_revision`. Leave it held if verification fails. List again and open `reply.ledger_id` with `stump.ledger.search` and `get`. Visits count entries with that reply’s tag. They cannot identify the visitor.
+
+To rehearse publishing and recovery before a real account is connected, run Stump against the [test network](/docs/test-network). It provides a test Bluesky and release feed on your own computer, with readers who reply, members who post hand-offs and answers that get lost.
 
 ## One door, one set of rules
 

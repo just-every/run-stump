@@ -97,17 +97,25 @@ export async function inboxViews(db: D1Database, rows: InboxRow[]) {
   })
 }
 
-/** An account's inbox, newest first. */
-export async function listInbox(db: D1Database, accountId: string, limit = 200) {
-  const rows = (await db.prepare('SELECT * FROM stump_inbox_items WHERE account_id=? ORDER BY COALESCE(occurred_at,received_at) DESC,network_id DESC LIMIT ?').bind(accountId, limit).all<InboxRow>()).results
-  const total = await db.prepare('SELECT COUNT(*) AS n FROM stump_inbox_items WHERE account_id=?').bind(accountId).first<{ n: number }>()
+function inboxSelection(accountId: string, networkId?: string) {
+  return networkId === undefined ? { where: 'account_id=?', args: [accountId] }
+    : { where: 'account_id=? AND network_id=?', args: [accountId, networkId] }
+}
+
+/** Match a known interaction before limiting the page, even after newer replies arrive. */
+export async function listInbox(db: D1Database, accountId: string, networkId?: string) {
+  const { where, args } = inboxSelection(accountId, networkId)
+  const rows = (await db.prepare(`SELECT * FROM stump_inbox_items WHERE ${where} ORDER BY COALESCE(occurred_at,received_at) DESC,network_id DESC LIMIT 200`).bind(...args).all<InboxRow>()).results
+  const total = await countInbox(db, accountId, networkId)
   const cursor = await db.prepare('SELECT polled_at,reads,charge_micro,last_error FROM stump_inbox_cursors WHERE account_id=?').bind(accountId)
     .first<{ polled_at: number; reads: number; charge_micro: number; last_error: string | null }>()
   return {
-    items: await inboxViews(db, rows), total: total?.n ?? 0,
+    items: await inboxViews(db, rows), total,
     last_poll: cursor ? { at: iso(cursor.polled_at), reads: cursor.reads, charge_usd: cursor.charge_micro / 1e6, error: json(cursor.last_error) } : null,
   }
 }
 
-export const countInbox = async (db: D1Database, accountId: string) =>
-  (await db.prepare('SELECT COUNT(*) AS n FROM stump_inbox_items WHERE account_id=?').bind(accountId).first<{ n: number }>())?.n ?? 0
+export async function countInbox(db: D1Database, accountId: string, networkId?: string) {
+  const { where, args } = inboxSelection(accountId, networkId)
+  return (await db.prepare(`SELECT COUNT(*) AS n FROM stump_inbox_items WHERE ${where}`).bind(...args).first<{ n: number }>())?.n ?? 0
+}

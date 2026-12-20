@@ -42,12 +42,26 @@ export async function claimLease(db: D1Database, id: string, now: number): Promi
   return !!await db.prepare('UPDATE stump_watches SET lease_until=? WHERE id=? AND (lease_until IS NULL OR lease_until<?) RETURNING id').bind(now + LEASE_MS, id, now).first()
 }
 
-async function storedKeys(db: D1Database, watchId: string, keys: string[]): Promise<Set<string>> {
+async function storedKeys(db: D1Database, watchId: string, findings: Finding[]): Promise<Set<string>> {
+  const keys = findings.map(findingKey)
   const found = new Set<string>()
   for (let index = 0; index < keys.length; index += KEY_CHUNK) {
     const chunk = keys.slice(index, index + KEY_CHUNK)
     const rows = (await db.prepare(`SELECT url_key FROM stump_findings WHERE watch_id=? AND url_key IN (${chunk.map(() => '?').join(',')})`).bind(watchId, ...chunk).all<{ url_key: string }>()).results
     for (const row of rows) found.add(row.url_key)
+  }
+  // A Bluesky handle can change between polls. Keep the original URL, evidence and
+  // dismissal, even for older rows stored under a different handle.
+  const candidates = new Map<string, string>()
+  for (const [index, finding] of findings.entries()) {
+    const key = keys[index]!
+    if (finding.source === 'bluesky' && !found.has(key)) candidates.set(finding.source_id, key)
+  }
+  if (candidates.size) {
+    const rows = await db.prepare(`SELECT json_extract(raw,'$.source_id') AS source_id FROM stump_findings
+      WHERE watch_id=? AND source='bluesky' AND json_extract(raw,'$.source_id') IN (SELECT value FROM json_each(?))`)
+      .bind(watchId, JSON.stringify([...candidates.keys()])).all<{ source_id: string }>()
+    for (const row of rows.results) found.add(candidates.get(row.source_id)!)
   }
   return found
 }
@@ -113,7 +127,7 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
       nextStates.push(next)
       continue
     }
-    const stored = await storedKeys(db, watch.id, run.findings.map(findingKey))
+    const stored = await storedKeys(db, watch.id, run.findings)
     // An erased person's post, or anything they wrote on this source, is never stored again (STUMP-DATA-002).
     const erased = await erasedAmong(db, run.findings)
     const screened = screenFindings(run.findings, { terms: watch.terms, filters: filtersFor(source), team_handles: team, blocked_authors: blocked, known_keys: stored, erased })

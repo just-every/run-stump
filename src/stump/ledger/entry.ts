@@ -6,6 +6,7 @@
 // with it: when the last stored row does not hold the entry's current state, the current
 // state is the last version.
 import { shortContent } from '../handoffs/link-content.ts'
+import { tagValue } from '../lib/text/index.ts'
 export interface LedgerRow { [key: string]: unknown }
 
 export interface LedgerVersion {
@@ -163,7 +164,8 @@ function importedResults(value: unknown): LedgerEntry['results'] {
 /** The utm_content the posting path tagged the entry's links with, so analytics rows keyed on it join to the entry; none for an imported post. */
 function utmContent(row: LedgerRow): string | null {
   if (row.route === 'handed_off' && typeof row.handoff_id === 'string') return shortContent(row.handoff_id)
-  return typeof row.item_id === 'string' ? row.item_id : null
+  // Linked inbox replies have mixed-case IDs. Use the same slug as tagUrl.
+  return typeof row.item_id === 'string' ? tagValue(row.item_id) : null
 }
 
 export function toEntry(row: LedgerRow, versions: LedgerVersion[]): LedgerEntry {

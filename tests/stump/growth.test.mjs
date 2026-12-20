@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { APP_PASSWORD, FEED, PDS, RELEASE, serveTestNetwork } from '../../scripts/stump/test-network.mjs'
+import { APP_PASSWORD, FEED, PDS, RELEASE, serveTestNetwork, testNetwork } from '../../scripts/stump/test-network.mjs'
 import { stump } from './instance.mjs'
 
 const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
@@ -105,4 +105,64 @@ test('an agent publishes a release to its own account through the test network, 
   assert.equal((await act('ledger.search', 'search', { state: 'posted', network: 'bluesky' })).total, 4)
   assert.equal((await control('/_test')).unserved, 0, JSON.stringify((await control('/_test/log')).items.filter(call => !call.served)))
   assert.ok((await control('/_test/log')).items.some(call => call.origin === PDS && call.path.endsWith('getRecord')))
+})
+
+test('a Bluesky finding survives a handle change and matches only the actual inbox reply and its published tag', async t => {
+  const net = testNetwork()
+  let handle = 'buyer.stump-test.example'
+  const app = await stump({ edge(request) {
+    const url = new URL(request.url)
+    if (url.origin !== 'https://api.bsky.app' || url.pathname !== '/xrpc/app.bsky.feed.searchPosts') return net.handle(request)
+    const posts = [...net.records.values()].filter(row => row.author.did !== net.company.did).map(row => ({
+      uri: row.uri, cid: row.cid, author: { ...row.author, handle }, record: row.value, indexedAt: row.value.createdAt,
+    }))
+    // A mismatched author cannot supply the identity of an otherwise valid post.
+    const mismatch = { ...posts[1], author: { ...posts[1].author, did: net.company.did } }
+    return Response.json({ posts: [mismatch, ...posts] })
+  } })
+  t.after(() => app.stop())
+  await app.owner()
+  const connect = async args => (await app.action('owner', 'stump.accounts.connect', args)).body.result
+  const { connection_id } = await connect({ action: 'start', network: 'bluesky', owner: 'company', handle: net.company.handle })
+  const { account: { id: account_id } } = await connect({ action: 'complete', connection_id, app_password: APP_PASSWORD })
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')).status, 200)
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Listening agent' })).body
+  async function act(tool, action, args) {
+    const res = await app.mcp(token, 'stump.' + tool, { action, ...args })
+    assert.equal(res.error, null, JSON.stringify(res.error))
+    return res.result.structuredContent
+  }
+  await act('links.manage', 'set_rules', { own_domains: ['fern.example'], mediums: { published: 'social', handoff: 'community' } })
+  const { id: item_id } = await act('drafts.write', 'create', { format: 'post', account_id, text: 'Calendar exports are available.' })
+  assert.equal((await act('items.schedule', 'publish', { item_id, account_id })).outcome, 'posted')
+  const { items: [source] } = await act('ledger.search', 'search', { account_id })
+  const text = 'How much would buying 20 calendar seats cost?'
+  const ask = async reply_to => (await net.handle(new Request('http://127.0.0.1/_test/posts', {
+    method: 'POST', body: JSON.stringify({ author: handle, text, reply_to }),
+  }))).json()
+  const standalone = await ask(), direct = await ask(source.network_id)
+  const { id: watch_id } = await act('watches.manage', 'create', { name: 'Buyers', terms: { any: ['buying'] }, sources: [{ kind: 'bluesky' }] })
+  const findings = () => act('findings.work', 'list', { watch_id })
+  const original = (await findings()).items.find(item => item.thread_url === source.url)
+  assert.equal(original.network_id, direct.uri)
+  handle = 'renamed.stump-test.example'
+  assert.equal((await act('watches.manage', 'poll', { watch_id })).added, 0)
+  const refreshed = await findings()
+  assert.equal(refreshed.total, 2)
+  assert.equal(refreshed.items.find(item => item.id === original.id).url, original.url)
+
+  const lookup = network_id => act('inbox.read', 'list', { account_id, network_id })
+  assert.equal((await lookup(original.network_id)).total, 0)
+  assert.equal((await act('inbox.read', 'poll', { account_id, entry_id: source.id })).added, 1)
+  assert.equal((await lookup(standalone.uri)).total, 0)
+  const { items: [question] } = await lookup(original.network_id)
+  assert.equal(question.company_post.ledger_id, source.id)
+  await act('inbox.reply', 'reply', { account_id, inbox_item_id: question.id, text: 'See team pricing at https://fern.example/pricing' })
+  const { items: [answered] } = await lookup(original.network_id)
+  assert.equal(answered.may_reply, false)
+  const entry = await act('ledger.search', 'get', { entry_id: answered.reply.ledger_id })
+  const posted = net.records.get(entry.network_id).value
+  assert.equal(posted.reply.parent.uri, direct.uri)
+  assert.equal(entry.utm_content, new URL(posted.text.split(' ').at(-1)).searchParams.get('utm_content'))
+  assert.equal(entry.traffic.status, 'needs_stats_key')
 })

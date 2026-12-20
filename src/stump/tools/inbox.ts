@@ -57,9 +57,14 @@ export const inboxTools: StumpTool[] = [{
     },
     list: {
       roles: READERS, read: true,
-      properties: { account_id: id }, required: ['account_id'],
-      async classify(args, ctx) { await account(ctx, args); return [{ class: 'standard' as const, facts: { measure: await countInbox(ctx.db, String(args.account_id)) } }] },
-      async run(args, ctx) { return listInbox(ctx.db, (await account(ctx, args)).id) },
+      properties: { account_id: id, network_id: { type: 'string', minLength: 1, maxLength: 2048,
+        description: 'Match an existing inbox interaction by exact network ID, such as a Bluesky finding’s network_id.' } }, required: ['account_id'],
+      async classify(args, ctx) {
+        const row = await account(ctx, args)
+        const measure = await countInbox(ctx.db, row.id, args.network_id as string | undefined)
+        return [{ class: 'standard' as const, facts: { measure } }]
+      },
+      async run(args, ctx) { return listInbox(ctx.db, (await account(ctx, args)).id, args.network_id as string | undefined) },
     },
     hootsuite_history: {
       roles: OWNER, read: true,

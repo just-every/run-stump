@@ -1,4 +1,5 @@
 import { compileTerms, isListedAuthor, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
+import { parseAtUri } from '../lib/bluesky/post.ts'
 import { blockedAuthors, blockRefs, findingSourceRef } from './blocks.ts'
 import { loadProducts, loadVenueFit, mentionsOf, rankContext } from './context.ts'
 import { loadVenues, routesFor, venueFinder } from './routes.ts'
@@ -12,6 +13,15 @@ interface Row {
 
 const CANDIDATES = 500
 const FIELDS = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
+
+// Only a post address belonging to the recorded author can identify an inbox
+// interaction. A search hit alone never establishes engagement.
+function blueskyNetworkId(finding: Finding | null) {
+  if (!finding?.source_id?.startsWith('bsky:at://did:')) return null
+  const uri = finding.source_id.slice('bsky:'.length)
+  const at = parseAtUri(uri)
+  return at && at.collection === 'app.bsky.feed.post' && at.repo === finding.author_id ? uri : null
+}
 
 /**
  * What a finding says where it matched: a short passage around each watch term its text holds, so a person can judge
@@ -76,6 +86,7 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
     const details = ranked?.reasons ?? []
     items.push({
       id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text: row.text ?? '', author: row.author ?? '', points: row.points,
+      ...(row.source === 'bluesky' ? { network_id: blueskyNetworkId(finding) } : {}),
       published_at: row.published_at === null ? null : new Date(row.published_at).toISOString(),
       relevance: ranked?.relevance ?? row.relevance ?? 0,
       reasons: details.filter(reason => reason.points > 0 || reason.factor === 'marks').map(reason => reason.label),

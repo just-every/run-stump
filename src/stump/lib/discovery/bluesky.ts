@@ -81,7 +81,7 @@ export function bskyPostToFinding(post: unknown): Finding | null {
   const record = obj(p.record)
   const m = /^at:\/\/([^/]+)\/app\.bsky\.feed\.post\/([^/]+)$/.exec(uri)
   const indexed = Date.parse(str(p.indexedAt))
-  if (!m || !str(author.did) || !Number.isFinite(indexed)) return null
+  if (!m || !m[1].startsWith('did:') || m[1] !== author.did || !Number.isFinite(indexed)) return null
   const handle = str(author.handle)
   const profile = handle && handle !== 'handle.invalid' ? handle : m[1]
   const created = Date.parse(str(record.createdAt))
