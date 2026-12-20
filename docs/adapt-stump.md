@@ -212,6 +212,21 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse watch reads in v0.1.40
+
+Build v0.1.39 at `08f86cf5326da05115e2025b92d60efe14cf7d6d` separately.
+Set `STUMP_V39` to its absolute checkout path and retain `STUMP_V38` as
+described below. Build the candidate, then run
+`node --test tests/stump/agent-grants.test.mjs tests/stump/watches.test.mjs tests/stump/brand24.test.mjs`.
+The local drill checks the same synthetic finding rows, global Pause and
+Business Stop after switching back. Verify [watch pages](agents.md#page-through-a-watch)
+and [campaign reads](agents.md#check-a-comparison-across-pages) from the beginning.
+
+For hosted recovery follow OPERATIONS.md. Keep v0.1.39 read-only during supported recovery. It rejects ranked offset, omits next_offset and can hide eligible findings behind blocked authors. Discard offsets and campaign comparisons on every switch. Keep global Pause and jobs suspended through return to v0.1.40 on the same stores. Recheck authority, alert bindings and receipts before authorized resume.
+Keep polling, replay, decisions, agent traffic and writes stopped. Preserve
+bindings, queues, approvals, histories and all public migrations through 0766.
+Never dismiss findings or remove blocks to reach a later page.
+
 ## Rehearse campaign reads in v0.1.39
 
 Build the public v0.1.38 parent separately at `652eaa4d8d0f42e7c4df0a013949271e3ae1db02`.

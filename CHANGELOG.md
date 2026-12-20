@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.40 — 2026-12-20
+
+Managers can now page through every eligible finding in Listening, the signed-in API and MCP. Choose Show every finding on this page to expand grouped threads. Start with stump.watches.manage list, then call stump.findings.work list with watch_id. Pass next_offset as offset until null. Restart at zero when ranks or eligibility change.
+
+Watch counts and backfill totals now exclude blocked authors and dismissed findings. Stump refreshes scores within each group of 500 eligible findings. [Manager calls and limits](docs/agents.md#page-through-a-watch) explain focus, live rankings and separate Brand24 history. Campaign continuation from v0.1.39 remains available.
+
+No migration. Keep public history through 0766 and follow OPERATIONS.md and docs/adapt-stump.md. Keep v0.1.39 read-only during supported recovery. It rejects ranked offset, omits next_offset and can hide eligible findings behind blocked authors. Discard offsets and campaign comparisons on every switch. Keep global Pause and jobs suspended through return to v0.1.40 on the same stores. Recheck authority, alert bindings and receipts before authorized resume.
+
 ## 0.1.39 — 2026-12-20
 
 Managers can check campaign pages for changed posts, shared tags and short links. In stump.results.read with action campaign, follow next_offset and next_continuation together. If the check fails, discard the pages and start again. Vane can report late goals even when the selection stays the same.

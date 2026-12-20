@@ -1,5 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
-import { isMuted, readSourceStates, dueAt, type RecordedError, type WatchRow } from './store.ts'
+import { blockedAuthors, blockRefs, type BlockedAuthor } from './blocks.ts'
+import { findingCounts } from './eligibility.ts'
+import { isMuted, summaryStates, dueAt, type SummaryState, type RecordedError, type WatchRow } from './store.ts'
 import { destinationStatuses } from './authority.ts'
 import { receiverFailure, type Channel } from './alerts.ts'
 import { WATCH_ID } from '../imports/brand24-targets.ts'
@@ -27,13 +29,60 @@ function position(cursor: string): [number, string, Channel] {
   return [key[0], key[1], key[2]]
 }
 
-/** A watch as the doors answer it. Alert addresses and secrets are never part of it: only where they point and that they are set. */
+type Delivery = DeliveryRow & { watch_id: string; historical: number }
+const deliveryFields = `watch_id,event_id,channel,finding_id,state,attempts,last_error,last_attempt_at,next_attempt_at,delivered_at,created_at,
+  json_type(message,'$.dispatch') IS NULL AS historical`
+const deliveryOrder = 'ORDER BY created_at DESC,event_id,channel'
+
+/** Load the latest 21 per watch using the watch/date index, without reading entire delivery histories. */
+async function deliveryPages(db: D1Database, ids: string[], after: ReturnType<typeof position> | null) {
+  const pages = new Map(ids.map(id => [id, [] as Delivery[]]))
+  const query = after
+    ? db.prepare(`SELECT ${deliveryFields} FROM stump_watch_deliveries WHERE watch_id=?
+        AND (created_at<? OR (created_at=? AND (event_id,channel)>(?,?))) ${deliveryOrder} LIMIT 21`)
+      .bind(ids[0], after[0], ...after)
+    : db.prepare(`SELECT ${deliveryFields} FROM json_each(?) w CROSS JOIN stump_watch_deliveries d
+        WHERE d.rowid IN (SELECT rowid FROM stump_watch_deliveries WHERE watch_id=w.value ${deliveryOrder} LIMIT 21)
+        ${deliveryOrder}`).bind(JSON.stringify(ids))
+  for (const row of (await query.all<Delivery>()).results) pages.get(row.watch_id)!.push(row)
+  return pages
+}
+
 export async function presentWatch(db: D1Database, watch: WatchRow, now: number, cursor?: string) {
-  const states = await readSourceStates(db, watch.id)
-  const forums = [...new Set(watch.sources.flatMap(source => source.kind === 'discourse' ? [new URL(source.url!).origin] : []))]
-  const backoffs = forums.length ? (await db.prepare(`SELECT origin,retry_at FROM stump_discourse_backoffs WHERE retry_at>? AND origin IN (${forums.map(() => '?').join(',')})`)
-    .bind(now, ...forums).all<{ origin: string; retry_at: number }>()).results : []
-  const forumRetries = new Map(backoffs.map(row => [row.origin, row.retry_at]))
+  return (await presentWatches(db, [watch], now, await blockedAuthors(db), cursor))[0]!
+}
+
+/** A list shares reads across watches. Never reuse an authority result outside this request. */
+export async function presentWatches(db: D1Database, watches: WatchRow[], now: number, blocks: BlockedAuthor[], cursor?: string) {
+  const after = cursor ? position(cursor) : null
+  const blocked = blockRefs(blocks)
+  const statuses = new Map<string, Awaited<ReturnType<typeof destinationStatuses>>>()
+  const items = []
+  for (let start = 0; start < watches.length; start += 64) {
+    const group = watches.slice(start, start + 64), ids = group.map(watch => watch.id)
+    const forums = [...new Set(group.flatMap(watch => watch.sources.flatMap(source => source.kind === 'discourse' ? [new URL(source.url!).origin] : [])))]
+    const backoffs = forums.length ? (await db.prepare(`SELECT origin,retry_at FROM stump_discourse_backoffs
+      WHERE retry_at>? AND origin IN (SELECT value FROM json_each(?))`).bind(now, JSON.stringify(forums)).all<{ origin: string; retry_at: number }>()).results : []
+    const forumRetries = new Map(backoffs.map(row => [row.origin, row.retry_at]))
+    const [states, counts, pages] = await Promise.all([
+      summaryStates(db, ids), findingCounts(db, ids, blocked), deliveryPages(db, ids, after),
+    ])
+    for (const watch of group) {
+      const { alerts } = watch
+      const binding = JSON.stringify([alerts?.slack?.actor ?? !!alerts?.slack, alerts?.webhook?.actor ?? !!alerts?.webhook])
+      if (!statuses.has(binding)) statuses.set(binding, await destinationStatuses(db, alerts, now))
+      const rows = pages.get(watch.id)!
+      const recent = after ? (await db.prepare(`SELECT channel,last_error FROM stump_watch_deliveries WHERE watch_id=? ${deliveryOrder} LIMIT 20`)
+        .bind(watch.id).all<Pick<DeliveryRow, 'channel' | 'last_error'>>()).results : rows
+      items.push(summary(watch, now, states.get(watch.id)!, counts.get(watch.id)!, rows, recent, forumRetries, statuses.get(binding)!))
+    }
+  }
+  return items
+}
+
+function summary(watch: WatchRow, now: number, states: Map<string, SummaryState>, counts: { total: number; backfill: number },
+  rows: Delivery[], recent: Pick<DeliveryRow, 'channel' | 'last_error'>[], forumRetries: Map<string, number>,
+  status: Awaited<ReturnType<typeof destinationStatuses>>) {
   const sources = watch.sources.map(source => {
     const state = states.get(source.key)
     const retry = source.kind === 'discourse' ? forumRetries.get(new URL(source.url!).origin) ?? null : null
@@ -43,26 +92,16 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number,
     }
   })
   const due = sources.flatMap(source => source.due === null ? [] : [source.due])
-  const counts = await db.prepare("SELECT COUNT(*) AS total, COALESCE(SUM(backfill),0) AS backfill FROM stump_findings WHERE watch_id=? AND state<>'dismissed'").bind(watch.id).first<{ total: number; backfill: number }>()
-  const after = cursor ? position(cursor) : null
-  const rows = (await db.prepare(`SELECT event_id,channel,finding_id,state,attempts,last_error,last_attempt_at,next_attempt_at,delivered_at,created_at,
-      json_type(message,'$.dispatch') IS NULL AS historical FROM stump_watch_deliveries WHERE watch_id=?
-      ${after ? 'AND (created_at<? OR (created_at=? AND (event_id,channel)>(?,?)))' : ''}
-      ORDER BY created_at DESC,event_id,channel LIMIT 21`)
-    .bind(watch.id, ...(after ? [after[0], ...after] : [])).all<DeliveryRow & { historical: number }>()).results
   const last = rows[19]
   const next_delivery_cursor = rows.length > 20 && last ? JSON.stringify([last.created_at, last.event_id, last.channel]) : null
   const deliveries = rows.slice(0, 20)
     .map(row => ({ historical: !!row.historical, event_id: row.event_id, channel: row.channel, finding_id: row.finding_id, state: row.state, attempts: row.attempts, last_error: deliveryError(row.last_error),
       last_attempt_at: iso(row.last_attempt_at), next_attempt_at: iso(row.next_attempt_at), delivered_at: iso(row.delivered_at), created_at: iso(row.created_at) }))
-  const recent = after ? (await db.prepare('SELECT channel,last_error FROM stump_watch_deliveries WHERE watch_id=? ORDER BY created_at DESC,event_id,channel LIMIT 20')
-    .bind(watch.id).all<Pick<DeliveryRow, 'channel' | 'last_error'>>()).results : rows
   const latest = (channel: Channel) => {
     const error = recent.find(row => row.channel === channel)?.last_error
     return deliveryError(error)
   }
   const alerts = watch.alerts
-  const status = await destinationStatuses(db, alerts, now)
   return {
     id: watch.id, name: watch.name, category: watch.category, product_ids: watch.product_ids, terms: watch.terms,
     ...(watch.id === WATCH_ID ? { history_source: 'brand24' as const } : {}),
@@ -78,8 +117,8 @@ export async function presentWatch(db: D1Database, watch: WatchRow, now: number,
     } : null,
     interval_minutes: watch.interval_minutes,
     muted: isMuted(watch, now), muted_until: iso(watch.muted_until),
-    last_error: shownError(watch.last_error), next_poll_at: iso(backoffs.length && due.length ? Math.min(...due) : watch.next_poll_at),
-    findings: { total: counts?.total ?? 0, backfill: counts?.backfill ?? 0 },
+    last_error: shownError(watch.last_error), next_poll_at: iso(sources.some(source => source.retry !== null) && due.length ? Math.min(...due) : watch.next_poll_at),
+    findings: counts,
     deliveries, next_delivery_cursor,
     revision: watch.revision, created_at: iso(watch.created_at), updated_at: iso(watch.updated_at),
   }

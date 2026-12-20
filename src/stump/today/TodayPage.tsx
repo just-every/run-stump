@@ -49,7 +49,7 @@ async function loadFindings() {
   if (!READERS.includes(who.person.role as Role)) return null
   const [watches, products] = await Promise.all([runAction<WatchList>('stump.watches.manage', { action: 'list' }),
     runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' })])
-  const lists = await Promise.all(watches.items.filter(watch => !watch.muted)
+  const lists = await Promise.all(watches.items.filter(watch => !watch.muted && watch.findings.total > 0)
     .map(watch => runAction<FindingList>('stump.findings.work', { action: 'list', watch_id: watch.id, limit: 5 })))
   // Each finding carries Listening's own chips and job, so the two screens say the same thing about it.
   const byId = new Map(watches.items.map(watch => [watch.id, watch]))

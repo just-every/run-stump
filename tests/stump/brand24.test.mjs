@@ -112,6 +112,8 @@ test('Brand24 Excel mentions arrive in Listening after review, stay in their ins
   const reddit = byHost('reddit.com')
   assert.deepEqual([reddit.title, reddit.text, reddit.author, reddit.published_at, reddit.routes], ['', '', '', null, []])
   assert.ok(items.every(item => item.source === 'brand24' && item.backfill))
+  const mixed = await company.action('owner', 'stump.findings.work', { action: 'list', watch_id: watch.id, offset: 0, history_offset: 0 })
+  assert.equal(mixed.body.code, 'invalid_arguments')
   for (const offset of [0, 4, 8]) {
     const page = await act(company, 'stump.findings.work', { action: 'list', watch_id: watch.id, history_offset: offset, limit: 4 })
     assert.equal(page.total, 10)

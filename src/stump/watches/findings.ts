@@ -1,18 +1,20 @@
-import { compileTerms, isListedAuthor, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
+import { compileTerms, matchExcerpts, scoreFinding, spreadThreads, truncateGraphemes, type CompiledTerms, type Finding, type SourceKind } from '../lib/discovery/index.ts'
 import { parseAtUri } from '../lib/bluesky/post.ts'
-import { blockedAuthors, blockRefs, findingSourceRef } from './blocks.ts'
+import { blockedAuthors, blockRefs } from './blocks.ts'
+import { eligibleFindings, FINDINGS, visible } from './eligibility.ts'
 import { loadProducts, loadVenueFit, mentionsOf, rankContext } from './context.ts'
 import { loadVenues, routesFor, venueFinder } from './routes.ts'
 import { readFeedback } from './feedback.ts'
 import type { WatchRow } from './store.ts'
 
 interface Row {
-  id: string; watch_id: string; source: SourceKind | 'brand24'; url: string; title: string | null; text: string | null; author: string | null; points: number | null
+  id: string; watch_id: string; source: SourceKind | 'brand24'; url: string; title: string | null; author: string | null; points: number | null
   published_at: number | null; relevance: number | null; backfill: number; state: string; created_at: number; raw: string | null; source_key: string | null
 }
 
-const CANDIDATES = 500
-const FIELDS = 'id,watch_id,source,url,title,text,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
+const WINDOW = 500
+const BODY_BATCH = 50
+const FIELDS = 'f.id,watch_id,source,url,title,author,points,published_at,relevance,backfill,state,created_at,raw,source_key'
 
 // Only a post address belonging to the recorded author can identify an inbox
 // interaction. A search hit alone never establishes engagement.
@@ -43,49 +45,90 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * text never changes its rank by instruction (D-7, STUMP-WATCH-005.5). Routes come from the venue's rules.
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
-export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, personId: string, { historyOffset, focus, useFeedback = true }: { historyOffset?: number; focus?: string; useFeedback?: boolean } = {}) {
+export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, personId: string,
+  { offset = 0, historyOffset, focus, useFeedback = true }: { offset?: number; historyOffset?: number; focus?: string; useFeedback?: boolean } = {}) {
   const blocked = blockRefs(await blockedAuthors(db))
-  const visible = (row: Pick<Row, 'source' | 'author' | 'source_key'>, sourceRef?: string | null, authorId?: string | null) =>
-    row.source === 'brand24' || !isListedAuthor({ source: row.source, author: row.author ?? '', source_ref: findingSourceRef(row.source, row.source_key, sourceRef), author_id: authorId ?? undefined }, blocked)
-  const scope = "FROM stump_findings WHERE watch_id=? AND state<>'dismissed'"
-  const history = `${scope} AND source='brand24'`
-  const rows = (await (historyOffset === undefined
-    ? db.prepare(`SELECT ${FIELDS} ${scope} ORDER BY relevance DESC,published_at DESC,id LIMIT ?`).bind(watch.id, CANDIDATES)
-    : db.prepare(`SELECT ${FIELDS} ${history} ORDER BY published_at DESC,id LIMIT ? OFFSET ?`).bind(watch.id, limit, historyOffset)).all<Row>()).results
-  let total: number
-  if (historyOffset === undefined) {
-    const authors = (await db.prepare(`SELECT source,author,source_key,json_extract(raw,'$.source_ref') AS source_ref,json_extract(raw,'$.author_id') AS author_id ${scope}`).bind(watch.id)
-      .all<{ source: Row['source']; author: string | null; source_key: string | null; source_ref: string | null; author_id: string | null }>()).results
-    total = blocked.length ? authors.filter(row => visible(row, row.source_ref, row.author_id)).length : authors.length
+  const scope = historyOffset === undefined ? FINDINGS : `${FINDINGS} AND source='brand24'`
+  // Always re-score complete groups, independent of page size. A page can
+  // straddle two groups. Brand24 history keeps its own chronological pages.
+  const within = historyOffset === undefined ? offset % WINDOW : 0
+  let total: number, ids: string[]
+  if (historyOffset !== undefined) {
+    const rows = await db.prepare(`SELECT id ${scope} ORDER BY published_at DESC,id LIMIT ? OFFSET ?`).bind(watch.id, limit, historyOffset).all<{ id: string }>()
+    total = (await db.prepare(`SELECT COUNT(*) AS total ${scope}`).bind(watch.id).first<number>('total'))!
+    ids = rows.results.map(row => row.id)
   } else {
-    total = (await db.prepare(`SELECT COUNT(*) AS total ${history}`).bind(watch.id).first<{ total: number }>())?.total ?? 0
+    const size = within + limit > WINDOW ? 2 * WINDOW : WINDOW
+    const selection = await eligibleFindings(db, watch.id, blocked, { start: offset - within, size })
+    total = selection.total
+    ids = selection.ids
   }
-  const extra = focus && !rows.some(row => row.id === focus)
-    ? await db.prepare(`SELECT ${FIELDS} ${historyOffset === undefined ? scope : history} AND id=?`).bind(watch.id, focus).first<Row>() : null
+  if (!total || (!focus && (offset >= total || !ids.length))) return { items: [], total }
+
+  // Drive the join from the short ID list. With watch_id and id IN (...),
+  // SQLite can choose to walk the whole watch again for every body batch.
+  const selected = `FROM json_each(?) ids CROSS JOIN stump_findings f
+    WHERE f.id=ids.value AND watch_id=? AND state<>'dismissed'${historyOffset === undefined ? '' : " AND source='brand24'"}`
   const [products, venues, feedback] = await Promise.all([loadProducts(db), loadVenues(db), readFeedback(db, watch.id, personId, useFeedback)])
   const venueFit = await loadVenueFit(db, watch.product_ids, venues)
   const context = { ...rankContext(watch, products, now), venue_fit: venueFit, model: feedback.model }, terms = compileTerms(watch.terms)
   const findVenue = venueFinder(venues)
   const score = (row: Row) => {
     const finding = row.raw ? JSON.parse(row.raw) as Finding : null
-    return { row, finding, ranked: finding ? scoreFinding(finding, context) : null }
+    if (!visible(row, blocked, finding?.source_ref, finding?.author_id)) return null
+    const ranked = finding ? scoreFinding(finding, context) : null
+    // The ranking and thread comparison no longer need the body. Load display
+    // text only for the returned page, including legacy rows without raw JSON.
+    row.raw = null
+    if (finding) finding.text = ''
+    return { row, finding, ranked }
   }
-  const read = rows.map(score).filter(({ row, finding }) => visible(row, finding?.source_ref, finding?.author_id))
-  // Each thread is listed once at its rank; a further finding in it (another comment under the same story) counts half.
-  const spread = new Map(spreadThreads(read.flatMap(item => item.ranked ? [item.ranked] : [])).map(ranked => [ranked.finding, ranked]))
-  const scored = read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null })).sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0) || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
-  const page = scored.slice(0, limit)
+  type Scored = NonNullable<ReturnType<typeof score>>
+  const rank = async (ids: string[]) => {
+    const read: Scored[] = []
+    for (let start = 0; start < ids.length; start += BODY_BATCH) {
+      const rows = await db.prepare(`SELECT ${FIELDS} ${selected}`)
+        .bind(JSON.stringify(ids.slice(start, start + BODY_BATCH)), watch.id).all<Row>()
+      for (const row of rows.results) {
+        const item = score(row)
+        if (item) read.push(item)
+      }
+    }
+    const spread = new Map(spreadThreads(read.flatMap(item => item.ranked ? [item.ranked] : [])).map(ranked => [ranked.finding, ranked]))
+    return read.map(item => ({ ...item, ranked: item.finding ? spread.get(item.finding) ?? item.ranked : null }))
+      .sort((a, b) => (b.ranked?.relevance ?? b.row.relevance ?? 0) - (a.ranked?.relevance ?? a.row.relevance ?? 0)
+        || (b.row.published_at ?? 0) - (a.row.published_at ?? 0) || (a.row.id < b.row.id ? -1 : 1))
+  }
+  const page: Scored[] = []
+  let focused: Scored | null | undefined
+  for (let i = 0; i < ids.length; i += WINDOW) {
+    const ranked = await rank(ids.slice(i, i + WINDOW))
+    page.push(...ranked.slice(Math.max(0, within - i), within + limit - i))
+    if (focus) focused ??= ranked.find(item => item.row.id === focus)
+  }
   if (focus && !page.some(item => item.row.id === focus)) {
-    const focused = extra ? score(extra) : scored.find(item => item.row.id === focus)
-    if (focused && visible(focused.row, focused.finding?.source_ref, focused.finding?.author_id)) page.push(focused)
+    if (!focused) {
+      const extra = await db.prepare(`SELECT ${FIELDS} ${selected}`).bind(JSON.stringify([focus]), watch.id).first<Row>()
+      if (extra) focused = score(extra)
+    }
+    if (focused) page.push(focused)
+  }
+  const texts = new Map<string, string>()
+  for (let start = 0; start < page.length; start += BODY_BATCH) {
+    const ids = page.slice(start, start + BODY_BATCH).map(item => item.row.id)
+    const rows = await db.prepare(`SELECT f.id,f.text ${selected}`)
+      .bind(JSON.stringify(ids), watch.id).all<{ id: string; text: string | null }>()
+    for (const row of rows.results) texts.set(row.id, row.text ?? '')
   }
   const items = []
   for (const { row, finding, ranked } of page) {
+    const text = texts.get(row.id)
+    if (text === undefined) continue
     const where = finding ? routesFor(findVenue, finding) : { routes: [], venue: null, refusal: null }
     const showHn = watch.sources.some(source => source.hn_story_id)
     const details = ranked?.reasons ?? []
     items.push({
-      id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text: row.text ?? '', author: row.author ?? '', points: row.points,
+      id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text, author: row.author ?? '', points: row.points,
       ...(row.source === 'bluesky' ? { network_id: blueskyNetworkId(finding) } : {}),
       published_at: row.published_at === null ? null : new Date(row.published_at).toISOString(),
       relevance: ranked?.relevance ?? row.relevance ?? 0,
@@ -95,10 +138,10 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
       answerable: ranked?.answerable_question ?? false,
       // A passing mention: its terms are only deep in a thread about something else.
       passing: ranked?.passing ?? false,
-      excerpts: excerptsOf(row.text ?? '', terms),
+      excerpts: excerptsOf(text, terms),
       routes: showHn ? ['dismiss'] : where.routes, venue: showHn ? null : where.venue, refusal: where.refusal,
       backfill: row.backfill === 1,
-      mentions: finding ? mentionsOf(finding, products) : [],
+      mentions: finding ? mentionsOf({ ...finding, text }, products) : [],
       transcript_url: finding?.transcript_url ?? null, transcript_match: finding?.transcript_match ?? null, thread_url: finding?.thread_url ?? null,
       category: finding?.category ?? null,
       counts: finding?.counts ?? {},

@@ -25,7 +25,7 @@ const findingSummary: NonNullable<StumpAction['summary']> = async (args, ctx) =>
 
 export const findingsTools: StumpTool[] = [{
   name: 'stump.findings.work', title: 'Work the findings',
-  description: 'List a watch\'s findings, best first, each with its reasons, the routes its venue\'s rules allow, and the products and competitors it names. Match a Bluesky network_id in stump.inbox.read list before replying. Mark findings useful or not useful to improve the company\'s ranking, or dismiss a finding. A finding\'s own text never changes its rank, a rule or a route.',
+  description: 'Get watch_id from stump.watches.manage list. List eligible findings in groups of 500 by stored rank, best current score first within each group. Pass next_offset as offset until null. Restart at zero after changes. An eligible finding_id outside the page appends one item without advancing the offset. Each finding comes with its reasons, the routes its venue\'s rules allow, and the products and competitors it names. Match a Bluesky network_id in stump.inbox.read list before replying. Mark findings useful or not useful to improve the company\'s ranking, or dismiss a finding. A finding\'s own text never changes its rank, a rule or a route.',
   scope: 'stump:findings', classes: ['standard'], clauses: ['STUMP-WATCH-001', 'STUMP-WATCH-005'],
   actions: {
     list: {
@@ -33,6 +33,7 @@ export const findingsTools: StumpTool[] = [{
       properties: {
         watch_id: schemas.watch_id, finding_id: schemas.finding_id,
         limit: { type: 'integer', minimum: 1, maximum: 200 },
+        offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Skip this many eligible ranked findings. Start at zero. Restart if rankings or eligibility change. Separate from Brand24 history_offset.' },
         history_offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER, description: 'Page through the Brand24 history watch, most recent first.' },
         use_feedback: { type: 'boolean', description: 'Apply the company\'s feedback to the ranking. Defaults to true.' },
       }, required: ['watch_id'],
@@ -41,10 +42,15 @@ export const findingsTools: StumpTool[] = [{
       async run(args, ctx) {
         const watch = await readWatch(ctx.db, String(args.watch_id))
         if (!watch) refuse('not_found', { watch_id: String(args.watch_id) })
-        const offset = args.history_offset as number | undefined
-        if (offset !== undefined && watch.id !== WATCH_ID) refuse('invalid_arguments', { field: 'history_offset', reason: 'History paging is available on the Brand24 watch.' })
-        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), (args.limit as number | undefined) ?? 100, ctx.person.id, { useFeedback: args.use_feedback !== false, historyOffset: offset, focus: args.finding_id as string | undefined })
-        return { watch: { id: watch.id, name: watch.name }, items, total }
+        const historyOffset = args.history_offset as number | undefined
+        if (historyOffset !== undefined && watch.id !== WATCH_ID) refuse('invalid_arguments', { field: 'history_offset', reason: 'History paging is available on the Brand24 watch.' })
+        if (historyOffset !== undefined && args.offset !== undefined) refuse('invalid_arguments', { field: 'offset', reason: 'Choose ranked findings or Brand24 history.' })
+        const offset = (args.offset as number | undefined) ?? 0, limit = (args.limit as number | undefined) ?? 100
+        const { items, total } = await rankedFindings(ctx.db, watch, ctx.now(), limit, ctx.person.id, {
+          offset, historyOffset, useFeedback: args.use_feedback !== false, focus: args.finding_id as string | undefined,
+        })
+        return { watch: { id: watch.id, name: watch.name }, items, total,
+          ...(historyOffset === undefined ? { next_offset: offset + limit < total ? offset + limit : null } : {}) }
       },
     },
     mark: {

@@ -83,7 +83,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
 | `stump.drafts.check` | `run` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
-| `stump.findings.work` | `list` (watch_id), `dismiss` (finding_id) |
+| `stump.findings.work` | `list` (watch_id, optional limit, offset, finding_id, use_feedback or Brand24 history_offset), `mark` (finding_id, useful), `dismiss` (finding_id) |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
@@ -108,6 +108,24 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.venues.fit` | `set_limit` (venue_id, limit), `usage` (venue_id) |
 | `stump.venues.members` | `add` (venue_id, person_id, handle), `list`, `eligibility` (venue_id, person_id), `apply` (venue_id, handle), `approve_application` (application_id) |
 | `stump.watches.manage` | `create` (name; optional category, interval_minutes), `get` (watch_id), `list` (optional q), `export_csv` (optional q), `poll` (watch_id), `update` (watch_id; optional category, interval_minutes), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |
+
+## Page through a watch
+
+Use a current reader with `stump:watches` and `stump:findings`. Send these arguments with a fresh `idempotency_key` per MCP call. Substitute the IDs and offsets returned to you.
+
+| Tool | Arguments | Read |
+| --- | --- | --- |
+| `stump.watches.manage` | `{"action":"list"}` | Pick the watch from `items` and use its `id`. |
+| `stump.findings.work` | `{"action":"list","watch_id":"W","limit":25}` | Read `items`, `total` and `next_offset`. |
+| `stump.findings.work` | `{"action":"list","watch_id":"W","limit":25,"offset":25}` | If the previous `next_offset` was 25, this reads the next page. Repeat until null. |
+
+Omit `offset` to start at zero. The default limit is 100 and the range is 1–200. Watch totals and backfill counts exclude dismissals and currently blocked authors. No name match is required. A known `finding_id` can append one eligible finding from that watch without advancing the page. For Brand24 history use `history_offset` alone, newest first.
+
+Stump takes eligible findings in groups of 500 by stored relevance, newest first on ties, then ID ascending. Each read ranks each requested group again using current scores, including feedback unless `use_feedback` is false. Repeated threads count half within the group. Ties use the same time and ID order. A later group can contain a higher current score.
+
+For large watches start with 25 and reduce `limit` if your client cannot handle the response. In the local built Worker, a synthetic watch with 20,000 blocked rows and 605 eligible 20,000-character stories returned 200 stories at offset 405. The signed-in JSON was about 4.3 MB and the MCP result about 8.5 MB. The list covered 351 watches. These are observations on ASCII fixtures. Other content, client limits and hosted D1 budgets vary. Use `q` on the watch list to narrow a search by name or category. Exact counts still require screening identities when blocks exist. The Worker reads summaries in groups of 64 watches, screens up to 2,000 records per query and reads at most 50 full finding bodies at a time. A page crossing a ranking boundary can score 1,000 findings. A smaller page reduces response size but does not remove the cost of ranking a whole group.
+
+Pages are live. Freshness, feedback, watch or product edits, new findings, blocks and dismissals can move rows even if the total stays the same. Keep the watch and feedback setting fixed. If results change, discard the offset, restart at zero and reconcile by finding ID before acting. Stop on loss of access. Reading leaves the watch unchanged, so there is nothing to undo.
 
 ## Check watch alerts
 

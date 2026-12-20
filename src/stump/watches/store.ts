@@ -75,6 +75,17 @@ export interface SourceState {
 interface RawState { watch_id: string; source_key: string; state: string; next_poll_at: number | null; blocked_until: number | null; last_polled_at: number | null; backfilled_at: number | null; failures: number; last_error: string | null }
 const toState = (row: RawState): SourceState => ({ ...row, state: parse<Record<string, unknown>>(row.state) ?? {}, last_error: parse<RecordedError>(row.last_error) })
 
+export type SummaryState = Omit<SourceState, 'state' | 'failures'>
+
+/** Presentation only needs dates and errors, not polling cursors or HTTP validators. */
+export async function summaryStates(db: D1Database, watches: string[]) {
+  const states = new Map(watches.map(id => [id, new Map<string, SummaryState>()]))
+  const rows = await db.prepare(`SELECT watch_id,source_key,next_poll_at,blocked_until,last_polled_at,backfilled_at,last_error
+    FROM stump_watch_sources WHERE watch_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(watches)).all<Omit<RawState, 'state' | 'failures'>>()
+  for (const row of rows.results) states.get(row.watch_id)!.set(row.source_key, { ...row, last_error: parse<RecordedError>(row.last_error) })
+  return states
+}
+
 export async function readSourceStates(db: D1Database, watchId: string): Promise<Map<string, SourceState>> {
   const rows = (await db.prepare('SELECT * FROM stump_watch_sources WHERE watch_id=?').bind(watchId).all<RawState>()).results
   return new Map(rows.map(row => [row.source_key, toState(row)]))

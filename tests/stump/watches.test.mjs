@@ -444,6 +444,10 @@ test('first-week team marks rerank similar findings in the labelled second week'
 
   const mcpRanked = (await ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: watch.id, limit: 10 }))).items
   assert.deepEqual(mcpRanked.map(item => item.id), ranked.map(item => item.id))
+  for (const [use_feedback, expected] of [[false, baseline], [true, ranked]]) {
+    const next = await list('viewer', { offset: 4, limit: 6, use_feedback })
+    assert.deepEqual(next.items.map(item => item.id), expected.slice(4).map(item => item.id))
+  }
   const all = (await list('viewer')).items
   for (const item of all.filter(item => labels.has(item.url))) {
     const useful = labels.get(item.url)
@@ -522,4 +526,212 @@ test('a ranking instruction contributes neither its extra watch term nor ranking
   assert.equal(result.total, 2)
   assert.equal(instruction.relevance, control.relevance)
   assert.deepEqual(instruction.reason_details, control.reason_details)
+})
+
+const workTool = 'stump.findings.work'
+const pageIds = page => page.items.map(item => item.id)
+
+test('a blocked HN prefix cannot hide the only eligible finding from either door', async t => {
+  const { id: watch_id } = await manage({ action: 'create', name: 'Deep prefix', terms: { any: ['prefixfixture'] }, sources: [{ kind: 'hn' }] })
+  const list = { action: 'list', watch_id }
+  const read = async () => (await app.action('owner', workTool, list)).body.result
+  const summary = async () => (await manage({ action: 'get', watch_id })).findings
+  const prefix = (start, end) => app.db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT ? UNION ALL SELECT n+1 FROM numbers WHERE n<?)
+    INSERT INTO stump_findings(id,watch_id,source,url,url_key,author,relevance,backfill,created_at)
+    SELECT 'hidden-'||n,?,'hn','https://news.ycombinator.com/item?id='||n,'hn:'||n,' @MutedWriter ',95,1,1 FROM numbers`)
+    .bind(start, end, watch_id).run()
+  await prefix(1, 499)
+  await app.db.prepare(`INSERT INTO stump_findings(id,watch_id,source,url,url_key,author,relevance,created_at)
+    VALUES('visible',?,'hn','https://news.ycombinator.com/item?id=9001','hn:9001','reader',1,1)`).bind(watch_id).run()
+  const block = { handle: 'mutedwriter', source: 'hn' }
+  await manage({ action: 'block_author', ...block })
+  t.after(() => manage({ action: 'unblock_author', ...block }))
+  for (const depth of [499, 500, 2501]) {
+    if (depth === 500) await prefix(500, 500)
+    if (depth === 2501) await prefix(501, 2501)
+    const person = await read(), agent = await findings(watch_id)
+    t.diagnostic(`${depth} blocked, total ${person.total}, signed-in ${person.items.length}, MCP ${agent.items.length}`)
+    assert.deepEqual([person.total, pageIds(person), pageIds(agent)], [1, ['visible'], ['visible']])
+  }
+  assert.deepEqual(await summary(), { total: 1, backfill: 0 })
+  await manage({ action: 'block_author', handle: 'reader' })
+  const empty = await read()
+  assert.deepEqual([empty.total, empty.items, empty.next_offset], [0, [], null])
+  assert.deepEqual(await summary(), { total: 0, backfill: 0 })
+  await manage({ action: 'unblock_author', handle: 'reader' })
+  assert.deepEqual(pageIds(await read()), ['visible'])
+})
+
+test('ranked pages count only eligible rows, including ties across the ranking boundary', async t => {
+  const { id: watch_id } = await manage({ action: 'create', name: 'Interleaved' })
+  const list = { action: 'list', watch_id, use_feedback: false }
+  const page = args => ok(app.mcp(token, workTool, { ...list, ...args }))
+  const block = { handle: 'interleaved', source: 'hn' }
+  await app.db.prepare(`WITH RECURSIVE numbers(n) AS (SELECT 1 UNION ALL SELECT n+1 FROM numbers WHERE n<1210)
+    INSERT INTO stump_findings(id,watch_id,source,url,url_key,author,published_at,relevance,created_at)
+    SELECT printf('tie-%04d',n),?,'hn','https://news.ycombinator.com/item?id='||n,'hn:'||n,
+      CASE n%2 WHEN 0 THEN 'interleaved' ELSE 'reader' END,1,40,1 FROM numbers`).bind(watch_id).run()
+  await manage({ action: 'block_author', ...block })
+  t.after(() => manage({ action: 'unblock_author', ...block }))
+  const expected = Array.from({ length: 605 }, (_, i) => 'tie-' + String(2 * i + 1).padStart(4, '0'))
+  const legacy = await findings(watch_id)
+  assert.deepEqual(pageIds(legacy), expected.slice(0, 100))
+  const seen = []
+  let offset = 0
+  do {
+    const result = await page({ limit: 137, offset })
+    assert.equal(result.total, expected.length)
+    assert.deepEqual(pageIds(result), expected.slice(offset, offset + 137))
+    seen.push(...pageIds(result))
+    assert.equal(result.next_offset, seen.length < expected.length ? seen.length : null)
+    offset = result.next_offset
+  } while (offset !== null)
+  assert.deepEqual(seen, expected)
+  const crossing = await app.action('owner', workTool, { ...list, limit: 200, offset: 405 })
+  assert.deepEqual(pageIds(crossing.body.result), expected.slice(405))
+  const focus = await page({ limit: 1, offset: 500, finding_id: expected[0] })
+  assert.deepEqual([pageIds(focus), focus.next_offset], [[expected[500], expected[0]], 501])
+  assert.deepEqual(pageIds(await page({ limit: 1, offset: 500, finding_id: 'tie-0002' })), [expected[500]])
+  const past = await page({ offset: Number.MAX_SAFE_INTEGER })
+  assert.deepEqual([past.items, past.total, past.next_offset], [[], expected.length, null])
+  for (const args of [{ offset: -1 }, { offset: 0.5 }, { offset: '1' }, { limit: 201 }, { history_offset: 0 }]) {
+    assert.equal((await app.action('owner', workTool, { ...list, ...args })).body.code, 'invalid_arguments')
+  }
+  await manage({ action: 'block_author', handle: 'reader', source: 'hn' })
+  const changed = await page({ offset: 137 })
+  assert.deepEqual([changed.items, changed.total, changed.next_offset], [[], 0, null])
+  await manage({ action: 'unblock_author', handle: 'reader', source: 'hn' })
+  assert.deepEqual(pageIds(await page({ limit: 2 })), expected.slice(0, 2))
+})
+
+test('finding counts, ranked pages and focus use the same source and account identities', async t => {
+  const { id: watch_id } = await manage({ action: 'create', name: 'Identities', terms: { any: ['quartz'] } })
+  const { id: other } = await manage({ action: 'create', name: 'Other identities' })
+  const list = { action: 'list', watch_id, use_feedback: false }
+  const read = async (args = {}) => (await app.action('owner', workTool, { ...list, ...args })).body.result
+  const insert = app.db.prepare(`INSERT INTO stump_findings(id,watch_id,source,source_key,url,url_key,title,author,published_at,relevance,raw,backfill,created_at)
+    VALUES(?,?,?,?,?,?,?,?,1,?,?,1,1)`)
+  function row(id, source, author, score, raw = null, watch = watch_id) {
+    const url = 'https://identity.example/' + id, title = raw?.title ?? 'Quartz'
+    const finding = raw && { source, url, title, author, text: '', links: [], counts: {}, kind: 'post', source_id: id,
+      source_ref: source, points: null, published_at: new Date(1).toISOString(), ...raw }
+    return insert.bind(id, watch, source, source + ':home.example', url, url, title, author, score, finding && JSON.stringify(finding))
+  }
+  const post = { source_id: 'bsky:at://did:plc:writer/app.bsky.feed.post/abc', author_id: 'did:plc:writer' }
+  await app.db.batch([
+    row('renamed', 'bluesky', 'different', 100, post),
+    row('old-local', 'mastodon', '@Local@HOME.example', 99),
+    row('raw-local', 'mastodon', 'local@other.example', 98, { source_ref: 'other.example' }),
+    row('global', 'rss', '  @ALL   ＨＯＳＴＳ ', 97),
+    row('gone', 'hn', 'reader', 96),
+    row('remote', 'mastodon', 'local@other.example', 10),
+    row('same-name', 'hn', 'Local', 9),
+    row('question', 'hn', 'reader', 1, { title: 'Which quartz should I choose?', kind: 'ask_hn' }),
+    row('impostor', 'bluesky', 'different', 2, { ...post, author_id: 'did:plc:another' }),
+    row('elsewhere', 'hn', 'reader', 100, null, other),
+  ])
+  await ok(app.mcp(token, workTool, { action: 'dismiss', finding_id: 'gone' }))
+  for (const entry of [{ handle: 'DID:PLC:WRITER', source: 'bluesky' }, { handle: 'local', source: 'mastodon' }, { handle: 'all hosts' }]) {
+    await manage({ action: 'block_author', ...entry })
+    t.after(() => manage({ action: 'unblock_author', ...entry }))
+  }
+  const first = await read()
+  assert.deepEqual(pageIds(first), ['question', 'impostor', 'remote', 'same-name'])
+  assert.equal(first.items[1].network_id, null, 'a post address must belong to that author')
+  for (const finding_id of ['renamed', 'old-local', 'raw-local', 'global', 'gone', 'elsewhere']) {
+    const focused = await read({ finding_id, limit: 1 })
+    assert.deepEqual([focused.total, pageIds(focused)], [4, ['question']])
+  }
+  const watches = await manage({ action: 'list' })
+  assert.deepEqual(watches.items.find(watch => watch.id === watch_id).findings, { total: 4, backfill: 4 })
+  assert.deepEqual(pageIds(await read({ offset: 1, limit: 2 })), ['impostor', 'remote'])
+  const email = app.email('watch-reader')
+  const invited = await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Watch reader', role: 'editor', connection: 'employee' })
+  assert.equal(await app.signIn('watch-reader', email), 303)
+  assert.equal((await app.action('watch-reader', workTool, list)).status, 200)
+  assert.equal((await app.action('owner', 'stump.team.manage', { action: 'set_role', person_id: invited.body.result.id, role: 'poster' })).status, 200)
+  assert.equal((await app.action('watch-reader', workTool, { ...list, offset: 1 })).status, 403)
+})
+
+test('many watch summaries and full-size bodies survive a ranked page across two groups', async t => {
+  // Earlier journeys teach the installation about particular HN stories and
+  // venues. Use fresh data so all 605 live scores really are tied.
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const token = (await app.json('owner', '/app/api/agent-credentials', { name: 'Volume reader' })).body.token
+  const manage = args => ok(app.mcp(token, 'stump.watches.manage', args))
+  const { id: watch_id } = await manage({ action: 'create', name: 'Volume main' })
+  await app.db.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<350)
+    INSERT INTO stump_watches(id,name,created_by,created_at,updated_at)
+    SELECT 'volume-'||i,'Volume '||i,'owner',1,1 FROM n`).run()
+  const body = 'Large public story. '.repeat(1000)
+  await app.db.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<605)
+    INSERT INTO stump_findings(id,watch_id,source,url,url_key,author,text,published_at,relevance,backfill,created_at)
+    SELECT printf('body-%04d',i),?,'hn','https://news.ycombinator.com/item?id='||i,'body:'||i,'writer',?,1,30,i%2,1 FROM n`)
+    .bind(watch_id, body).run()
+  // Modern rows duplicate the body in raw. Keep every stored score tied
+  // and every live score equal on both sides of the 500-row boundary.
+  await app.db.prepare(`UPDATE stump_findings SET raw=json_object(
+    'source',source,'source_id',id,'source_ref','hn','url',url,'author',author,'title','Story','text',text,
+    'kind','story','published_at','1970-01-01T00:00:00.001Z','links',json_array(),'counts',json_object())
+    WHERE watch_id=?`).bind(watch_id).run()
+  await app.db.prepare(`WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<20000)
+    INSERT INTO stump_findings(id,watch_id,source,url,url_key,author,relevance,backfill,created_at)
+    SELECT 'prefix-'||i,?,'hn','https://news.ycombinator.com/item?id='||(i+605),'prefix:'||i,'volume-hidden',90,1,1 FROM n`)
+    .bind(watch_id).run()
+  const block = { handle: 'volume-hidden', source: 'hn' }
+  await manage({ action: 'block_author', ...block })
+  const list = await manage({ action: 'list' })
+  assert.equal(list.total, 351)
+  assert.deepEqual(list.items.find(item => item.id === watch_id).findings, { total: 605, backfill: 303 })
+  assert.deepEqual((await manage({ action: 'get', watch_id })).findings, { total: 605, backfill: 303 })
+  assert.ok(list.items.filter(item => item.id !== watch_id).every(item => item.findings.total === 0))
+  const args = { action: 'list', watch_id, limit: 200, offset: 405 }
+  const person = await app.action('owner', workTool, args)
+  assert.equal(person.status, 200)
+  const agent = await app.mcp(token, workTool, args)
+  assert.equal(agent.status, 200)
+  t.diagnostic(`351 watches, signed-in page ${Buffer.byteLength(JSON.stringify(person.body))} bytes, MCP result ${Buffer.byteLength(JSON.stringify(agent.result))} bytes`)
+  assert.equal(person.body.result.next_offset, null)
+  assert.equal(agent.result.structuredContent.total, 605)
+  assert.deepEqual(pageIds(person.body.result), Array.from({ length: 200 }, (_, i) => 'body-' + String(i + 406).padStart(4, '0')))
+  assert.deepEqual(pageIds(agent.result.structuredContent), pageIds(person.body.result))
+  assert.equal(agent.result.structuredContent.items.every(item => item.text === body), true)
+})
+
+test('restart at zero after a live rank change even when the total is unchanged', async t => {
+  const feed = watchEdge({ webhookSecret: secret })
+  const worker = await stump({ edge: feed.edge, restartable: true })
+  t.after(() => worker.stop())
+  await worker.owner()
+  const call = async (tool, args) => {
+    const answer = await worker.action('owner', tool, { ...args, idempotency_key: crypto.randomUUID() })
+    assert.equal(answer.status, 200, answer.body?.code)
+    return answer.body.result
+  }
+  const watches = 'stump.watches.manage'
+  const at = Date.now() - 60000
+  for (const [id, title] of [[2001, 'Which quartz petrofixtures work?'], [2002, 'Which basalt petrofixtures work?']]) {
+    feed.addHn({ id, title, author: 'geologist', at, tags: ['story', 'ask_hn'] })
+  }
+  const terms = word => ({ any: [word] })
+  const { id: watch_id } = await call(watches, { action: 'create', name: 'Rocks', terms: terms('petrofixtures'), sources: [{ kind: 'hn' }] })
+  const select = word => call(watches, { action: 'update', watch_id, terms: terms(word) })
+  const read = (offset = 0) => call(workTool, { action: 'list', watch_id, limit: 1, offset })
+  await select('quartz')
+  const first = await read()
+  assert.match(first.items[0].title, /quartz/)
+  assert.equal(first.total, 2)
+  await select('basalt')
+  assert.deepEqual(pageIds(await read(first.next_offset)), pageIds(first), 'a live offset can now repeat the earlier row')
+  const restart = await read()
+  assert.equal(restart.total, first.total)
+  assert.match(restart.items[0].title, /basalt/)
+  await worker.restart()
+  assert.deepEqual(pageIds(await read()), pageIds(restart))
+  const last = await read(restart.next_offset)
+  assert.deepEqual(pageIds(last), pageIds(first))
+  assert.equal(last.next_offset, null)
 })
