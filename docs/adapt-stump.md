@@ -225,23 +225,28 @@ be rejected. Missing, stale, muted and paused periods generate no catch-up.
 Authority says nothing about receiver health. The existing burst limits,
 uncertain attempts and lack of email and digests still apply.
 
-### Local policy and the Base handoff
+### Local policy saves
 
-With rer 0.2.223, even an identical owner `PUT /agents/api/policy` advances
-`local_revision`. In v0.1.37 a new finding then produced a rejected delivery
-while both `get` responses still reported `requires_confirmation: false`.
-Avoid needless saves. Read the revision from the PUT and
-`GET /agents/api/state`. If the revision changed, review and explicitly
-confirm affected agent destinations. Changing the policy back still counts
-as a new revision. Never compare document contents to restore authority.
+Local policy starts unset. The owner must explicitly save a complete policy
+with `PUT /agents/api/policy`. Check its revision against
+`GET /agents/api/state` and read each channel again. After validation and
+retirement of person references, an equivalent save keeps the stored bytes
+and revision. Object field order and formatting do not matter. Array order,
+rule IDs and optional fields do. A change and restoration advance twice.
 
-Base owns the identical-save correction in `localPolicy`. At a future
-reviewed pin move rerun the journeys below. An identical PUT that retains
-the revision should leave a current destination working. An actual change
-and restoration must still invalidate it. Keep the original signed
-Business sequence, revision, expiry and revocation checks. An unexpired
-refresh of the same signed authority is distinct from a new sequence.
-Do not patch the recorded copies or rewrite existing actors.
+On v0.1.37 even an unchanged save could invalidate an agent destination
+while `requires_confirmation` stayed false. Upgrading does not rebind it.
+Review any stale or inherited channel privately and re-enter only its
+approved address for future findings. A repeat save cannot repair it.
+Never rewrite actors or infer authority by matching policy text across
+revisions. Business policy remains signed. Keep sequence, revision, expiry,
+Pause, Stop, consent and revocation checks in force.
+
+Stump ports only the [Base localPolicy change](https://github.com/runeditrun/base/blob/44a2dfb6293f34d0f729cc4fbdaff60f4b29ded7/modules/agent-door/policy-store.ts)
+relative to `ccc54ede98b7e8d3fdd5c6f75d9ca57a6e7d08fb`. The comparison
+uses JSON null for an unset policy so even an explicit first save matching
+Base’s default creates revision 1. The recorded adaptation baseline and
+the rest of the agent door stay in place.
 
 ### Rehearse reversal and return
 
@@ -265,7 +270,10 @@ attempts, cursors, queues, grants, withdrawals, revocations, approvals
 and all ledgers.
 
 Keep v0.1.37 read-only. Its status misses stale authority and it can
-queue rejected deliveries. Keep Pause and jobs suspended through the
+queue rejected deliveries. Its older error views may include a private
+address echoed by a receiver. Limit access to trusted recovery staff and
+keep those records private. Do not save policy on the older Worker.
+Keep Pause and jobs suspended through the
 return to v0.1.38 on the same stores. Recheck scope, history, original
 IDs and receipts. Never replay effects to reconstruct missing work.
 Once reconciled, resume scope all with approval. Verify `will_post` and

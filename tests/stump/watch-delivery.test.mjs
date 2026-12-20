@@ -347,12 +347,12 @@ test('each saved destination needs current authority and a deliberate address co
   assert.deepEqual([retry.attempts, retry.last_error.status], [1, 503])
   assert.ok(!retry.last_error.message.includes(url))
 
-  // The pin may advance on an identical PUT. Follow the public revision
-  // either way. A genuine change and restoration must always invalidate.
+  // Saving the same policy preserves the original binding. Restoring a
+  // previous policy after a genuine change must still invalidate it.
   const repeated = await put(autonomous)
-  const expected = repeated === original ? 'current' : 'stale'
-  await bothDoors(expected, expected)
-  await poll(repeated === original ? 2 : 0)
+  assert.equal(repeated, original)
+  await bothDoors('current', 'current')
+  await poll(2)
   const before = counts()
   const denied = await put({ ...autonomous, rules: [{ id: 'deny', class: 'security', do: 'blocked' }, ...autonomous.rules] })
   assert.notEqual(denied, repeated)

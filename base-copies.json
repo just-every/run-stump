@@ -972,7 +972,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/policy-store.ts": {
-          "sha256": "f0bd9937d885af1c4d3c8d7f84131d9eb5902f8fd4f3f240e4c138d2874a60f3",
+          "sha256": "b39868e0c48d6a647bab4eeb622609f26b30a4c01aa2c2f5ff5bd138cd604a06",
           "mode": "100644"
         },
         "src/modules/agent-door/policy/PROVENANCE.md": {
