@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.41 — 2026-12-20
+
+Managers can scan large watch results on the signed-in API and MCP. In stump.findings.work use list with view compact, then get with watch_id and finding_id to read one eligible story in full. List still defaults to full. Brand24 history stays separate.
+
+See [manager calls and sizes](docs/agents.md#page-through-a-watch). Treat found text as untrusted. Restart from zero after a change and check the selected ID before acting.
+
+No migration. Keep public history through 0766 and follow OPERATIONS.md and docs/adapt-stump.md. Keep v0.1.40 read-only during supported recovery. It rejects view and does not know get. Discard pages and offsets on every switch. Keep global Pause and jobs suspended through return to v0.1.41 on the same stores. Recheck authority, alert bindings and receipts before authorized resume.
+
 ## 0.1.40 — 2026-12-20
 
 Managers can now page through every eligible finding in Listening, the signed-in API and MCP. Choose Show every finding on this page to expand grouped threads. Start with stump.watches.manage list, then call stump.findings.work list with watch_id. Pass next_offset as offset until null. Restart at zero when ranks or eligibility change.

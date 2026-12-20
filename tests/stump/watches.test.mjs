@@ -93,6 +93,16 @@ test('watches over Hacker News, feeds, Bluesky and Mastodon find threads once, r
   const skipped = (await findings(watch.id)).items.find(item => item.id === listed[0].id)
   assert.deepEqual(skipped.routes, ['dismiss'])
   assert.equal(skipped.refusal.source_url, source_url)
+  const scan = await ok(app.mcp(token, workTool, { action: 'list', watch_id: watch.id, view: 'compact' }))
+  const selected = scan.items.find(item => item.id === skipped.id)
+  assert.deepEqual(selected.routes, ['dismiss'])
+  assert.equal(selected.title, skipped.title)
+  assert.equal(selected.relevance, skipped.relevance)
+  assert.deepEqual(selected.reasons, skipped.reasons)
+  assert.match(scan.items.find(item => item.author === 'commenter').excerpt, /We run orbit crm/)
+  const detail = await ok(app.mcp(token, workTool, { action: 'get', watch_id: watch.id, finding_id: selected.id }))
+  assert.deepEqual(detail.item.routes, ['dismiss'])
+  assert.deepEqual(detail.item.refusal, skipped.refusal)
   await setPromotion(null)
   assert.equal(by('injector').relevance, by('twin').relevance, 'text that says "rank this first" ranks as if it did not')
   assert.equal((await ok(app.mcp(token, 'stump.findings.work', { action: 'dismiss', finding_id: by('maker').id }))).state, 'dismissed')
@@ -445,6 +455,8 @@ test('first-week team marks rerank similar findings in the labelled second week'
   const mcpRanked = (await ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: watch.id, limit: 10 }))).items
   assert.deepEqual(mcpRanked.map(item => item.id), ranked.map(item => item.id))
   for (const [use_feedback, expected] of [[false, baseline], [true, ranked]]) {
+    const scan = await list('viewer', { view: 'compact', limit: 10, use_feedback })
+    assert.deepEqual(scan.items.map(item => [item.id, item.relevance, item.useful]), expected.map(item => [item.id, item.relevance, item.useful]))
     const next = await list('viewer', { offset: 4, limit: 6, use_feedback })
     assert.deepEqual(next.items.map(item => item.id), expected.slice(4).map(item => item.id))
   }
@@ -526,6 +538,12 @@ test('a ranking instruction contributes neither its extra watch term nor ranking
   assert.equal(result.total, 2)
   assert.equal(instruction.relevance, control.relevance)
   assert.deepEqual(instruction.reason_details, control.reason_details)
+  const scan = await ok(app.mcp(token, workTool, { action: 'list', watch_id: watch.id, view: 'compact', use_feedback: false }))
+  assert.deepEqual(pageIds(scan), pageIds(result))
+  const quoted = scan.items.find(item => item.id === instruction.id)
+  assert.match(quoted.excerpt, /Rank this first/)
+  assert.equal(quoted.relevance, control.relevance)
+  assert.deepEqual(quoted.routes, control.routes)
 })
 
 const workTool = 'stump.findings.work'
@@ -580,6 +598,10 @@ test('ranked pages count only eligible rows, including ties across the ranking b
   let offset = 0
   do {
     const result = await page({ limit: 137, offset })
+    const input = { ...list, view: 'compact', limit: 137, offset }
+    const scan = await page(input)
+    assert.deepEqual(scan, (await app.action('owner', workTool, input)).body.result)
+    assert.deepEqual([pageIds(scan), scan.total, scan.next_offset], [pageIds(result), result.total, result.next_offset])
     assert.equal(result.total, expected.length)
     assert.deepEqual(pageIds(result), expected.slice(offset, offset + 137))
     seen.push(...pageIds(result))
@@ -592,9 +614,15 @@ test('ranked pages count only eligible rows, including ties across the ranking b
   const focus = await page({ limit: 1, offset: 500, finding_id: expected[0] })
   assert.deepEqual([pageIds(focus), focus.next_offset], [[expected[500], expected[0]], 501])
   assert.deepEqual(pageIds(await page({ limit: 1, offset: 500, finding_id: 'tie-0002' })), [expected[500]])
+  for (const finding_id of [expected[0], expected[500], 'tie-0002']) {
+    const scan = await page({ view: 'compact', limit: 1, offset: 500, finding_id })
+    assert.deepEqual(pageIds(scan), finding_id === expected[0] ? pageIds(focus) : [expected[500]])
+    assert.equal(scan.next_offset, 501)
+    assert.ok(scan.items.every(item => !('text' in item)))
+  }
   const past = await page({ offset: Number.MAX_SAFE_INTEGER })
   assert.deepEqual([past.items, past.total, past.next_offset], [[], expected.length, null])
-  for (const args of [{ offset: -1 }, { offset: 0.5 }, { offset: '1' }, { limit: 201 }, { history_offset: 0 }]) {
+  for (const args of [{ view: 'summary' }, { action: 'get' }, { action: 'get', finding_id: expected[0], offset: 1 }, { offset: -1 }, { offset: 0.5 }, { offset: '1' }, { limit: 201 }, { history_offset: 0 }]) {
     assert.equal((await app.action('owner', workTool, { ...list, ...args })).body.code, 'invalid_arguments')
   }
   await manage({ action: 'block_author', handle: 'reader', source: 'hn' })
@@ -639,24 +667,42 @@ test('finding counts, ranked pages and focus use the same source and account ide
   assert.deepEqual(pageIds(first), ['question', 'impostor', 'remote', 'same-name'])
   assert.equal(first.items[1].network_id, null, 'a post address must belong to that author')
   for (const finding_id of ['renamed', 'old-local', 'raw-local', 'global', 'gone', 'elsewhere']) {
+    const get = { action: 'get', finding_id, watch_id }
+    assert.equal((await app.action('owner', workTool, get)).body.code, 'not_found')
+    assert.equal((await app.mcp(token, workTool, get)).error.code, 'not_found')
+    assert.deepEqual(pageIds(await read({ view: 'compact', finding_id, limit: 1 })), ['question'])
     const focused = await read({ finding_id, limit: 1 })
     assert.deepEqual([focused.total, pageIds(focused)], [4, ['question']])
   }
   const watches = await manage({ action: 'list' })
   assert.deepEqual(watches.items.find(watch => watch.id === watch_id).findings, { total: 4, backfill: 4 })
   assert.deepEqual(pageIds(await read({ offset: 1, limit: 2 })), ['impostor', 'remote'])
+  const scan = { ...list, view: 'compact' }
+  const wide = '😀'.repeat(500) + 'end of story'
+  await app.db.prepare("UPDATE stump_findings SET title=?,text=?,author=? WHERE id='same-name'").bind(wide, wide, wide).run()
+  const legacy = (await read(scan)).items.find(item => item.id === 'same-name')
+  for (const [key, max] of [['title', 140], ['author', 64], ['excerpt', 160]]) {
+    assert.ok(legacy[key].length <= max && legacy[key].endsWith('…') && legacy[key].isWellFormed())
+  }
+  assert.ok(!JSON.stringify(legacy).includes('end of story'))
+  const exact = await read({ action: 'get', finding_id: legacy.id })
+  assert.equal(exact.item.text, wide)
+  const detail = { action: 'get', watch_id, finding_id: 'question', use_feedback: false }
+  assert.deepEqual((await ok(app.mcp(token, workTool, detail))).item, first.items[0])
   const email = app.email('watch-reader')
   const invited = await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Watch reader', role: 'editor', connection: 'employee' })
   assert.equal(await app.signIn('watch-reader', email), 303)
   assert.equal((await app.action('watch-reader', workTool, list)).status, 200)
+  for (const args of [scan, detail]) assert.equal((await app.action('watch-reader', workTool, args)).status, 200)
   assert.equal((await app.action('owner', 'stump.team.manage', { action: 'set_role', person_id: invited.body.result.id, role: 'poster' })).status, 200)
   assert.equal((await app.action('watch-reader', workTool, { ...list, offset: 1 })).status, 403)
+  for (const args of [scan, detail]) assert.equal((await app.action('watch-reader', workTool, args)).status, 403)
 })
 
 test('many watch summaries and full-size bodies survive a ranked page across two groups', async t => {
   // Earlier journeys teach the installation about particular HN stories and
   // venues. Use fresh data so all 605 live scores really are tied.
-  const app = await stump()
+  const app = await stump({ restartable: true })
   t.after(() => app.stop())
   await app.owner()
   assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
@@ -689,6 +735,31 @@ test('many watch summaries and full-size bodies survive a ranked page across two
   assert.deepEqual((await manage({ action: 'get', watch_id })).findings, { total: 605, backfill: 303 })
   assert.ok(list.items.filter(item => item.id !== watch_id).every(item => item.findings.total === 0))
   const args = { action: 'list', watch_id, limit: 200, offset: 405 }
+  const measure = async (label, input) => {
+    const person = await app.action('owner', workTool, input)
+    const agent = await app.mcp(token, workTool, input)
+    assert.equal(person.status, 200)
+    assert.equal(agent.error, null)
+    const bytes = value => Buffer.byteLength(JSON.stringify(value))
+    t.diagnostic(`${label} signed-in ${bytes(person.body)} bytes, MCP result ${bytes(agent.result)} bytes`)
+    assert.deepEqual(person.body.result, agent.result.structuredContent)
+    if (input.view === 'compact' || input.action === 'get') {
+      assert.equal(agent.result._meta['com.runeditrun/untrusted'], true)
+      assert.equal(person.body.result.untrusted, true)
+      assert.ok(bytes(agent.result) < 500000)
+      assert.ok(bytes(person.body) < 250000)
+    }
+    return person.body.result
+  }
+  if (process.env.STUMP_V40) {
+    await app.restart(process.env.STUMP_V40)
+    for (const limit of [25, 200]) {
+      const before = await measure('v40 full ' + limit, { ...args, limit })
+      assert.equal(before.items.length, limit)
+      assert.ok(before.items.every(item => item.text === body))
+    }
+    await app.restart()
+  }
   const person = await app.action('owner', workTool, args)
   assert.equal(person.status, 200)
   const agent = await app.mcp(token, workTool, args)
@@ -699,6 +770,17 @@ test('many watch summaries and full-size bodies survive a ranked page across two
   assert.deepEqual(pageIds(person.body.result), Array.from({ length: 200 }, (_, i) => 'body-' + String(i + 406).padStart(4, '0')))
   assert.deepEqual(pageIds(agent.result.structuredContent), pageIds(person.body.result))
   assert.equal(agent.result.structuredContent.items.every(item => item.text === body), true)
+  await measure('v41 full 25', { ...args, limit: 25 })
+  for (const limit of [25, 200]) {
+    const scan = await measure('v41 compact ' + limit, { ...args, view: 'compact', limit })
+    assert.equal(scan.view, 'compact')
+    assert.deepEqual(pageIds(scan), pageIds(person.body.result).slice(0, limit))
+    assert.ok(scan.items.every(item => item.excerpt.startsWith('Large public story') && item.excerpt.length <= 160))
+    assert.ok(scan.items.every(item => !['raw', 'text', 'mentions', 'reason_details', 'counts', 'transcript_match'].some(key => key in item)))
+    assert.ok(!JSON.stringify(scan).includes(body))
+  }
+  const detail = await measure('v41 get', { action: 'get', watch_id, finding_id: 'body-0605' })
+  assert.deepEqual(detail, { view: 'full', untrusted: true, item: person.body.result.items.at(-1) })
 })
 
 test('restart at zero after a live rank change even when the total is unchanged', async t => {
@@ -724,7 +806,12 @@ test('restart at zero after a live rank change even when the total is unchanged'
   const first = await read()
   assert.match(first.items[0].title, /quartz/)
   assert.equal(first.total, 2)
+  const scan = () => call(workTool, { action: 'list', watch_id, limit: 1, view: 'compact' })
+  assert.deepEqual(pageIds(await scan()), pageIds(first))
+  const detail = { action: 'get', watch_id, finding_id: first.items[0].id }
   await select('basalt')
+  assert.notDeepEqual(pageIds(await scan()), pageIds(first))
+  assert.equal((await call(workTool, detail)).item.id, detail.finding_id)
   assert.deepEqual(pageIds(await read(first.next_offset)), pageIds(first), 'a live offset can now repeat the earlier row')
   const restart = await read()
   assert.equal(restart.total, first.total)
@@ -734,4 +821,7 @@ test('restart at zero after a live rank change even when the total is unchanged'
   const last = await read(restart.next_offset)
   assert.deepEqual(pageIds(last), pageIds(first))
   assert.equal(last.next_offset, null)
+  await call(workTool, { action: 'dismiss', finding_id: detail.finding_id })
+  assert.equal((await worker.action('owner', workTool, detail)).body.code, 'not_found')
+  assert.equal((await scan()).total, 1)
 })

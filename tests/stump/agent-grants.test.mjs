@@ -394,6 +394,14 @@ test('a finding page carries no authority through Pause, withdrawal or Business 
   const definition = (await app.mcp(reader)).result.tools.find(entry => entry.name === tool)
   assert.equal(definition.inputSchema.properties.offset.type, 'integer')
   assert.match(definition.description, /next_offset/)
+  assert.deepEqual(definition.inputSchema.properties.view.enum, ['full', 'compact'])
+  assert.ok(definition.inputSchema.properties.action.enum.includes('get'))
+  assert.match(definition.description, /compact/)
+  const scan = { ...first, view: 'compact' }
+  const detail = { action: 'get', watch_id, finding_id: page.items[0].id }
+  const selected = [scan, detail]
+  assert.equal((await app.mcp(reader, tool, scan)).result.structuredContent.view, 'compact')
+  assert.deepEqual((await app.mcp(reader, tool, detail)).result.structuredContent.item, page.items[0])
   assert.equal(page.next_offset, 1)
   const next = { ...first, offset: page.next_offset }
   await app.restart()
@@ -402,18 +410,32 @@ test('a finding page carries no authority through Pause, withdrawal or Business 
   await adopt(policy, { paused: true })
   assert.deepEqual(await names(app, reader), [])
   assert.equal((await app.mcp(reader, tool, next)).error.code, 'agents_paused')
+  for (const args of selected) assert.equal((await app.mcp(reader, tool, args)).error.code, 'agents_paused')
   await adopt(policy, { revoked: { agents: [], consents: [context.consent] } })
   assert.equal((await app.mcp(reader, tool, next)).status, 401)
+  for (const args of selected) assert.equal((await app.mcp(reader, tool, args)).status, 401)
   const fresh = await token('stump:findings', { consent: 'fresh-reader' })
   assert.equal((await app.mcp(fresh, tool, first)).result.structuredContent.total, 2)
   assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
   await app.restart()
   assert.equal((await app.mcp(fresh, tool, next)).status, 401)
+  for (const args of selected) assert.equal((await app.mcp(fresh, tool, args)).status, 401)
   assert.equal((await app.mcp(await token('stump:findings', { consent: 'another-reader' }), tool, next)).status, 401)
   const person = args => app.action('owner', tool, args)
   assert.equal((await app.action('owner', 'stump.calendar.pause', { action: 'pause', scope: 'all' })).status, 200)
   const snapshot = async () => (await app.db.prepare('SELECT * FROM stump_findings ORDER BY id').all()).results
   const retained = await snapshot()
+  if (process.env.STUMP_V40) {
+    await app.restart(process.env.STUMP_V40)
+    assert.equal((await person(scan)).body.code, 'invalid_arguments')
+    assert.equal((await person(detail)).body.code, 'unknown_action')
+    assert.deepEqual((await person(first)).body.result, page)
+    assert.deepEqual(await snapshot(), retained)
+    assert.deepEqual((await app.action('owner', 'stump.calendar.pause', { action: 'state' })).body.result.paused.map(row => row.scope), ['all'])
+    await app.restart()
+    assert.equal((await person(scan)).body.result.view, 'compact')
+    assert.deepEqual((await person(detail)).body.result.item, page.items[0])
+  }
   if (process.env.STUMP_V39) {
     await app.restart(process.env.STUMP_V39)
     assert.equal((await person(next)).body.code, 'invalid_arguments')
@@ -423,6 +445,7 @@ test('a finding page carries no authority through Pause, withdrawal or Business 
   }
   assert.deepEqual((await app.action('owner', 'stump.calendar.pause', { action: 'state' })).body.result.paused.map(row => row.scope), ['all'])
   assert.equal((await app.mcp(fresh, tool, next)).status, 401)
+  for (const args of selected) assert.equal((await app.mcp(fresh, tool, args)).status, 401)
   assert.deepEqual(await snapshot(), retained)
   assert.equal((await person(first)).body.result.next_offset, 1)
   assert.equal((await person(next)).body.result.items[0].id, 'second')

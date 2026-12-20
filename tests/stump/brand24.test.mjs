@@ -114,6 +114,10 @@ test('Brand24 Excel mentions arrive in Listening after review, stay in their ins
   assert.ok(items.every(item => item.source === 'brand24' && item.backfill))
   const mixed = await company.action('owner', 'stump.findings.work', { action: 'list', watch_id: watch.id, offset: 0, history_offset: 0 })
   assert.equal(mixed.body.code, 'invalid_arguments')
+  for (const query of [{ action: 'list', view: 'compact', history_offset: 0 }, { action: 'get', finding_id: items[0].id }]) {
+    const response = await company.action('owner', 'stump.findings.work', { watch_id: watch.id, ...query })
+    assert.equal(response.body.code, 'invalid_arguments')
+  }
   for (const offset of [0, 4, 8]) {
     const page = await act(company, 'stump.findings.work', { action: 'list', watch_id: watch.id, history_offset: offset, limit: 4 })
     assert.equal(page.total, 10)

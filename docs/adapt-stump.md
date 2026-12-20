@@ -212,6 +212,23 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse compact findings in v0.1.41
+
+Retain a separate build of v0.1.40 at `d7b0700eb688006d0f72f4cfd2c85f0d9234acb5`.
+Set `STUMP_V40` to its absolute directory containing `dist`. Build the candidate and run
+`node --test --test-concurrency=2 tests/stump/watches.test.mjs tests/stump/agent-grants.test.mjs tests/stump/brand24.test.mjs`.
+The local Worker tests compare [both doors](agents.md#page-through-a-watch) on the same synthetic stories.
+A separate test keeps global Pause and Business Stop in place, reads the retained rows
+on the parent, checks that it refuses the new calls, then returns to the candidate
+and checks the rows, Pause and denied access again.
+
+To undo the reader choice, omit `view` and use a small limit. For hosted recovery
+follow [OPERATIONS.md](../OPERATIONS.md#hosted-worker-recovery) and [RELEASE.json](../RELEASE.json).
+Keep v0.1.40 read-only during supported recovery. It rejects view and does not know get. Discard pages and offsets on every switch. Keep global Pause and jobs suspended through return to v0.1.41 on the same stores. Recheck authority, alert bindings and receipts before authorized resume.
+Keep writes, agents, decisions, polling and replay stopped. Preserve bindings, keys,
+grants, withdrawals, enforcement, queues, histories, ledgers and public migrations through 0766.
+Never replay an effect to test recovery.
+
 ## Rehearse watch reads in v0.1.40
 
 Build v0.1.39 at `08f86cf5326da05115e2025b92d60efe14cf7d6d` separately.

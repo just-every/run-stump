@@ -46,7 +46,7 @@ export function excerptsOf(text: string, terms: CompiledTerms): string[] {
  * A dismissed finding and a finding by an author on the company's block list are not listed.
  */
 export async function rankedFindings(db: D1Database, watch: WatchRow, now: number, limit: number, personId: string,
-  { offset = 0, historyOffset, focus, useFeedback = true }: { offset?: number; historyOffset?: number; focus?: string; useFeedback?: boolean } = {}) {
+  { offset = 0, historyOffset, focus, compact = false, useFeedback = true }: { compact?: boolean; offset?: number; historyOffset?: number; focus?: string; useFeedback?: boolean } = {}) {
   const blocked = blockRefs(await blockedAuthors(db))
   const scope = historyOffset === undefined ? FINDINGS : `${FINDINGS} AND source='brand24'`
   // Always re-score complete groups, independent of page size. A page can
@@ -65,10 +65,35 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
   }
   if (!total || (!focus && (offset >= total || !ids.length))) return { items: [], total }
 
+  const items = await readPage(db, watch, now, personId, blocked, ids, {
+    within, limit, focus, useFeedback, compact, history: historyOffset !== undefined,
+  })
+  return { items, total }
+}
+
+// Like an out-of-window focus, score the selection on its own. No watch
+// count, neighbouring stories or position from a previous read is needed.
+export async function findingDetail(db: D1Database, watch: WatchRow, now: number, personId: string, id: string, useFeedback: boolean) {
+  const blocked = blockRefs(await blockedAuthors(db))
+  const items = await readPage(db, watch, now, personId, blocked, [id], { within: 0, limit: 1, useFeedback })
+  return items[0]
+}
+
+// Bound even a single grapheme made of thousands of combining characters.
+function preview(value: string, limit: number) {
+  const cut = value.length <= limit ? value : value.slice(0, limit - 1) + '…'
+  // A term window or the length cap can cut through a surrogate pair.
+  return cut.replace(/[\uD800-\uDFFF]/gu, '')
+}
+
+async function readPage(db: D1Database, watch: WatchRow, now: number, personId: string, blocked: ReturnType<typeof blockRefs>, ids: string[],
+  { within, limit, focus, useFeedback, history, compact }: {
+    within: number; limit: number; focus?: string; useFeedback: boolean; history?: boolean; compact?: boolean
+  }) {
   // Drive the join from the short ID list. With watch_id and id IN (...),
   // SQLite can choose to walk the whole watch again for every body batch.
   const selected = `FROM json_each(?) ids CROSS JOIN stump_findings f
-    WHERE f.id=ids.value AND watch_id=? AND state<>'dismissed'${historyOffset === undefined ? '' : " AND source='brand24'"}`
+    WHERE f.id=ids.value AND watch_id=? AND state<>'dismissed'${!history ? '' : " AND source='brand24'"}`
   const [products, venues, feedback] = await Promise.all([loadProducts(db), loadVenues(db), readFeedback(db, watch.id, personId, useFeedback)])
   const venueFit = await loadVenueFit(db, watch.product_ids, venues)
   const context = { ...rankContext(watch, products, now), venue_fit: venueFit, model: feedback.model }, terms = compileTerms(watch.terms)
@@ -127,20 +152,34 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
     const where = finding ? routesFor(findVenue, finding) : { routes: [], venue: null, refusal: null }
     const showHn = watch.sources.some(source => source.hn_story_id)
     const details = ranked?.reasons ?? []
-    items.push({
-      id: row.id, watch_id: row.watch_id, source: row.source, source_ref: finding?.source_ref ?? null, kind: finding?.kind ?? null, url: row.url, title: row.title ?? '', text, author: row.author ?? '', points: row.points,
-      ...(row.source === 'bluesky' ? { network_id: blueskyNetworkId(finding) } : {}),
+    const common = {
+      id: row.id, watch_id: row.watch_id, source: row.source, kind: finding?.kind ?? null,
       published_at: row.published_at === null ? null : new Date(row.published_at).toISOString(),
       relevance: ranked?.relevance ?? row.relevance ?? 0,
-      reasons: details.filter(reason => reason.points > 0 || reason.factor === 'marks').map(reason => reason.label),
-      reason_details: details.map(reason => ({ factor: reason.factor, label: reason.label, points: reason.points, max: reason.max })),
       useful: feedback.own.get(row.id) ?? null,
       answerable: ranked?.answerable_question ?? false,
-      // A passing mention: its terms are only deep in a thread about something else.
       passing: ranked?.passing ?? false,
-      excerpts: excerptsOf(text, terms),
-      routes: showHn ? ['dismiss'] : where.routes, venue: showHn ? null : where.venue, refusal: where.refusal,
+      routes: showHn ? ['dismiss'] : where.routes,
       backfill: row.backfill === 1,
+    }
+    const excerpts = excerptsOf(text, terms)
+    if (compact) {
+      // Allowlist the scan fields. Never truncate a link into another URL.
+      const thread = finding?.thread_url ?? row.url
+      items.push({
+        ...common, title: preview(row.title ?? '', 140), author: preview(row.author ?? '', 64),
+        thread_url: thread.length <= 256 ? thread : null,
+        excerpt: preview(excerpts[0] ?? '', 160),
+        reasons: details.filter(reason => reason.points !== 0).map(reason => preview(reason.label, 96)),
+      })
+      continue
+    }
+    items.push({
+      ...common, source_ref: finding?.source_ref ?? null, url: row.url, title: row.title ?? '', text, author: row.author ?? '', points: row.points,
+      ...(row.source === 'bluesky' ? { network_id: blueskyNetworkId(finding) } : {}),
+      reasons: details.filter(reason => reason.points > 0 || reason.factor === 'marks').map(reason => reason.label),
+      reason_details: details.map(reason => ({ factor: reason.factor, label: reason.label, points: reason.points, max: reason.max })),
+      excerpts, venue: showHn ? null : where.venue, refusal: where.refusal,
       mentions: finding ? mentionsOf({ ...finding, text }, products) : [],
       transcript_url: finding?.transcript_url ?? null, transcript_match: finding?.transcript_match ?? null, thread_url: finding?.thread_url ?? null,
       category: finding?.category ?? null,
@@ -148,5 +187,5 @@ export async function rankedFindings(db: D1Database, watch: WatchRow, now: numbe
       found_at: new Date(row.created_at).toISOString(),
     })
   }
-  return { items, total }
+  return items
 }
