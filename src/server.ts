@@ -11,7 +11,7 @@ import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { authResponse, businessSettings, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
-import { AGENT_PATHS, agentsPageRedirect, stumpAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
+import { AGENT_PATHS, MCP_BODY_BYTES, agentsPageRedirect, stumpAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
 import { consentCallback } from './stump/accounts/callback.ts'
 import { appDocumentGate } from './stump/http/app-gate.ts'
 import { importDoorResponse } from './stump/imports/door.ts'
@@ -43,7 +43,7 @@ function noTransform(response: Response): Response {
 }
 
 // The agent door's own pages and policy routes (approvals, Pause, the policy) take
-// bodies of a few fields; each is read to at most the MCP door's 1 MiB before the
+// bodies of a few fields; each is read to at most 1 MiB before the
 // door sees it. POST /mcp keeps the door's own capped read.
 const AGENT_BODY_BYTES = 1024 * 1024
 async function agentDoorRequest(request: Request, path: string): Promise<Request | Response> {
@@ -90,7 +90,7 @@ const worker: ExportedHandler<Bindings> = {
       if (agent) {
         const mcp = path === '/mcp'
         // Let a just-over-limit upload finish within a bounded discard so its 413 reaches the client.
-        const discardLimit = mcp && agent.status === 413 ? AGENT_BODY_BYTES + 64 * 1024 : undefined
+        const discardLimit = mcp && agent.status === 413 ? MCP_BODY_BYTES + 64 * 1024 : undefined
         return rejectedResponse(bounded, mcp ? await withProtocolHint(agent) : agent, discardLimit)
       }
     }

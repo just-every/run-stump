@@ -5,6 +5,7 @@ import { operatorAuth, runtimeBindings } from '../../auth.server'
 import { doorTool } from '../actions/runner.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { refuse } from '../actions/refusals.ts'
+import { imageFile } from '../drafting/media.ts'
 import { stumpAnswers } from './answers.ts'
 import type { StumpEnv } from '../env.ts'
 import { readPerson, resolvePerson } from '../people/store.ts'
@@ -62,11 +63,15 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
 /** What a company's agent reads first: what Stump is for, the routine work it does here, where that work waits, and the guide. */
 const INSTRUCTIONS = `the company's earned channels: its posts, the places worth showing up in, and the replies that come back. Start from a connected changelog or a sourced opportunity. Check the exact venue, account and act, draft with stump.drafts.write and check it with stump.drafts.check. Use stump.items.schedule to deliver an eligible post under the company's policy and Pause. Read back the result, check the inbox and answer relevant replies when permitted. For an uncertain send, reconcile existing delivery evidence first. If the venue or provider reserves a permitted step for a person, give the named person that step and its source, then verify and continue. Where the author must write their own words, prepare facts only. Skip forbidden promotion. Guide: ${docsUrl('agents')}.`
 
+// Leave space for the JSON-RPC envelope, filename and alt text around an inline image.
+export const MCP_BODY_BYTES = imageFile.properties.base64.maxLength + 64 * 1024
+
 export function stumpAgentDoor(original: StumpEnv) {
   const env = runtimeBindings(original)
   return createAgentDoor({
     seed: 'stump', name: 'Stump', specialist: SPECIALIST, instructions: INSTRUCTIONS, origin: env.AUTH_ORIGIN, db: env.DB, trust: agentDoorTrust(env),
     capabilities: [...capabilities],
+    limits: { maxBodyBytes: MCP_BODY_BYTES },
     answers: stumpAnswers,
     tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
     people: stumpPeople(env),

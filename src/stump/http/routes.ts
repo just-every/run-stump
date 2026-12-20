@@ -18,7 +18,7 @@ const SMALL_BODY = 16 * 1024
 const longest = (value: unknown): number => !value || typeof value !== 'object' ? 0
   : Math.max(typeof (value as { maxLength?: unknown }).maxLength === 'number' ? (value as { maxLength: number }).maxLength : 0, ...Object.values(value).map(longest))
 const limits = new Map<StumpTool, number>()
-/** A tool's request body cap: 1 MiB, the MCP door's own, or a little over its longest argument (an image's base64) when that is larger. */
+/** A tool's request body cap: 1 MiB or a little over its longest argument (an image's base64) when that is larger. */
 function bodyLimit(tool: StumpTool): number {
   let limit = limits.get(tool)
   if (limit === undefined) limits.set(tool, limit = Math.max(MiB, longest(tool.actions) + 64 * 1024))
