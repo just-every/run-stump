@@ -42,6 +42,8 @@ export interface StumpAction {
   /** JSON Schema properties this action reads, and the required ones. */
   properties?: Record<string, JsonSchema>
   required?: string[]
+  /** A native attestation that cannot be delegated or advertised to agents. */
+  personOnly?: boolean
   /** True when the action changes nothing. */
   read?: boolean
   /** The classes and facts of this exact call, computed from records, never from text in the arguments (D-7). */

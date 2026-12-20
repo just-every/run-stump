@@ -1,5 +1,7 @@
 // Agent credentials a person issues for their own agent: the agent door's
 // localCredentials. The agent acts for that person with exactly their role.
+import type { Principal } from '../../modules/agent-door/index.ts'
+
 export const SPECIALIST = 'earned-channels-marketer'
 
 const hex = (bytes: ArrayBuffer) => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('')
@@ -32,12 +34,23 @@ export async function revokeCredential(db: D1Database, clientId: string, now = D
   return (revoked?.meta.changes ?? 0) > 0
 }
 
+const liveCredential = `FROM stump_agent_credentials c JOIN stump_people p ON p.id=c.person_id
+  WHERE c.revoked_at IS NULL AND p.status='active'`
+
+/** Stump credentials are all-or-nothing. Business scopes come from the signed bearer. */
+export async function currentScopes(db: D1Database, principal: Principal) {
+  if (principal.source === 'business') return principal.scopes
+  const live = await db.prepare(`SELECT 1 ${liveCredential} AND c.client_id=? AND c.person_id=?`)
+    .bind(principal.agent.id, principal.person.id).first()
+  return live ? principal.scopes : []
+}
+
 /** The door's localCredentials: a live Stump token names its person, agent and the tool scopes. */
 export async function authenticateCredential(db: D1Database, request: Request, scopes: string[]) {
   const token = TOKEN.exec(request.headers.get('authorization') ?? '')?.[1]
   if (!token) return null
-  const row = await db.prepare(`SELECT c.client_id,c.name,c.person_id FROM stump_agent_credentials c JOIN stump_people p ON p.id=c.person_id
-    WHERE c.token_hash=? AND c.revoked_at IS NULL AND p.status='active'`).bind(await tokenHash(token)).first<{ client_id: string; name: string; person_id: string }>()
+  const row = await db.prepare(`SELECT c.client_id,c.name,c.person_id ${liveCredential} AND c.token_hash=?`)
+    .bind(await tokenHash(token)).first<{ client_id: string; name: string; person_id: string }>()
   if (!row) return null
   return { sponsor: { id: row.person_id }, agent: { id: row.client_id, name: row.name, specialist: SPECIALIST }, clientId: row.client_id, scopes }
 }

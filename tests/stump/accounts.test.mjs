@@ -346,6 +346,15 @@ test('company account sign-off follows the ordered path for the exact draft revi
   assert.equal((await configure('reviewer', steps)).body.code, 'forbidden')
   assert.equal((await app.mcp(ownerAgent.token, 'stump.team.signoff', { action: 'set', account_id: account.id, steps })).error.code, 'self_escalation')
   ok(await configure('owner', steps))
+  const path = { action: 'get', account_id: account.id }
+  assert.deepEqual((await app.mcp(editorAgent.token, 'stump.team.signoff', path)).result.structuredContent, ok(await app.action('owner', 'stump.team.signoff', path)))
+  assert.equal((await app.mcp(writerAgent.token, 'stump.team.signoff', path)).error.code, 'forbidden')
+  const own = (await app.mcp(editorAgent.token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: account.id, text: 'Our book exchange returns in March.' })).result.structuredContent
+  const review = (await reviseAgent(editorAgent, { action: 'submit', item_id: own.id, revision: own.revision })).result.structuredContent
+  assert.equal(review.may_sign, false)
+  const self = { action: 'sign_off', item_id: own.id, revision: own.revision, review_id: review.review_id, step: 1 }
+  assert.equal((await reviseAgent(editorAgent, self)).error.code, 'self_escalation')
+  assert.deepEqual(ok(await revise('reviewer', self)).remaining, ['second-reviewer'])
 
   const make = async (who, account_id, text) => ok(await app.action(who, 'stump.drafts.write', { action: 'create', format: 'post', account_id, text }))
   const draft = await make('writer', account.id, 'The new reading room opens on Saturday.')

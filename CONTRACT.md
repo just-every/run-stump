@@ -693,7 +693,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 **Acceptance.** Through the import screen, against a Buffer fixture:
 1. A dry run reports what will arrive and writes nothing.
 2. Apply brings sent posts into the ledger with their results, and schedules into queue slots.
-3. Queued posts arrive paused, and only the person's confirmation releases them.
+3. Queued posts arrive paused. A person confirms removal from Buffer and can release them immediately or record that confirmation for an authorized agent to release under company policy.
 4. Running the import again changes nothing.
 5. Undo removes what it created.
 
@@ -2259,7 +2259,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 - **security:** connecting, refreshing or disconnecting network accounts; the company's network app keys; AI provider, assistant, supplier, search and media service keys; community bots; sibling-seed, HubSpot, Attio, Pipedrive, beehiiv, Kit, Ghost, Google Analytics, Canva, Google Drive and Dropbox connections; and webhook secrets, with the setting and provider.
 - **destructive:** deleting a published post at its network, clearing source copies, and erasing a person, with the item count.
 - **sensitive:** reading, sending or exporting personal data about people outside the team, or building on one person's writing: engagers sent to Orbit or another CRM, member profiles and timelines, journalist contact routes, voice guides built from a person's posts, the full export and erasure, with the data kind and the number of people.
-- **live:** changing queue slots or pacing that queued items follow, pausing or resuming publishing, changing notice routes, changing a short link's destination, and publishing a change to a live link-in-bio page, with the account or service affected.
+- **live:** releasing imported posts, cancelling the unsent part of a verified Bluesky thread, changing queue slots or pacing that queued items follow, pausing or resuming publishing, changing notice routes, changing a short link's destination, and publishing a change to a live link-in-bio page, with the account or service affected.
 
 | Tool | Does | Core clauses | Risk class | Today |
 | --- | --- | --- | --- | --- |
@@ -2289,7 +2289,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.items.amend` | Edit or delete a published post | STUMP-PUBLISH-010 | external (+ destructive) | planned |
 | `stump.articles.publish` | Publish an article and its canonical copies | STUMP-PUBLISH-012, STUMP-DRAFT-008 | external | planned |
 | `stump.drafts.write` | Draft items from a source, a prompt or a master item, and run AI edits, in a person's voice | STUMP-DRAFT-010, STUMP-DRAFT-001, STUMP-DRAFT-002, STUMP-DRAFT-006, STUMP-DRAFT-011, STUMP-DRAFT-007, STUMP-BRAND-002 | standard or external | planned |
-| `stump.drafts.revise` | Save revisions, comment, submit and sign off | STUMP-DRAFT-003, STUMP-TEAM-002 | standard | planned |
+| `stump.drafts.revise` | Save revisions, comment, submit, sign off and cancel a verified Bluesky remainder | STUMP-DRAFT-003, STUMP-TEAM-002 | standard (+ live for the remainder) | planned |
 | `stump.drafts.check` | Run claim, venue-fit, disclosure and duplicate checks | STUMP-BRAND-004, STUMP-DRAFT-005, STUMP-TRUTH-002, STUMP-TRUTH-004 | standard | planned |
 | `stump.drafts.preview` | Return how each network will show an item | STUMP-DRAFT-004 | standard | planned |
 | `stump.drafts.share` | Share, revoke and read preview links for outside reviewers | STUMP-DRAFT-014 | standard or external | available |

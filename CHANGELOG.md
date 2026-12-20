@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.1.35 — 2026-12-20
+
+In Settings → Import, the owner can record removal from Buffer and withdraw clearance before release. The signed-in action also accepts authorized editors. Authorized agents can release those exact posts under company policy or cancel the unsent remainder of a reconciled Bluesky thread. Posted parts and creative labels stay in history. Agents can page through drafts and inbox replies and cannot sign off their own revisions.
+
+MCP discovery follows current scopes and answered policy classes. Check that policy covers live actions for stump.drafts.revise. Expired or retired Business tokens cannot call. A separately authorized person can still approve eligible held work before its deadline under current policy. Reject unwanted holds explicitly.
+
+No new migration. Keep public migrations through 0766. Before upgrading or reversing, stop agent and approval traffic and scheduled jobs. As an editor, call stump.calendar.pause with action pause and scope all, then confirm all in state. Let in-flight work settle. Match Buffer removals, queue IDs, approvals, operation keys, ledger entries and network receipts including each thread URI, CID, text and parent. Use read-only evidence while paused. Pause blocks Bluesky resolution in Stump. Leave unresolved work stopped and defer reversal if any attempt is unaccounted for. Record the serving Worker and bindings and save a private backup and D1 bookmark.
+
+For supported recovery to v0.1.34 follow RELEASE.json and OPERATIONS.md. Preserve stores, bindings, keys, grants, withdrawals, revocations, retirement enforcement, queues, dated bodies, media, cursors, histories, approvals and all migration and audit ledgers. Keep agents, decisions and publishing stopped on the older Worker. It can advertise extra tools and lacks the new clearance and cancellation checks. Fix forward before resuming. Recheck authority, destinations, pending revisions and receipts. Never replay effects.
+
 ## 0.1.34 — 2026-12-20
 
 New drafts get a stable public utm_content label. In Ledger, compare the assigned label with the published one. Use stump.results.read with action campaign to follow confirmed links across redirect revisions. Count each shared label once across all pages. Leave ambiguous results unknown. To check recorded checkout net, use a separate Vane grant for the same site, time zone and site dates with an exclusive end.

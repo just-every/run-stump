@@ -8,6 +8,7 @@ import { SIGNOFF_PENDING } from '../signoff/store.ts'
 import { itemVenueIssue } from '../venues/delivery.ts'
 import { readVenue } from '../venues/model.ts'
 import { claimToSend, scheduledSender, type Stop } from './dispatch.ts'
+import { deliveryEvidence } from './evidence.ts'
 import { outgoing } from './outgoing.ts'
 import { publishers as registered } from './publishers.ts'
 import { agentRuleBroken } from './rules.ts'
@@ -83,7 +84,11 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
     else if (broken) outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: broken.reason, message: broken.message } }
     else {
       try {
-        outcome = await publisher.publish(await sendable(db, row, account), { db, env, account, prices: await xPrices(db), now: () => Date.now(), checkpoint, postingGuard })
+        const due = await sendable(db, row, account)
+        const expected = row.scheduled_by && JSON.parse(row.scheduled_by).import_evidence
+        if (expected && expected !== (await deliveryEvidence(db, env.AUTH_ORIGIN, account, due)).evidence) {
+          outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'approval_evidence_changed', message: 'The imported post or destination changed. Review it and schedule again.' } }
+        } else outcome = await publisher.publish(due, { db, env, account, prices: await xPrices(db), now: () => Date.now(), checkpoint, postingGuard })
       } catch (error) {
         // An exception after a request left may hide a post that went out: never retry it blindly (D-5).
         outcome = { state: 'uncertain', bluesky_attempt: attempt, error: { code: 'publisher_error', message: error instanceof Error ? error.message : 'The publisher failed.' } }

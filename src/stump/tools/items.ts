@@ -11,7 +11,7 @@ import { moveItem, pauseFor } from '../items/state.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
 import { canVerifyBluesky } from '../publish/bluesky.ts'
 import { sendable } from '../publish/tick.ts'
-import { approvalLine } from '../publish/evidence.ts'
+import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
@@ -55,8 +55,10 @@ async function masterRevision(args: Args, ctx: ActionContext) {
 async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const left = await remaining(ctx, row)
   const account = row.network === 'bluesky' && row.account_id ? await readAccount(ctx.db, row.account_id) : null
-  const evidence = account ? await approvalLine(row, account.id, await sendable(ctx.db, row, account)) : row.id
-  return { left, summary: { target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: [evidence], ...money(left.charge_micro) } }
+  const due = account && await sendable(ctx.db, row, account)
+  const delivery = account && due && await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
+  const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links] : [row.id]
+  return { left, summary: { target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: evidence, ...money(left.charge_micro) } }
 }
 
 const verifiable = (row: FullItemRow) => row.state === 'uncertain' || (row.state === 'posting' && row.network === 'bluesky'

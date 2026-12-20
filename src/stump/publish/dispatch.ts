@@ -1,3 +1,4 @@
+import type { ActionContext } from '../actions/types.ts'
 import { decide, scopeMatches } from '../../modules/agent-door/policy/decide.ts'
 import type { PolicyDocument, Rule } from '../../modules/agent-door/policy/document.ts'
 import type { ClassId } from '../../modules/agent-door/policy/catalogue.ts'
@@ -65,6 +66,32 @@ interface Snapshot {
 
 const reach = (known: boolean, followers: number | null) => known ? { measure: 1, counterparty: 'known' } : { measure: followers ?? 0, counterparty: 'public' }
 const paired = (env: StumpEnv) => [env.RER_OWNER_CLAIM_ISSUER, env.RER_OWNER_CLAIM_INSTALLATION_ID, env.RER_OWNER_CLAIM_APP_ORIGIN, env.RER_OWNER_CLAIM_PUBLIC_KEYS].some(Boolean)
+/** Keep the door's live authority through a queue edit, including a long
+ * batch. Policy decisions stay in the door. A concurrent change fences out
+ * the write and its history entry, just as it does at the send claim. */
+export async function queueGuard(ctx: ActionContext) {
+  const { agent, person } = ctx
+  if (!agent) return { sql: '1', values: [] }
+  const state = await ctx.db.prepare('SELECT local_revision,envelope FROM agent_door_state WHERE id=1')
+    .first<{ local_revision: number; envelope: string | null }>()
+  const business = paired(ctx.env)
+  const policy = business ? `envelope=? AND json_extract(envelope,'$.paused')=0 AND json_extract(envelope,'$.exp')*1000>?
+    AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.agents') WHERE value=?)
+    AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.consents') WHERE value=?)` : 'local_revision=?'
+  const authority = ctx.consent && business
+    ? { sql: 'EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)', values: [] }
+    : { sql: 'EXISTS(SELECT 1 FROM stump_agent_credentials WHERE client_id=? AND person_id=? AND revoked_at IS NULL)', values: [agent.id, person.id] }
+  return {
+    sql: `EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0 AND ${policy})
+      AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)
+      AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status='active' AND role=?) AND ${authority.sql}`,
+    get values() {
+      return [...(business ? [state?.envelope ?? null, ctx.now(), agent.id, ctx.consent ?? null] : [state?.local_revision ?? null]),
+        agent.id, person.id, person.id, person.role, ...authority.values]
+    },
+  }
+}
+
 /** An inbox reply to someone who engaged first: the door counts it as one known person, not the account's public (inbox/reply.ts replyClasses). */
 const KNOWN_REPLY = (item: string) => `EXISTS(SELECT 1 FROM stump_inbox_items x WHERE x.reply_item_id=${item}.id AND x.engaged_first=1)`
 const claimsToday = 'SELECT COUNT(*) AS n FROM stump_item_history WHERE to_state=\'posting\' AND at>=? AND at<?'
@@ -155,11 +182,13 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
  * decision above is made first and bound into the same write, and the claim records the
  * sending agent, so a second send racing this one counts it or decides again.
  */
-export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled' | 'partly_posted', sender: Sender, now: number, reason: string): Promise<Claim> {
+export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled' | 'partly_posted', sender: Sender, now: number, reason: string, prefix?: { count: number; accountRevision: number }): Promise<Claim> {
   const db = env.DB
   const base = `id=? AND state=? AND revision=? AND scheduled_at IS ? AND account_id IS ? AND ${NOT_PAUSED('stump_items')}
-    AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}`
-  const values = [row.id, from, row.revision, row.scheduled_at, row.account_id]
+    AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}${prefix ? `
+    AND (SELECT COUNT(*) FROM stump_item_parts WHERE item_id=stump_items.id)=?
+    AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=stump_items.account_id AND revision=? AND state='connected')` : ''}`
+  const values = [row.id, from, row.revision, row.scheduled_at, row.account_id, ...(prefix ? [prefix.count, prefix.accountRevision] : [])]
   const write = (gate: string, gateValues: unknown[]) => db.batch([
     db.prepare(`UPDATE stump_items SET state='posting',updated_at=? WHERE ${base}${gate}`).bind(now, ...values, ...gateValues),
     db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1')

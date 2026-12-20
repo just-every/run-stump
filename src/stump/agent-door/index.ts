@@ -10,7 +10,7 @@ import { stumpAnswers } from './answers.ts'
 import type { StumpEnv } from '../env.ts'
 import { readPerson, resolvePerson } from '../people/store.ts'
 import { stumpTools } from '../tools/index.ts'
-import { authenticateCredential, SPECIALIST } from './credentials.ts'
+import { authenticateCredential, currentScopes, SPECIALIST } from './credentials.ts'
 import { baseInvite } from '../people/invite.ts'
 import { seal, unseal } from '../accounts/seal.ts'
 import { docsUrl } from '../docs.ts'
@@ -61,7 +61,7 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
 }
 
 /** What a company's agent reads first: what Stump is for, the routine work it does here, where that work waits, and the guide. */
-const INSTRUCTIONS = `the company's earned channels: its posts, the places worth showing up in, and the replies that come back. Start from a connected changelog or a sourced opportunity. Check the exact venue, account and act, draft with stump.drafts.write and check it with stump.drafts.check. Use stump.items.schedule to deliver an eligible post under the company's policy and Pause. Read back the result, check the inbox and answer relevant replies when permitted. For an uncertain send, reconcile existing delivery evidence first. If the venue or provider reserves a permitted step for a person, give the named person that step and its source, then verify and continue. Where the author must write their own words, prepare facts only. Skip forbidden promotion. Guide: ${docsUrl('agents')}.`
+const INSTRUCTIONS = `the company's earned channels: its posts, the places worth showing up in, and the replies that come back. Check your scopes and sponsor role before using the catalog. Start from a connected changelog or a sourced opportunity. Check the exact venue, account and act, draft with stump.drafts.write and check it with stump.drafts.check. Use stump.items.schedule to deliver an eligible post under the company's policy and Pause. Read back the result, check the inbox and answer relevant replies when permitted. Use stump.calendar.plan release_import only with recorded Buffer clearance. For an uncertain send, reconcile existing delivery evidence first. Resume a verified partial Bluesky thread or cancel its remainder with stump.drafts.revise discard and after_post under company policy. If the venue or provider reserves a permitted step for a person, give the named person that step and its source, then verify and continue. Where the author must write their own words, prepare facts only. Skip forbidden promotion. Guide: ${docsUrl('agents')}.`
 
 // Leave space for the JSON-RPC envelope, filename and alt text around an inline image.
 export const MCP_BODY_BYTES = imageFile.properties.base64.maxLength + 64 * 1024
@@ -76,6 +76,7 @@ export function stumpAgentDoor(original: StumpEnv) {
     tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
     people: stumpPeople(env),
     localCredentials: request => authenticateCredential(env.DB, request, toolScopes()),
+    currentScopes: principal => currentScopes(env.DB, principal),
     // A key, password or webhook an agent's held call carries waits sealed under the installation key.
     sealing: { seal: (purpose, value) => seal(env, purpose, value), open: (purpose, sealed) => unseal(env, purpose, sealed) },
     notTools: [

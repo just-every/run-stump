@@ -1,0 +1,166 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+import { claimKeys } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
+import { accessToken, autonomousPolicy, policyEnvelope, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { signSettings, testDocument, testTrust } from '../../src/modules/business-settings/testing/index.mjs'
+import surface from '../../agent-surface.json' with { type: 'json' }
+import { stump } from './instance.mjs'
+
+const ideas = 'stump.ideas.manage', drafts = 'stump.drafts.revise'
+const list = { action: 'list' }
+
+async function paired(t) {
+  const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
+  const app = await stump({ restartable: true, signedOwner: { keys, installationId },
+    bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
+  t.after(() => app.stop())
+  await app.owner()
+  const settings = testDocument({ owner_id: 'business-owner' })
+  const sync = async document => app.json('business', '/api/rer/business-settings', { settings: await signSettings(document) })
+  assert.equal((await sync(settings)).status, 200)
+  const context = { origin: app.origin, signer: { ...keys, issuer: app.origin, installationId },
+    person: { sub: settings.owner_id, email: trust.email }, agentId: 'planning-agent',
+    consent: 'planning-consent', business: settings.business, surface }
+  let seq = 0
+  async function adopt(document, options = {}) {
+    const { policy } = await policyEnvelope(context, document, { revision: 1, seq: ++seq, ...options })
+    assert.equal((await app.json('business', '/api/rer/agent-policy', { policy })).status, 200)
+  }
+  const token = (scope, claims) => accessToken(context, { scope, ...claims })
+  return { app, context, token, adopt, sync, settings }
+}
+
+async function names(app, bearer) {
+  const { status, result } = await app.mcp(bearer)
+  assert.equal(status, 200)
+  assert.deepEqual([result.cacheScope, result.ttlMs], ['private', 0])
+  return result.tools.map(tool => tool.name).sort()
+}
+
+test('MCP discovery and calls follow each Business bearer, including narrower and withdrawn consent across restart', async t => {
+  const { app, context, token, adopt } = await paired(t)
+  const policy = autonomousPolicy()
+  await adopt(policy)
+  const both = await token('stump:ideas stump:drafts')
+  const planner = await token('stump:ideas'), writer = await token('stump:drafts')
+  const draftTools = surface.tools.filter(tool => tool.scope === 'stump:drafts').map(tool => tool.name).sort()
+  assert.deepEqual(await names(app, both), [...draftTools, ideas])
+  for (const [bearer, expected, allowed, denied, scope] of [
+    [planner, [ideas], ideas, drafts, 'stump:drafts'],
+    [writer, draftTools, drafts, ideas, 'stump:ideas'],
+  ]) {
+    assert.deepEqual(await names(app, bearer), expected)
+    assert.ok((await app.mcp(bearer, allowed, list)).result.structuredContent.items)
+    const { status, rpcError } = await app.mcp(bearer, denied, list)
+    assert.deepEqual([status, rpcError.data.code, rpcError.data.scope], [403, 'insufficient_scope', scope])
+  }
+  assert.deepEqual(await names(app, await token('')), [])
+
+  // Keep the same bearer. Unanswered policy classes hide even in-scope tools.
+  await adopt({ ...policy, rules: [{ id: 'read', class: 'standard', do: 'autonomous' }] }, { revision: 2 })
+  assert.deepEqual(await names(app, both), ['stump.drafts.check', 'stump.drafts.preview', ideas])
+  assert.equal((await app.mcp(both, drafts, list)).error.code, 'policy_unset')
+  await adopt(policy, { revision: 3, paused: true })
+  assert.deepEqual(await names(app, planner), [])
+  assert.equal((await app.mcp(planner, ideas, list)).error.code, 'agents_paused')
+  await adopt(policy, { revision: 3, revoked: { agents: [], consents: [context.consent] } })
+  await app.restart()
+  for (const [bearer, tool] of [[both, ideas], [planner, ideas], [writer, drafts]]) {
+    assert.equal((await app.mcp(bearer)).status, 401)
+    assert.equal((await app.mcp(bearer, tool, list)).status, 401)
+  }
+  assert.equal((await app.mcp(writer, ideas, list)).status, 403)
+  const fresh = await token('stump:ideas', { consent: 'fresh-consent' })
+  assert.deepEqual(await names(app, fresh), [ideas])
+  assert.ok((await app.mcp(fresh, ideas, list)).result.structuredContent.items)
+})
+
+const ask = { ...autonomousPolicy(), rules: [{ id: 'ask', class: '*', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }] }
+
+async function hold(app, bearer, title) {
+  const { result, error } = await app.mcp(bearer, ideas, { action: 'create', title, person_confirmed: true })
+  const approval = result?.structuredContent?.approval ?? result?._meta?.['com.runeditrun/approval']
+  assert.ok(approval?.id, error?.code)
+  const path = '/agents/api/approvals/' + approval.id
+  const { state, revision, summary_sha256 } = (await app.json('owner', path)).body.approval
+  assert.equal(state, 'pending')
+  const choice = { revision, summary_sha256 }
+  const attempt = await app.request('agent', path + '/approve', { method: 'POST', headers: { authorization: 'Bearer ' + bearer }, body: JSON.stringify(choice) })
+  assert.equal(attempt.status, 403)
+  assert.equal((await attempt.json()).code, 'person_session_required')
+  return () => app.json('owner', path + '/approve', choice)
+}
+
+const titles = async app => (await app.action('owner', ideas, list)).body.result.items.map(item => item.title).sort()
+
+test('a held idea can outlive its Business token, but consent withdrawal and Business Stop prevent execution', async t => {
+  const { app, context, token, adopt, sync, settings } = await paired(t)
+  await adopt(ask)
+  const scope = 'stump:ideas'
+  // Present a 900-second bearer near the end of its life, using the real Worker clock.
+  const exp = Math.floor(Date.now() / 1000) + 6
+  const ending = await token(scope, { iat: exp - 900, exp })
+  const afterExpiry = await hold(app, ending, 'After expiry')
+  const iat = Math.floor(Date.now() / 1000), jti = crypto.randomUUID()
+  const retired = await token('stump:ideas stump:drafts', { jti, iat, exp: iat + 900 })
+  const afterRetirement = await hold(app, retired, 'After retirement')
+  const { privateKey, kid, installationId } = context.signer
+  const revocation = await signJws(privateKey, kid, 'rer-agent-access-revocation+jwt', {
+    iss: app.origin, aud: app.origin, installation_id: installationId, business: context.business,
+    token_id: jti, token_exp: iat + 900, iat, exp: iat + 300,
+  })
+  assert.equal((await app.json('business', '/api/rer/agent-access/revoke', { revocation })).status, 200)
+  assert.equal((await app.mcp(retired)).status, 401)
+  assert.equal((await app.mcp(retired, ideas, list)).status, 401)
+  const narrower = await token('stump:drafts')
+  assert.ok(!(await names(app, narrower)).includes(ideas))
+  assert.equal((await app.mcp(narrower, ideas, list)).status, 403)
+  assert.deepEqual(await titles(app), [])
+  assert.equal((await afterRetirement()).body.approval.state, 'executed')
+  await wait(Math.max(0, exp * 1000 - Date.now() + 100))
+  assert.equal((await app.mcp(ending)).status, 401)
+  assert.equal((await app.mcp(ending, ideas, list)).status, 401)
+  assert.equal((await afterExpiry()).body.approval.state, 'executed')
+
+  const live = await token(scope)
+  const afterWithdrawal = await hold(app, live, 'Withdrawn')
+  await adopt(ask, { revoked: { agents: [], consents: [context.consent] } })
+  assert.equal((await app.mcp(live)).status, 401)
+  const expired = await afterWithdrawal()
+  assert.deepEqual([expired.status, expired.body.code], [409, 'approval_expired'])
+
+  const fresh = await token(scope, { consent: 'new-consent' })
+  const afterStop = await hold(app, fresh, 'Stopped')
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+  await app.restart()
+  assert.equal((await app.mcp(fresh)).status, 401)
+  assert.equal((await app.mcp(await token(scope, { consent: 'another-consent' }), ideas, list)).status, 401)
+  const stopped = (await afterStop()).body.approval
+  assert.deepEqual([stopped.state, stopped.code], ['refused', 'sponsor_unavailable'])
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 3 }))).status, 404)
+  assert.deepEqual(await titles(app), ['After expiry', 'After retirement'])
+})
+
+test('local revocation ends a held call and a fresh credential needs its own decision', async t => {
+  const app = await stump({ restartable: true })
+  t.after(() => app.stop())
+  await app.owner()
+  const issue = async () => (await app.json('owner', '/app/api/agent-credentials', { name: 'Planner' })).body
+  const local = await issue()
+  assert.deepEqual(await names(app, local.token), [])
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: ask }, 'PUT')).status, 200)
+  assert.ok((await names(app, local.token)).includes(ideas))
+  const approve = await hold(app, local.token, 'Original')
+  assert.equal((await app.json('owner', '/app/api/agent-credentials/' + local.client_id + '/revoke', {})).body.revoked, true)
+  await app.restart()
+  assert.equal((await app.mcp(local.token)).status, 401)
+  assert.equal((await app.mcp(local.token, ideas, list)).status, 401)
+  const refused = (await approve()).body.approval
+  assert.deepEqual([refused.state, refused.code], ['refused', 'sponsor_unavailable'])
+  const next = await issue()
+  const decide = await hold(app, next.token, 'Replacement')
+  assert.deepEqual(await titles(app), [])
+  assert.equal((await decide()).body.approval.state, 'executed')
+  assert.deepEqual(await titles(app), ['Replacement'])
+})

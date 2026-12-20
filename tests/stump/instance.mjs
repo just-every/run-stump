@@ -30,8 +30,8 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   const server = join(checkout, 'dist/server')
   const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
     MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
-  const keys = signedOwner ? await claimKeys() : null
-  const installationId = randomUUID()
+  const keys = signedOwner ? signedOwner.keys ?? await claimKeys() : null
+  const installationId = signedOwner?.installationId ?? randomUUID()
   if (keys) Object.assign(workerBindings, {
     RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
     RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
@@ -105,7 +105,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
       'mcp-protocol-version': '2026-07-28', 'mcp-method': name ? 'tools/call' : 'tools/list', ...(name ? { 'mcp-name': name } : {}), ...clockHeader() },
       body: JSON.stringify({ jsonrpc: '2.0', id: randomUUID(), method: name ? 'tools/call' : 'tools/list', params: { ...(name ? { name, arguments: { idempotency_key: randomUUID(), ...args } } : {}), _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }) })
     const body = await response.json().catch(() => null)
-    return { status: response.status, result: body?.result, error: body?.result?._meta?.['com.runeditrun/error'] ?? null }
+    return { status: response.status, result: body?.result, rpcError: body?.error, error: body?.result?._meta?.['com.runeditrun/error'] ?? null }
   }
   async function claimOwner() {
     if (!keys) return request('owner', '/auth/bootstrap', { method: 'POST', body: JSON.stringify({ token: setupToken, displayName: 'Synthetic Owner' }) })

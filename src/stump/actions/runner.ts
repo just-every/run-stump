@@ -21,11 +21,12 @@ function actionWords(name: string, action: StumpAction): string {
  * resolveAction reads every call the schema refuses before anything answers it.
  */
 export function toolSchema(tool: StumpTool): JsonSchemaObject {
-  const names = Object.keys(tool.actions)
+  const names = Object.keys(tool.actions).filter(name => !tool.actions[name]!.personOnly)
   const properties: Record<string, JsonSchema> = {
     action: { ...ACTION, enum: names, description: `What to do: ${names.map(name => actionWords(name, tool.actions[name]!)).join('. ')}.` },
   }
-  for (const [name, action] of Object.entries(tool.actions)) {
+  for (const name of names) {
+    const action = tool.actions[name]!
     for (const [key, schema] of Object.entries(action.properties ?? {})) {
       if (key === 'action' || (DOOR_KEYS as readonly string[]).includes(key)) throw new TypeError(`${tool.name}.${name} declares reserved argument ${key}`)
       if (Object.hasOwn(properties, key) && canonical(properties[key]) !== canonical(schema)) throw new TypeError(`${tool.name} declares ${key} two ways`)
@@ -74,11 +75,12 @@ export async function resolveAction(tool: StumpTool, args: Args, ctx: ActionCont
   if (!action) {
     const rule = tool.refused?.[name] ?? (Object.hasOwn(BANNED_ACTS, name) ? BANNED_ACTS[name] : undefined)
     if (rule) await refuseAct(ctx, tool.name, name, rule, { action: name })
-    refuse('unknown_action', { action: name, actions: Object.keys(tool.actions) })
+    refuse('unknown_action', { action: name, actions: Object.keys(tool.actions).filter(key => !ctx.agent || !tool.actions[key]!.personOnly) })
   }
   // An argument the action does not take that names a banned act (`auto_reply`, `like`, ...) is that act asked for by name.
   const banned = Object.keys(args).find(key => !Object.hasOwn(action.properties ?? {}, key) && Object.hasOwn(BANNED_ACTS, key))
   if (banned) await refuseAct(ctx, tool.name, name, BANNED_ACTS[banned]!, { action: name, field: banned })
+  if (action.personOnly && ctx.agent) refuse('person_only', { action: name })
   if (action.refuses) await action.refuses(args, ctx)
   const allowed = action.roles.includes(ctx.person.role)
   if (action.authority) {

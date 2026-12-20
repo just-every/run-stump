@@ -6,7 +6,7 @@ import { stump } from './instance.mjs'
 const reference = ({ uri, cid }) => ({ uri, cid })
 const pixel = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+l9yQAAAAASUVORK5CYII='
 
-async function campaignThread(t, { interrupt, lostPart = 3 } = {}) {
+async function campaignThread(t, { interrupt, beforeFinal, lostPart = 3 } = {}) {
   const network = testNetwork()
   const uploads = [], writes = [], reads = []
   const blobs = []
@@ -20,6 +20,7 @@ async function campaignThread(t, { interrupt, lostPart = 3 } = {}) {
     }
     if (url.pathname.endsWith('createRecord')) {
       writes.push(await request.clone().json())
+      if (writes.length === 4 && beforeFinal) await beforeFinal()
       if (writes.length === lostPart) {
         network.faults.create = 'lose_ack'
         network.faults.read = 'missing'
@@ -152,6 +153,8 @@ test('verify an uncertain Bluesky thread after restart and approve only its rema
   assert.equal((await act('inbox.read', poll)).added, 0)
   const inbox = await act('inbox.read', { action: 'list', account_id, network_id: reader.uri })
   assert.deepEqual([inbox.total, inbox.items[0].company_post.ledger_id, inbox.items[0].thread.network_id], [1, entry.id, third.uri])
+  const end = await act('inbox.read', { action: 'list', account_id, offset: 1 })
+  assert.deepEqual([end.total, end.items], [1, []])
   const results = await act('results.read', { action: 'campaign', account_id, campaign })
   assert.deepEqual([results.coverage.entries, results.coverage.tags, results.items[0].utm_content], [1, 1, utm_content])
   assert.equal(writes.length, 4)
@@ -178,7 +181,7 @@ test('verify an uncertain Bluesky thread after restart and approve only its rema
     resultReads: network.log.filter(call => call.path.endsWith('getPosts')).length }))
 })
 
-test('a Worker lost during the PDS read leaves a verifiable prefix that a person can cancel before resume approval', async t => {
+test('a Worker lost during the PDS read leaves a verifiable prefix that an authorized agent can cancel before resume approval', async t => {
   const landed = Promise.withResolvers(), release = Promise.withResolvers()
   const { app, act, call, ask, decide, network, uploads, writes, account_id, item_id, target } = await campaignThread(t, { interrupt() {
     landed.resolve()
@@ -201,15 +204,76 @@ test('a Worker lost during the PDS read leaves a verifiable prefix that a person
   assert.equal(verified.item.state, 'partly_posted')
   const resume = { ...target, action: 'resume' }
   const pending = await ask(resume)
-  const discard = { ...target, action: 'discard', reason: 'Stop after part three.' }
-  assert.equal((await call('drafts.revise', discard)).error?.code, 'person_only')
-  const cancelled = await app.action('owner', 'stump.drafts.revise', discard)
-  assert.equal(cancelled.body.result.state, 'cancelled')
-  assert.deepEqual(cancelled.body.result.posted_parts.map(p => p.network_id), [...network.records.keys()])
+  const discard = { ...target, action: 'discard', reason: 'Stop after part three.', after_post: verified.item.posted_parts.at(-1).network_id }
+  assert.equal((await call('drafts.revise', { ...discard, after_post: verified.item.posted_parts[1].network_id })).error?.code, 'revision_conflict')
+  const cancelled = await act('drafts.revise', { ...discard, idempotency_key: 'cancel-rest' })
+  assert.equal(cancelled.state, 'cancelled')
+  assert.deepEqual(cancelled.posted_parts.map(p => p.network_id), [...network.records.keys()])
+  assert.deepEqual(cancelled.posted_parts, verified.item.posted_parts)
+  assert.equal(cancelled.utm_content, verified.item.utm_content)
+  assert.ok(cancelled.history.some(h => h.agent_id && h.from === 'partly_posted' && h.to === 'cancelled'))
+  await app.restart()
+  assert.deepEqual(await act('drafts.revise', { action: 'get', item_id }), cancelled)
   assert.equal((await decide(pending)).code, 'approval_evidence_changed')
   assert.equal((await call('items.schedule', resume)).error?.code, 'not_resumable')
   await app.scheduled(due + 60_000)
   assert.deepEqual([writes.length, uploads.length, network.records.size], [3, 1, 3])
+})
+
+test('a live policy can reject or approve cancellation of the exact verified remainder', async t => {
+  const { app, act, call, ask, decide, network, writes, account_id, item_id, target } = await campaignThread(t, { lostPart: 2 })
+  const publish = { ...target, action: 'publish', account_id, idempotency_key: 'begin' }
+  assert.equal((await decide(await ask(publish))).state, 'executed')
+  network.faults.read = null
+  const { item } = await act('items.schedule', { ...target, action: 'resolve', decision: 'posted' })
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true },
+    rules: [{ id: 'standard', class: '*', do: 'autonomous' }, { id: 'queue', class: 'live', do: 'approval', approver: ['role:owner'], wait: 'P1D' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const discard = { ...target, action: 'discard' }
+  assert.equal((await call('drafts.revise', discard)).error.code, 'invalid_arguments')
+  const exact = { ...discard, after_post: item.posted_parts.at(-1).network_id, idempotency_key: 'review-cancel' }
+  assert.equal((await decide(await ask({ ...exact, idempotency_key: 'reject-cancel' }, 'drafts.revise'), 'reject')).state, 'rejected')
+  const path = await ask(exact, 'drafts.revise')
+  assert.equal((await act('drafts.revise', { action: 'get', item_id })).state, 'partly_posted')
+  const { summary } = (await app.json('owner', path)).body.approval
+  assert.ok(summary.target.name.includes(exact.after_post))
+  assert.deepEqual(summary.items, item.parts.slice(2))
+  assert.equal((await decide(path)).state, 'executed')
+  const cancelled = await act('drafts.revise', exact)
+  assert.deepEqual([cancelled.state, cancelled.posted_parts, writes.length], ['cancelled', item.posted_parts, 2])
+})
+
+test('a resume already writing to Bluesky wins against cancellation, including a held decision', async t => {
+  const entered = Promise.withResolvers(), release = Promise.withResolvers()
+  const { app, act, call, ask, decide, network, writes, account_id, item_id, target } = await campaignThread(t, {
+    beforeFinal() { entered.resolve(); return release.promise },
+  })
+  const publish = { ...target, action: 'publish', account_id, idempotency_key: 'start' }
+  assert.equal((await decide(await ask(publish))).state, 'executed')
+  assert.equal((await act('items.schedule', publish)).outcome, 'uncertain')
+  const after_post = [...network.records.keys()].at(-1)
+  const discard = { ...target, action: 'discard', after_post }
+  assert.equal((await call('drafts.revise', discard)).error.code, 'invalid_state')
+  network.faults.read = null
+  const { item } = await act('items.schedule', { ...target, action: 'resolve', decision: 'posted' })
+  assert.equal(item.state, 'partly_posted')
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true },
+    rules: [{ id: 'standard', class: '*', do: 'autonomous' }, { id: 'queue', class: 'live', do: 'approval', approver: ['role:owner'], wait: 'P1D' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const pending = await ask(discard, 'drafts.revise')
+  const running = act('items.schedule', { ...target, action: 'resume' })
+  try {
+    await Promise.race([entered.promise, running.then(() => assert.fail('resume finished before final write'))])
+    assert.equal((await call('drafts.revise', discard)).error.code, 'invalid_state')
+    assert.equal((await decide(pending)).code, 'approval_evidence_changed')
+    assert.equal((await act('drafts.revise', { action: 'get', item_id })).state, 'posting')
+  } finally {
+    release.resolve()
+  }
+  const sent = await running
+  assert.equal(sent.outcome, 'posted')
+  assert.deepEqual(sent.item.posted_parts.slice(0, 3), item.posted_parts)
+  assert.deepEqual([writes.length, network.records.size], [4, 4])
 })
 
 test('a lost final acknowledgement requires exact artwork and settles once without another external write', async t => {

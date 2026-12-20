@@ -5,10 +5,12 @@ import * as campaigns from '../campaigns/store.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
-import { moveItem, pauseFor, type ItemState } from '../items/state.ts'
-import { approvalLine } from '../publish/evidence.ts'
-import { readItem } from '../publish/items.ts'
-import { commit, item as readSchedulable, money, mover, prepare, publishClasses, remaining, scheduleClasses } from '../publish/schedule.ts'
+import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState } from '../items/state.ts'
+import { queueGuard } from '../publish/dispatch.ts'
+import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
+import { sendable } from '../publish/tick.ts'
+import { readItem, type FullItemRow } from '../publish/items.ts'
+import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
@@ -29,18 +31,42 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
+// Buffer has no live queue reader here. A signed-in editor can record removal
+// without scheduling anything. Re-import replaces the hold and its evidence.
+function bufferId(row: FullItemRow) {
+  const options = JSON.parse(row.options)
+  return row.state === 'paused' && heldForImport(row) && options.imported_from === 'buffer'
+    && typeof options.buffer_update_id === 'string' ? options.buffer_update_id as string : null
+}
+
+async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
+  const account = row.account_id && await readAccount(ctx.db, row.account_id)
+  if (!account) refuse('not_found', { account_id: row.account_id })
+  mayPublishTo(ctx, account, row)
+  const source = bufferId(row)
+  const { post, links, evidence } = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, await sendable(ctx.db, row, account))
+  const saved = JSON.parse(row.hold!).clearance
+  if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
+    refuse('confirm_source_cleared', { item_id: row.id, reason: 'Missing or changed Buffer clearance.' })
+  }
+  return { evidence, line: `Buffer ${source} → ${account.network} ${shownHandle(account)} at ${iso(row.scheduled_at)}: ${[post, ...links].join(' · ')}` }
+}
+
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out. */
 async function releasable(ctx: ActionContext, args: Args) {
-  let posts = 0, charge_micro = 0
+  if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
+  const items: string[] = []
+  let charge_micro = 0
   const reach = new Map<string, number>()
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
-    if (!row || row.state !== 'paused' || !(JSON.parse(row.options) as { imported_from?: unknown }).imported_from) continue
+    if (!row || !bufferId(row)) continue
+    items.push((await clearance(ctx, row, args)).line)
     const left = await remaining(ctx, row)
-    posts += left.posts; charge_micro += left.charge_micro
+    charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
   }
-  return { posts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
+  return { items, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
 const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
@@ -141,7 +167,7 @@ export const calendarTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.calendar.plan', title: 'Plan the calendar, queue and campaigns',
-  description: 'Read the calendar, manage queue slots, release imported posts, and group posts, pitches, hand-offs and launches into campaigns with recorded results.',
+  description: 'Read the calendar, manage queue slots, release imported posts using hold.clearance.id as clearance_id after an editor records Buffer removal, and group posts, pitches, hand-offs and launches into campaigns with recorded results.',
   scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   actions: {
     range: {
@@ -267,35 +293,78 @@ export const calendarTools: StumpTool[] = [{
       revision: async (args, ctx) => (await readSchedulable(ctx, args.item_id)).revision,
       async run(args, ctx) { return { item: await commit(ctx, await queued(ctx, args), { queued: true }) } },
     },
+    record_clearance: {
+      roles: EDITORS, personOnly: true,
+      properties: { item_ids: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: accountId }, confirm_source_cleared: { type: 'boolean' } },
+      required: ['item_ids', 'confirm_source_cleared'],
+      classify: args => standard((args.item_ids as string[]).length),
+      async run(args, ctx) {
+        const id = crypto.randomUUID(), at = ctx.now(), recorded: string[] = []
+        for (const item of args.item_ids as string[]) {
+          const row = await readItem(ctx.db, item)
+          if (!row || !bufferId(row)) continue
+          const { evidence } = await clearance(ctx, row, args)
+          const hold = JSON.parse(row.hold!)
+          if (args.confirm_source_cleared) hold.clearance = { id, person_id: ctx.person.id, at, evidence, scheduled_at: row.scheduled_at, time_zone: row.time_zone }
+          else delete hold.clearance
+          const reason = args.confirm_source_cleared ? `Buffer ${bufferId(row)} cleared (${id})` : 'Buffer clearance withdrawn'
+          const [written] = await ctx.db.batch([
+            ctx.db.prepare("UPDATE stump_items SET hold=? WHERE id=? AND state='paused' AND revision=? AND hold=? AND account_id IS ? AND scheduled_at IS ?")
+              .bind(JSON.stringify(hold), item, row.revision, row.hold, row.account_id, row.scheduled_at),
+            ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,reason,at) SELECT ?,?,'paused','paused',?,?,? WHERE changes()=1")
+              .bind(crypto.randomUUID(), item, ctx.person.id, reason, at),
+          ])
+          if (written!.meta.changes) recorded.push(item)
+        }
+        return { recorded, clearance_id: args.confirm_source_cleared ? id : null }
+      },
+    },
     release_import: {
       roles: EDITORS,
-      properties: { item_ids: { type: 'array', minItems: 1, maxItems: 500, items: accountId }, confirm_source_cleared: { type: 'boolean' } },
+      properties: { item_ids: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: accountId }, confirm_source_cleared: { type: 'boolean' },
+        clearance_id: { ...accountId, description: 'Agents supply hold.clearance.id from drafts.revise get. Only a signed-in editor records Buffer removal.' } },
       required: ['item_ids', 'confirm_source_cleared'],
-      // Confirming the old tool's queue is cleared is the person's own act: an agent's call is refused before any policy decision (BASE-AGENT-008).
-      async refuses(args, ctx) {
-        if (ctx.agent) refuse('person_only', { field: 'confirm_source_cleared', reason: 'The person confirms the old tool no longer holds these posts, and releases them.' })
-      },
-      async classify(args, ctx) {
+      async classify(args, ctx, completed) {
+        if (completed) {
+          for (const id of args.item_ids as string[]) {
+            const row = await readSchedulable(ctx, id)
+            const account = row.account_id && await readAccount(ctx.db, row.account_id)
+            if (!account) refuse('not_found', { account_id: row.account_id })
+            mayPublishTo(ctx, account, row)
+          }
+          return [...completed]
+        }
         const { followers, charge_micro } = await releasable(ctx, args)
         return [{ class: 'live', facts: { measure: (args.item_ids as string[]).length, service: 'publishing queue' } }, ...publishClasses(followers, charge_micro)]
       },
       async summary(args, ctx) {
-        const { charge_micro } = await releasable(ctx, args)
-        return { target: { name: `Release ${(args.item_ids as string[]).length} imported posts` }, items: args.item_ids as string[], ...money(charge_micro) }
+        const { items, charge_micro } = await releasable(ctx, args)
+        return { target: { name: `Release ${items.length} imported posts` }, items, ...money(charge_micro) }
       },
       async run(args, ctx) {
-        // Imported queued posts stay paused until the person confirms the old tool's queue is cleared, so nothing posts twice.
         if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared', { reason: 'Clear the queue in the tool you switched from first.' })
+        const guard = await queueGuard(ctx)
         const now = ctx.now(), released: string[] = [], overdue: string[] = [], stillPaused: string[] = [], skipped: Array<{ item_id: string; reason: string; fields?: Record<string, unknown> }> = []
         for (const id of args.item_ids as string[]) {
           const row = await readItem(ctx.db, id)
-          const imported = row ? (JSON.parse(row.options) as { imported_from?: unknown }).imported_from : undefined
+          const imported = row && bufferId(row)
           if (!row || row.state !== 'paused' || !imported) { skipped.push({ item_id: id, reason: !row ? 'not_found' : row.state !== 'paused' ? 'not_paused' : 'not_imported' }); continue }
+          // A clearance can be withdrawn while another item in this batch is being scheduled.
+          let evidence: string
+          try { ({ evidence } = await clearance(ctx, row, args)) }
+          catch (error) {
+            if (!(error instanceof ToolRefusal)) throw error
+            skipped.push({ item_id: id, reason: error.code })
+            continue
+          }
+          const reason = ctx.agent ? `import released (Buffer ${imported}, clearance ${args.clearance_id})` : 'import released'
           if (await pauseFor(ctx.db, row.account_id)) { stillPaused.push(id); continue }
           if (row.scheduled_at !== null && row.scheduled_at > now) {
             // A released post goes on the schedule through every check a schedule meets; one that fails stays paused, named with its reason.
             try {
-              await commit(ctx, await prepare(ctx, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true }), { reason: 'import released' })
+              const plan = await prepare(ctx, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true })
+              if (plan.item.hold !== row.hold || plan.item.revision !== row.revision || plan.item.account_id !== row.account_id || plan.item.scheduled_at !== row.scheduled_at) refuse('conflict', { item_id: id })
+              await commit(ctx, plan, { reason, release: { guard, evidence } })
             } catch (error) {
               if (!(error instanceof ToolRefusal)) throw error
               skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
@@ -303,9 +372,11 @@ export const calendarTools: StumpTool[] = [{
             }
             released.push(id)
           } else {
-            await ctx.db.batch(moveItem(mover(ctx), row, 'held', 'import released after its time',
-              { hold: JSON.stringify({ owner_id: ctx.person.id, reason: 'Its time passed before the import was released. Reschedule or drop it.', next_attempt_at: null, kind: 'overdue' }) }))
-            overdue.push(id)
+            const [written] = await ctx.db.batch(moveItem(mover(ctx), row, 'held', reason + ' after its time',
+              { hold: JSON.stringify({ owner_id: ctx.person.id, reason: 'Its time passed before the import was released. Reschedule or drop it.', next_attempt_at: null, kind: 'overdue' }) },
+              { revision: row.revision, condition: { sql: `hold=? AND account_id IS ? AND scheduled_at IS ? AND ${NOT_PAUSED('stump_items')} AND ${guard.sql}`, values: [row.hold, row.account_id, row.scheduled_at, ...guard.values] } }))
+            if (written!.meta.changes) overdue.push(id)
+            else skipped.push({ item_id: id, reason: 'conflict' })
           }
         }
         return { released, held_overdue: overdue, still_paused: stillPaused, skipped }
