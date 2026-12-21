@@ -1,7 +1,6 @@
-import { exactAmount } from '../../stump/lib/major.ts'
 import { retiredMarker, retire } from './retired-refs.ts'
 import { installHead, type PolicyHead } from './policy-head.ts'
-import { verifyJws } from './credentials.ts'
+import { policyBody, verifiedPolicy } from './policy-input.ts'
 import { offers } from './capabilities.mjs'
 import { type PolicyDocument, answered, completeness, document_sha256, validateDocument, DocumentInvalid } from './policy/document.ts'
 import { CATALOGUE, classIds } from './policy/catalogue.ts'
@@ -41,22 +40,18 @@ export function publicState(rt: Runtime, state: PolicyState) {
     expires_at: state.expires === null ? null : new Date(state.expires).toISOString(), complete: !!state.document && !missing.length, unanswered: missing,
   } }
 }
-// Preserve the original decimal token until we have checked it against
-// the canonical number. A signed document also has to pass verifyJws.
-function policyInput(text: string) {
-  return JSON.parse(text, (key: string, value: unknown, context?: { source?: string }) =>
-    key === 'amount' ? exactAmount(value, context) : value) as { document: unknown }
-}
-
 export async function adoptPolicy(rt: Runtime, request: Request): Promise<Response> {
   const { trust, db } = rt.options
   if (!trust) return error('not_found', 404)
   if (request.method !== 'POST') return error('method_not_allowed', 405)
-  let body: unknown
-  try { body = await request.json() } catch { return error('policy_invalid') }
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).join() !== 'policy' || typeof (body as { policy?: unknown }).policy !== 'string') return error('policy_invalid')
-  const compact = (body as { policy: string }).policy
-  const value = await verifyJws(compact, 'rer-agent-policy+jwt', trust.publicKeys)
+  let body
+  try { body = await policyBody(request) } catch { return error('policy_invalid') }
+  if (Object.keys(body).join() !== 'policy' || typeof body.policy !== 'string') return error('policy_invalid')
+  const compact = body.policy
+  let value
+  try { value = await verifiedPolicy(compact, 'rer-agent-policy+jwt', trust) } catch (cause) {
+    return cause instanceof DocumentInvalid ? error('policy_document_invalid', 400, { path: cause.path }) : error('policy_invalid')
+  }
   const keys = ['v', 'iss', 'aud', 'sub', 'business', 'seq', 'revision', 'paused', 'catalogue', 'document', 'revision_signature', 'iat', 'exp']
   const now = rt.now()
   if (!value || Object.keys(value).some(key => !keys.includes(key) && key !== 'revoked') || keys.some(key => !(key in value))
@@ -73,16 +68,16 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
   }
   if (value.document !== null) {
     let document: PolicyDocument
-    try {
-      const payload = atob(compact.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))
-      document = validateDocument(policyInput(new TextDecoder().decode(Uint8Array.from(payload, c => c.charCodeAt(0)))).document)
-    } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
+    try { document = validateDocument(value.document) } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
     const unscoped = document.rules.findIndex(rule => rule.max_per_day !== undefined && rule.seed === undefined)
     if (unscoped !== -1) return error('policy_document_invalid', 400, { path: `$.rules[${unscoped}].seed` })
     const refs = [...new Set([...document.rules.flatMap(rule => rule.approver ?? []), ...document.reviewers ?? []].filter(ref => ref.startsWith('person:')))]
     const unresolved = (await Promise.all(refs.map(async ref => (await rt.options.people.sponsor({ sub: ref.slice(7) }))?.active || await retiredMarker(db, ref) ? null : ref))).filter(ref => ref !== null)
     if (unresolved.length) return error('policy_refs_unresolved', 400, { count: unresolved.length })
-    const revision = typeof value.revision_signature === 'string' ? await verifyJws(value.revision_signature, 'rer-agent-policy-revision+jwt', trust.publicKeys) : null
+    if (typeof value.revision_signature !== 'string') return error('policy_revision_invalid')
+    let revision
+    try { revision = await verifiedPolicy(value.revision_signature, 'rer-agent-policy-revision+jwt', trust) }
+    catch { return error('policy_revision_invalid') }
     if (!revision || (revision.iss !== undefined && revision.iss !== trust.issuer)
       || (revision.catalogue !== undefined && revision.catalogue !== CATALOGUE)
       || revision.business !== value.business || revision.revision !== value.revision || value.revision === null || revision.document_sha256 !== await document_sha256(document)) return error('policy_revision_invalid')
@@ -100,7 +95,7 @@ export async function localPolicy(rt: Runtime, request: Request): Promise<Respon
   }
   if (request.method !== 'PUT') return error('method_not_allowed', 405)
   let document
-  try { document = validateDocument(policyInput(await request.text()).document) }
+  try { document = validateDocument((await policyBody(request)).document) }
   catch (cause) { return error('policy_document_invalid', 400, { path: cause instanceof DocumentInvalid ? cause.path : '$' }) }
   if (document.spend && 'caps' in document.spend) return error('spend_caps_not_enforced', 409)
   const problems = completeness(document, declaredClasses(rt))

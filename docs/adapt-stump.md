@@ -212,6 +212,71 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Check exact policy limits before saving
+
+Reviewed 2026-12-21T09:09:28Z against Stump 0.1.47 (`18e0c495`) and
+[Base #986](https://github.com/runeditrun/base/blob/a4296239a5b7a8d19e17061349beafafc770cedb/modules/agent-door/ADOPTING.md#preserve-exact-policy-limits).
+Rebuild the Worker with `policy-input.ts`, `policy-store.ts` and
+`page-style.ts` together. Keep rer 0.2.266 and migrations through 0771.
+The door copy advances from `1435e2eb`. Compare each recorded origin path
+at its own baseline, including the store at `12543341`. Keep all 14
+adaptations, including owner setup without defaults and #984 pairing and
+mixed reads. The new input adaptation uses Stump's existing decimal check
+for monetary amounts. Counts still require exact nonnegative safe integers.
+
+Reload **Settings → Agents** before editing. In **Edit policy document**,
+leaving the field submits the original JSON. Older tabs, clients or signers
+can round numbers or discard duplicate names before delivery. Neither a
+valid signature nor a digest recovers missing digits or establishes units.
+Check the original source before parsing, displaying or signing it.
+
+On a disposable built installation, add these rules to a complete policy
+with a blocked catch-all and no spend caps. Use separate local and paired
+installations. Apply matching signed Business settings before policy.
+
+```json
+[
+  {"id":"items","class":"external","do":"blocked","max":250e-1},
+  {"id":"read","class":"money","seed":"stump","counterparty":"x","do":"blocked",
+   "max":{"amount":0.005,"currency":"USD"},
+   "max_per_day":{"amount":8589934591.999999,"currency":"usd"}}
+]
+```
+
+- As owner, `PUT /agents/api/policy` with the complete document under
+  `document`. Expect 200 and a count of 25. Money remains major USD to a
+  millionth, including 0.000001. Currency comparison ignores case. Match
+  provider `x` literally. The upper bound 8589934592 is excluded for money.
+- For Business, `POST /api/rer/agent-policy` with the compact JWS under
+  `policy`. Compare the success header `Rer-Adopted-Policy-Sha256` and the
+  owner's `GET /agents/api/policy/head` field `head.policy_sha256` with
+  SHA-256 of the original compact string.
+- On each door try `1e-400`, `1.0000000000000000001`, `8589934591.9999999`
+  and repeated names such as `"amount"` and `"am\u006funt"` in one object.
+  Even with a revision digest matching the rounded or last value, expect
+  400 `policy_document_invalid` at the field, no new receipt or adoption
+  event, and unchanged policy and revision.
+
+Run `tests/stump/policy-input.browser.mjs` and `tests/stump/money.test.mjs`
+with `node --test` and the built parent directory in `STUMP_PRECISION_BASE`
+and `STUMP_CAP_BASE`. Check submitted bytes and retained D1 evidence.
+At 4500000000.000016 used plus 0.000011 against 4500000000.000027 daily,
+direct and approved collection each charge once in separate fixtures.
+Collecting an authorized completed result keeps the original evidence.
+A new read at exhaustion stays blocked.
+
+For uncertain source or undo, **hold affected approvals, actions and paid
+reads**. Isolate ingress, agents, retries, jobs, writers and outbound access
+externally before switching. Drain in-flight work. Pause alone cannot protect
+an older build. Restore the matching parent Worker, copy record and source
+lock together under isolation. Inspect retained storage directly. Keep
+settings, Stop, withdrawals, erasures, policy head, approvals, histories,
+audit, usage and receipts intact. Return the rebuilt candidate to the same
+store behind isolation. Compare evidence and recheck current authority and
+native access before reopening. [Reconcile money](#reconcile-money-before-opening-the-door)
+with the owner. Keep unresolved work held. Never convert, round, reissue,
+replay, widen access or rewind storage.
+
 ## Check pairing and delegated reads before cutover
 
 Reviewed 2026-12-21T08:01:32Z for #984 on Stump 0.1.46. Keep rer 0.2.266, the
