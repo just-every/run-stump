@@ -48,8 +48,8 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 
 ## Engagement access
 
-Checked 20 Dec 2026 against the public provider references. The [manager
-calls](agents.md#measure-one-published-post) use existing sealed user access.
+Checked 20 Dec 2026 against the public provider references. The manager calls
+in [Agents → Measure one published post](/docs/agents#measure-one-published-post) use existing sealed user access.
 They add no provider permissions. Only the network can confirm current
 entitlement, quota and billing. A 401 or 403 stops collection. Check the
 account's access before reconnecting. Historical evidence remains.

@@ -449,7 +449,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "43bef2b23eb4fd2d1bde9d48a339008fb1a3ee4e0ff2969388c0ee694c6b97bb",
+      "sha256": "9aa2c0428dc7979e353247defa24049764b90aef3fe15d015d67e303494287c7",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -501,7 +501,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "55aa0f7605e9687181d38a5c4e38ee09bb0c2a5bdbf8c585188d7bb40a943363",
+      "sha256": "38b4f9de328846f097dddd4e71e68f819ca8306175d68e4a27690302bb9cfbfe",
       "executable": false
     },
     "docs/links.md": {
@@ -517,7 +517,7 @@
       "executable": false
     },
     "docs/networks.md": {
-      "sha256": "e3d8ad35c18890ec154b64899f475fecfc1f5a5d75014292c0d411a4c15ad501",
+      "sha256": "a49db05de4a6572fccf743d5c52ba9e8f6fdddfcb5177e8387e8131a844c7d3f",
       "executable": false
     },
     "docs/overview.md": {

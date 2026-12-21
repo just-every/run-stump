@@ -247,7 +247,7 @@ unknown. For `pending`, `network_error`, `stale` or ambiguous identity, check
 the audit, account and receipt before further work. An interrupted pending
 claim blocks new observations for the account. Preserve the stores and
 escalate unresolved attempts for reconciliation. Never republish to obtain
-analytics. For provider access issues follow the [access table](networks.md#engagement-access).
+analytics. For provider access issues, see [Networks → Engagement access](/docs/networks#engagement-access).
 
 ### Attach campaign artwork from a remote agent
 

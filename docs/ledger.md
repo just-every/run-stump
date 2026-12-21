@@ -28,7 +28,7 @@ Open **Ledger → Reports** and choose a date and period. Weeks start Monday and
 
 ## Network engagement
 
-Use the [manager calls](agents.md#measure-one-published-post) for dated
+Use the manager calls in [Agents → Measure one published post](/docs/agents#measure-one-published-post) for dated
 X and eligible LinkedIn member snapshots through MCP or the signed-in
 action API. They attach to the original publishing receipt. A correction
 cannot redirect the read. Each snapshot keeps its own source and date.
