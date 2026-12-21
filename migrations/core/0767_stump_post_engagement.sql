@@ -21,3 +21,6 @@ CREATE TABLE stump_post_engagement (
 CREATE UNIQUE INDEX stump_engagement_claim ON stump_post_engagement(account_id) WHERE read_at IS NULL;
 CREATE INDEX stump_engagement_account ON stump_post_engagement(account_id,started_at);
 CREATE INDEX stump_parts_by_network_id ON stump_item_parts(network_id,account_id);
+
+-- Only credentials issued with this tool in the local catalogue include it.
+ALTER TABLE stump_agent_credentials ADD COLUMN engagement INTEGER NOT NULL DEFAULT 0;

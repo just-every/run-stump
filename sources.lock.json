@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "01910e64a4973350219275bb346189562e28bc42b9034ab6ff7bdf614512310d",
+      "sha256": "0b9cbd67a8574540ca1c77ee6e228d9a905ed5a470c11e73a94712baffba48bc",
       "executable": false
     },
     "CLAUDE.md": {
@@ -445,11 +445,11 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "83726fa4304aef42049a06696a2f6648168c6973a74015bd97d8742881f77047",
+      "sha256": "d52762f04a6e72777c81cbb3bfa37e8dff7b3c513886293774bcfbb3265a59e7",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "04b394a4a38e82354b7df292c428867d63bacdc8a904bb6bfa0d647fac495926",
+      "sha256": "43bef2b23eb4fd2d1bde9d48a339008fb1a3ee4e0ff2969388c0ee694c6b97bb",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -625,7 +625,7 @@
       "executable": false
     },
     "management/integration/deployment-spec.json": {
-      "sha256": "4c52bcc44ebf90e9c21f0b39221d42ee3dd436a56b03d47f26e0dfc8db101b36",
+      "sha256": "0df8895c1ec3f715d0319a4c33f26fddce1c97d4c1c29dda849d9b26d3fe59cd",
       "executable": false
     },
     "migrations/core/0001_owner.sql": {
@@ -981,7 +981,7 @@
       "executable": false
     },
     "migrations/core/0767_stump_post_engagement.sql": {
-      "sha256": "a8abc5e13ac5b4a9843e2b1a10978f73ab15c1ae122822178352fb3244bfbabd",
+      "sha256": "48534be865b89cefe129831d55ff9a73732976e20c8470bb6f93ff2a3c4c4c41",
       "executable": false
     },
     "ONBOARDING.md": {
@@ -1141,7 +1141,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "638ebf3f74acb83ab035d9e6c99a4fd537b0717a349026d208c17462db72077f",
+      "sha256": "6c7916075f7ef060daccd8a6d81b077269712c79ad70effcd7dd9318d3a4cfb9",
       "executable": false
     },
     "rer-project.json": {
@@ -4081,7 +4081,7 @@
       "executable": false
     },
     "src/stump/agent-door/credentials.ts": {
-      "sha256": "8f94f3b7a1e01c2b96274b53a3da65fb3da41e44a189966f46c7cdb7e402c252",
+      "sha256": "630727b3aa4e2b36d0f2ac3784fbb78eb3e75c1b87107879ea79be7fbad9e087",
       "executable": false
     },
     "src/stump/agent-door/index.ts": {

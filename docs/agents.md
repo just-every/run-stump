@@ -197,6 +197,8 @@ Before release the owner can choose **Withdraw clearance**. An authorized editor
 Use the Business manager's own authorization at `POST /mcp`. Refresh `tools/list`.
 An owner, admin or editor can measure a company account. For a personal account,
 the sponsor must also own it. The Business scope is `stump:engagement`.
+Local credentials issued before v0.1.42 retain their original tools. New local
+credentials include engagement under the sponsor’s role and current policy.
 Ledger and inbox grants alone cannot spend on this tool. The policy must
 answer standard and money. Collection runs without a click under autonomous
 policy. Follow any review or approval the policy requires. An approval is

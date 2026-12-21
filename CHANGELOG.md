@@ -4,7 +4,7 @@
 
 Managers can collect dated engagement for a confirmed X post or an eligible LinkedIn member post with stump.engagement.read. Missing metrics stay unknown. Provider clicks and signup attribution remain separate.
 
-See the [manager guide](docs/agents.md#measure-one-published-post) and [provider requirements](docs/networks.md#engagement-access). Existing Business scopes and OAuth requests stay unchanged. X single-post lookup uses the configured post-read price. Normal Share on LinkedIn consent lacks member analytics.
+See the [manager guide](docs/agents.md#measure-one-published-post) and [provider requirements](docs/networks.md#engagement-access). Existing Business grants, local credentials and OAuth requests keep their previous scope. X single-post lookup uses the configured post-read price. Normal Share on LinkedIn consent lacks member analytics.
 
 Apply the [additive migration](migrations/core/0767_stump_post_engagement.sql) before serving this version. Follow [recovery instructions](docs/adapt-stump.md#rehearse-engagement-in-v0142). Keep v0.1.41 read-only during supported recovery. It lacks the engagement tool. Keep global Pause, stopped jobs and retained stores through return to v0.1.42. Preserve migration 0767, observations, operation keys, policy, revocations and audit. Reconcile pending reads before authorized resume.
 

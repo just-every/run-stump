@@ -230,7 +230,11 @@ agents and writers. Apply global Pause and verify it. Let in-flight operations
 settle and reconcile pending reads against audit and provider records. Preserve
 a private backup, D1 bookmark, release receipts and bindings. Apply additive
 migration `0767_stump_post_engagement.sql` before serving the candidate.
-No OAuth changes or historical backfill are required.
+Check the full migration name and digest against the deployment spec.
+If a fork already used 0767 for different SQL, stop adoption there and
+reconcile the two histories on an isolated copy before proceeding.
+Never replace or renumber an applied migration. Older local credentials
+retain their previous tools. No OAuth changes or historical backfill are required.
 
 To stop collecting, stop issuing `collect`. For supported reversal keep
 v0.1.41 read-only with Pause and job suspension in force. Keep the same
