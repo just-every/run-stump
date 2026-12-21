@@ -51,6 +51,14 @@ test('an agent new to Stump finds a venue, reads its rules, publishes a checked 
   assert.equal(unread.error.code, 'item_flagged')
   assert.equal(unread.error.flags[0].unrecorded, true)
   assert.match(words(unread).next, /check_page/)
+  // Where policy asks first, the person sees the address the agent wants read, and nothing is fetched.
+  const ask = { id: 'ask', class: 'external', counterparty: 'public', do: 'approval', approver: ['person:' + me.id], wait: 'PT1H' }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...policy, rules: [ask, ...policy.rules] } }, 'PUT')).status, 200)
+  const asked = await call('venues.rules', 'check_page', { venue_id: venue.id, source_url: RULES })
+  const { approval } = (await app.json('owner', '/agents/api/approvals/' + asked.result._meta['com.runeditrun/approval'].id)).body
+  assert.deepEqual(approval.summary.items, ['Read ' + RULES])
+  assert.ok(!(await (await fetch(network.origin + '/_test/log')).text()).includes('/rules'))
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')).status, 200)
   const read = await act('venues.rules', 'check_page', { venue_id: venue.id, source_url: RULES })
   assert.match(read.page.text, /A company may post from its own account/)
   assert.deepEqual([read.page.recorded, read.pages], [false, []])
@@ -76,6 +84,11 @@ test('an agent new to Stump finds a venue, reads its rules, publishes a checked 
   const { items: [found] } = await act('ledger.search', 'search', { campaign: 'export', state: 'posted' })
   const entry = await act('ledger.search', 'get', { entry_id: found.id })
   assert.deepEqual([entry.network_id, entry.confirmation, entry.venue_id, entry.traffic.clicks], [sent.item.network_id, 'network', venue.id, 1])
+
+  // The same short link in another post would blur both counts, and the check says so.
+  const again = await act('drafts.write', 'create', { format: 'post', account_id: account.id, text: 'Meeting notes now travel with an exported calendar. ' + short.short_url })
+  const blurred = (await act('drafts.check', 'run', { item_id: again.id })).link_results
+  assert.deepEqual([blurred.status, blurred.by], ['not_counted', []])
 
   // A venue whose rules do keep posting for its members still says so.
   await act('venues.rules', 'set', { venue_id: venue.id, rules: { posting: rule('members_only') } })

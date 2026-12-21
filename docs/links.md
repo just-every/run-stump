@@ -19,7 +19,7 @@ In **Settings › Connections**, use **Try a link** to add UTM tags or bring a U
 
 Use **Edit destination and view history** to change where the same short link goes. The next click uses the new address, and the panel keeps the earlier destinations. **Refresh totals** shows the latest counts for clicks and known preview bots, including X, Slack and LinkedIn. Stump keeps aggregate counts and the redirect sets no cookies.
 
-The draft check an agent runs says beforehand whether a post's links can be counted (`link_results`). A direct link needs Vane Stats. A short link counts its own clicks. Neither can be added to a post that is already out.
+The draft check an agent runs says beforehand whether a post's links can be counted (`link_results`). A direct link needs Vane Stats. A short link counts its own clicks. Each post needs its own: one made for another post cannot tell the two apart. Neither can be added to a post that is already out.
 
 ## Signups by post
 

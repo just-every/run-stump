@@ -124,7 +124,8 @@ export const venueTools: StumpTool[] = [{
         if (!parseHttpUrl(url)) refuse('invalid_arguments', { field: 'source_url', reason: 'Give the http(s) page the venue publishes its rules on.' })
         return [...standard(), { class: 'external', facts: { measure: 1, ...(await rulePage(ctx.db, venue.id, url) ? { counterparty: 'known', provider: venue.name } : { counterparty: 'public' }) } }]
       },
-      summary, target,
+      // The agent chooses the address, so a person asked to approve the read sees it.
+      summary: async (args, ctx) => ({ ...await summary(args, ctx), items: [`Read ${String(args.source_url)}`] }), target,
       async run(args, ctx) { return checkRulePage(ctx.env, await venueOrRefuse(ctx.db, args.venue_id), String(args.source_url), ctx.now()) },
     },
     accept_change: {
