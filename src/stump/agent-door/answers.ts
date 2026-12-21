@@ -98,7 +98,8 @@ export const stumpAnswers = {
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
     next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
   held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${because(f)}`,
-    next: f.release ? `Read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) once removal is recorded.`
+    next: f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and ask a signed-in editor to decide in Compose.'
+      : f.release ? `Read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) once removal is recorded.`
       : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),
   claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
     next: 'Use a current claim (stump.brand.manage, action claim_list) or leave the claim out.' }),

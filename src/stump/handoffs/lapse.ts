@@ -9,7 +9,7 @@ import { readPerson } from '../people/store.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { disclosureFor, factsFor, nextOpening, outsideVoice, talkingPoints } from './brief.ts'
-import { draftDuplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
+import { currentRuleHold, draftDuplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { ACTIVE, move, type Actor, type HandoffRow, type HandoffState, type Hold } from './model.ts'
 
 const DAY = 86_400_000
@@ -42,9 +42,10 @@ async function nextMember(actor: Actor, venue: VenueRow, row: HandoffRow, leavin
  * limit in that period (with the next open date), else open, or join-first for
  * someone not yet a member.
  */
-async function placed(actor: Actor, venue: VenueRow, row: Pick<HandoffRow, 'id' | 'thread_url' | 'item_id'>, draft: string | null, personId: string, due: number) {
+async function placed(actor: Actor, venue: VenueRow, row: HandoffRow, draft: string | null, personId: string, due: number) {
   // A draft it keeps still nearly repeating a queued or posted one stays held until rewritten (STUMP-TRUTH-004).
-  const hold = ruleHold(venue, { draft_text: draft, thread_url: row.thread_url }) ?? (draft === null ? null : await draftDuplicateHold(actor.db, row.item_id))
+  const hold = (row.answer_review_id && draft !== null ? await currentRuleHold(actor.db, venue, { ...row, due_at: due }, actor.now())
+    : ruleHold(venue, { draft_text: draft, thread_url: row.thread_url })) ?? (draft === null ? null : await draftDuplicateHold(actor.db, row.item_id))
     ?? await limitHold(actor.db, venue, due, row.id)
   const eligibility = await handoffEligibility(actor.db, venue, personId, actor.now())
   const state: HandoffState = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'
@@ -81,7 +82,7 @@ async function expire(actor: Actor, row: HandoffRow, action: string, detail: Rec
 
 /** Moves it to the venue's next opening from tomorrow on, due by the end of that day; with no thread day or limit, a day later. A venue rule's hold stays. */
 async function nextSlot(actor: Actor, row: HandoffRow, venue: VenueRow, detail: Record<string, unknown>) {
-  const tomorrow = Math.floor(actor.now() / DAY) * DAY + DAY, opening = await nextOpening(actor.db, venue, tomorrow, row.id)
+  const tomorrow = Math.floor(actor.now() / DAY) * DAY + DAY, opening = await nextOpening(actor.db, venue, tomorrow, row.id, !!row.answer_review_id)
   const next = (opening ?? actor.now()) + DAY
   const land = await placed(actor, venue, row, row.draft_text, row.person_id, next)
   return move(actor, row, land.state, 'lapsed', { due_at: next, next_open_at: opening, hold: land.hold }, {

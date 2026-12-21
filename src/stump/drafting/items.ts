@@ -1,3 +1,4 @@
+import { answerReview } from './answer.ts'
 import { commitEffect } from '../actions/commit.ts'
 // Creating and saving items: every write makes a revision, runs the draft
 // check and stores its flags (the draft-check data contract). A near-duplicate
@@ -42,7 +43,17 @@ export const draftOf = (row: Row, next?: { text: string | null; parts: string[] 
 
 /** The draft check of an item as it stands now. */
 export async function checkRow(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row) {
-  return checkDraft(ctx.db, await loadBrand(ctx.db), draftOf(row), await readPerson(ctx.db, String(row.person_id)), ctx.now())
+  return checkSaved(ctx, row, await reviewForRow(ctx, row))
+}
+
+export async function checkSaved(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row, review: Awaited<ReturnType<typeof reviewForRow>>) {
+  return checkDraft(ctx.db, await loadBrand(ctx.db), draftOf(row), await readPerson(ctx.db, String(row.person_id)), ctx.now(), review?.status === 'noncommercial' ? review.context : undefined)
+}
+
+export async function reviewForRow(ctx: Pick<ActionContext, 'db' | 'now'>, row: Row) {
+  if (row.format !== 'reply' || !row.venue_id) return null
+  const venue = await readVenue(ctx.db, String(row.venue_id))
+  return venue && answerReview(ctx.db, venue, row, ctx.now())
 }
 
 /**

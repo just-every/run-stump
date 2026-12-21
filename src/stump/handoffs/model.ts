@@ -25,6 +25,7 @@ export interface Hold {
 }
 
 export interface HandoffRow {
+  answer_review_id: string | null
   id: string; item_id: string | null; venue_id: string; person_id: string; product_id: string | null; state: HandoffState; due_at: number | null
   lapse: Lapse | null; rules: string; facts: string; disclosure_line: string | null; draft_text: string | null; talking_points: string; own_words: string | null
   own_words_required: number; attestation_required: number; join_steps: string; next_open_at: number | null; hold: string | null; thread_url: string | null

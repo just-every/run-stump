@@ -3,10 +3,11 @@
 // full in its due period (STUMP-VENUE-003.4), held with the next open date, or
 // a draft that nearly repeats what the company queued or posted (STUMP-TRUTH-004),
 // held with the matches until a rewrite clears the drafting check's flag.
+import { answerReview } from '../drafting/answer.ts'
 import { usage } from '../venues/limits.ts'
 import { type SharedLimit, type VenueRow } from '../venues/model.ts'
 import { holdFor, routesFor } from '../venues/rules.ts'
-import type { Hold } from './model.ts'
+import type { HandoffRow, Hold } from './model.ts'
 
 /** A near-duplicate's match: the ledger entry (with its URL, and the hand-off that posted it) or queued item the draft nearly repeats. */
 export interface DuplicateMatch { id: string; kind: 'item' | 'ledger'; score: number; url: string | null; handoff_id?: string }
@@ -36,7 +37,7 @@ export async function draftDuplicateHold(db: D1Database, itemId: string | null):
 }
 
 /** The venue rule that forbids this hand-off now, if any. */
-export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; thread_url: string | null; due_at?: number | null }, demoUrl?: string): RuleHold | null {
+export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; thread_url: string | null; due_at?: number | null }, demoUrl?: string, reviewedAnswer = false): RuleHold | null {
   const answer = routesFor(venue)
   if (!answer.routes.length) {
     const closed = answer.reasons[0]!
@@ -48,7 +49,7 @@ export function ruleHold(venue: VenueRow, handoff: { draft_text: string | null; 
     return { rule: 'ai_text', reason: `${venue.name}: ${reason.because} The draft cannot be posted there.`, source_url: reason.source_url ?? null }
   }
   return holdFor(venue, { account_id: null, text: handoff.draft_text ?? demoUrl ?? null, parts: null, reply_to: null,
-    options: JSON.stringify({ thread_url: handoff.thread_url }) }, handoff.due_at)
+    options: JSON.stringify({ thread_url: handoff.thread_url }) }, handoff.due_at, reviewedAnswer)
 }
 
 export function fullPeriodHold(venue: VenueRow, { posts, per }: SharedLimit, next: string | null): RuleHold {
@@ -71,3 +72,18 @@ export async function limitHold(db: D1Database, venue: VenueRow, at: number, sel
 
 export const ruleHoldJson = (hold: RuleHold, now: number) => JSON.stringify({ kind: 'rule', reason: hold.reason, rule: hold.rule, source_url: hold.source_url, by: null, by_name: null, agent: null,
   review_at: null, at: new Date(now).toISOString(), ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } satisfies Hold)
+
+// Only a hand-off prepared with this decision may use it. An unrelated
+// reservation or a later review cannot silently reopen a held hand-off.
+export async function currentRuleHold(db: D1Database, venue: VenueRow, row: HandoffRow, now: number, demoUrl?: string) {
+  const hold = ruleHold(venue, row, demoUrl)
+  if (!row.answer_review_id || !row.item_id || !row.draft_text || row.route !== 'handoff_draft') return hold
+  const item = await db.prepare('SELECT * FROM stump_items WHERE id=?').bind(row.item_id).first()
+  const review = item && await answerReview(db, venue, item, now)
+  if (review?.status !== 'noncommercial' || review.decision?.id !== row.answer_review_id || review.context.question !== row.thread_url
+    || item?.person_id !== row.person_id || item.product_id !== row.product_id || item.text !== row.draft_text) {
+    if (hold && hold.rule !== 'self_promotion') return hold
+    return { rule: 'self_promotion', reason: 'This answer review no longer applies. Check the saved answer and venue again.', source_url: hold?.source_url ?? null }
+  }
+  return ruleHold(venue, row, demoUrl, true)
+}

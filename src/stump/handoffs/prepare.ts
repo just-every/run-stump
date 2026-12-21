@@ -4,6 +4,8 @@
 // through the drafting module exactly as stump.drafts.write does them; where the
 // venue bans AI-written text or the person is an outside voice, the brief carries
 // talking points and facts, and no text is generated or kept.
+import { commitEffect, guardedWrite } from '../actions/commit.ts'
+import { answerReview, answerGuard, type AnswerReview } from '../drafting/answer.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { checkDraft, loadBrand, type Brand } from '../drafting/check.ts'
@@ -28,7 +30,7 @@ import { HN_SUBMIT, showHnHold, type ShowHn } from './show-hn.ts'
 export const TOOL = 'stump.handoffs.prepare'
 
 export interface Plan {
-  venue: VenueRow; person: StumpPerson; product: Brand['products'][number]; brand: Brand; due: number
+  review: AnswerReview | null; venue: VenueRow; person: StumpPerson; product: Brand['products'][number]; brand: Brand; due: number
   route: 'handoff_draft' | 'handoff_brief'; d8: boolean; writes: boolean
   format: DeliveryFormat; thread: string | null; accountId: string | null; item: FullItemRow | null; step: ReservedStep
   /** Text the call asked for or gave that the brief does not use, and the rule why (D-3, D-8). */
@@ -97,6 +99,11 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
   // D-8: an outside voice recommending the product, or one Stump would write about it for, gets talking points and facts only.
   const d8 = outsideVoice(person) && (args.recommends === true || args.generate === true || !!(item?.ai || item?.agent))
   const route = routesFor(venue).routes.includes('handoff_draft') && !d8 ? 'handoff_draft' : 'handoff_brief'
+  const review = args.answer_review_id && item ? await answerReview(ctx.db, venue, { ...item }, ctx.now()) : null
+  if (args.answer_review_id && (!review || review.status !== 'noncommercial' || review.decision?.id !== args.answer_review_id
+    || accountId || route !== 'handoff_draft' || args.recommends || thread !== review.context.question || supplied && supplied !== thread)) {
+    refuse('variant_mismatch', { item_id: item?.id, reason: 'Use a current noncommercial review for this exact member reply, without a connected account.' })
+  }
   const asked = args.generate === true ? 'generate' : typeof args.text === 'string' ? 'text' : null
   if (asked && route === 'handoff_draft') await screen(ctx, draftArgs(args, format, thread), 'create')
   const draftReason = routesFor(venue).reasons.find(reason => reason.route === 'handoff_draft')!
@@ -109,7 +116,7 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
     ? { ...step, reason: d8 ? `${person.display_name} writes their own words.` : draftReason.because, rule: d8 ? 'D-8' : 'ai_text',
       source_url: d8 ? null : draftReason.source_url ?? null, read_at: d8 ? null : draftReason.read_at ?? null }
     : route === 'handoff_draft' && (writes || item) ? { ...step, step: format === 'reply' ? 'Post the checked reply by hand' : 'Post the checked submission by hand' } : step
-  return { venue, person, product, brand, due, route, d8, writes, unused, format, thread, accountId,
+  return { review, venue, person, product, brand, due, route, d8, writes, unused, format, thread, accountId,
     item, step: reserved }
 }
 
@@ -152,16 +159,16 @@ export async function classes(args: Args, ctx: ActionContext) {
 /** Writes the hand-off: the draft item through the drafting module where the route takes one, then the brief. */
 export async function prepare(ctx: ActionContext, args: Args, planned: Plan, showHn: ShowHn | null = null): Promise<string> {
   const { eligibility, full } = await admit(ctx, planned)
-  const { venue, person, product, brand, due, route, d8, unused, thread, item, step } = planned
+  const { review, venue, person, product, brand, due, route, d8, unused, thread, item, step } = planned
   const disclosure = disclosureFor(venue, person, brand, product.name), hn = isHackerNews(venue.url)
   const campaign = item?.campaign ?? (args.campaign as string | undefined) ?? null
   let draft: string | null = null, used: string[] = [], flags: Array<{ code: string; blocking?: unknown; matches?: unknown }> = []
   let newItem: Awaited<ReturnType<typeof prepareInsert>> | null = null
   let itemId = route === 'handoff_draft' ? item?.id ?? null : null
   if (item && route === 'handoff_draft') {
-    const checked = await checkDraft(ctx.db, brand, { ...draftOf({ ...item }), account_id: null }, person, ctx.now())
-    const blocked = checked.flags.filter(flag => flag.blocking && flag.code !== 'venue_rule')
-    if (blocked.length || !item.text?.trim()) refuse('variant_flagged', { item_id: item.id, flags: blocked, reason: 'Resolve the check on this variant before handing it off.' })
+    const checked = await checkDraft(ctx.db, brand, { ...draftOf({ ...item }), account_id: null }, person, ctx.now(), review?.context)
+    const blocked = checked.flags.filter(flag => flag.blocking && (review || flag.code !== 'venue_rule'))
+    if (review && !checked.passed || blocked.length || !item.text?.trim()) refuse('variant_flagged', { item_id: item.id, flags: blocked, reason: 'Resolve the check on this variant before handing it off.' })
     draft = item.text
     used = checked.claims_used
     flags = checked.flags
@@ -178,14 +185,14 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
     flags = newItem.check.flags
   }
   const id = crypto.randomUUID(), now = ctx.now()
-  const facts = factsFor(brand, product.id, now, used)
-  const hold = showHnHold(showHn) ?? ruleHold(venue, { draft_text: draft, thread_url: thread, due_at: due }, showHn?.demo_url) ?? duplicateHold(flags) ?? full
+  const facts = review ? [] : factsFor(brand, product.id, now, used)
+  const hold = showHnHold(showHn) ?? ruleHold(venue, { draft_text: draft, thread_url: thread, due_at: due }, showHn?.demo_url, !!review) ?? duplicateHold(flags) ?? full
   const state = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'
   const limit = limitOf(venue), capacity = !hold && limit ? placementGuard(venue, due, null) : null
   // Competing writes in a period can leave a visible shared-limit hold instead of overbooking.
-  const after = capacity && limit ? await nextOpening(ctx.db, venue, periodOf(due, limit.per).end) : null
+  const after = capacity && limit ? await nextOpening(ctx.db, venue, periodOf(due, limit.per).end, null, !!review) : null
   const raceHold = capacity && limit ? fullPeriodHold(venue, limit, after === null ? null : new Date(after).toISOString()) : null
-  const opening = hold?.rule === 'shared_limit' ? Date.parse(hold.next_open_at ?? '') || null : await nextOpening(ctx.db, venue, now)
+  const opening = hold?.rule === 'shared_limit' ? Date.parse(hold.next_open_at ?? '') || null : await nextOpening(ctx.db, venue, now, null, !!review)
   const actor = { db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now }
   const guard = item ? `AND EXISTS (SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ? AND hold IS ?)
     AND NOT EXISTS (${variantReservation})` : ''
@@ -194,6 +201,7 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
     AND show_hn IS NULL AND state IN ('open','join_first','held','posted')`
   const targetValues = [venue.id, person.id, product.id, due, thread]
   const detail = {
+    ...(review ? { answer_review_id: review.decision!.id } : {}),
     route, lapse: args.lapse, due_at: new Date(due).toISOString(), item_id: itemId,
     ...(item && itemId === null ? { source_item_id: item.id } : {}),
     delivery: { ...step, format: planned.format, target_url: thread ?? (hn ? HN_SUBMIT : venue.url), requested_account_id: planned.accountId },
@@ -201,17 +209,19 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
     ...(eligibility.join_first ? { join_first: true } : {}), ...(d8 ? { d8: true } : {}),
     ...(unused ? { text_not_used: { field: unused.field, rule: unused.rule, source: unused.source, reason: unused.because } } : {}),
   }
-  const [written] = await ctx.db.batch([
-    ctx.db.prepare(`WITH place AS (SELECT ${capacity?.sql ?? '1'} AS open)
+  const live = review && answerGuard(review)
+  const [written] = await commitEffect(ctx, [
+    guardedWrite(ctx, `WITH place AS (SELECT ${capacity?.sql ?? '1'} AS open)
       INSERT INTO stump_handoffs(id,item_id,venue_id,person_id,product_id,state,due_at,lapse,rules,facts,disclosure_line,draft_text,talking_points,own_words_required,
-        attestation_required,join_steps,next_open_at,hold,thread_url,campaign,agent,created_by,created_at,updated_at,route,recommends,show_hn)
-      SELECT ?,?,?,?,?,CASE WHEN open THEN ? ELSE 'held' END,?,?,?,?,?,?,?,?,?,?,CASE WHEN open THEN ? ELSE ? END,CASE WHEN open THEN ? ELSE ? END,?,?,?,?,?,?,?,?,?
-      FROM place WHERE EXISTS (SELECT 1 FROM stump_venues WHERE id=? AND revision=?) ${guard} ${sameTarget ? `AND NOT EXISTS(${existing})` : ''}`)
-      .bind(...(capacity?.values ?? []), id, itemId, venue.id, person.id, product.id, state, due, String(args.lapse), venue.rules, JSON.stringify(facts), disclosure, draft,
+        attestation_required,join_steps,next_open_at,hold,thread_url,campaign,agent,created_by,created_at,updated_at,route,recommends,show_hn,answer_review_id)
+      SELECT ?,?,?,?,?,CASE WHEN open THEN ? ELSE 'held' END,?,?,?,?,?,?,?,?,?,?,CASE WHEN open THEN ? ELSE ? END,CASE WHEN open THEN ? ELSE ? END,?,?,?,?,?,?,?,?,?,?
+      FROM place WHERE EXISTS (SELECT 1 FROM stump_venues WHERE id=? AND revision=?) ${live ? `AND ${live.sql}` : ''} ${guard} ${sameTarget ? `AND NOT EXISTS(${existing})` : ''}`,
+        ...(capacity?.values ?? []), id, itemId, venue.id, person.id, product.id, state, due, String(args.lapse), venue.rules, JSON.stringify(facts), disclosure, draft,
         JSON.stringify(draft === null && !hn ? talkingPoints(venue, product, facts, disclosure) : []), draft === null ? 1 : 0, d8 ? 1 : 0, JSON.stringify(eligibility.join_steps),
         opening, after, hold ? ruleHoldJson(hold, now) : null, raceHold ? ruleHoldJson(raceHold, now) : null, thread, campaign,
         ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null, ctx.person.id, now, now, route,
-        args.recommends === true || d8 ? 1 : 0, showHn ? JSON.stringify(showHn) : null, venue.id, venue.revision,
+        args.recommends === true || d8 ? 1 : 0, showHn ? JSON.stringify(showHn) : null, review?.decision?.id ?? null, venue.id, venue.revision,
+        ...(live?.values ?? []),
         ...(item ? [item.id, item.revision, item.state, item.account_id, item.hold, item.id, item.id] : []), ...(sameTarget ? targetValues : [])),
     ctx.db.prepare(`INSERT INTO stump_handoff_history(id,handoff_id,action,from_state,to_state,person_id,agent_id,detail,at)
       SELECT ?,id,'prepared',NULL,state,?,?,CASE WHEN state=? THEN ? ELSE ? END,? FROM stump_handoffs WHERE id=?`)

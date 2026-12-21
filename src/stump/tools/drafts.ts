@@ -1,3 +1,5 @@
+import { decideAnswer, inspectAnswer } from '../drafting/decide-answer.ts'
+import { answerStatus } from '../drafting/answer.ts'
 import { commitEffect } from '../actions/commit.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
@@ -6,7 +8,7 @@ import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import { wordDiff } from '../drafting/diff.ts'
-import { canWriteItem, checkRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
+import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
@@ -387,16 +389,28 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.check', title: 'Check drafts',
-  description: 'Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item, count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
-  scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
+  description: 'Inspect an outside-thread reply with answer_review. A signed-in editor decides whether the promotion rule applies in Compose. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item, count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
+  scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-VENUE-002', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
   actions: {
+    answer_review: {
+      roles: CONTRIBUTORS, read: true, properties: { item_id: id }, required: ['item_id'],
+      classify: () => standard(0), target: itemTarget, run: inspectAnswer,
+    },
+    decide_answer: {
+      roles: EDITORS, personOnly: true,
+      properties: { item_id: id, revision: revisionNumber, fingerprint: id, decision: { enum: ['noncommercial', 'promotion', 'withdrawn'] },
+        reason: { type: 'string', minLength: 1, maxLength: 500 } },
+      required: ['item_id', 'revision', 'fingerprint', 'decision', 'reason'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: decideAnswer,
+    },
     run: {
       roles: CONTRIBUTORS, properties: { item_id: id }, required: ['item_id'],
       classify: () => standard(),
       target: itemTarget,
       async run(args, ctx) {
-        const row = await readItem(ctx, args.item_id), check = await storeCheck(ctx, row)
-        return { item_id: row.id, revision: Number(row.revision), ...checkView(check) }
+        const row = await readItem(ctx, args.item_id), review = await reviewForRow(ctx, row)
+        const check = await storeCheck(ctx, row, await checkSaved(ctx, row, review))
+        return { item_id: row.id, revision: Number(row.revision), ...checkView(check), ...(review ? { answer_review: answerStatus(review) } : {}) }
       },
     },
     count: {

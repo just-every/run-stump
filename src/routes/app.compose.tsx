@@ -12,6 +12,7 @@ import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/l
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
 import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { itemView } from '../stump/drafting/items.ts'
+import { AnswerControls } from '../stump/drafting/AnswerReview.tsx'
 import { ReviewControls } from '../stump/signoff/ReviewControls.tsx'
 import type { SignoffStatus } from '../stump/signoff/store.ts'
 import type { SourceRef } from '../stump/drafting/records.ts'
@@ -31,13 +32,13 @@ export const Route = createFileRoute('/app/compose')({
 })
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
-async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { revisions: number[]; review_account_id: string | null }> {
+async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { format: string; revisions: number[]; review_account_id: string | null }> {
   const [item, shown, review] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
     canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null
-  return { item_id: item.id, person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
+  return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     revisions: item.revisions.map(entry => entry.revision), review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
 }
@@ -133,7 +134,8 @@ function ComposePage() {
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
   const preview = data?.preview ?? null
   const alone = data?.alone ?? null
-  const aloneAccount = alone ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
+  const manualReply = alone?.format === 'reply' && !alone.account_id && data?.venues.some(venue => venue.id === alone.venue_id && !venue.routes.includes('publish'))
+  const aloneAccount = alone && !manualReply ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
   useEffect(() => { if (preview) setText(preview.master.text) }, [preview?.master.id, preview?.master.revision])
 
   const accounts = data?.accounts ?? []
@@ -333,6 +335,9 @@ function ComposePage() {
         {alone && alone.state === 'draft' && alone.revisions.length > 1 ? <RevisionHistory itemId={alone.item_id} revisions={alone.revisions}
           disabled={busy || dirty} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
             ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
+        {alone?.format === 'reply' && variant.venue_id && !variant.account_id && data && EDITORS.includes(data.who.person.role as Role) && !GONE[variant.state]
+          ? <AnswerControls itemId={variant.item_id} revision={variant.revision} editing={dirty || busy} refresh={refresh}
+            passed={!!data.checks.find(check => check.item_id === variant.item_id)?.passed && !warningsFor(variant).length} /> : null}
         {accountId && data?.canReview && !GONE[variant.state]
           ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision} open={open} onOpen={onOpen}
             editing={busy || dirty || !!preview && text !== preview.master.text} onReady={refresh}
@@ -362,7 +367,7 @@ function ComposePage() {
       {alone ? <div className="st-compose">
         <section className="st-card" aria-labelledby="variants-title">
           <h2 className="st-card-head" id="variants-title"><Disc icon="pencil" />{alone.handle ? accountLabel({ handle: alone.handle, network: alone.network ?? '', display_name: alone.account_name }) : alone.network ? `${networkName(alone.network)} post` : 'Draft'}</h2>
-          {!alone.account_id && !GONE[alone.state] ? accounts.length ? <div className="st-form st-compose-from">
+          {!alone.account_id && !manualReply && !GONE[alone.state] ? accounts.length ? <div className="st-form st-compose-from">
             <SelectField label="Post from" value={aloneAccount ?? ''} onChange={event => setPostFrom(event.target.value)}>
               <option value="">Choose an account</option>{accounts.filter(account => !alone.network || account.network === alone.network).map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}

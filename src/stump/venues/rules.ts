@@ -1,6 +1,7 @@
 // Venue rules and the routes they allow (STUMP-VENUE-002, D-3). Routes follow
 // each rule's value, sourced or not; a rule with no source reads as unsourced
 // (STUMP-VENUE-002.5). Every act on a venue reads the rules at the moment it runs.
+import { answerReview } from '../drafting/answer.ts'
 import { refuse } from '../actions/refusals.ts'
 import { normalizeVenueUrl } from '../lib/imports/index.ts'
 import { heldForImport, moveItem, type ItemState, type Mover } from '../items/state.ts'
@@ -173,7 +174,7 @@ const textOf = (item: Pick<ItemAtVenue, 'text' | 'parts'>) => [item.text ?? '', 
  * D-3): a post outside the venue's self-promotion thread, a link where links
  * are banned, or an item for the company's account where only members post.
  */
-export function holdFor(venue: VenueRow, item: ItemAtVenue | Pick<ItemAtVenue, 'account_id' | 'text' | 'parts' | 'reply_to' | 'options'>, at?: number | null): VenueHold | null {
+export function holdFor(venue: VenueRow, item: ItemAtVenue | Pick<ItemAtVenue, 'account_id' | 'text' | 'parts' | 'reply_to' | 'options'>, at?: number | null, reviewedAnswer = false): VenueHold | null {
   const rules = rulesOf(venue), name = venue.name
   const hold = (rule: RuleKey, reason: string): VenueHold => ({ rule, reason, source_url: rules[rule]?.source_url ?? null })
   if (venue.archived === 1) return { rule: 'archived', reason: `${name} is archived.`, source_url: null }
@@ -189,7 +190,7 @@ export function holdFor(venue: VenueRow, item: ItemAtVenue | Pick<ItemAtVenue, '
         : `${name} allows self-promotion on ${WEEKDAYS[weekday]} only.`), time_specific: true }
     }
   }
-  if (said(rules.self_promotion, 'thread')) {
+  if (!reviewedAnswer && said(rules.self_promotion, 'thread')) {
     const rule = rules.self_promotion!, aimed = threadOf(venue, item)
     // The thread in words, never its address: the rule's own description, else its cadence ("its weekly thread").
     const cadence = /(daily|weekly|monthly)/i.exec(rule.thread_url ?? '')?.[1]?.toLowerCase()
@@ -214,11 +215,13 @@ const OPEN: readonly ItemState[] = ['draft', 'ready', 'scheduled', 'held', 'paus
  * to draft (STUMP-VENUE-002.4).
  */
 export async function refreshItems(db: D1Database, venue: VenueRow, mover: Mover, changes: string[] = []): Promise<D1PreparedStatement[]> {
-  const items = (await db.prepare(`SELECT id,state,format,account_id,text,parts,reply_to,options,routes,flags,hold,scheduled_at FROM stump_items
-    WHERE venue_id=? AND state IN (SELECT value FROM json_each(?))`).bind(venue.id, JSON.stringify(OPEN)).all<ItemAtVenue & { scheduled_at: number | null }>()).results
+  const items = (await db.prepare(`SELECT i.*,EXISTS(SELECT 1 FROM stump_answer_reviews r WHERE r.item_id=i.id) AS reviewed FROM stump_items i
+    WHERE venue_id=? AND state IN (SELECT value FROM json_each(?))`).bind(venue.id, JSON.stringify(OPEN)).all<ItemAtVenue & { reviewed: number; scheduled_at: number | null }>()).results
   const routes = routesFor(venue).routes, statements: D1PreparedStatement[] = []
   for (const item of items) {
-    const before = JSON.parse(item.routes) as string[], hold = holdFor(venue, item, item.scheduled_at)
+    const review = item.reviewed && item.format === 'reply'
+      ? await answerReview(db, venue, { ...item }, mover.now()) : null
+    const before = JSON.parse(item.routes) as string[], hold = holdFor(venue, item, item.scheduled_at, review?.status === 'noncommercial')
     const flags = (JSON.parse(item.flags) as Array<{ code: string; venue_id?: string }>).filter(flag => !(flag.code === 'venue_rule' && flag.venue_id === venue.id))
     if (hold && !hold.time_specific) flags.push({ code: 'venue_rule', venue_id: venue.id, blocking: true, ...hold } as never)
     const prior = item.hold === null ? null : JSON.parse(item.hold) as { venue_id?: string; rule?: string }

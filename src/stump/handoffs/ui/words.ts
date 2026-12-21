@@ -12,6 +12,7 @@ type Rule = { value: unknown; source_url: string | null; read_at: string | null;
  * hand-offs at one venue never read the same.
  */
 export function placeOf(handoff: Handoff): { words: string; product: boolean } {
+  if (handoff.history.some(entry => entry.action === 'prepared' && entry.detail.answer_review_id)) return { words: 'community question', product: false }
   const how = handoff.venue.how_to_post as Record<string, unknown>
   const text = (value: unknown) => typeof value === 'string' && value.trim() ? value.trim() : null
   const own = text(how.thread) ?? text(how.channel)

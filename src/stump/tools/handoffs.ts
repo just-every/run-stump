@@ -23,9 +23,9 @@ const revision = async (args: Args, ctx: ActionContext) => (await handoffOrRefus
 const DOOR_KEYS = new Set(['action', 'idempotency_key', 'expected_revision'])
 const strict = (action: StumpAction): StumpAction => ({
   ...action,
-  classify(args, ctx) {
+  classify(args, ctx, completed) {
     for (const key of Object.keys(args)) if (!DOOR_KEYS.has(key) && !Object.hasOwn(action.properties ?? {}, key)) refuse('invalid_arguments', { field: key, reason: `${String(args.action)} takes no ${key}.` })
-    return action.classify(args, ctx)
+    return action.classify(args, ctx, completed)
   },
 })
 /** Everyone who may post by hand works a hand-off; a viewer only reads. */
@@ -33,17 +33,29 @@ const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
-  description: 'Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first.',
+  description: 'For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first.',
   scope: 'stump:handoffs', classes: ['standard', 'gated', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-005'],
   actions: {
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, item_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
+        venue_id: id, person_id: id, product_id: id, item_id: id, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
-      classify: classes,
+      async classify(args, ctx, completed) {
+        if (!completed || !args.answer_review_id) return classes(args, ctx)
+        // A completed approval reserved its own variant. Only its receipt can
+        // be read, while this exact reviewed hand-off remains actionable.
+        const found = await ctx.db.prepare('SELECT id FROM stump_handoffs WHERE item_id=? AND answer_review_id=?')
+          .bind(args.item_id, args.answer_review_id).first<{ id: string }>()
+        if (!found) refuse('variant_unavailable')
+        const handoff = await one(ctx, found.id)
+        if (!handoff.checked_revision || !handoff.step.may_post || ctx.person.role === 'contributor' && handoff.person_id !== ctx.person.id) {
+          refuse('variant_unavailable', { handoff_id: found.id, reason: 'Read the current hand-off and its holds.' })
+        }
+        return [...completed]
+      },
       // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
@@ -51,6 +63,7 @@ export const handoffTools: StumpTool[] = [{
           : args.generate === true ? 'A draft written through the AI provider' : `A draft written by ${ctx.agent?.name ?? ctx.person.display_name}`
         return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
           `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`,
+          ...(planned.review ? [`Reviewed noncommercial reply · ${planned.review.decision!.reviewer}`, planned.review.context.text] : []),
           ...(planned.item ? [`Variant revision ${planned.item.revision}`] : [])] }
       },
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),

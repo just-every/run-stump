@@ -70,8 +70,8 @@ function onWeekday(at: number, weekday: number): number {
  * period of its shared limit with room (this hand-off's own place aside). Null
  * when the venue has neither, so any time is open.
  */
-export async function nextOpening(db: D1Database, venue: VenueRow, after: number, self: string | null = null): Promise<number | null> {
-  const day = threadDay(venue)
+export async function nextOpening(db: D1Database, venue: VenueRow, after: number, self: string | null = null, reviewedAnswer = false): Promise<number | null> {
+  const day = reviewedAnswer ? null : threadDay(venue)
   let at = after
   for (let step = 0; step < 120; step++) {
     if (day !== null) at = onWeekday(at, day)

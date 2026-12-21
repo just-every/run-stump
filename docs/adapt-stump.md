@@ -212,6 +212,32 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse the v0.1.45 answer review
+
+Keep rer 0.2.264 paired with the public source. Follow hosted recovery in
+OPERATIONS.md. Isolate ingress outside the Worker, including under Business
+Stop. Pause all publishing, suspend jobs, block agent traffic, decisions and
+retries, drain writers and reconcile outstanding effects. Record the source,
+bindings, receipts, migration ledger and a tested private backup. Verify the
+public history through 0770. Keep private preview histories separate. Stop on
+a collision or unknown history.
+
+Apply 0771 once before starting the new Worker. The decision log starts empty.
+Previous drafts keep their holds. Existing hand-offs have no answer review.
+On disposable synthetic stores, build the public .44 parent and .45 separately
+with the frozen install. From .45 run
+`node tests/stump/community-return.mjs /path/to/built-parent` and
+`node --test tests/stump/community-answer.test.mjs`. Check the original hold,
+signed-in decision, gated hand-off, withdrawal and audit.
+
+For supported reversal keep .44 isolated and read-only with the same stores,
+including 0771. It cannot interpret answer decisions. Keep all traffic and
+jobs stopped through the return to .45. Preserve Pause, Stop, access losses,
+withdrawals, queues, receipts, review history, erasures and ledgers. Never
+rewind schema or replay effects. On return compare retained records, verify
+the member and rules, recheck each answer and hand-off, and reconcile approvals
+and evidence before any authorized resume. Fix forward if anything differs.
+
 ## Rehearse the v0.1.43 door update
 
 Use only the public v0.1.42 history through 0767. Compare applied migration

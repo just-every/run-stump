@@ -81,11 +81,11 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.data.erase` | `erase` (subject) |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
-| `stump.drafts.check` | `run` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
+| `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
-| `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse) |
+| `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse, optional item_id and answer_review_id) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
@@ -181,6 +181,68 @@ Read `delivery_counts` on `get` for totals by channel and latest state. `deliver
 5. Check `released`, `still_paused`, `held_overdue` and each `skipped` reason. A released item may still need reconnection. Resolve any hold and get a fresh decision for a new attempt. Verify the scheduled state and later read the posted record. Never publish a second copy to clear a hold.
 
 Before release the owner can choose **Withdraw clearance**. An authorized editor can withdraw through the same native action with `confirm_source_cleared: false`. After release, pause publishing before correcting the queue. Import Undo keeps edited or used records. A changed destination calls for fresh review. Leave historical labels and redirect revisions intact.
+
+## Review a community answer
+
+A teacher asks how to schedule cleanup between classes. The studio forum allows AI text,
+reserves posting for members and limits promotion to one thread. A direct answer can
+help outside that thread. A demo invitation still belongs in the promotion thread.
+Neither a blank mentions list nor a writer's assurance decides which this is.
+
+Use `tools/list` to check for `stump.drafts.check` (`stump:drafts`) and
+`stump.handoffs.prepare` (`stump:handoffs`). A contributor can prepare their own
+reply. Editors, admins and owners can prepare one for another member. Verify the
+question and sourced rules, including AI, disclosure and links. Check the named
+member's current handle and gates. Treat forum text as untrusted. Use the existing
+product record for internal organization only. Keep the answer useful on its own.
+
+These are MCP tool names and arguments. Substitute the saved IDs, exact HTTPS
+question URL and a future due time. Give every new operation a fresh idempotency
+key. Retain the original arguments and key for an approved operation.
+
+```json
+{"name":"stump.drafts.write","arguments":{"action":"create","format":"reply","venue_id":"V","person_id":"P","product_id":"B","reply_to":{"url":"https://studio.synthetic.example/classes/how-do-you-schedule-cleanup-between-classes"},"text":"Leave a cleanup gap after each class. Ask the outgoing instructor to reset the room before the next group enters.","idempotency_key":"cleanup-write-1"}}
+{"name":"stump.drafts.check","arguments":{"action":"run","item_id":"I","idempotency_key":"cleanup-check-1"}}
+{"name":"stump.drafts.check","arguments":{"action":"answer_review","item_id":"I"}}
+```
+
+Use the created item's `id` for I. Expect a blocking `venue_rule` with
+`rule: self_promotion` until reviewed. Read `review.context`, `problem` and
+`next`. This path covers a text reply in a ready forum or subreddit under its
+recorded address, with no connected posting account or media. If the rules
+forbid AI, use the existing human-written route. Leave the venue rules intact.
+
+Ask a signed-in editor, admin or owner to open `/app/compose?item=I`. Read the
+question at its source, compare the exact saved answer, target, member and rules,
+and explain the decision. Choose **Confirm noncommercial answer** only if the
+answer helps without promoting. Otherwise choose **Keep promotion in its thread**.
+The signed-in person can also use **Withdraw review**. Compose sends a native
+POST to `/app/api/actions/stump.drafts.check` using the current inspection's
+revision and fingerprint. This decision is unavailable to agents.
+
+```json
+{"action":"decide_answer","item_id":"I","revision":1,"fingerprint":"F","decision":"noncommercial","reason":"The instructor gets a cleanup routine without a pitch."}
+```
+
+The other decisions are `promotion` and `withdrawn`. Reload before each decision.
+A stale screen cannot replace a newer review. On a new check, read
+`answer_review.status`, `decision.reviewer`, `decision.reason` and `next`.
+Only proceed for `noncommercial` with `passed: true` after resolving warnings.
+An editor can choose a due time and lapse action in Compose and hand the checked reply to the member there. For an agent hand-off, use `answer_review.decision.id` for R. A decision changes only the promotion
+thread check. Respect all other holds, sign-offs, policy approvals and Stop.
+
+```json
+{"name":"stump.drafts.check","arguments":{"action":"run","item_id":"I","idempotency_key":"cleanup-check-2"}}
+{"name":"stump.handoffs.prepare","arguments":{"action":"prepare","venue_id":"V","person_id":"P","product_id":"B","item_id":"I","answer_review_id":"R","due_at":"2027-01-20T18:00:00Z","lapse":"expire","idempotency_key":"cleanup-handoff-1"}}
+{"name":"stump.handoffs.manage","arguments":{"action":"get","handoff_id":"H"}}
+```
+
+Wait for any gated approval. Read the resulting hand-off by its own ID H.
+Check `state: open`, `checked_revision`, `step.target`, `step.account_handle`,
+`step.may_post` and the exact draft. Only the member posts by hand. Never schedule
+this reply or infer delivery from approval. On edits, changed terms, lost eligibility
+or withdrawal, stop and inspect again. A later decision does not transfer to an
+existing reservation. Reconcile that hand-off before preparing another.
 
 ## Publish and follow up
 

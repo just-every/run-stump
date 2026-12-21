@@ -16,7 +16,7 @@ import { campaignLinkTags } from '../links/tag.ts'
 import { tagLinks } from '../lib/text/index.ts'
 import { eligibility, type MemberRow } from '../venues/members.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
-import { ruleHold } from './holds.ts'
+import { currentRuleHold } from './holds.ts'
 import { HN_SUBMIT, SHOW_HN_RULES } from './show-hn.ts'
 import { handoffRecord, historyOf, type HandoffRecord, type HandoffRow } from './model.ts'
 
@@ -35,10 +35,11 @@ export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]
   const out: HandoffRecord[] = []
   for (const row of rows) {
     const venue = venues.get(row.venue_id)!
+    const reviewed = row.answer_review_id
     const tags = await campaignLinkTags(ctx.db, 'handoff', row.id, row.campaign)
-    const draft = row.draft_text === null ? null : await tagOwnLinks(ctx.db, { text: row.draft_text, route: 'handoff', source: venue.platform ?? venue.name, ...tags, content: shortContent(row.id) }, rules)
+    const draft = reviewed ? row.draft_text : row.draft_text === null ? null : await tagOwnLinks(ctx.db, { text: row.draft_text, route: 'handoff', source: venue.platform ?? venue.name, ...tags, content: shortContent(row.id) }, rules)
     const product = row.product_id ? products.get(row.product_id) : undefined
-    const link = row.show_hn ? null : productLink(row, venue, product ? JSON.parse(product.urls) as string[] : [], rules, tags)
+    const link = row.show_hn || reviewed ? null : productLink(row, venue, product ? JSON.parse(product.urls) as string[] : [], rules, tags)
     const item = row.item_id ? items.get(row.item_id) : undefined
     // Who wrote the draft: a draft generated with the person's voice guide is in their voice; any other is the preparer's words.
     const drafted = row.draft_text === null ? null : { ai: !!item?.ai, in_voice: !!item?.ai?.fields_sent?.includes('voice'), by: { person_id: row.created_by, name: people.get(row.created_by) ?? null } }
@@ -87,7 +88,7 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now'>, id: string) {
   const now = ctx.now()
   const mayPost = row.state === 'open' && !!requirement?.source_url && !!target && person?.status === 'active' && person.role !== 'viewer'
     && (row.next_open_at === null || row.next_open_at <= now) && (row.due_at === null || now < row.due_at)
-    && !!venue && eligibility(venue, row.person_id, member, now).eligible && !ruleHold(venue, row)
+    && !!venue && eligibility(venue, row.person_id, member, now).eligible && !await currentRuleHold(ctx.db, venue, row, now)
   let checkedRevision: number | null = null
   // The connected variant remains reserved, and its words must still pass the rules for a manual delivery.
   const aim = item && venue ? threadOf(venue, { reply_to: item.reply_to as string | null, options: String(item.options) }) : null
@@ -107,7 +108,7 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now'>, id: string) {
   const media = checkedRevision === null ? [] : (await ctx.db.prepare(`SELECT m.id,m.name,m.type,m.size,m.alt
     FROM stump_media m JOIN stump_items i ON i.id=m.item_id WHERE i.id=? AND i.revision=? ORDER BY m.created_at,m.rowid`)
     .bind(row.item_id, checkedRevision).all<ImageSummary>()).results
-  return { ...handoff, media, delivery: prepared ?? null, step: { requirement, target, account_handle: member?.handle ?? null, may_post: mayPost }, checked_revision: checkedRevision }
+  return { ...handoff, media, delivery: prepared ?? null, step: { requirement, target, account_handle: member?.handle ?? null, may_post: mayPost && (!row.answer_review_id || checkedRevision !== null) }, checked_revision: checkedRevision }
 }
 
 export type HandoffDetail = Awaited<ReturnType<typeof one>>

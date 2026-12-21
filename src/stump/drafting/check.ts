@@ -7,6 +7,7 @@ import { countText, nearDuplicates, type Network, type TextCount } from '../lib/
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
+import type { AnswerReview } from './answer.ts'
 import type { ImageSummary } from './media.ts'
 import { ruleWarnings } from '../venues/review.ts'
 import { tagOwnLinks } from '../links/index.ts'
@@ -75,11 +76,11 @@ export const venueDisclosureLine = (venue: Pick<VenueRow, 'rules'> | null) => {
 }
 
 /** The venue rule holding this draft where it is aimed, read the way the venue register reads its items. */
-function venueHold(venue: VenueRow, draft: Draft): CheckResult['venue_hold'] {
+function venueHold(venue: VenueRow, draft: Draft, reviewedAnswer: boolean): CheckResult['venue_hold'] {
   const hold = holdFor(venue, {
     id: draft.id ?? '', state: 'draft', format: draft.format, account_id: draft.account_id, text: draft.text, parts: draft.parts?.length ? JSON.stringify(draft.parts) : null,
     reply_to: draft.reply_to ? JSON.stringify(draft.reply_to) : null, options: JSON.stringify(draft.options ?? {}), routes: '[]', flags: '[]', hold: null,
-  })
+  }, null, reviewedAnswer)
   return hold ? { ...hold, venue_id: venue.id, venue_name: venue.name } : null
 }
 
@@ -147,7 +148,7 @@ async function asSent(db: D1Database, draft: Draft, network: string): Promise<Pi
  * an agent submitting the same item get the same result (STUMP-BRAND-004.5,
  * STUMP-TRUTH-004.5): nothing here reads who is asking.
  */
-export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, person: StumpPerson | null, now: number): Promise<CheckResult> {
+export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, person: StumpPerson | null, now: number, answer?: AnswerReview['context']): Promise<CheckResult> {
   const text = itemText(draft)
   const [account, venue, unlabelled] = await Promise.all([draft.account_id ? readAccount(db, draft.account_id) : null, draft.venue_id ? readVenue(db, draft.venue_id) : null,
     draft.media?.filter(media => !media.alt?.trim()) ?? mediaWithoutAlt(db, draft.id)])
@@ -203,7 +204,9 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
 
   // The venue's rules where the item is aimed: outside its promotion thread, a link where links are banned,
   // or the company's account where only members post (D-3). The flag has the venue register's shape.
-  const held = venue ? venueHold(venue, draft) : null
+  const reviewedAnswer = !!answer && answer.item_id === draft.id && answer.text === draft.text && answer.venue_id === venue?.id
+    && answer.venue_revision === venue.revision && !draft.account_id && draft.format === 'reply'
+  const held = venue ? venueHold(venue, draft, reviewedAnswer) : null
   // `where` and `thread_url` let a screen link the words that name the venue's thread, never printing its address.
   if (held) flags.push({ code: 'venue_rule', blocking: true, venue_id: held.venue_id, rule: held.rule, reason: held.reason, source_url: held.source_url,
     ...(held.where ? { where: held.where } : {}), ...(held.thread_url ? { thread_url: held.thread_url } : {}) })

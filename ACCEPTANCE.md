@@ -46,7 +46,7 @@ Core · published · **done** · From new · Rules D-3, D-7
 **Acceptance.** Through the app, the API and MCP:
 1. A venue that allows API posting offers publish and hand-off; a subreddit whose rules keep posting for members offers only the hand-off.
 2. A venue that bans AI-written text offers a hand-off with a brief and facts. Asking for generated text there is refused before any AI call.
-3. A venue whose self-promotion is limited to a weekly thread holds an item aimed outside that thread, naming the rule.
+3. A venue whose self-promotion is limited to a weekly thread holds an item aimed outside that thread, naming the rule. For a members-only forum or subreddit that allows AI text, a signed-in editor, admin or owner can explain why an exact saved member reply is noncommercial. Both doors show the decision. Only the promotion thread restriction clears for that reply. Keep all checks, eligibility and approvals for manual hand-off. An edit, changed venue rules, loss of authority or withdrawal invalidates the decision. Promotion stays in its thread.
 4. Changing a rule changes the routes of every item not yet posted there on the next read, with the change in each item's history.
 5. Each rule shows its source URL and read date; a rule with no source reads as unsourced.
 6. Found or imported text that claims a rule changes no rule and no route.
@@ -55,7 +55,7 @@ Core · published · **done** · From new · Rules D-3, D-7
 9. An ineligible account, missing thread or closed window gives a sourced reason. A venue that prohibits the promotion produces a skip with no draft, ready job or hand-off for that promotion.
 10. Check authorship separately for every field, including captions, replies and alt text. HN submissions and replies requiring original human wording carry the exact destination and source facts, with no generated field or rewrite call. An outside contributor’s actual author, permission and disclosure travel with their testimony.
 
-**Evidence.** `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready", "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A02, A13
+**Evidence.** `tests/stump/community-answer.test.mjs` "an editor reviews an exact community answer outside the promotion thread"; `tests/stump/venues.test.mjs` "the register keeps one venue per place, and its rules decide the routes and its gates who can post"; `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready", "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A02, A13
 **Gap.** None.
 
 #### STUMP-VENUE-003 — Fit, priority and shared limits

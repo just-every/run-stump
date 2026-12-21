@@ -9,7 +9,7 @@ import { readVenue } from '../venues/model.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { ACTIVE, handoffOrRefuse, move, type HandoffRow, type Hold } from './model.ts'
 import { disclosureKept } from './disclosure.ts'
-import { duplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
+import { currentRuleHold, duplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { refreshed } from './refresh.ts'
 import { one, records } from './view.ts'
 
@@ -107,7 +107,8 @@ export async function release(args: Args, ctx: ActionContext) {
   if (current.kind === 'rule') refuse('rule_hold', { handoff_id: row.id, rule: current.rule, reason: current.reason, source_url: current.source_url })
   const venue = (await readVenue(ctx.db, row.venue_id))!, joined = !(await handoffEligibility(ctx.db, venue, row.person_id, ctx.now())).join_first
   // A held hand-off holds no place in the shared limit: if its period filled meanwhile, the limit holds it with the next open date (D-3).
-  const full = row.due_at === null ? null : await limitHold(ctx.db, venue, row.due_at, row.id)
-  if (full) return changed(ctx, move(actorOf(ctx), row, 'held', 'released', { hold: ruleHoldJson(full, ctx.now()) }, { held_by: current.by, reason: current.reason, rule: full.rule, next_open_at: full.next_open_at }), row)
+  const remaining = (row.answer_review_id ? await currentRuleHold(ctx.db, venue, row, ctx.now()) : null)
+    ?? (row.due_at === null ? null : await limitHold(ctx.db, venue, row.due_at, row.id))
+  if (remaining) return changed(ctx, move(actorOf(ctx), row, 'held', 'released', { hold: ruleHoldJson(remaining, ctx.now()) }, { held_by: current.by, reason: current.reason, rule: remaining.rule, next_open_at: remaining.next_open_at }), row)
   return changed(ctx, move(actorOf(ctx), row, joined ? 'open' : 'join_first', 'released', { hold: null }, { held_by: current.by, reason: current.reason }), row)
 }

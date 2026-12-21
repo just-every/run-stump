@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.45 — 2026-12-21
+
+Editors can review an exact noncommercial answer outside a promotion thread. Agents can inspect the decision and prepare a gated hand-off to the eligible member. Publication authority stays unchanged.
+
+See the [community answer guide](docs/agents.md#review-a-community-answer) and [reversal rehearsal](docs/adapt-stump.md#rehearse-the-v0145-answer-review).
+
+Keep rer 0.2.264 and the frozen lock. Follow OPERATIONS.md and docs/adapt-stump.md. Isolate traffic, pause publishing, suspend jobs, drain writers, reconcile and back up. Apply public 0771 after 0770 before serving v0.1.45. Keep private histories separate. For supported recovery keep v0.1.44 isolated and read-only on the retained stores through return. Preserve decisions, withdrawals, revocations, holds, approvals, receipts and audit. Recheck authority, rules and hand-offs before authorized resume. Never rewind data or replay effects.
+
 ## 0.1.44 — 2026-12-21
 
 Stump updates Hono in the Worker and Vite and semver in the build tools. Agent permissions, approval rules, pricing and provider tiers stay the same.

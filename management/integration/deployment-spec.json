@@ -558,6 +558,12 @@
       "name": "0770_stump_approval_seals.sql",
       "sha256": "a293917917ba792df543c0dcd43ced9b90ea2df5243ecf1413fdf63a19bdc3ab",
       "sql": "-- Stump holds write-only arguments sealed until decision. Base withdrawals\n-- now close some holds in SQL, without returning to the approval handler.\nUPDATE agent_door_approvals SET saved=json_remove(saved,'$.sealed')\n  WHERE state IN ('refused','expired','rejected','executed','uncertain')\n    AND json_type(saved,'$.sealed') IS NOT NULL;\n\nCREATE TRIGGER stump_approval_drop_seal AFTER UPDATE OF state ON agent_door_approvals\nWHEN NEW.state IN ('refused','expired','rejected','executed','uncertain')\n  AND json_type(NEW.saved,'$.sealed') IS NOT NULL\nBEGIN\n  UPDATE agent_door_approvals SET saved=json_remove(saved,'$.sealed') WHERE id=NEW.id;\nEND;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0771_stump_answer_reviews.sql",
+      "sha256": "6d63aa59e73ca916098a532810b8d95fe0faf838f3fc788cb9b297124d690772",
+      "sql": "-- Native decisions only. Keep earlier decisions for audit, never as a fallback.\nCREATE TABLE stump_answer_reviews (\n  id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL,\n  sequence INTEGER NOT NULL,\n  revision INTEGER NOT NULL,\n  venue_id TEXT NOT NULL,\n  venue_revision INTEGER NOT NULL,\n  context_hash TEXT NOT NULL,\n  decision TEXT NOT NULL CHECK(decision IN ('noncommercial','promotion','withdrawn')),\n  reason TEXT NOT NULL,\n  reviewer_id TEXT NOT NULL,\n  reviewer_revision INTEGER NOT NULL,\n  at INTEGER NOT NULL,\n  UNIQUE(item_id,sequence)\n);\n\n-- A pre-existing hand-off never inherits a later decision.\nALTER TABLE stump_handoffs ADD COLUMN answer_review_id TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",
