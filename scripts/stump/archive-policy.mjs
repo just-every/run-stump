@@ -59,7 +59,7 @@ const rows = {
     return { ...row, outcome: withoutReviewUrl(row.outcome) }
   },
   agent_door_approvals(row) {
-    const { sealed: _sealed, ...saved } = JSON.parse(row.saved)
+    const { sealed: _sealed, businessAuthority: _authority, ...saved } = JSON.parse(row.saved)
     return { ...row, state: ['pending', 'executing'].includes(row.state) ? 'expired' : row.state, saved: JSON.stringify({ ...saved, args: {} }), result: withoutReviewUrl(row.result) }
   },
 }

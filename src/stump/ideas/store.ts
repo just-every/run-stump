@@ -1,3 +1,4 @@
+import { commitEffect, guardedWrite } from '../actions/commit.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { insertItems, mayWrite } from '../drafting/items.ts'
@@ -114,10 +115,10 @@ export async function createIdea(args: Args, ctx: ActionContext) {
   if (findingId && !finding) refuse('not_found', { finding_id: findingId })
   const entry = await details(ctx, args, undefined, finding ? findingTitle(finding) : undefined)
   const id = crypto.randomUUID(), now = ctx.now()
-  const [created] = await ctx.db.batch([
-    ctx.db.prepare(`INSERT INTO stump_ideas(id,title,notes,links,tags,product_id,campaign,owner_id,finding_id,created_by,created_at,updated_at)
-      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE ? IS NULL OR EXISTS(SELECT 1 FROM stump_findings WHERE id=?)`).bind(id, entry.title, entry.notes, JSON.stringify(entry.links), JSON.stringify(entry.tags),
-      entry.product, entry.campaign, entry.owner, findingId ?? null, ctx.person.id, now, now, findingId ?? null, findingId ?? null),
+  const [created] = await commitEffect(ctx, [
+    guardedWrite(ctx, `INSERT INTO stump_ideas(id,title,notes,links,tags,product_id,campaign,owner_id,finding_id,created_by,created_at,updated_at)
+      SELECT ?,?,?,?,?,?,?,?,?,?,?,? WHERE (? IS NULL OR EXISTS(SELECT 1 FROM stump_findings WHERE id=?)) AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status='active' AND role=?)`, id, entry.title, entry.notes, JSON.stringify(entry.links), JSON.stringify(entry.tags),
+      entry.product, entry.campaign, entry.owner, findingId ?? null, ctx.person.id, now, now, findingId ?? null, findingId ?? null, ctx.person.id, ctx.person.role),
     history(ctx, id, 1, null, 'new', null, 'create'),
   ])
   if (!created!.meta.changes) refuse('not_found', { finding_id: findingId })
@@ -136,7 +137,7 @@ function editable(idea: Idea) {
 }
 
 async function change(ctx: ActionContext, idea: Idea, update: D1PreparedStatement, after: D1PreparedStatement[] = []) {
-  const results = await ctx.db.batch([update, ...after, ctx.db.prepare(`${SELECT} WHERE i.id=?`).bind(idea.id)])
+  const results = await commitEffect(ctx, [update, ...after, ctx.db.prepare(`${SELECT} WHERE i.id=?`).bind(idea.id)])
   const current = results.at(-1)!.results[0] as IdeaRow
   if (!results[0]!.meta.changes) refuse('revision_conflict', { current_revision: current.revision })
   return view(current)

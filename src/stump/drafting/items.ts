@@ -1,3 +1,4 @@
+import { commitEffect } from '../actions/commit.ts'
 // Creating and saving items: every write makes a revision, runs the draft
 // check and stores its flags (the draft-check data contract). A near-duplicate
 // is held until rewritten (STUMP-TRUTH-004); a save to an item that was ready,
@@ -114,7 +115,7 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
 export async function insertItems(ctx: ActionContext, items: NewItem[], before: D1PreparedStatement[] = [], after: D1PreparedStatement[] = []) {
   const brand = await loadBrand(ctx.db), statements: D1PreparedStatement[] = [...before], checks: CheckResult[] = []
   for (const item of items) { const prepared = await prepareInsert(ctx, brand, item); statements.push(...prepared.statements); checks.push(prepared.check) }
-  await ctx.db.batch([...statements, ...after])
+  await commitEffect(ctx, [...statements, ...after])
   for (const item of items) ctx.emit('item.drafted', `stump://items/${item.id}`)
   return checks
 }

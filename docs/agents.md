@@ -480,9 +480,11 @@ If no AI provider is set, Stump immediately refuses agent calls that require one
 
 ### When authority changes during approval
 
-Only a signed-in person named by policy can decide a held call. Expiring or retiring the original Business bearer blocks further use of that token. A pending call has its own deadline and can still execute once approved if its original authority, policy and evidence remain valid.
+Only a signed-in person named by policy can decide a held call. Approval can start execution immediately. A Business hold ends by the original token expiry. Retirement, withdrawal, Pause or Stop can close it earlier. A fresh token or Resume cannot revive it.
 
-- Reject the pending call to cancel it. Revoking its agent or consent in Business policy expires matching pending approvals. A new consent requires a fresh call and any required approval.
+For an approved read, repeat the exact tool and arguments with the returned `requestState` in MCP params. For a mutation keep its original `idempotency_key` and arguments. Check current access first. A successful retry includes the original approval and decision in `_meta["com.runeditrun/receipt"]`. The current decision and a fresh report can differ from that receipt. Pending and refused calls withhold report values and receipts. Authorized people can check the full evidence in approvals and audit. Keep report values out of policy rule names.
+
+- Reject a pending request to decline it. A refusal describes this attempt only. Reconcile earlier work against native records and receipts. Never switch keys or raise limits to recover a reply.
 - Revoking a local Stump credential prevents its held actions from executing. Create a new credential for new work.
 - Business Stop ends Business access even after a restart. If the policy names the sponsor as approver, their attempt to approve a held Business call then returns `sponsor_unavailable`. A new bearer or settings update cannot restart a detached pairing. Resume Business work only after an authorized pairing is in place.
 

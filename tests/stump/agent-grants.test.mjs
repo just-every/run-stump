@@ -75,7 +75,7 @@ async function hold(app, bearer, title) {
 
 const titles = async app => (await app.action('owner', ideas, list)).body.result.items.map(item => item.title).sort()
 
-test('a held idea can outlive its Business token, but consent withdrawal and Business Stop prevent execution', async t => {
+test('expiry, retirement, consent withdrawal and Business Stop close held ideas without executing', async t => {
   const { app, context, token, adopt, sync, settings } = await paired(t)
   await adopt(ask)
   const scope = 'stump:ideas'
@@ -98,18 +98,20 @@ test('a held idea can outlive its Business token, but consent withdrawal and Bus
   assert.ok(!(await names(app, narrower)).includes(ideas))
   assert.equal((await app.mcp(narrower, ideas, list)).status, 403)
   assert.deepEqual(await titles(app), [])
-  assert.equal((await afterRetirement()).body.approval.state, 'executed')
+  const retiredHold = (await afterRetirement()).body.approval
+  assert.deepEqual([retiredHold.state, retiredHold.code], ['refused', 'approval_authority_lost'])
   await wait(Math.max(0, exp * 1000 - Date.now() + 100))
   assert.equal((await app.mcp(ending)).status, 401)
   assert.equal((await app.mcp(ending, ideas, list)).status, 401)
-  assert.equal((await afterExpiry()).body.approval.state, 'executed')
+  const timedOut = await afterExpiry()
+  assert.deepEqual([timedOut.status, timedOut.body.code], [409, 'approval_expired'])
 
   const live = await token(scope)
   const afterWithdrawal = await hold(app, live, 'Withdrawn')
   await adopt(ask, { revoked: { agents: [], consents: [context.consent] } })
   assert.equal((await app.mcp(live)).status, 401)
   const expired = await afterWithdrawal()
-  assert.deepEqual([expired.status, expired.body.code], [409, 'approval_expired'])
+  assert.deepEqual([expired.body.approval.state, expired.body.approval.code], ['refused', 'approval_authority_lost'])
 
   const fresh = await token(scope, { consent: 'new-consent' })
   const afterStop = await hold(app, fresh, 'Stopped')
@@ -120,7 +122,7 @@ test('a held idea can outlive its Business token, but consent withdrawal and Bus
   const stopped = (await afterStop()).body.approval
   assert.deepEqual([stopped.state, stopped.code], ['refused', 'sponsor_unavailable'])
   assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 3 }))).status, 404)
-  assert.deepEqual(await titles(app), ['After expiry', 'After retirement'])
+  assert.deepEqual(await titles(app), [])
 })
 
 test('local revocation ends a held call and a fresh credential needs its own decision', async t => {
@@ -428,4 +430,51 @@ test('a finding page carries no authority through Pause, withdrawal or Business 
   assert.deepEqual(await snapshot(), retained)
   assert.equal((await person(first)).body.result.next_offset, 1)
   assert.equal((await person(next)).body.result.items[0].id, 'second')
+})
+
+test('a local credential retained from before 0767 cannot discover or call engagement', async t => {
+  const app = await stump({ restartable: true })
+  t.after(() => app.stop())
+  await app.owner()
+  const issue = async () => (await app.json('owner', '/app/api/agent-credentials', { name: 'Manager' })).body
+  const local = await issue()
+  await app.db.prepare('UPDATE stump_agent_credentials SET engagement=0 WHERE client_id=?').bind(local.client_id).run()
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomousPolicy() }, 'PUT')).status, 200)
+  await app.restart()
+  const engagement = 'stump.engagement.read'
+  assert.ok((await names(app, local.token)).includes(ideas))
+  assert.ok(!(await names(app, local.token)).includes(engagement))
+  const denied = await app.mcp(local.token, engagement, { action: 'history', entry_id: 'post', account_id: 'account' })
+  assert.deepEqual([denied.status, denied.rpcError.data.code], [403, 'insufficient_scope'])
+  assert.ok((await names(app, (await issue()).token)).includes(engagement))
+})
+
+test('an approved native mutation retains one receipt and one history entry across retry and block', async t => {
+  const { app, token, adopt } = await paired(t)
+  await adopt(ask)
+  const args = { action: 'create', title: 'One approved idea', idempotency_key: crypto.randomUUID() }
+  const call = async () => app.mcp(await token('stump:ideas'), ideas, args)
+  const held = await call()
+  const path = '/agents/api/approvals/' + held.result._meta['com.runeditrun/approval'].id
+  const { revision, summary_sha256 } = (await app.json('owner', path)).body.approval
+  const approved = (await app.json('owner', path + '/approve', { revision, summary_sha256 })).body.approval
+  assert.equal(approved.state, 'executed')
+  const stored = await app.db.prepare('SELECT saved,result FROM agent_door_approvals WHERE id=?').bind(approved.id).first()
+  assert.equal(JSON.parse(stored.saved).nativeCommitted, 1)
+  assert.equal(JSON.parse(stored.saved).businessAuthority, undefined)
+  await app.restart()
+  const response = (await call()).result
+  const receipt = response._meta['com.runeditrun/receipt']
+  assert.equal(receipt.id, JSON.parse(stored.result).receipt.id)
+  assert.equal(receipt.decision_id, approved.decision_id)
+  assert.equal(receipt.approval_id, approved.id)
+  assert.deepEqual((await call()).result._meta['com.runeditrun/receipt'], receipt)
+  await adopt({ ...ask, rules: [{ id: 'block', class: '*', do: 'blocked' }] }, { revision: 2 })
+  const blocked = await call()
+  assert.equal(blocked.error.code, 'policy_blocked')
+  assert.equal(blocked.result._meta['com.runeditrun/receipt'], undefined)
+  assert.equal(blocked.result.structuredContent, undefined)
+  assert.deepEqual(blocked.result._meta['com.runeditrun/decision'].classes[0].facts, {})
+  assert.deepEqual(await titles(app), [args.title])
+  assert.equal(await app.db.prepare('SELECT COUNT(*) AS n FROM stump_idea_history').first('n'), 1)
 })

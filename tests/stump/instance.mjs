@@ -105,10 +105,10 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     return confirm({ token })
   }
   const action = (who, tool, args) => json(who, `/app/api/actions/${tool}`, args)
-  async function mcp(token, name, args) {
+  async function mcp(token, name, args, requestState) {
     const response = await fetch(origin + '/mcp', { dispatcher, method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json', accept: 'application/json, text/event-stream',
       'mcp-protocol-version': '2026-07-28', 'mcp-method': name ? 'tools/call' : 'tools/list', ...(name ? { 'mcp-name': name } : {}), ...clockHeader() },
-      body: JSON.stringify({ jsonrpc: '2.0', id: randomUUID(), method: name ? 'tools/call' : 'tools/list', params: { ...(name ? { name, arguments: { idempotency_key: randomUUID(), ...args } } : {}), _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }) })
+      body: JSON.stringify({ jsonrpc: '2.0', id: randomUUID(), method: name ? 'tools/call' : 'tools/list', params: { requestState, ...(name ? { name, arguments: { idempotency_key: randomUUID(), ...args } } : {}), _meta: { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' } } }) })
     const body = await response.json().catch(() => null)
     return { status: response.status, result: body?.result, rpcError: body?.error, error: body?.result?._meta?.['com.runeditrun/error'] ?? null }
   }

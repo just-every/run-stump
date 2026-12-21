@@ -36,18 +36,18 @@ const newConnection = 'Start a new connection with stump.accounts.connect (actio
 export const stumpAnswers = {
   // Door codes, worded for Stump's records.
   not_found: f => ({ message: `Stump has no ${record(f)} that this agent can see.${because(f)}`,
-    next: 'Find the current id with the matching list or get action (tools/list shows each tool\'s actions), then resend with it.' }),
-  conflict: f => ({ message: `The ${record(f)} is in a state that does not allow this change${state(f)}.${because(f)} Nothing ran.`,
+    next: 'Check the current id with list or get and reconcile any earlier attempt before requesting new work.' }),
+  conflict: f => ({ message: `The ${record(f)} is in a state that does not allow this change${state(f)}.${because(f)} This call was refused. Check any earlier attempt separately.`,
     next: 'Read the record again to see its current state, then send a call that fits it.' }),
   forbidden: f => ({ message: `The person this agent acts for${f.role ? ` (role ${text(f.role)})` : ''} lacks the access${f.action ? ` to ${text(f.action)}` : ''}${Object.keys(f).some(key => key.endsWith('_id')) ? ` on ${record(f)}` : ''} here.${because(f)}`,
     next: 'Carry on with other work; an owner or editor does this step in Stump, or gives your sponsor the role it needs.' }),
   invalid_arguments: f => typeof f.reason === 'string' && /\s/.test(f.reason)
     ? { message: `Argument ${text(f.field ?? 'value')}${f.action ? ` of ${text(f.action)}` : ''} was refused:${because(f)}`, next: door('invalid_arguments', f).next }
     : door('invalid_arguments', f),
-  invalid_state: f => ({ message: `The ${record(f)} is ${text(f.state)}, and this action does not apply in that state.${because(f)} Nothing ran.`,
+  invalid_state: f => ({ message: `The ${record(f)} is ${text(f.state)}, and this action does not apply in that state.${because(f)} This call was refused. Check any earlier attempt separately.`,
     next: 'Read it again with the matching get or list action and choose an action that fits its current state.' }),
   invalid_claim: f => ({ message: `The claim is invalid: ${Array.isArray(f.errors) ? f.errors.map(error => `${text((error as Fields).field)} ${text((error as Fields).code)}`).join(', ') : 'see errors'}.`,
-    next: 'Correct the named fields and resend with the same idempotency_key.' }),
+    next: 'Check earlier attempts before correcting the fields. Use a new key only for a new authorized operation.' }),
   rate_limited: f => f.network ? {
     message: `${text(f.network)} limited Stump's requests for now${f.reset_at ? ` until ${text(f.reset_at)}` : ''}.${because(f)}`,
     next: `Try again ${f.reset_at ? `after ${text(f.reset_at)}` : 'later'}; carry on with other work meanwhile.` } : door('rate_limited', f),
@@ -110,7 +110,7 @@ export const stumpAnswers = {
   not_publishable: f => ({ message: `The post cannot publish on ${text(f.network)}: ${list(f.problems)}.`, next: recheck }),
 
   // Scheduling and publishing
-  publishing_paused: f => ({ message: `Publishing is paused for ${f.scope === 'account' ? `account ${text(f.account_id)}` : 'this company'}. Nothing was sent or scheduled.`,
+  publishing_paused: f => ({ message: `Publishing is paused for ${f.scope === 'account' ? `account ${text(f.account_id)}` : 'this company'}. This call cannot send or schedule. Check earlier attempts separately.`,
     next: 'Read the pause with stump.calendar.pause (action state); lifting it is for the person who paused it. Keep drafting meanwhile.' }),
   not_schedulable: f => ({ message: `${subject(f, 'The post')} cannot be scheduled${state(f)}.`,
     next: 'Finish the draft (stump.drafts.revise, action mark_ready) or read its current state, then schedule.' }),
@@ -189,7 +189,7 @@ export const stumpAnswers = {
   unknown_action: f => ({ message: `There is no action ${text(f.action)} here. Actions: ${list(f.actions)}.`, next: 'Resend with one of those actions.' }),
 
   // Watches, inbox, stack and team
-  watch_muted: f => ({ message: `Watch ${text(f.watch_id)} is muted and sends nothing.`, next: 'Unmute it with stump.watches.manage if the person wants it, then replay.' }),
+  watch_muted: f => ({ message: `Watch ${text(f.watch_id)} is muted and sends nothing.`, next: 'Check previous polling evidence before requesting a new poll. Only unmute with permission.' }),
   poll_in_progress: f => ({ message: `Another poll of watch ${text(f.watch_id)} is running.`, next: 'Read the watch\'s findings in a minute instead of resending now.' }),
   reddit_not_a_source: f => ({ message: `Stump does not read Reddit.${because(f)}`, next: `Use ${list(f.alternatives) || 'another source'} instead.` }),
   source_required: f => ({ message: `A contact route needs ${text(f.field)}: the public page it came from and when it was read.`, next: 'Add the source address and read_at, then resend.' }),

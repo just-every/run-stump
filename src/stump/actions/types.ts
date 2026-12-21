@@ -1,4 +1,4 @@
-import type { ApprovalSummary, ClassAndFacts, ClassId, JsonSchema, NativeTarget } from '../../modules/agent-door/index.ts'
+import type { ToolContext, ApprovalSummary, ClassAndFacts, ClassId, JsonSchema, NativeTarget } from '../../modules/agent-door/index.ts'
 import type { StumpEnv } from '../env.ts'
 import type { StumpPerson } from '../people/store.ts'
 import type { Role } from '../people/roles.ts'
@@ -28,6 +28,9 @@ export interface ActionContext {
   /** People who approved this exact call under the company policy. */
   readonly approvers: readonly Readonly<{ id: string; name: string }>[]
   readonly operationId: string
+  /** During the native run only. Appends the live bearer predicate to trusted SQL. */
+  readonly bearerWrite?: (sql: string, ...values: unknown[]) => D1PreparedStatement
+  readonly approvalBatch?: ToolContext['approvalBatch']
   readonly admin: TeamAdmin
   now(): number
   /** Records a change agents can follow (BASE-AGENT-010). */

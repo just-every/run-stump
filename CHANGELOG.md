@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.43 — 2026-12-21
+
+Approved retries return the original receipt when current authority permits. Pending and refused reports withhold values and receipts. Business holds now depend on the original authorization.
+
+See [agent guidance](docs/agents.md#when-authority-changes-during-approval) and the [cutover rehearsal](docs/adapt-stump.md#rehearse-the-v0143-door-update).
+
+Follow docs/adapt-stump.md for the v0.1.43 door update. Require matching public history through 0767. Block traffic outside the Worker even under Stop, drain all writers, agents, decisions, retries and jobs, reconcile and back up. Install rer 0.2.262 with the frozen lock. Apply 0768, 0769 and 0770 in order before serving the matched Worker. Never backfill authority, revive closed holds, replay effects or rewind schema. For supported recovery isolate v0.1.42 read-only with global Pause and jobs suspended through return on retained stores. Preserve erasures, revocations, audit, approvals and receipts. Correct forward if incompatible.
+
 ## 0.1.42 — 2026-12-20
 
 Managers can collect dated engagement for a confirmed X post or an eligible LinkedIn member post with stump.engagement.read. Missing metrics stay unknown. Provider clicks and signup attribution remain separate.

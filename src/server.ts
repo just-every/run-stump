@@ -1,3 +1,4 @@
+import { expireAuthority } from './stump/agent-door/retention.ts'
 import { withDemo } from './modules/demo/index.mjs'
 import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import firstRun from './first-run.json'
@@ -68,7 +69,10 @@ const worker: ExportedHandler<Bindings> = {
           try { await pollDueRulePages(bindings, now) }
           finally {
             try { await snapshotDuePosts(bindings, now) }
-            finally { await pollDueChangelogs(bindings, now) }
+            finally {
+              try { await pollDueChangelogs(bindings, now) }
+              finally { await expireAuthority(bindings.DB, now) }
+            }
           }
         }
       }

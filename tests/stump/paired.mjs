@@ -5,9 +5,9 @@ import { signSettings, testDocument, testTrust } from '../../src/modules/busines
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { stump } from './instance.mjs'
 
-export async function paired(t, edge = null, clock = null) {
+export async function paired(t, edge = null, clock = null, checkout = undefined) {
   const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const app = await stump({ edge, clock, restartable: true, signedOwner: { keys, installationId },
+  const app = await stump({ checkout, edge, clock, restartable: true, signedOwner: { keys, installationId },
     bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
   t.after(() => app.stop())
   await app.owner()

@@ -212,6 +212,52 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse the v0.1.43 door update
+
+Use only the public v0.1.42 history through 0767. Compare applied migration
+names and bytes first. Stop on a fork, a collision or an unexpected column.
+Keep the same installation and stores. Build with the frozen lock and rer
+0.2.262 from Base rer-v0.2.262 at
+`8f6d62fa569828ad87d1a920e490cfd1cd3a4f39`. The npm tarball SHA-256 is
+`152e875591ad7f33c04b2039752db351be82cf5014455c72f97c05a2f8386f35`.
+Update the installed verifier, Worker door, access revocation handler,
+Stump adapters and deployment spec together.
+
+1. Follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery) and
+   the engagement precautions below. Close ingress outside the Worker.
+   Block agents, retries, approval and review decisions, embedded calls,
+   jobs, queues and other writers. Set global publishing Pause. Drain old
+   Workers, including in-flight approvals and provider requests. Preserve
+   delivered withdrawals and apply outstanding denials before reopening.
+2. Reconcile each operation and claim against native rows, audit, usage,
+   external receipts and delivery evidence. Record unresolved work and
+   keep it stopped. Preserve settings, migrations, erasures, revocations,
+   marks, bindings, keys, cursors and a tested private backup. Never treat
+   a refusal, timeout or missing reply as proof that nothing happened.
+3. Confirm 0763 installer grants and 0764 revocations are present.
+   Base 0050 concerns Business Open, outside these copies. Check
+   `PRAGMA table_info(agent_door_reviews)` for the absence of version.
+   Apply 0768 (Base 0051) once, then 0769 (0052 including Business Stop),
+   then 0770 to discard sealed inputs on terminal decisions. Existing
+   marks start at version zero. Discard old snapshots. Unbound Business
+   holds close as `approval_unbound`. Treat drained executions without
+   results as uncertain. Never backfill authority, reset claims, reopen
+   holds or replay effects.
+4. Check the owner view, audit, original receipts, access denials and
+   engagement history. Keep old local credentials at their previous
+   scope. Check the signed policy and reconcile again before an authorized
+   resume. For a disposable rehearsal with both builds, run
+   `node tests/stump/door-return.mjs /path/to/built-v0.1.42`.
+
+For supported recovery, drain again. Keep v0.1.42 isolated and read-only
+on retained stores. Enforce isolation outside its door even under Business
+Stop and global Pause. Old code can disclose report values, ignore saved
+authority and write unversioned marks. Allow no agent or approval traffic,
+including local tokens, reads or retries. Keep all jobs suspended through
+the return to v0.1.43. Never rewind schema or restore over newer denials
+or erasures. If either version is incompatible or evidence is incomplete,
+keep admission closed and correct forward.
+
 ## Rehearse engagement in v0.1.42
 
 Save the pinned v0.1.41 build at `8823fceb34e2596359364a711ff483a6a4240e4d`.

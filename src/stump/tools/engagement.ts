@@ -36,7 +36,7 @@ export const engagementTools: StumpTool[] = [{
         return { target: { id: post.entry_id, name: `Read ${post.network === 'x' ? 'X' : 'LinkedIn'} engagement for ${post.network_id} on account ${post.account_id}` },
           ...(post.network === 'x' ? {
             amount: { value: price / 1e6, currency: 'USD' }, payee: 'X',
-            items: [`One post read estimated at USD ${price / 1e6}. The amount above is rounded to cents.`],
+            items: [`One post read estimated at USD ${price / 1e6}.`],
           } : {}) }
       },
       run: collect,

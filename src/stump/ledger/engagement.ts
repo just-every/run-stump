@@ -1,3 +1,4 @@
+import { guardedWrite } from '../actions/commit.ts'
 import { linkedInFor, xFor } from '../accounts/clients.ts'
 import { openCredentials, readAccount } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
@@ -54,13 +55,14 @@ export async function collect(args: Args, ctx: ActionContext) {
       AND ${NOT_PAUSED('l')} AND ${guard.sql})`
   let sealed = account.credentials
   const values = () => [entry_id, post.updated_at, network_id, account_id, account.revision, sealed, post.app_revision, ...guard.values]
-  const current = async () => !!await ctx.db.prepare(`SELECT 1 WHERE ${valid}`).bind(...values()).first()
-  const claim = await ctx.db.prepare(`INSERT INTO stump_post_engagement
+  const current = async () => !!await guardedWrite(ctx, `SELECT 1 WHERE ${valid}`, ...values()).first()
+  const insert = guardedWrite(ctx, `INSERT OR IGNORE INTO stump_post_engagement
     (entry_id,sequence,account_id,account_revision,network,network_id,posted_at,started_at,operation_id)
     SELECT ?,?,?,?,?,?,?,?,? WHERE ${valid}
-    AND NOT EXISTS(SELECT 1 FROM stump_post_engagement WHERE account_id=? AND retry_at>?)
-    ON CONFLICT DO NOTHING`).bind(entry_id, sequence, account_id, account.revision, network, network_id, post.posted_at,
-    ctx.now(), ctx.operationId, ...values(), account_id, ctx.now()).run()
+    AND NOT EXISTS(SELECT 1 FROM stump_post_engagement WHERE account_id=? AND retry_at>?)`, entry_id, sequence, account_id, account.revision, network, network_id, post.posted_at,
+    ctx.now(), ctx.operationId, ...values(), account_id, ctx.now())
+  // Claim the operation under the original Business authority before any paid read.
+  const claim = ctx.approvalBatch ? (await ctx.approvalBatch(insert))[0]! : await insert.run()
   if (!claim.meta.changes) refuse('revision_conflict', { entry_id })
 
   const read = async () => {
