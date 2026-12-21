@@ -240,6 +240,24 @@ Preserve 0768–0771, claims, denials, audit, approvals, usage and observations.
 Return under isolation, reconcile the evidence and confirm current authority
 before an authorized resume. Never reissue an effect to test recovery.
 
+## Rehearse delegated answer review from v0.1.46
+
+Keep rer 0.2.266 and the public history through 0771. Follow hosted recovery in
+OPERATIONS.md. Isolate ingress, pause publishing, stop jobs, drain writers and
+record the source, migration ledger and tested backup. Apply 0772 once. It adds
+nullable agent and consent fields to the decision log. Existing signed-in
+reviews keep their original evidence.
+
+Build the public .46 parent and this checkout separately with frozen installs.
+From this checkout run `node tests/stump/community-return.mjs /path/to/built-46`
+on synthetic data. Verify the old hold, independent decision, manual hand-off,
+withdrawal and retained history. For reversal, keep .46 isolated and read-only
+on the same stores. It cannot evaluate delegated reviews. Keep traffic, retries
+and jobs stopped through the return. Retain 0772, Pause, Stop, revocations,
+approvals, original receipts and all queues. Compare records and recheck
+authority, rules, decisions and hand-offs before authorized resumption. Never
+replay an effect. Fix forward on any difference.
+
 ## Rehearse the v0.1.45 answer review
 
 Keep rer 0.2.264 paired with the public source. Follow hosted recovery in

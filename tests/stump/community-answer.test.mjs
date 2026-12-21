@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { answer, forum, ok, question, rule, studio } from './community-studio.mjs'
-import { heldPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { autonomousPolicy, heldPolicy } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import { testDocument } from '../../src/modules/business-settings/testing/index.mjs'
 
 test('an editor reviews an exact community answer outside the promotion thread', async t => {
@@ -15,14 +15,14 @@ test('an editor reviews an exact community answer outside the promotion thread',
   assert.equal(before.answer_review.status, 'unreviewed')
   const tools = (await app.mcp(bearer)).result.tools
   const actions = tools.find(tool => tool.name === 'stump.drafts.check').inputSchema.properties.action.enum
-  assert.ok(actions.includes('answer_review') && !actions.includes('decide_answer'))
+  assert.ok(actions.includes('answer_review') && actions.includes('decide_answer'))
   const view = await inspect(draft.id)
   assert.deepEqual([view.context.text, view.context.question, view.context.member.handle], [answer, question, 'teacher'])
   const agentView = (await agent('drafts.check', { action: 'answer_review', item_id: draft.id })).result.structuredContent.review
   assert.deepEqual(agentView, view)
   const request = decide(view)
   const refused = await agent('drafts.check', request)
-  assert.ok(refused.error || refused.rpcError)
+  assert.equal(refused.error.code, 'self_escalation')
   assert.equal((await run(draft.id)).passed, false)
   const approved = await act('drafts.check', request)
   assert.equal(approved.passed, true)
@@ -157,7 +157,15 @@ test('the reviewer needs live editor authority and a person cannot reuse an old 
   assert.equal(checked.answer_review.decision.reviewer_id, editor.id)
   const record = await act('drafts.revise', { action: 'get', item_id: draft.id })
   assert.ok(record.history.some(entry => entry.person_id === editor.id && entry.reason.includes(decision.answer_review_id)))
+  const local = (await app.json('editor', '/app/api/agent-credentials', { name: 'Studio delegate' })).body
+  const delegate = args => app.mcp(local.token, 'stump.drafts.check', args)
+  const second = await write('Put a checklist beside the door.')
+  const delegated = await delegate(decide(await inspect(second.id)))
+  assert.equal(delegated.result.structuredContent.passed, true)
+  assert.equal((await inspect(second.id)).decision.agent_id, local.client_id)
   await act('team.manage', { action: 'set_role', person_id: editor.id, role: 'contributor' })
+  assert.equal((await run(second.id)).answer_review.status, 'stale')
+  assert.equal((await delegate(decide(await inspect(second.id)))).error.code, 'forbidden')
   assert.equal((await run(draft.id)).passed, false)
   assert.equal((await app.action('editor', 'stump.drafts.check', decide(await inspect(draft.id)))).body.code, 'forbidden')
   await act('team.manage', { action: 'set_role', person_id: editor.id, role: 'editor' })
@@ -189,4 +197,109 @@ test('approval executes one reviewed reply and later checks follow the current h
   const stale = await agent('handoffs.prepare', args)
   assert.equal(stale.result._meta['com.runeditrun/receipt'], undefined)
   assert.equal(stale.error.code, 'variant_unavailable')
+})
+
+test('an independent agent classifies and withdraws the exact member reply without posting', async t => {
+  const { app, agent, editorial, target, decide, delivery, owner } = await studio(t)
+  const draft = (await agent('drafts.write', { action: 'create', format: 'reply', ...target, reply_to: { url: question }, text: answer })).result.structuredContent
+  const inspect = async () => (await editorial({ action: 'answer_review', item_id: draft.id, idempotency_key: 'inspect-cleanup' })).result.structuredContent.review
+  const initial = await inspect()
+  assert.deepEqual([initial.status, initial.context.text, initial.context.question], ['unreviewed', answer, question])
+  const request = { ...decide(initial), idempotency_key: 'review-cleanup' }
+  assert.equal((await editorial({ ...request, reason: '  ', idempotency_key: 'blank' })).error.code, 'invalid_arguments')
+  const approved = await editorial(request)
+  assert.equal(approved.error?.code, undefined)
+  const result = approved.result.structuredContent
+  assert.equal(result.passed, true)
+  assert.equal((await editorial(request)).result.structuredContent.answer_review_id, result.answer_review_id)
+  const checked = (await agent('drafts.check', { action: 'run', item_id: draft.id })).result.structuredContent
+  const { decision } = checked.answer_review
+  assert.deepEqual([checked.passed, decision.reviewer_id, decision.agent_id, decision.agent_name, decision.reason],
+    [true, owner.id, 'editor-agent', 'Studio reviewer', request.reason])
+  const audit = (await app.json('owner', '/agents/api/audit')).body.rows
+  const row = audit.find(row => row.id === approved.result._meta['com.runeditrun/decision'].id)
+  assert.deepEqual(row.resource, { kind: 'item', id: draft.id })
+  assert.equal(row.decision, 'autonomous')
+  const args = delivery(draft, result)
+  assert.equal((await agent('handoffs.prepare', { ...args, thread_url: forum + 'other' })).error.code, 'variant_mismatch')
+  const handoff = (await agent('handoffs.prepare', args)).result.structuredContent
+  assert.deepEqual([handoff.route, handoff.state, handoff.step.target, handoff.draft_text], ['handoff_draft', 'open', question, answer])
+  const withdrawal = decide(await inspect(), 'withdrawn', 'The instructor needs to confirm the room assignment.')
+  assert.equal((await editorial(withdrawal)).result.structuredContent.passed, false)
+  assert.equal((await editorial({ ...request, idempotency_key: 'stale' })).error.code, 'revision_conflict')
+  const replay = await editorial(request)
+  assert.deepEqual(replay.result.structuredContent, result)
+  assert.deepEqual(replay.result._meta['com.runeditrun/receipt'], approved.result._meta['com.runeditrun/receipt'])
+  const withdrawn = await inspect()
+  assert.equal(withdrawn.status, 'withdrawn')
+  assert.deepEqual(withdrawn.history.map(entry => [entry.agent_id, entry.reason]),
+    [['editor-agent', withdrawal.reason], ['editor-agent', request.reason]])
+  const held = (await agent('handoffs.manage', { action: 'get', handoff_id: handoff.id })).result.structuredContent
+  assert.deepEqual([held.state, held.checked_revision, held.step.may_post], ['held', null, false])
+  const record = (await agent('drafts.revise', { action: 'get', item_id: draft.id })).result.structuredContent
+  const history = record.history.filter(entry => entry.agent_id === 'editor-agent')
+  assert.equal(history.length, 2)
+  for (const { reason } of [request, withdrawal]) assert.ok(history.some(entry => entry.person_id === owner.id && entry.reason.includes(reason)))
+})
+
+test('delegated decisions follow the revision author, current rules, policy, consent and Stop', async t => {
+  const { app, act, agent, editorial, write, decide, inspect, run, set, adopt, delivery, sync, settings } = await studio(t)
+  const draft = await write(answer), other = await write('Ask me for a demo after class.')
+  const request = decide(await inspect(draft.id))
+  assert.equal((await editorial({ ...request, item_id: other.id })).error.code, 'revision_conflict')
+  const promotion = decide(await inspect(other.id), 'promotion', 'Invites the teacher to a product demo.')
+  const blocked = autonomousPolicy()
+  blocked.rules[0].do = 'blocked'
+  await adopt(blocked, { revision: 2 })
+  assert.equal((await editorial(promotion)).error.code, 'policy_blocked')
+  assert.equal((await inspect(other.id)).status, 'unreviewed')
+  await adopt(heldPolicy(), { revision: 3 })
+  const kept = await editorial(promotion)
+  assert.ok(kept.result._meta['com.runeditrun/review'])
+  assert.equal(kept.result.structuredContent.passed, false)
+  assert.equal((await inspect(other.id)).status, 'promotion')
+  await adopt(autonomousPolicy(), { revision: 4 })
+  await agent('drafts.revise', { action: 'save', item_id: draft.id, text: answer + ' Leave five minutes.' })
+  assert.equal((await editorial(request)).error.code, 'revision_conflict')
+  const fresh = decide(await inspect(draft.id))
+  assert.equal((await agent('drafts.check', fresh)).error.code, 'self_escalation')
+  await set({ ai_text: rule('banned') })
+  assert.equal((await editorial(fresh)).error.code, 'revision_conflict')
+  assert.equal((await editorial(decide(await inspect(draft.id)))).error.code, 'invalid_state')
+  await set({ ai_text: rule('allowed_with_disclosure') })
+  await act('drafts.revise', { action: 'save', item_id: draft.id, text: answer + ' Leave five minutes.' })
+  const restored = decide(await inspect(draft.id))
+  assert.equal((await agent('drafts.check', restored)).error.code, 'self_escalation')
+  const disclosed = (await editorial(restored)).result.structuredContent
+  assert.ok(disclosed.flags.some(flag => flag.code === 'ai_disclosure_missing' && flag.blocking))
+  await set({ ai_text: rule('allowed') })
+  const flagged = (await editorial(decide(await inspect(draft.id)))).result.structuredContent
+  assert.equal(flagged.passed, false)
+  assert.ok(flagged.flags.some(flag => flag.code === 'claim_unmatched' && flag.blocking))
+  await act('drafts.revise', { action: 'save', item_id: draft.id, text: answer })
+  const current = decide(await inspect(draft.id))
+  const approved = (await editorial(current)).result.structuredContent
+  assert.equal(approved.passed, true)
+  await adopt(autonomousPolicy(), { revision: 5, revoked: { agents: [], consents: ['editor-consent'] } })
+  assert.equal((await run(draft.id)).answer_review.status, 'stale')
+  assert.equal((await app.action('owner', 'stump.handoffs.prepare', delivery(draft, approved))).body.code, 'variant_mismatch')
+  const ask = { ...autonomousPolicy(), rules: [{ id: 'ask', class: '*', do: 'approval', approver: ['sponsor'], wait: 'PT1H' }] }
+  await adopt(ask, { revision: 6, revoked: { agents: [], consents: ['editor-consent'] } })
+  const escalation = await agent('drafts.check', decide(await inspect(draft.id)))
+  const approval = '/agents/api/approvals/' + escalation.result._meta['com.runeditrun/approval'].id
+  const waiting = (await app.json('owner', approval)).body.approval
+  assert.equal(waiting.state, 'pending')
+  assert.equal((await run(draft.id)).passed, false)
+  const accepted = await app.json('owner', approval + '/approve', { revision: waiting.revision, summary_sha256: waiting.summary_sha256 })
+  assert.equal(accepted.body.approval.state, 'executed', accepted.body.approval.code)
+  assert.equal((await inspect(draft.id)).decision.agent_id, 'planning-agent')
+  const pending = await agent('drafts.check', decide(await inspect(other.id), 'promotion', 'Demo invitation.'))
+  const path = '/agents/api/approvals/' + pending.result._meta['com.runeditrun/approval'].id
+  const { revision, summary_sha256 } = (await app.json('owner', path)).body.approval
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+  await app.restart()
+  assert.equal((await agent('drafts.check', promotion)).status, 401)
+  assert.equal((await app.json('owner', path + '/approve', { revision, summary_sha256 })).body.approval.state, 'refused')
+  const record = await act('drafts.revise', { action: 'get', item_id: other.id })
+  assert.equal(record.history.filter(entry => entry.reason.includes('Promotion review')).length, 1)
 })

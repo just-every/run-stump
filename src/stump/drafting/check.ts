@@ -193,7 +193,7 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
 
   // AI text where the venue allows it only with disclosure (STUMP-VENUE-002.7): text the AI provider or an agent wrote carries the venue's line.
   const aiRule = venue ? rulesOf(venue).ai_text : null
-  if ((draft.ai || draft.agent) && aiRule?.value === 'allowed_with_disclosure') {
+  if ((draft.ai || draft.agent || answer?.agent_written) && aiRule?.value === 'allowed_with_disclosure') {
     const line = venueDisclosureLine(venue)
     if (!line || !text.toLowerCase().includes(line.toLowerCase())) flags.push({ code: 'ai_disclosure_missing', blocking: true, rule: 'ai_text', venue_id: venue!.id,
       source_url: aiRule.source_url ?? null, ...(line ? { venue_line: line } : {}) })

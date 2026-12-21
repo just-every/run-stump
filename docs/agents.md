@@ -81,7 +81,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.data.erase` | `erase` (subject) |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
-| `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
+| `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
@@ -212,21 +212,31 @@ Use the created item's `id` for I. Expect a blocking `venue_rule` with
 recorded address, with no connected posting account or media. If the rules
 forbid AI, use the existing human-written route. Leave the venue rules intact.
 
-Ask a signed-in editor, admin or owner to open `/app/compose?item=I`. Read the
-question at its source, compare the exact saved answer, target, member and rules,
-and explain the decision. Choose **Confirm noncommercial answer** only if the
-answer helps without promoting. Otherwise choose **Keep promotion in its thread**.
-The signed-in person can also use **Withdraw review**. Compose sends a native
-POST to `/app/api/actions/stump.drafts.check` using the current inspection's
-revision and fingerprint. This decision is unavailable to agents.
+A different agent with `stump:drafts` acting for an editor, admin or owner can
+make the editorial decision. Autonomous policy lets the reviewer act immediately.
+Respect review, approval, refusal and Stop. If authority or evidence is missing,
+leave the hold in place and ask an editor to inspect `/app/compose?item=I`.
+The writer cannot clear their own words by saving them again.
+
+The reviewer should call `answer_review` independently. Read the question at
+its source. Compare the saved text, member, destination and sourced rules.
+For this example, the reset routine answers the scheduling question without
+selling anything. Use the returned `context.revision` and `fingerprint` for
+the exact reply. Explain the judgment in your own words.
 
 ```json
-{"action":"decide_answer","item_id":"I","revision":1,"fingerprint":"F","decision":"noncommercial","reason":"The instructor gets a cleanup routine without a pitch."}
+{"name":"stump.drafts.check","arguments":{"action":"decide_answer","item_id":"I","revision":1,"fingerprint":"F","decision":"noncommercial","reason":"The instructor gets a cleanup routine without a pitch.","idempotency_key":"cleanup-review-1"}}
 ```
 
-The other decisions are `promotion` and `withdrawn`. Reload before each decision.
-A stale screen cannot replace a newer review. On a new check, read
-`answer_review.status`, `decision.reviewer`, `decision.reason` and `next`.
+For a demo invitation, choose `promotion` and explain the sales request. Keep
+it in the promotion thread. To withdraw a current noncommercial decision,
+inspect again and use `withdrawn`, a reason and a fresh operation key. Compose
+lets a signed-in editor choose **Confirm noncommercial answer**, **Keep promotion
+in its thread** or **Withdraw review**. On any change, reload before deciding.
+Check `review.history` for the last 20 decisions with agent and sponsor IDs,
+reasons and times. Use `stump.drafts.revise get` for full item history.
+On a new check, read `answer_review.status`, `decision.reviewer`,
+`decision.agent_id`, `decision.reason` and `next`.
 Only proceed for `noncommercial` with `passed: true` after resolving warnings.
 An editor can choose a due time and lapse action in Compose and hand the checked reply to the member there. For an agent hand-off, use `answer_review.decision.id` for R. A decision changes only the promotion
 thread check. Respect all other holds, sign-offs, policy approvals and Stop.

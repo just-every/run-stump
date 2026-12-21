@@ -12,10 +12,12 @@ export const ok = response => {
 }
 
 export async function studio(t, checkout) {
-  const { app, token, adopt, sync, settings } = await paired(t, null, null, checkout)
+  const { app, token, context, adopt, sync, settings } = await paired(t, null, null, checkout)
   await adopt(autonomousPolicy())
   const bearer = await token('stump:drafts stump:handoffs')
   const agent = (tool, args) => app.mcp(bearer, 'stump.' + tool, args)
+  const reviewer = await token('stump:drafts', { act: { sub: 'editor-agent', name: 'Studio reviewer', specialist: context.surface.specialist }, consent: 'editor-consent' })
+  const editorial = args => app.mcp(reviewer, 'stump.drafts.check', args)
   const act = async (tool, args) => ok(await app.action('owner', 'stump.' + tool, args))
   const owner = await app.owner()
   const product = await act('brand.manage', { action: 'product_create', name: 'Synthetic Planner', tone: 'plain' })
@@ -33,5 +35,5 @@ export async function studio(t, checkout) {
   const review = async item => act('drafts.check', decide(await inspect(item.id)))
   const delivery = (item, decision) => ({ ...target, action: 'prepare', item_id: item.id, answer_review_id: decision.answer_review_id,
     due_at: new Date(Date.now() + 86400000).toISOString(), lapse: 'expire' })
-  return { app, act, agent, adopt, sync, settings, owner, bearer, venue, target, write, run, inspect, decide, review, delivery, member, set }
+  return { app, act, agent, editorial, adopt, sync, settings, owner, bearer, venue, target, write, run, inspect, decide, review, delivery, member, set }
 }

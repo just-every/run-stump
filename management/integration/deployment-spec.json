@@ -564,6 +564,12 @@
       "name": "0771_stump_answer_reviews.sql",
       "sha256": "6d63aa59e73ca916098a532810b8d95fe0faf838f3fc788cb9b297124d690772",
       "sql": "-- Native decisions only. Keep earlier decisions for audit, never as a fallback.\nCREATE TABLE stump_answer_reviews (\n  id TEXT PRIMARY KEY,\n  item_id TEXT NOT NULL,\n  sequence INTEGER NOT NULL,\n  revision INTEGER NOT NULL,\n  venue_id TEXT NOT NULL,\n  venue_revision INTEGER NOT NULL,\n  context_hash TEXT NOT NULL,\n  decision TEXT NOT NULL CHECK(decision IN ('noncommercial','promotion','withdrawn')),\n  reason TEXT NOT NULL,\n  reviewer_id TEXT NOT NULL,\n  reviewer_revision INTEGER NOT NULL,\n  at INTEGER NOT NULL,\n  UNIQUE(item_id,sequence)\n);\n\n-- A pre-existing hand-off never inherits a later decision.\nALTER TABLE stump_handoffs ADD COLUMN answer_review_id TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0772_stump_answer_reviewer.sql",
+      "sha256": "62cf0ff37962a64556ff4b2c4cb478ac5d1395810f3ad44eba9d8f99e012b5d1",
+      "sql": "-- Existing reviews were made by signed-in people. reviewer_id remains the\n-- native person responsible for a delegated decision.\nALTER TABLE stump_answer_reviews ADD COLUMN agent_id TEXT;\nALTER TABLE stump_answer_reviews ADD COLUMN agent_name TEXT;\nALTER TABLE stump_answer_reviews ADD COLUMN consent_id TEXT;\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

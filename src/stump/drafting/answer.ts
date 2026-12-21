@@ -10,8 +10,24 @@ import { parse, type Row } from './records.ts'
 
 interface Decision {
   id: string; sequence: number; context_hash: string; decision: 'noncommercial' | 'promotion' | 'withdrawn'
+  agent_id: string | null; agent_name: string | null
   reviewer_id: string; reviewer: string; authorized: number; reason: string; at: number
 }
+
+// Use the same live delegation check on inspection, decision and reservation.
+// The identity comes from the authenticated call, never a draft argument.
+export const liveReviewer = `(r.agent_id IS NULL OR (
+  EXISTS(SELECT 1 FROM agent_door_agents a WHERE a.id=r.agent_id AND a.sponsor=r.reviewer_id AND a.revoked=0)
+  AND NOT EXISTS(SELECT 1 FROM bs_settings WHERE stopped=1)
+  AND (r.consent_id IS NULL OR EXISTS(SELECT 1 FROM agent_door_state s WHERE s.id=1
+    AND json_type(s.envelope,'$.document')='object'
+    AND json_extract(s.envelope,'$.exp')>unixepoch()
+    AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.agents') WHERE value=r.agent_id)
+    AND NOT EXISTS(SELECT 1 FROM json_each(s.envelope,'$.revoked.consents') WHERE value=r.consent_id)
+  ))))`
+
+// A Worker predating delegation must never mistake an agent decision for a person's.
+export const decisionHash = (hash: string, agent: string | null) => agent ? 'agent:' + hash : hash
 
 function inForum(home: string, target: string) {
   try {
@@ -25,7 +41,7 @@ export async function answerReview(db: D1Database, venue: VenueRow, row: Row, no
   if (row.format !== 'reply' || row.venue_id !== venue.id || !row.id || !row.revision) return null
   const rules = rulesOf(venue), question = parse<{ url?: string }>(row.reply_to, {}).url
   const latest = await db.prepare(`SELECT r.*,p.display_name AS reviewer,
-      (p.status='active' AND p.role IN ('owner','admin','editor') AND p.revision=r.reviewer_revision) AS authorized
+      (p.status='active' AND p.role IN ('owner','admin','editor') AND p.revision=r.reviewer_revision AND ${liveReviewer}) AS authorized
     FROM stump_answer_reviews r LEFT JOIN stump_people p ON p.id=r.reviewer_id
     WHERE item_id=? ORDER BY sequence DESC LIMIT 1`).bind(row.id).first<Decision>()
   if (!latest && rules.self_promotion?.value !== 'thread') return null
@@ -52,22 +68,28 @@ export async function answerReview(db: D1Database, venue: VenueRow, row: Row, no
     : warnings.length ? warnings.map(warning => warning.reason).join(' ')
     : !person || person.status !== 'active' || person.role === 'viewer' || !member?.handle || !eligibility(venue, person.id, member, now).eligible
       ? 'An active member must meet every venue gate.' : null
+  // Restoring or saving the same words again cannot erase their authorship.
+  const revisions = await db.prepare(`SELECT revision,agent_id FROM stump_item_revisions
+    WHERE item_id=? AND text=? AND revision<=?`).bind(row.id, row.text, row.revision)
+    .all<{ revision: number; agent_id: string | null }>()
+  const authors = revisions.results.some(entry => entry.revision === row.revision)
+    ? revisions.results.flatMap(entry => entry.agent_id ? [entry.agent_id] : []) : null
   const context = {
     item_id: String(row.id), revision: Number(row.revision), text: String(row.text), question: question ?? null,
     product_id: row.product_id, campaign: row.campaign, account_id: row.account_id, network: row.network,
     venue_id: venue.id, venue: venue.name, venue_url: venue.url, venue_revision: venue.revision, rules,
-    person, member, membership, agent_written: !!row.agent, ai_written: !!row.ai,
+    person, member, membership, agent_written: !!row.agent || !!authors?.length, ai_written: !!row.ai,
   }
   const hash = await sha256Hex(JSON.stringify([context, row.options, row.reply_to, row.sources]))
-  const current = latest && latest.context_hash === hash && latest.authorized && !problem
+  const current = latest && latest.context_hash === decisionHash(hash, latest.agent_id) && latest.authorized && !problem
   const status = !latest ? 'unreviewed' : current ? latest.decision : 'stale'
   const next = status === 'noncommercial' ? 'Only the promotion thread restriction is cleared. Recheck all flags and request a manual hand-off with answer_review_id.'
-    : problem ?? (status === 'promotion' ? 'Keep promotion in the recorded thread.' : 'Ask a signed-in editor to review the saved answer and question in Compose.')
+    : problem ?? (status === 'promotion' ? 'Keep promotion in the recorded thread.' : 'Request decide_answer from an independent reviewer with editor authority under company policy, or ask an editor in Compose.')
   return {
-    context, hash, sequence: latest?.sequence ?? 0, status, next, problem,
+    context, authors, hash, sequence: latest?.sequence ?? 0, status, next, problem,
     fingerprint: await sha256Hex(JSON.stringify([hash, latest?.id ?? null, status])),
     decision: latest && current ? { id: latest.id, reviewer: latest.reviewer, reviewer_id: latest.reviewer_id,
-      reason: latest.reason, at: new Date(latest.at).toISOString() } : null,
+      agent_id: latest.agent_id, agent_name: latest.agent_name, reason: latest.reason, at: new Date(latest.at).toISOString() } : null,
   }
 }
 
@@ -91,7 +113,7 @@ export function answerGuard(review: AnswerReview) {
   const live = memberGuard(review.context)
   return {
     sql: `${live.sql} AND ?=(SELECT r.id FROM stump_answer_reviews r LEFT JOIN stump_people p ON p.id=r.reviewer_id
-      WHERE r.item_id=? AND r.sequence=? AND r.decision='noncommercial' AND p.role IN ('owner','admin','editor') AND p.status='active' AND p.revision=r.reviewer_revision
+      WHERE r.item_id=? AND r.sequence=? AND r.decision='noncommercial' AND p.role IN ('owner','admin','editor') AND p.status='active' AND p.revision=r.reviewer_revision AND ${liveReviewer}
       AND NOT EXISTS(SELECT 1 FROM stump_answer_reviews later WHERE later.item_id=r.item_id AND later.sequence>r.sequence)
       AND NOT EXISTS(SELECT 1 FROM stump_media WHERE item_id=r.item_id))`,
     values: [...live.values, review.decision!.id, review.context.item_id, review.sequence],
