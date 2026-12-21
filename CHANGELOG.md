@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.47 — 2026-12-21
+
+Stump now checks that Business settings and policy name the same installation. If an agent loses authority while a delegated read is in progress, Stump withholds the result and receipt. Requests already sent cannot be recalled.
+
+See the [pairing and read checks](docs/adapt-stump.md#check-pairing-and-delegated-reads-before-cutover).
+
+Apply matching signed settings before policy. Keep rer 0.2.266 and use pnpm install --frozen-lockfile. No new migration. Retain public 0768 through 0771 and isolate private 0767 collisions. Follow OPERATIONS.md and docs/adapt-stump.md. Block affected reads and writes externally even under Stop. Pause all, suspend jobs, drain, reconcile and back up. For supported recovery keep signed v0.1.46 with rer 0.2.266 isolated and read-only on retained stores through return. It lacks the new read checks. Preserve bindings, authority, enforcement, withdrawals, retirements, histories, queues, original bodies and keys, cursors, approvals, receipts and ledgers. Keep affected approvals, actions and paid reads on hold. Never widen access, convert limits, reissue, replay or rewind.
+
 ## 0.1.46 — 2026-12-21
 
 Agents can recover the result of a completed mutation that filled the daily allowance. The original charge counts once. Use the same arguments, key and authority. Fresh reads and new actions still face current limits.
