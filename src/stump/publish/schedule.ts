@@ -1,3 +1,4 @@
+import { usdFromMicros } from '../lib/x/index.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
@@ -198,7 +199,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
 }
 
 /** The charge in US dollars as the approval summary's amount, paid to X. */
-export const money = (micro: number) => micro > 0 ? { amount: { value: micro / 1e6, currency: 'USD' }, payee: 'X' } : {}
+export const money = (micro: number) => micro === 0 ? {} : { amount: { value: usdFromMicros(micro), currency: 'USD' }, payee: 'X' }
 
 /** The people a post on these accounts reaches: each account's follower count as the network last reported it, once per account. */
 export function audience(accounts: Array<Pick<AccountRow, 'id' | 'follower_count'>>): number {
@@ -213,9 +214,10 @@ export function audience(accounts: Array<Pick<AccountRow, 'id' | 'follower_count
  * The agent door's adapted policy copy takes a money measure to the millionth.
  */
 export function publishClasses(followers: number, micro: number, held = 0) {
+  const charge = usdFromMicros(micro)
   return [
     { class: 'external' as const, facts: { measure: followers, counterparty: 'public' as const } },
-    ...(micro > 0 ? [{ class: 'money' as const, facts: { measure: micro / 1e6, currency: 'usd', counterparty: 'x' } }] : []),
+    ...(charge > 0 ? [{ class: 'money' as const, facts: { measure: charge, currency: 'usd', counterparty: 'x' } }] : []),
     ...(held > 0 ? [{ class: 'gated' as const, facts: { measure: held, provider: 'stump', step: 'rewrite_flagged_variant' } }] : []),
   ]
 }

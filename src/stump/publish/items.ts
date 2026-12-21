@@ -1,3 +1,4 @@
+import { usdFromMicros } from '../lib/x/index.ts'
 import { itemContent } from '../links/content.ts'
 import { threadPartsView } from './parts.ts'
 import type { ItemRow } from './tick.ts'
@@ -29,7 +30,7 @@ export async function itemView(db: D1Database, row: FullItemRow) {
     media, url: row.url, network_id: row.network_id, posted_parts: parts, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone, queued: row.queued === 1,
     posted_at: iso(row.posted_at), hold: json(row.hold), error: json(row.error), recipient: json(row.recipient), subject: row.subject, reply_to: json(row.reply_to),
     options: json(row.options) ?? {}, differs_from_master: row.differs_from_master === 1, agent: json(row.agent), scheduled_by: json(row.scheduled_by),
-    charges_usd: (charge?.micro ?? 0) / 1e6,
+    charges_usd: usdFromMicros(charge?.micro ?? 0),
     history: history.map(entry => ({ ...entry, at: iso(entry.at) })),
   }
 }

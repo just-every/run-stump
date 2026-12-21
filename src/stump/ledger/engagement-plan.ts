@@ -1,4 +1,4 @@
-import { xPrices } from '../accounts/apps.ts'
+import { checkPrices, xPrices } from '../accounts/apps.ts'
 import { openCredentials, readAccount, type AccountRow, type Credentials } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
@@ -82,7 +82,14 @@ async function availability(ctx: ActionContext, post: Receipt, account: AccountR
 
 export async function engagementPlan(ctx: ActionContext, args: Args) {
   const { post, account } = await receipt(ctx, args)
-  const price = post.network === 'x' ? quoteXRead(1, await xPrices(ctx.db)).usd_micro : 0
+  let price = 0
+  if (post.network === 'x') {
+    // A retained table can predate intake validation. Never authorize a
+    // selection by rounding its current price back to the approved price.
+    const checked = checkPrices(await xPrices(ctx.db))
+    if (!checked.ok) refuse('conflict', { field: checked.field, reason: checked.error })
+    price = quoteXRead(1, checked.table).usd_micro
+  }
   const problem = await availability(ctx, post, account)
   const blocked = typeof problem === 'string' ? { status: problem, retry_at: null } : problem
   const state = JSON.stringify([post, account.revision, account.network_user_id, account.token_expires_at, price, ctx.person.id, ctx.agent?.id, ctx.consent])

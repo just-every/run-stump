@@ -1,4 +1,3 @@
-import { micros } from '../../modules/agent-door/policy/document.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
 import { APP_NETWORKS, checkKeys, checkPrices, describeApps, saveKeys, savePrices, type AppNetwork } from '../accounts/apps.ts'
@@ -12,6 +11,12 @@ import { ADMINS, EVERYONE } from '../people/roles.ts'
 const security = (setting: string, measure = 1) => ({ class: 'security' as const, facts: { measure, setting } })
 const price = { type: 'number', minimum: 0, maximum: 1000 }
 const hostOf = (value: unknown) => { try { return new URL(String(value)).host } catch { return 'not set' } }
+
+function priceTable(input: unknown) {
+  const checked = checkPrices(input)
+  if (!checked.ok) refuse('invalid_arguments', { field: checked.field ?? 'prices', reason: checked.error })
+  return checked.table
+}
 
 export const setupTools: StumpTool[] = [{
   name: 'stump.setup.apps', title: 'Set up network apps',
@@ -48,20 +53,15 @@ export const setupTools: StumpTool[] = [{
         properties: { post: price, post_with_url: price, read: price, owned_read: price } } },
       required: ['network', 'prices'],
       classify(args) {
-        // Both doors must reject excess precision before an approval can
-        // capture the request or the price table can normalize it.
-        for (const [field, value] of Object.entries(args.prices as Record<string, unknown>)) {
-          if (micros(value) === null) refuse('invalid_arguments', { field, reason: field + ' has more than six decimal places.' })
-        }
+        // Validate before either door can capture an approval.
+        priceTable(args.prices)
         return [security('x_prices')]
       },
       summary: () => ({ target: { name: 'Update the X price table' } }),
       target: () => ({ kind: 'network_app', id: 'x' }),
       async run(args, ctx) {
         if (args.network !== 'x') refuse('invalid_arguments', { field: 'network', reason: 'Only X charges per call.' })
-        const checked = checkPrices(args.prices)
-        if (!checked.ok) refuse('invalid_arguments', { field: checked.field ?? 'prices', reason: checked.error })
-        await savePrices(ctx.db, checked.table, ctx.person.id, ctx.now())
+        await savePrices(ctx.db, priceTable(args.prices), ctx.person.id, ctx.now())
         return { app: (await describeApps(ctx.db, ctx.env)).find(app => app.network === 'x') }
       },
     },

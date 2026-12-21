@@ -5,6 +5,7 @@
 // a version, so nothing on the record is lost (append-only). Hand-offs, the inbox
 // and data write their entries through recordEntry; the posting path annotates a
 // posted entry in Vane through annotatePosted.
+import { usdFromMicros } from '../lib/x/index.ts'
 import { currentVersion, holdsCurrent, type Correctable, type HandoffProof, type LedgerRow, type LedgerVersion } from './entry.ts'
 import { publishedLinks } from '../links/evidence.ts'
 import { readRules } from '../links/rules.ts'
@@ -36,8 +37,8 @@ export async function recordOutcome(db: D1Database, item: LedgerItem, outcome: L
   const approved = scheduled?.approved_by?.length ? JSON.stringify(scheduled.approved_by) : item.approved_by
   // X charges each post from the company's price table; the entry carries what this item's posts cost.
   const charge = item.network === 'x'
-    ? ((await db.prepare("SELECT COALESCE(SUM(usd_micro),0) AS micro FROM stump_network_calls WHERE item_id=? AND account_id=? AND act IN ('post','post_with_url')")
-      .bind(item.id, item.account_id).first<{ micro: number }>())?.micro ?? 0) / 1e6
+    ? usdFromMicros((await db.prepare("SELECT COALESCE(SUM(usd_micro),0) AS micro FROM stump_network_calls WHERE item_id=? AND account_id=? AND act IN ('post','post_with_url')")
+      .bind(item.id, item.account_id).first<{ micro: number }>())?.micro ?? 0)
     : null
   const fields = outcome.state === 'posted'
     ? { url: outcome.url, network_id: outcome.network_id, text: outcome.text, posted_at: outcome.posted_at, confirmation: 'network', hold: null }

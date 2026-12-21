@@ -1,7 +1,8 @@
 import { createFileRoute } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
-import { me, runAction } from '../stump/ui/api.ts'
+import { validateXPriceTable } from '../stump/lib/x/charge.ts'
+import { ActionError, me, runAction } from '../stump/ui/api.ts'
 import { Outcome, PanelTitle, useLoaded, useRun, when, SelectField } from '../stump/ui/kit.tsx'
 import type { PauseState, Resumed, Team } from '../stump/ui/types.ts'
 import { shownHandle } from '../stump/accounts/handle.ts'
@@ -112,8 +113,13 @@ function AppRow({ app, admin, onSaved }: { app: App; admin: boolean; onSaved(): 
     if (saved) { element.reset(); onSaved() }
   }
   async function price(field: keyof Prices, value: string) {
-    if (!app.prices || Number(value) === app.prices[field] || value.trim() === '') return
-    const saved = await run(() => runAction('stump.setup.apps', { action: 'set_prices', network: 'x', prices: { ...app.prices, [field]: Number(value) }, idempotency_key: key() }), () => 'Saved')
+    if (!app.prices || value.trim() === '') return
+    const checked = validateXPriceTable({ ...app.prices, [field]: value })
+    if (checked.ok && checked.table[field] === app.prices[field]) return
+    const saved = await run(async () => {
+      if (!checked.ok) throw new ActionError('invalid_arguments', { reason: checked.error }, 400)
+      return runAction('stump.setup.apps', { action: 'set_prices', network: 'x', prices: checked.table, idempotency_key: key() })
+    }, () => 'Saved')
     if (saved) onSaved()
   }
   return <li className="st-row st-stack">

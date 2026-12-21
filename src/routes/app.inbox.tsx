@@ -7,6 +7,7 @@ import type { InboxQueue, QueueItem, QueueResult } from '../stump/inbox/triage.t
 import type { LedgerEntry } from '../stump/ledger/entry.ts'
 import { inboxStyles } from '../stump/inbox/styles.ts'
 import { HootsuiteHistory } from '../stump/inbox/HootsuiteHistory.tsx'
+import { usd } from '../stump/ui/usd.ts'
 import { me, runAction } from '../stump/ui/api.ts'
 import { Icon } from '../stump/ui/icons.tsx'
 import { Chip, Empty, Initials, Outcome, Tip, useLoaded, useRun } from '../stump/ui/kit.tsx'
@@ -52,7 +53,6 @@ function longTime(iso: string | null) {
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date)
 }
 const handle = (value: string | null) => value ? `@${value}` : 'Someone'
-const usd = (value: number) => Math.round(value * 100) === value * 100 ? `$${value.toFixed(2)}` : `$${value.toFixed(3)}`
 /** The post as a person reads it: X writes a reply's leading @handles before its words. */
 const shown = (text: string) => text.replace(/^(?:@[A-Za-z0-9_]+\s+)+/, '') || text
 const did = (item: QueueItem) => item.kind === 'reply' ? 'Replied' : item.kind === 'quote' ? 'Quoted you' : 'Mentioned you'
@@ -322,7 +322,7 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
     {triage}
     <hr className="st-inbox-rule" />
     {posted && reply ? <div className="st-inbox-reply">
-      <div className="st-meta">Your reply · {reply.state === 'posted' ? 'posted' : reply.state.replace(/_/g, ' ')}{reply.charge_usd ? ` · ${usd(reply.charge_usd)}` : ''}</div>
+      <div className="st-meta">Your reply · {reply.state === 'posted' ? 'posted' : reply.state.replace(/_/g, ' ')}{reply.charge_usd != null ? ` · ${usd(reply.charge_usd)}` : ''}</div>
       <p>{reply.text}</p>
       <div className="st-meta">{reply.url ? <a href={reply.url} target="_blank" rel="noreferrer noopener">View reply ↗</a> : null}{reply.ledger_id ? <> · <a href={`/app/ledger?entry=${encodeURIComponent(reply.ledger_id)}`}>On the ledger</a></> : null}</div>
     </div> : null}
@@ -333,7 +333,7 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
       {reply?.hold && !posted && reply.state === 'held' ? <p className="st-note">{reply.hold && (reply.hold as { reason?: string }).reason === 'near_duplicate' ? 'Held: it nearly repeats an earlier post. Rewrite it to send.' : 'Held at X\'s approval step for AI-drafted replies. Write your own reply to send.'}</p> : null}
       {checked ? <ul className="st-inbox-checks" aria-label="Checks">
         {blocking.length ? blocking.map((flag, index) => <li key={`${flag.code}-${index}`} className="bad">{flagLine(flag)}</li>)
-          : <li className="ok">Claims, disclosure and repeats check out{account.network === 'x' && checked.charge_usd ? ` · X charges ${usd(checked.charge_usd)}` : ''}</li>}
+          : <li className="ok">Claims, disclosure and repeats check out{account.network === 'x' ? ` · X charges ${usd(checked.charge_usd)}` : ''}</li>}
       </ul> : null}
       {text.length ? <span className="st-meta st-inbox-count">{[...new Intl.Segmenter().segment(text)].length}{'\u00a0'}characters</span> : null}
     </div> : null}

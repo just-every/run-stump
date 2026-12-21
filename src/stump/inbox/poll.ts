@@ -9,7 +9,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { xFor } from '../accounts/clients.ts'
 import { needsReconnect, type AccountRow } from '../accounts/store.ts'
-import { fetchXMentions, getXPost, quoteXRead, type XError, type XMention, type XPostReadback, type XPriceTable } from '../lib/x/index.ts'
+import { fetchXMentions, getXPost, quoteXRead, sumCharges, type XError, type XMention, type XPostReadback, type XPriceTable } from '../lib/x/index.ts'
 import { recordCall } from '../publish/parts.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
 import { offerInboxEngager } from '../stack/index.ts'
@@ -54,7 +54,8 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId
     refuse(read.error.kind === 'rate_limited' || read.error.kind === 'credits_exhausted' ? read.error.kind : 'network_error', { network: 'x', ...stopped(read.error) })
   }
   const mentions = read.value.items
-  let reads = read.value.reads, micro = read.value.charge.usd_micro, stoppedBy: XError | null = read.value.stoppedBy
+  const charges = [read.value.charge]
+  let stoppedBy: XError | null = read.value.stoppedBy
 
   // The post each one answers or quotes: the company's own (from what Stump posted, or read back from X once) or
   // someone else's thread post, read once and kept beside it as context.
@@ -80,10 +81,12 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId
       if (['rate_limited', 'credits_exhausted', 'auth_revoked'].includes(parent.error.kind)) stoppedBy = parent.error
       continue
     }
-    reads += parent.value.charge.units; micro += parent.value.charge.usd_micro
+    charges.push(parent.value.charge)
     if (parent.value.authorId === userId) own.add(parent.value.id)
     threads.push(parent.value)
   }
+  const reads = charges.reduce((count, charge) => count + charge.units, 0)
+  const { usd, usd_micro: micro } = sumCharges(charges)
   // A quoted post names its author only once read: one by an erased author is paid for and dropped, never stored.
   const erasedParents = await erasedAuthors(db, 'x', threads.flatMap(post => [post.authorId, post.authorUsername]))
   const kept = threads.filter(post => !erasedParents.has(post.authorId ?? '') && !erasedParents.has(post.authorUsername ?? ''))
@@ -123,7 +126,7 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId
   for (const row of added) { const offer = await offerInboxEngager(db, row, now); if (offer) offered.push(offer.id) }
   if (added.length) ctx.emit('inbox.received', `stump://inbox/${account.id}`, { added: added.length })
   return {
-    account_id: account.id, reads, charge_usd: micro / 1e6, added: added.length, offered: offered.length,
+    account_id: account.id, reads, charge_usd: usd, added: added.length, offered: offered.length,
     truncated: read.value.truncated || !!stoppedBy, stopped_by: stoppedBy ? stopped(stoppedBy) : null,
   }
 }
