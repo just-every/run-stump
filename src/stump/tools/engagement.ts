@@ -1,3 +1,4 @@
+import { usdFromMicros } from '../lib/x/charge.ts'
 import type { Args, StumpTool } from '../actions/types.ts'
 import { collect, history } from '../ledger/engagement.ts'
 import { checkedPlan, receipt } from '../ledger/engagement-plan.ts'
@@ -29,14 +30,14 @@ export const engagementTools: StumpTool[] = [{
         if (completed) { await receipt(ctx, args); return [...completed] }
         const { price, post } = await checkedPlan(ctx, args)
         return [standard(), ...(post.network === 'x' ? [{ class: 'money' as const,
-          facts: { measure: price / 1e6, currency: 'usd', counterparty: 'x' } }] : [])]
+          facts: { measure: usdFromMicros(price), currency: 'usd', counterparty: 'x' } }] : [])]
       },
       async summary(args, ctx) {
         const { price, post } = await checkedPlan(ctx, args)
         return { target: { id: post.entry_id, name: `Read ${post.network === 'x' ? 'X' : 'LinkedIn'} engagement for ${post.network_id} on account ${post.account_id}` },
           ...(post.network === 'x' ? {
-            amount: { value: price / 1e6, currency: 'USD' }, payee: 'X',
-            items: [`One post read estimated at USD ${price / 1e6}.`],
+            amount: { value: usdFromMicros(price), currency: 'USD' }, payee: 'X',
+            items: [`One post read estimated at USD ${usdFromMicros(price)}.`],
           } : {}) }
       },
       run: collect,

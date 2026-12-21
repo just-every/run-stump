@@ -1,3 +1,4 @@
+import { exactAmount } from '../../stump/lib/major.ts'
 import { retiredMarker, retire } from './retired-refs.ts'
 import { installHead, type PolicyHead } from './policy-head.ts'
 import { verifyJws } from './credentials.ts'
@@ -37,6 +38,13 @@ export function publicState(rt: Runtime, state: PolicyState) {
     expires_at: state.expires === null ? null : new Date(state.expires).toISOString(), complete: !!state.document && !missing.length, unanswered: missing,
   } }
 }
+// Preserve the original decimal token until we have checked it against
+// the canonical number. A signed document also has to pass verifyJws.
+function policyInput(text: string) {
+  return JSON.parse(text, (key: string, value: unknown, context?: { source?: string }) =>
+    key === 'amount' ? exactAmount(value, context) : value) as { document: unknown }
+}
+
 export async function adoptPolicy(rt: Runtime, request: Request): Promise<Response> {
   const { trust, db } = rt.options
   if (!trust) return error('not_found', 404)
@@ -62,7 +70,10 @@ export async function adoptPolicy(rt: Runtime, request: Request): Promise<Respon
   }
   if (value.document !== null) {
     let document: PolicyDocument
-    try { document = validateDocument(value.document) } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
+    try {
+      const payload = atob(compact.split('.')[1]!.replace(/-/g, '+').replace(/_/g, '/'))
+      document = validateDocument(policyInput(new TextDecoder().decode(Uint8Array.from(payload, c => c.charCodeAt(0)))).document)
+    } catch (cause) { return error('policy_document_invalid', 400, cause instanceof DocumentInvalid ? { path: cause.path } : {}) }
     const unscoped = document.rules.findIndex(rule => rule.max_per_day !== undefined && rule.seed === undefined)
     if (unscoped !== -1) return error('policy_document_invalid', 400, { path: `$.rules[${unscoped}].seed` })
     const refs = [...new Set([...document.rules.flatMap(rule => rule.approver ?? []), ...document.reviewers ?? []].filter(ref => ref.startsWith('person:')))]
@@ -86,7 +97,7 @@ export async function localPolicy(rt: Runtime, request: Request): Promise<Respon
   }
   if (request.method !== 'PUT') return error('method_not_allowed', 405)
   let document
-  try { document = validateDocument((await request.json() as { document: unknown }).document) }
+  try { document = validateDocument(policyInput(await request.text()).document) }
   catch (cause) { return error('policy_document_invalid', 400, { path: cause instanceof DocumentInvalid ? cause.path : '$' }) }
   if (document.spend && 'caps' in document.spend) return error('spend_caps_not_enforced', 409)
   const problems = completeness(document, declaredClasses(rt))

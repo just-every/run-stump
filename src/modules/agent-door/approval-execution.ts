@@ -100,7 +100,12 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
         evidence = { document: state.document!, usage: sums, classes, result: fresh.result, rules: fresh.classes, ...(company ? { company_policy: company } : {}) }
         result.decision = { ...(company ? { company_policy: company } : {}), id: saved.decision_id, disposition: fresh.result, revision: state.revision, classes: fresh.classes.map(item => ({ ...item, facts: classes.find(value => value.class === item.class)!.facts })) }
         recordDecision(row, result.decision)
-        if (!sameFacts(saved.classes, classes) || await digest({ ...await summary(tool, args, ctx, target), ...(company ? { company_policy: company } : {}) }) !== saved.summary_sha256 || canonical(fresh.classes) !== canonical(saved.evidence.rules) || canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval') throw new Error('approval_evidence_changed')
+        const currentSummary = { ...await summary(tool, args, ctx, classes, target), ...(company ? { company_policy: company } : {}) }
+        if (!sameFacts(saved.classes, classes) || !sameFacts(saved.evidence.classes, classes) ||
+            canonical(saved.summary) !== canonical(currentSummary) || await digest(currentSummary) !== saved.summary_sha256 ||
+            canonical(fresh.classes) !== canonical(saved.evidence.rules) ||
+            canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval')
+          throw new Error('approval_evidence_changed')
         row.approval = { id, by }
         if (rt.now() >= Date.parse(saved.expires_at)) throw refused('approval_expired')
         execution.seq = state.seq

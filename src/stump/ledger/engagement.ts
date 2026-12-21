@@ -1,3 +1,4 @@
+import { usdFromMicros } from '../lib/x/charge.ts'
 import { guardedWrite } from '../actions/commit.ts'
 import { linkedInFor, xFor } from '../accounts/clients.ts'
 import { openCredentials, readAccount } from '../accounts/store.ts'
@@ -18,7 +19,7 @@ function observation(row: Observation) {
   return {
     operation_id: row.operation_id, sequence: row.sequence, started_at: iso(row.started_at), read_at: iso(row.read_at), status: row.status, retry_at: iso(row.retry_at),
     metrics: row.metrics ? JSON.parse(row.metrics) : null, requests: row.requests,
-    estimated_charge_usd: row.charge_micro === null ? null : row.charge_micro / 1e6,
+    estimated_charge_usd: row.charge_micro === null ? null : usdFromMicros(row.charge_micro),
   }
 }
 
@@ -34,7 +35,7 @@ export async function history(args: Args, ctx: ActionContext) {
     source: network === 'x' ? 'X Post lookup' : 'LinkedIn memberCreatorPostAnalytics TOTAL',
     observations: results.slice(0, 20).map(observation), next_before: results.length > 20 ? results[19]!.sequence : null,
     blocked_by: blocked?.status ?? null, retry_at: iso(blocked?.retry_at ?? null),
-    max_requests: network === 'x' ? 1 : MEMBER_REQUESTS, post_read_usd: network === 'x' ? price / 1e6 : null,
+    max_requests: network === 'x' ? 1 : MEMBER_REQUESTS, post_read_usd: network === 'x' ? usdFromMicros(price) : null,
     collect: blocked ? null : collect,
   }
 }

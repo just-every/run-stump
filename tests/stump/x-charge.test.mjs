@@ -6,11 +6,11 @@ import { usd } from '../../src/stump/ui/usd.ts'
 test('X prices retain exact decimal amounts from typed and numeric input', () => {
   for (const [input, read] of [
     [0, 0], [' .0050000 ', 0.005], ['15e-3', 0.015], ['+1.000001', 1.000001],
-    [0.000249, 0.000249], [4500000000.000006, 4500000000.000006], [9007199254.74099, 9007199254.74099],
+    [0.000249, 0.000249], [4500000000.000006, 4500000000.000006], [8589934591.999999, 8589934591.999999],
   ]) {
     assert.deepEqual(validateXPriceTable({ ...prices, read: input }), { ok: true, table: { ...prices, read } })
   }
-  for (const value of [0.0050000000001, 0.1 + 0.2, 1e-7, -1, NaN, Infinity, 10000000000,
+  for (const value of [0.0050001, 0.0050000000001, 8589934592, 9007199254.74099, 0.1 + 0.2, 1e-7, -1, NaN, Infinity, 10000000000,
     '0.0050000000000000001', '1e-400', '9000000000.000001', '9007199254.740991']) {
     for (const field of Object.keys(prices)) {
       const checked = validateXPriceTable({ ...prices, [field]: value })
@@ -39,9 +39,9 @@ test('X charges check integer counts, products, thread totals and combined quote
   }
   assert.throws(() => quoteXRead(10_000_000_000, { ...prices, read: 1000 }), RangeError)
   assert.throws(() => sumCharges([{ ...read, usd_micro: read.usd_micro + 1 }]), RangeError)
-  // The first doubled price fits in safe millionths, but converting to USD
-  // would lose one millionth. The second overflows even the integer total.
-  for (const price of [4500000000.000006, 5000000000]) {
+  // The first doubled price is exactly 2^33. Even a round-trippable
+  // total at that boundary cannot distinguish adjacent millionths.
+  for (const price of [4294967296, 4500000000.000006, 5000000000]) {
     const large = { ...prices, read: price, post: price }
     const one = quoteXRead(1, large)
     assert.equal(one.usd, price)

@@ -217,9 +217,9 @@ and [release requirements](../RELEASE.json) for hosted installations.
 Use only the public v0.1.42 history through 0767. Compare applied migration
 names and bytes first. Stop on a fork, a collision or an unexpected column.
 Keep the same installation and stores. Build with the frozen lock and rer
-0.2.262 from Base rer-v0.2.262 at
-`8f6d62fa569828ad87d1a920e490cfd1cd3a4f39`. The npm tarball SHA-256 is
-`152e875591ad7f33c04b2039752db351be82cf5014455c72f97c05a2f8386f35`.
+0.2.264 from Base rer-v0.2.264 at
+`2297f470fe0466a95f1bf9e40d0a97bddb472580`. The npm tarball SHA-256 is
+`8aa75bfa0334b3b76bca250a9b06c95d34ef16ef108a04174d82cb4984e738da`.
 Update the installed verifier, Worker door, access revocation handler,
 Stump adapters and deployment spec together.
 
@@ -234,6 +234,7 @@ Stump adapters and deployment spec together.
    keep it stopped. Preserve settings, migrations, erasures, revocations,
    marks, bindings, keys, cursors and a tested private backup. Never treat
    a refusal, timeout or missing reply as proof that nothing happened.
+   Complete the money reconciliation below before admitting any paid work.
 3. Confirm 0763 installer grants and 0764 revocations are present.
    Base 0050 concerns Business Open, outside these copies. Check
    `PRAGMA table_info(agent_door_reviews)` for the absence of version.
@@ -257,6 +258,54 @@ including local tokens, reads or retries. Keep all jobs suspended through
 the return to v0.1.43. Never rewind schema or restore over newer denials
 or erasures. If either version is incompatible or evidence is incomplete,
 keep admission closed and correct forward.
+
+### Reconcile money before opening the door
+
+Use the original, dated company price table and approved policy revision.
+For each operation, match provider resource IDs, read counts, tier and
+receipts to the native ledger and observations. Compare the operation,
+decision and execution IDs, approval summary and facts, reservation,
+review, audit evidence and original receipt. A poll reserves its maximum.
+The separate network record counts only the resources read. A pending
+decision has no usage yet. A refusal before an effect releases just that
+reservation. Preserve uncertain outcomes for investigation.
+
+The policy, approvals and usage record major USD. The network ledger's
+`usd_micro` and engagement `charge_micro` are integer millionths. For
+example, an authoritative USD 0.005 read has 5,000 millionths. Check
+each row before adding. Reconcile by UTC day, matching currency, seed,
+specialist, agent, class, counterparty and direction for each rule.
+Keep the original currency spelling and compare codes ignoring case.
+
+A number alone cannot tell you whether an old writer stored cents, dollars
+or a rounded estimate. Isolate every affected operation, pending decision
+and shared limit outside the Worker. Preserve the original bytes and all
+withdrawals. Require authoritative records for the unit, price and outcome.
+Never multiply or divide historical rows in place, infer missing digits,
+backfill receipts or replay a request to find out what happened. Keep
+unresolved work stopped. Document discrepancies and seek owner review for
+a forward correction and fresh policy before resuming.
+
+### Rehearse a pin reversal
+
+The unreleased reconciliation parent used rer 0.2.262. A matched 0.2.263
+rehearsal uses its own frozen importer, installed CLI, recorded door and
+revocation copies, adapters and built Worker. Never swap just the CLI.
+That verifier expects integer measures. Before switching, stop ingress,
+agents, decisions, retries, scheduled work and every other writer outside
+the Worker. Set global Pause, drain in-flight work and isolate all fractional
+work, including pending holds and daily usage. Follow hosted recovery
+requirements before any real reversal. Keep the same stores read-only,
+check preserved evidence directly and serve no fractional operations on
+0.2.263. Return to the matched 0.2.264 build under isolation. Confirm
+withdrawals still deny access and reconcile usage, receipts and effects
+again before authorized resume. Never replay an effect or undo 0768–0770.
+
+For a disposable check set `STUMP_PRECISION_BASE` to the absolute path of
+the built 0.2.263 rehearsal checkout. Run
+`node --test tests/stump/money.test.mjs tests/stump/x-charge.test.mjs`
+and `node node_modules/@runeditrun/rer/cli/agent-door.mjs .` from the
+built candidate. Use synthetic fixtures only.
 
 ## Rehearse engagement in v0.1.42
 

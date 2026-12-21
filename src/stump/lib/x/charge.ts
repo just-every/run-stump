@@ -9,6 +9,7 @@
  * Not in the four-row table (and so not priced here): X's separate price for a
  * "summoned" post create ($0.010), user reads ($0.010 per resource) and DM events.
  */
+import { decimalMicros, exactAmount, MICRO_LIMIT, toMicro } from '../major.ts'
 import { extractUrls } from './urls.ts'
 import type { XChargeAct, XChargeQuote, XPriceTable } from './types'
 
@@ -23,34 +24,16 @@ const PRICE_KEYS: (keyof XPriceTable)[] = ['post', 'post_with_url', 'read', 'own
 
 export type XPriceValidation = { ok: true; table: XPriceTable } | { ok: false; error: string; field: string | null }
 
-// Use decimal digits, including for typed prices. Number(text) can hide a
-// fraction of a millionth, and even 0.000249 * 1e6 is not an integer.
-function decimalMicros(text: string): number | null {
-  const parts = /^([+-]?)(\d*)(?:\.(\d*))?(?:[eE]([+-]?\d+))?$/.exec(text)
-  if (!parts) return null
-  const [, sign, whole, fraction = '', exponent = '0'] = parts
-  if (!whole && !fraction) return null
-  const digits = (whole + fraction).replace(/^0+/, '')
-  if (!digits) return 0
-  // Shift the decimal point to millionths. Only trailing zeros may fall
-  // beyond it. Bound expansion before padding even for a large exponent.
-  const length = digits.length + 6 - fraction.length + Number(exponent)
-  const significant = digits.replace(/0+$/, '')
-  if (sign === '-' || length < significant.length || length > String(Number.MAX_SAFE_INTEGER).length) return null
-  const micro = Number(significant.padEnd(length, '0'))
-  return Number.isSafeInteger(micro) ? micro : null
-}
-
-function toMicro(usd: number): number | null {
-  return Number.isFinite(usd) ? decimalMicros(String(usd)) : null
-}
-
 /** Every public USD amount must carry the same millionths as the integer ledger. */
 export function usdFromMicros(micro: number): number {
-  if (!Number.isSafeInteger(micro) || micro < 0) throw new RangeError('Invalid X charge in millionths.')
+  if (!Number.isSafeInteger(micro) || micro < 0 || micro >= MICRO_LIMIT) throw new RangeError('Invalid X charge in millionths.')
   const usd = micro / 1e6
   if (toMicro(usd) !== micro) throw new RangeError('X charge cannot be represented exactly in USD.')
   return usd
+}
+
+export function priceReviver(key: string, value: unknown, context?: { source?: string }) {
+  return PRICE_KEYS.includes(key as keyof XPriceTable) ? exactAmount(value, context) : value
 }
 
 /** Check both the typed decimal and the number the price table will retain. */
@@ -60,15 +43,14 @@ export function validateXPriceTable(input: unknown): XPriceValidation {
   const table = {} as XPriceTable
   for (const key of PRICE_KEYS) {
     const v = raw[key]
-    const n = typeof v === 'string' && v.trim() !== '' ? Number(v) : v
-    if (typeof n !== 'number' || !Number.isFinite(n) || n < 0) {
+    if (typeof v !== 'string' && (typeof v !== 'number' || !Number.isFinite(v) || v < 0)) {
       return { ok: false, error: `${key} must be a number of dollars, zero or more.`, field: key }
     }
-    const micro = toMicro(n)
-    if (micro === null || (typeof v === 'string' && decimalMicros(v.trim()) !== micro)) {
+    const micro = typeof v === 'string' ? decimalMicros(v.trim()) : toMicro(v)
+    if (micro === null || toMicro(micro / 1e6) !== micro) {
       return { ok: false, error: `${key} must be an exact USD amount with at most six decimal places.`, field: key }
     }
-    table[key] = n
+    table[key] = micro / 1e6
   }
   return { ok: true, table }
 }
@@ -78,7 +60,7 @@ function cost(units: number, unitPrice: number): number {
   if (price === null) throw new RangeError('Invalid X unit price.')
   if (!Number.isSafeInteger(units) || units < 0) throw new RangeError('Invalid X resource count.')
   const micro = price * units
-  if (!Number.isSafeInteger(micro)) throw new RangeError('X charge exceeds safe millionths.')
+  if (!Number.isSafeInteger(micro) || micro >= MICRO_LIMIT) throw new RangeError('X charge exceeds safe millionths.')
   return micro
 }
 
@@ -119,7 +101,7 @@ export function sumCharges(quotes: XChargeQuote[]): { usd: number; usd_micro: nu
     if (cost(q.units, q.unit_price_usd) !== q.usd_micro || toMicro(q.usd) !== q.usd_micro) {
       throw new RangeError('Inconsistent X charge.')
     }
-    if (q.usd_micro > Number.MAX_SAFE_INTEGER - usd_micro) throw new RangeError('X total exceeds safe millionths.')
+    if (q.usd_micro >= MICRO_LIMIT - usd_micro) throw new RangeError('X total exceeds safe millionths.')
     usd_micro += q.usd_micro
   }
   return { usd: usdFromMicros(usd_micro), usd_micro }

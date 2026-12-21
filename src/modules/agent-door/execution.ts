@@ -7,7 +7,7 @@ import type { ClassAndFacts, CallResult, NativeTarget, Principal, Runtime, ToolC
 import { validateSchema } from './json-schema.ts'
 import { ToolRefusal } from './errors.ts'
 import { refused } from './answers.ts'
-import { canonical, counterpartyOk, currencyOk, measureOk } from './policy/document.ts'
+import { canonical, counterpartyOk, currencyOk, measureOk, sameCurrency } from './policy/document.ts'
 import { preparedBy } from './people.ts'
 import { classDefinition } from './policy/catalogue.ts'
 import { removeUsage } from './counting.ts'
@@ -91,7 +91,7 @@ export function undoContext(rt: Runtime, person: Principal['person'], door: Tool
   return { db: rt.options.db, person, agent: null, actor: { kind: 'person', person: { id: person.id, name: person.name }, label: person.name }, seed: rt.options.seed, origin: rt.options.origin, now: rt.now, door,
     emit(type, uri, data) { effects.push({ type, uri, data }) } }
 }
-export async function summary(tool: ToolDefinition, args: Record<string, unknown>, ctx: ToolContext, target?: NativeTarget | null): Promise<ApprovalDisplaySummary> {
+export async function summary(tool: ToolDefinition, args: Record<string, unknown>, ctx: ToolContext, classes: ClassAndFacts[], target?: NativeTarget | null): Promise<ApprovalDisplaySummary> {
   target = target === undefined ? await nativeTarget(tool, args, ctx) : target
   const attribution = target ? { nativeTarget: target } : {}
   if (tool.readOnly && tool.summary === undefined) return { ...(tool.name === 'resources/read' ? { uri: String(args.uri) } : { arguments: args }), ...attribution }
@@ -102,5 +102,12 @@ export async function summary(tool: ToolDefinition, args: Record<string, unknown
     payee: { type: 'string' }, role: { type: 'string' }, items: { type: 'array', items: { type: 'string' } },
   } }
   if (!validateSchema(schema, value)) throw new Error('summary_invalid')
+  // Stump quotes again for the human summary. A price change between
+  // reads must not reserve one amount and present another for approval.
+  const money = classes.find(item => item.class === 'money')?.facts
+  if (money || value.amount) {
+    if (!money || !value.amount || money.measure !== value.amount.value || !sameCurrency(money.currency, value.amount.currency))
+      throw refused('approval_evidence_changed')
+  }
   return { ...value, ...attribution }
 }

@@ -96,24 +96,35 @@ export async function usage(rt: Runtime, document: PolicyDocument, _principal: P
         json_extract(value,'$.counterparty') AS counterparty, json_extract(value,'$.direction') AS direction,
         json_extract(value,'$.max_per_day.currency') AS currency FROM json_each(?)
     ), entries AS (
-      SELECT r.id, json_extract(item.value,'$.class') AS cls, item.value -> '$.facts.measure' AS measure
+      SELECT r.id, json_extract(item.value,'$.class') AS cls, item.value -> '$.facts.measure' AS measure,
+        json_extract(item.value,'$.facts.currency') AS currency
       FROM agent_door_usage u CROSS JOIN json_each(u.classes) item JOIN rules r
       ON (r.seed IS NULL OR r.seed=u.seed) AND (r.specialist IS NULL OR r.specialist=u.specialist)
         AND (r.agent IS NULL OR r.agent=u.agent)
         AND (r.counterparty IS NULL OR r.counterparty=json_extract(item.value,'$.facts.counterparty'))
         AND (r.direction IS NULL OR r.direction=json_extract(item.value,'$.facts.direction'))
-        AND (r.currency IS NULL OR upper(r.currency)=upper(json_extract(item.value,'$.facts.currency')))
+        AND (r.currency IS NULL OR upper(r.currency)=upper(json_extract(item.value,'$.facts.currency'))
+          OR (json_extract(item.value,'$.class') IN ('money','commitment')
+            AND coalesce(json_extract(item.value,'$.facts.currency'),'') NOT GLOB '[A-Za-z][A-Za-z][A-Za-z]'))
       WHERE u.at>=? AND u.at<?
     ), units AS (
       SELECT id, cls, CASE
         WHEN cls NOT IN ('money','commitment') THEN measure
-        WHEN measure GLOB '*[^0-9.]*' THEN NULL
+        WHEN currency IS NULL OR currency NOT GLOB '[A-Za-z][A-Za-z][A-Za-z]' THEN NULL
+        WHEN measure GLOB '*[^0-9.]*' OR cast(measure AS INTEGER)>=8589934592 THEN NULL
         WHEN instr(measure,'.')=0 THEN cast(measure AS INTEGER)*1000000
         WHEN length(rtrim(measure,'0'))-instr(measure,'.')<=6 THEN
           cast(replace(substr(measure||'000000',1,instr(measure,'.')+6),'.','') AS INTEGER)
       END AS value FROM entries
     )
-    SELECT id, cls, CASE WHEN count(value)=count(*) THEN total(value) END AS amount FROM units GROUP BY id,cls`)
+    -- Sum integer components separately. A long day of large reservations
+    -- must neither overflow SQLite's signed sum nor round through REAL.
+    SELECT id, cls, CASE WHEN count(value)=count(*) THEN
+      CASE WHEN cls IN ('money','commitment') THEN
+        CASE WHEN sum(value/1000000)<8589934592
+          THEN sum(value/1000000)*1000000 + sum(value%1000000) END
+      ELSE total(value) END
+    END AS amount FROM units GROUP BY id,cls`)
     .bind(JSON.stringify(document.rules), day, day + 86400000).all<{ id: string; cls: ClassId; amount: number | null }>()
   for (const {id, cls, amount} of totals.results) if (classes.has(cls)) {
     const key = `${id}:${cls}`
@@ -143,7 +154,10 @@ export async function auditPage(rt: Runtime, url: URL) {
       const evidence: Evidence = JSON.parse(record.evidence)
       const result = decide({ document: evidence.document, revision: row.revision, call: { seed: rt.options.seed, specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) })
       const effective = restrictDecision(result, evidence.company_policy)
-      if (canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) || effective.result !== row.decision || effective.result !== evidence.result || JSON.stringify(result.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(result.classes) !== JSON.stringify(row.rules)) differs++
+      if (canonical(row.classes) !== canonical(evidence.classes) ||
+          canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) ||
+          effective.result !== row.decision || effective.result !== evidence.result ||
+          JSON.stringify(result.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(result.classes) !== JSON.stringify(row.rules)) differs++
     }
     if (row.approval) {
       const item = await rt.options.db.prepare('SELECT approvals FROM agent_door_approvals WHERE id=?').bind(row.approval.id).first<{ approvals: string }>()

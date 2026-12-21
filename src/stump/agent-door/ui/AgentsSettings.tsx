@@ -179,11 +179,11 @@ function PolicyDocumentEditor({ document: policy, stored, refresh }: { document:
   useEffect(() => { if (document.activeElement !== field.current) setDraft(text) }, [text])
   async function save() {
     if (draft === text) return
-    let parsed: PolicyDocument
-    try { parsed = JSON.parse(draft) as PolicyDocument } catch { setFailure('This is not valid JSON, so it is not saved. Your text stays as you typed it.'); return }
+    try { JSON.parse(draft) } catch { setFailure('This is not valid JSON, so it is not saved. Your text stays as you typed it.'); return }
     setBusy(true); setFailure(null)
     try {
-      await savePolicy(parsed)
+      // Send the original JSON so the server can check sub-millionth digits.
+      await savePolicy(draft)
       // The whole document replaces any answers still waiting in Stump.
       if (Object.keys(stored).length) await clearAnswers()
       saved(); await refresh()

@@ -204,6 +204,13 @@ answer standard and money. Collection runs without a click under autonomous
 policy. Follow any review or approval the policy requires. An approval is
 for one specific observation. Never borrow a person's session.
 
+Use major USD in X prices, money facts and policy limits. A USD 0.005 read
+uses `{"amount":0.005,"currency":"USD"}` for a limit and `measure: 0.005`
+with currency `usd` in the decision. Keep at most six fractional digits
+and amounts below 8,589,934,592. Never round to cents. Check the estimate
+and approval against the configured price. Stop on a mismatch. The inbox
+poll reserves a ceiling, then reports the actual charge separately.
+
 1. For discovery use `stump.accounts.connect` with `{"action":"list"}` and
    `stump.ledger.search` with `{"action":"search","account_id":"A","route":"published","state":"posted"}`.
    These use `stump:accounts` and `stump:ledger` respectively. Match the exact

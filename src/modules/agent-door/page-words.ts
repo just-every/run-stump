@@ -1,5 +1,5 @@
 import { classDefinition, isClass, type ClassId } from './policy/catalogue.ts'
-import { scopeFields, type Disposition, type PolicyDocument } from './policy/document.ts'
+import { micros, scopeFields, type Disposition, type PolicyDocument } from './policy/document.ts'
 import { savedTool } from './resource-tool.ts'
 import type { ClassAndFacts, Runtime, ToolDefinition } from './types.ts'
 
@@ -83,7 +83,7 @@ export function measureText({ class: cls, facts }: ClassAndFacts, display?: Mone
   if (cls === 'money' || cls === 'commitment') {
     // Stump records policy prices in major USD units down to a millionth.
     const currency = facts.currency?.toUpperCase()
-    const valid = Number.isFinite(facts.measure) && facts.measure >= 0
+    const valid = micros(facts.measure) !== null
     const units = valid ? display?.[cls] : undefined
     const amount = amountText(facts.measure, currency, units)
     const scale = currency && currencies.has(currency) && units?.[currency]

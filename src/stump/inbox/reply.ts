@@ -15,7 +15,7 @@ import { checkDraft, checkView, loadBrand } from '../drafting/check.ts'
 import { createItem, prepareItem, screen } from '../drafting/write.ts'
 import { insertItems, readItem as readDraft, saveItem } from '../drafting/items.ts'
 import { moveItem, pauseFor, type ItemState } from '../items/state.ts'
-import { quoteXPost } from '../lib/x/index.ts'
+import { quoteXPost, usdFromMicros } from '../lib/x/index.ts'
 import { readPerson } from '../people/store.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from '../publish/rules.ts'
@@ -159,7 +159,7 @@ function sameCall(ctx: ActionContext, earlier: FullItemRow, text: string | null)
 export function replyClasses(plan: ReplyPlan, aiHost: string | null) {
   return [
     { class: 'external' as const, facts: { measure: 1, counterparty: 'known' as const, ...(plan.generate && aiHost ? { provider: aiHost } : {}) } },
-    ...(plan.charge_micro > 0 ? [{ class: 'money' as const, facts: { measure: plan.charge_micro / 1e6, currency: 'usd', counterparty: 'x' } }] : []),
+    ...(plan.charge_micro > 0 ? [{ class: 'money' as const, facts: { measure: usdFromMicros(plan.charge_micro), currency: 'usd', counterparty: 'x' } }] : []),
     ...(plan.gated ? [{ class: 'gated' as const, facts: { measure: 1, provider: plan.account.network, step: X_AI_STEP } }] : []),
   ]
 }

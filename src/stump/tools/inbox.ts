@@ -1,3 +1,4 @@
+import { usdFromMicros } from '../lib/x/charge.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
@@ -46,11 +47,11 @@ export const inboxTools: StumpTool[] = [{
       async classify(args, ctx) {
         const row = await account(ctx, args)
         const ceiling = row.network === 'x' ? pollCeiling(await xPrices(ctx.db)) : 0
-        return [{ class: 'standard' as const, facts: { measure: 1 } }, ...(ceiling > 0 ? [{ class: 'money' as const, facts: { measure: ceiling / 1e6, currency: 'usd', counterparty: 'x' } }] : [])]
+        return [{ class: 'standard' as const, facts: { measure: 1 } }, ...(ceiling > 0 ? [{ class: 'money' as const, facts: { measure: usdFromMicros(ceiling), currency: 'usd', counterparty: 'x' } }] : [])]
       },
       async summary(args, ctx) {
         const row = await account(ctx, args), ceiling = row.network === 'x' ? pollCeiling(await xPrices(ctx.db)) : 0
-        return { target: { id: row.id, name: `Read the inbox of ${row.handle}` }, ...(ceiling > 0 ? { amount: { value: ceiling / 1e6, currency: 'USD' }, payee: 'X' } : {}) }
+        return { target: { id: row.id, name: `Read the inbox of ${row.handle}` }, ...(ceiling > 0 ? { amount: { value: usdFromMicros(ceiling), currency: 'USD' }, payee: 'X' } : {}) }
       },
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) { return pollInbox(ctx, await account(ctx, args), args.entry_id as string | undefined) },
@@ -104,7 +105,7 @@ export const inboxTools: StumpTool[] = [{
       async summary(args, ctx) {
         const plan = await planReply(ctx, args)
         return { target: { id: plan.inbox.id, name: `Reply to @${plan.inbox.author_handle ?? 'someone'} on ${plan.account.network}` }, recipients: [plan.inbox.url],
-          ...(plan.charge_micro > 0 ? { amount: { value: plan.charge_micro / 1e6, currency: 'USD' }, payee: 'X' } : {}) }
+          ...(plan.charge_micro > 0 ? { amount: { value: usdFromMicros(plan.charge_micro), currency: 'USD' }, payee: 'X' } : {}) }
       },
       target: args => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
       run: (args, ctx) => runReply(ctx, args),

@@ -12,7 +12,7 @@ import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { authResponse, businessSettings, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
-import { AGENT_PATHS, MCP_BODY_BYTES, agentsPageRedirect, stumpAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
+import { AGENT_PATHS, MCP_BODY_BYTES, agentsPageRedirect, handleAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
 import { consentCallback } from './stump/accounts/callback.ts'
 import { appDocumentGate } from './stump/http/app-gate.ts'
 import { importDoorResponse } from './stump/imports/door.ts'
@@ -90,7 +90,7 @@ const worker: ExportedHandler<Bindings> = {
       if (moved) return moved
       const bounded = await agentDoorRequest(request, path)
       if (bounded instanceof Response) return bounded
-      const agent = await stumpAgentDoor(env).handle(bounded)
+      const agent = await handleAgentDoor(env, bounded)
       if (agent) {
         const mcp = path === '/mcp'
         // Let a just-over-limit upload finish within a bounded discard so its 413 reaches the client.

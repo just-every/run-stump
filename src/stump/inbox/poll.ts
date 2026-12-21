@@ -22,7 +22,11 @@ export const PAGE_SIZE = 100
 const PAGES = 1
 
 /** The most one read can cost from the company's price table: what policy weighs before it runs. */
-export const pollCeiling = (prices: XPriceTable) => quoteXRead(PAGE_SIZE * PAGES * 2, prices).usd_micro
+export function pollCeiling(prices: XPriceTable) {
+  const mentions = PAGE_SIZE * PAGES
+  // Each mention can require a parent at either configured rate.
+  return sumCharges([quoteXRead(mentions, prices), quoteXRead(mentions, prices, prices.owned_read > prices.read)]).usd_micro
+}
 
 function stopped(error: XError) {
   return { kind: error.kind, status: error.status, message: error.message, reset_at: error.resetAt }

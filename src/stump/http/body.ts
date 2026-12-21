@@ -34,12 +34,12 @@ export async function readCappedText(request: Body, max: number): Promise<string
 }
 
 /** A JSON object body: 'too_large' past `max`, null when it is not a JSON object. */
-export async function readJsonObject(request: Body, max: number): Promise<Record<string, unknown> | null | 'too_large'> {
+export async function readJsonObject(request: Body, max: number, reviver?: (key: string, value: unknown) => unknown): Promise<Record<string, unknown> | null | 'too_large'> {
   const text = await readCappedText(request, max)
   if (text === null) return 'too_large'
   if (text === undefined) return null
   try {
-    const value: unknown = JSON.parse(text)
+    const value: unknown = JSON.parse(text, reviver)
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null
   } catch { return null }
 }

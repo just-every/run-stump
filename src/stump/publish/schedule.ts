@@ -191,7 +191,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (at === null) refuse('invalid_arguments', { field: 'at' })
   if (at < ctx.now() - 60_000) refuse('in_the_past', { at: new Date(at).toISOString() })
   const venue = await availableVenue(ctx, row, account, at)
-  const env = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
+  const env = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now }
   // The network's own check needs the account open; an account that waits for its owner is checked when it is scheduled again.
   const problems = waiting ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
   if (problems.length) refuse(problems.some(problem => /too_long|over/.test(problem.code)) ? 'over_limit' : 'not_publishable', { network: account.network, account_id: account.id, problems })
@@ -234,7 +234,7 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
   const done = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM stump_item_parts WHERE item_id=?').bind(row.id).first<{ n: number }>())?.n ?? 0
   if (done >= texts.length) return { posts: 0, charge_micro: 0, followers }
   const rest: DueItem = due.format === 'thread' ? { ...due, parts: texts.slice(done) } : due
-  return { posts: texts.length - done, charge_micro: publishers[account.network]?.quote?.(rest, await xPrices(ctx.db)) ?? 0, followers }
+  return { posts: texts.length - done, charge_micro: publishers[account.network]?.quote?.(rest, await xPrices(ctx.db, account.network)) ?? 0, followers }
 }
 
 /**
@@ -311,7 +311,7 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
     mayPublishTo(ctx, account, row)
     const due = await sendable(ctx.db, row, account)
     const before = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
-    const checked = await inspectBlueskyThread(due, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now })
+    const checked = await inspectBlueskyThread(due, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now })
     if (!checked.ok) refuse('not_found_at_network', { item_id: row.id, message: checked.message })
     if (checked.parts.some(part => part.text !== due.parts?.[part.part])) refuse('revision_conflict', { item_id: row.id })
     // PDS reads may outlast a destination edit or another resume. Only claim
@@ -346,7 +346,7 @@ async function settleBlueskyRecord(ctx: ActionContext, row: FullItemRow, url: st
   }
   await checkPause()
   if (row.scheduled_at === null) refuse('not_found_at_network', { item_id: row.id, reason: 'This post has no scheduled Bluesky record address.' })
-  const publish = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now }
+  const publish = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now }
   const hold = row.hold ? JSON.parse(row.hold) as { bluesky_attempt?: PostAttempt } : null
   const due = await sendable(ctx.db, row, account)
   const back = row.format === 'thread'
@@ -401,7 +401,7 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
     const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
     const publisher = account ? publishers[account.network] : undefined
     if (!account || !publisher?.readBack) refuse('account_not_connected', { account_id: row.account_id })
-    const back = await publisher.readBack(url, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now })
+    const back = await publisher.readBack(url, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now })
     if (!back.ok) refuse('not_found_at_network', { url, network: account.network, message: back.message })
     await ctx.db.batch([
       ...moveItem(mover(ctx), row, 'posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null }),

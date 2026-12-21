@@ -37,7 +37,7 @@ const natural=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(val
 // a currency code matches ignoring case; a counterparty is internal, known, new,
 // public or the lower-case id of the provider paid (x).
 export function micros(value:unknown):number|null {
- if(typeof value!=='number'||!Number.isFinite(value)||value<0)return null
+ if(typeof value!=='number'||!Number.isFinite(value)||value<0||value>=2**33)return null
  // Read the number's decimal spelling. Multiplying a valid price such as
  // 0.000249 by 1e6 can give a non-integer, and rounding admits sub-micros.
  const parts=/^(\d+)(?:\.(\d{1,6}))?$/.exec(String(value))

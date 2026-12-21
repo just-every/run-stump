@@ -3,6 +3,7 @@
   "seed": "stump",
   "specialist": "earned-channels-marketer",
   "capabilities": ["tools", "policy", "pause", "audit", "idempotency"],
+  "policyMeasures": {"money": "major-millionths"},
   "tools": [
     {"name": "stump.accounts.connect", "scope": "stump:accounts", "readOnly": false, "classes": ["security", "gated", "accounts", "standard"], "clauses": ["STUMP-PUBLISH-001", "STUMP-CONNECT-001"], "sponsorEscalation": false},
     {"name": "stump.brand.manage", "scope": "stump:brand", "readOnly": false, "classes": ["standard", "sensitive"], "clauses": ["STUMP-BRAND-001", "STUMP-BRAND-002", "STUMP-BRAND-003"]},

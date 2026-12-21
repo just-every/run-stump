@@ -256,7 +256,7 @@ async function requestDeletion(ctx: ActionContext, entry: Named): Promise<Deleti
   const held = await holdOnPost(ctx, entry, target)
   if (held) return { ...answer, outcome: 'kept', hold: held.reason ?? 'legal hold', held_entry_id: held.id }
   const result = await target.publisher.remove({ network: target.account.network, account_id: target.account.id, network_id: target.network_id },
-    { db: ctx.db, env: ctx.env, account: target.account, prices: await xPrices(ctx.db), now: ctx.now })
+    { db: ctx.db, env: ctx.env, account: target.account, prices: await xPrices(ctx.db, target.account.network), now: ctx.now })
   return { ...answer, outcome: result.outcome, ...(result.error ? { error: result.error } : {}) }
 }
 

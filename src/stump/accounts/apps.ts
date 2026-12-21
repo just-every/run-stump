@@ -1,3 +1,5 @@
+import { refuse } from '../actions/refusals.ts'
+import { priceReviver } from '../lib/x/charge.ts'
 import { DEFAULT_SCOPE as BLUESKY_SCOPE } from '../lib/bluesky/index.ts'
 import { checkLinkedInAppKeys, describeLinkedInApp, maskLinkedInSecret } from '../lib/linkedin/index.ts'
 import { DEFAULT_SCOPES as MASTODON_SCOPES } from '../lib/mastodon/index.ts'
@@ -48,10 +50,18 @@ export async function saveKeys(db: D1Database, env: StumpEnv, network: AppNetwor
 }
 
 /** The company's X price table: its own values, or the defaults docs/networks.md records. */
-export async function xPrices(db: D1Database): Promise<XPriceTable> {
+export async function xPrices(db: D1Database, network = 'x'): Promise<XPriceTable> {
+  // Shared publisher contexts always have a table. Other networks never
+  // use it and must remain independent of a quarantined X price.
+  if (network !== 'x') return { ...X_DEFAULT_PRICES }
   const app = await row(db, 'x')
-  if (!app?.prices) return { ...X_DEFAULT_PRICES }
-  return JSON.parse(app.prices) as XPriceTable
+  if (app?.prices == null) return { ...X_DEFAULT_PRICES }
+  // Validate retained decimals before any classifier or provider uses them.
+  let input: unknown
+  try { input = JSON.parse(app.prices, priceReviver) } catch { refuse('conflict', { field: 'prices' }) }
+  const checked = checkPrices(input)
+  if (!checked.ok) refuse('conflict', { field: checked.field, reason: checked.error })
+  return checked.table
 }
 
 export function checkPrices(prices: unknown) { return validateXPriceTable(prices) }

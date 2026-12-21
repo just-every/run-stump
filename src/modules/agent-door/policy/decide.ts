@@ -1,5 +1,5 @@
 import {classIds,type ClassFacts,type ClassId} from './catalogue.ts'
-import {answered,durationSeconds,measureOk,micros,monetary,sameCurrency,scopeFields,type ApproverRef,type Disposition,type PolicyDocument,type Rule,type Threshold} from './document.ts'
+import {answered,durationSeconds,currencyOk,measureOk,micros,monetary,sameCurrency,scopeFields,type ApproverRef,type Disposition,type PolicyDocument,type Rule,type Threshold} from './document.ts'
 export interface PolicyCall {seed:string;specialist:string|null;agent:string;classes:Array<{class:ClassId;facts:ClassFacts}>}
 export interface Decision {
  result:Disposition|'unset';revision:number|null;classes:Array<{class:ClassId;rule:string|null;do:Disposition|'unset'}>
@@ -16,7 +16,7 @@ function within(max:Threshold,cls:ClassId,facts:ClassFacts,used:number|null=0) {
  if(monetary(cls)){
   if(typeof max!=='object'||!sameCurrency(facts.currency,max.currency))return false
   const amount=micros(facts.measure),prior=micros(used),limit=micros(max.amount)
-  if(amount===null||prior===null||limit===null)return null
+  if(amount===null||prior===null||limit===null||amount>=2**33*1e6-prior)return null
   return amount<=limit-prior
  }
  if(used===null)return null
@@ -28,7 +28,7 @@ export function decide(input:{document:PolicyDocument|null;revision:number|null;
  const winners=new Map<ClassId,Rule>()
  const decisions:Decision['classes']=call.classes.map(({class:cls,facts})=>{
   // Narrowed rules refine an answered class; even a matching rule cannot supply its catch-all.
-  if(!answered(document,cls)||!measureOk(cls,facts.measure))return {class:cls,rule:null,do:'unset'}
+  if(!answered(document,cls)||!measureOk(cls,facts.measure)||(monetary(cls)&&!currencyOk(facts.currency)))return {class:cls,rule:null,do:'unset'}
   const candidates:Rule[]=[]
   for(const rule of document?.rules??[]){
    if((rule.class!==cls&&rule.class!=='*')||!scopeMatches(rule,call,facts))continue

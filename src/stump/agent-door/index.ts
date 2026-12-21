@@ -2,7 +2,8 @@ import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/in
 import { createAgentDoor, operatorAuthPeople, prepareBearerWrite, type PeopleAdapter, type Person, type ToolContext, type Trust } from '../../modules/agent-door/index.ts'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
 import { queueCursor } from '../../modules/agent-door/queue.ts'
-import { versions } from '../../modules/agent-door/wire.ts'
+import { priceReviver, validateXPriceTable } from '../lib/x/charge.ts'
+import { headerName, versions } from '../../modules/agent-door/wire.ts'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
 import { doorTool, mayUse } from '../actions/runner.ts'
 import type { ActionContext } from '../actions/types.ts'
@@ -73,14 +74,55 @@ const INSTRUCTIONS = `the company's earned channels: its posts, the places worth
 // Leave space for the JSON-RPC envelope, filename and alt text around an inline image.
 export const MCP_BODY_BYTES = imageFile.properties.base64.maxLength + 64 * 1024
 
-export function stumpAgentDoor(original: StumpEnv) {
+// Keep the original spelling for price edits. Base authenticates, caps and
+// parses the request first. Only the setup tool needs the raw numeric tokens.
+// Older MCP clients may omit the name header.
+export async function handleAgentDoor(env: StumpEnv, request: Request) {
+  const name = headerName(request.headers.get('mcp-name'))
+  const input = request.body
+  if (!input || new URL(request.url).pathname !== '/mcp' || request.method !== 'POST' ||
+      name && name !== 'stump.setup.apps' || Number(request.headers.get('content-length')) > MCP_BODY_BYTES)
+    return stumpAgentDoor(env).handle(request)
+
+  // Observe only bytes the authenticated, capped reader pulls. A second
+  // branch from Request.clone() could stall cancellation of a large upload.
+  const chunks: Uint8Array[] = []
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined
+  const body = new ReadableStream<Uint8Array>({
+    async pull(controller) {
+      reader ??= input.getReader()
+      const part = await reader.read()
+      if (part.done) controller.close()
+      else { chunks.push(part.value); controller.enqueue(part.value) }
+    },
+    cancel(reason) { return reader?.cancel(reason) },
+  }, { highWaterMark: 0 })
+  let checked = false
+  function checkPrices() {
+    if (checked) return
+    const decoder = new TextDecoder()
+    const text = chunks.map(chunk => decoder.decode(chunk, { stream: true })).join('') + decoder.decode()
+    const args = JSON.parse(text, priceReviver)?.params?.arguments
+    if (args?.action === 'set_prices') {
+      const result = validateXPriceTable(args.prices)
+      if (!result.ok) refuse('invalid_arguments', { field: result.field, reason: result.error })
+    }
+    checked = true
+  }
+  return stumpAgentDoor(env, checkPrices).handle(new Request(request, { body }))
+}
+
+export function stumpAgentDoor(original: StumpEnv, checkPrices?: () => void) {
   const env = runtimeBindings(original)
   return createAgentDoor({
     seed: 'stump', name: 'Stump', specialist: SPECIALIST, instructions: INSTRUCTIONS, origin: env.AUTH_ORIGIN, db: env.DB, trust: agentDoorTrust(env),
     capabilities: [...capabilities],
     limits: { maxBodyBytes: MCP_BODY_BYTES },
     answers: stumpAnswers,
-    tools: stumpTools.map(tool => withMoneyDisplay(doorTool(tool, toolContext => agentContext(env, toolContext)), {
+    tools: stumpTools.map(tool => withMoneyDisplay(doorTool(tool, toolContext => {
+      if (tool.name === 'stump.setup.apps') checkPrices?.()
+      return agentContext(env, toolContext)
+    }), {
       money: { USD: 'major' }, summary: { USD: 'major' },
     })),
     people: stumpPeople(env),

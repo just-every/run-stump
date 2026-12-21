@@ -35,7 +35,11 @@ export function resolveArgs(value, outputs, { unresolved = false, sponsor, fixtu
     throw new Error(`Reference ${value.$from} has no structuredContent in this phase`);
    }
    let result = values.get(key);
-   for (const part of value.pointer.split('/').slice(1)) result = result?.[part.replace(/~1/g, '/').replace(/~0/g, '~')];
+   for (const part of value.pointer.split('/').slice(1)) {
+    const field = part.replace(/~1/g, '/').replace(/~0/g, '~');
+    if (result === null || typeof result !== 'object' || !Object.hasOwn(result, field) || Array.isArray(result) && !/^(0|[1-9]\d*)$/.test(field)) throw new Error('A journey reference is missing');
+    result = result[field];
+   }
    if (result === undefined) throw new Error('A journey reference is missing');
    return structuredClone(result);
   }
@@ -79,7 +83,8 @@ export function createProtocol(context) {
   if (!['approve', 'reject'].includes(action)) throw new Error('Approval decision must be approve or reject');
   const handle = pending.result?._meta?.[APPROVAL], path = `/agents/api/approvals/${encodeURIComponent(handle.id)}`;
   const { approval } = await context.personJson(path);
-  const valid = approval?.id === handle.id && approval.decision_id === pending.decision?.id && approval.revision === pending.decision?.revision && /^[a-f0-9]{64}$/.test(approval.summary_sha256);
+  const valid = approval?.id === handle.id && approval.decision_id === pending.decision?.id && approval.revision === pending.decision?.revision && /^[a-f0-9]{64}$/.test(approval.summary_sha256)
+   && Array.isArray(approval.classes) && isDeepStrictEqual(classIds(approval.classes), classIds(pending.decision.classes));
   context.add(`BASE-AGENT-008.5.summary.${handle.id}`, valid, 'The person approval must expose its exact decision, revision and summary SHA-256.');
   if (!valid) throw new Error('Cannot decide an approval without its exact summary evidence');
   // Only the person sees the held facts. Join them by class for the exact receipt and execution checks.
@@ -106,7 +111,7 @@ export function createProtocol(context) {
   const { token = client?.token ?? await accessToken(context), version = VERSION, headers = {}, track = true } = options;
   const principal = client && options.token === undefined ? { agent: client.agent, clientId: client.clientId, consent: null, sponsor: context.sponsor.id }
    : options.consent ? { agent: { id: context.agentId, name: 'Agent door conformance', specialist: context.surface.specialist },
-    clientId: 'rer-agent-conformance', consent: options.consent, sponsor: context.sponsor.id } : undefined;
+    clientId: 'rer-agent-conformance', consent: options.consent, sponsor: context.sponsor.id } : context.principal;
   const id = ++requestId, name = method === 'resources/read' ? params.uri : params.name;
   const before = method === 'tools/call' ? await beforeDestruction(context, name) : undefined;
   const response = await context.request('/mcp', { method: 'POST', headers: {
@@ -121,6 +126,7 @@ export function createProtocol(context) {
   if (['tools/call', 'resources/read'].includes(method) && track && erased !== false && (response.status !== 401 || typeof body.error?.data?.code === 'string')) context.calls.push({
    kind: method, name: method === 'resources/read' ? 'resources/read' : params.name,
    args: structuredClone(method === 'resources/read' ? { uri: params.uri } : params.arguments ?? {}),
+   expectedMeasures: options.expectedMeasures,
    decision: structuredClone(decision ?? null), code: errorCode(answer), result: structuredClone(result), principal,
    approval: structuredClone(result?._meta?.[APPROVAL] ?? body.error?.data?.approval ?? null),
    pending: result?.resultType === 'input_required' || method === 'resources/read' && errorCode(answer) === 'approval_required',

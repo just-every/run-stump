@@ -1,3 +1,4 @@
+import { usdFromMicros } from '../lib/x/charge.ts'
 // Inbox records (STUMP-INBOX-001) as both doors answer them: each post with its
 // author, link and text, whether its author engaged first, the company post it
 // answered, the thread post it answered (the company's own or someone else's), the
@@ -111,7 +112,7 @@ export async function listInbox(db: D1Database, accountId: string, networkId?: s
     .first<{ polled_at: number; reads: number; charge_micro: number; last_error: string | null }>()
   return {
     items: await inboxViews(db, rows), total,
-    last_poll: cursor ? { at: iso(cursor.polled_at), reads: cursor.reads, charge_usd: cursor.charge_micro / 1e6, error: json(cursor.last_error) } : null,
+    last_poll: cursor ? { at: iso(cursor.polled_at), reads: cursor.reads, charge_usd: usdFromMicros(cursor.charge_micro), error: json(cursor.last_error) } : null,
   }
 }
 

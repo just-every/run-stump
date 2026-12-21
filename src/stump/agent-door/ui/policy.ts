@@ -26,7 +26,9 @@ async function door<T>(path: string, init?: RequestInit): Promise<T> {
 export const agentState = () => door<AgentState>('/agents/api/state')
 /** The policy as it stands, the latest 20 agent calls (newest first) and this week's counts, for owners, admins and editors (Stump's /app/api/agent-overview). */
 export const agentOverview = () => door<{ document: PolicyDocument | null; recent: ActivityRow[]; week: { since: string; counts: Array<{ class: string; decision: string; count: number }> } }>('/app/api/agent-overview')
-export const savePolicy = (document: PolicyDocument) => door<{ revision: number; complete: boolean }>('/agents/api/policy', { method: 'PUT', body: JSON.stringify({ document }) })
+export const savePolicy = (document: PolicyDocument | string) => door<{ revision: number; complete: boolean }>('/agents/api/policy', {
+  method: 'PUT', body: typeof document === 'string' ? `{"document":${document}}` : JSON.stringify({ document }),
+})
 export const setPaused = (paused: boolean) => door<{ paused: { business: boolean; local: boolean } }>('/agents/api/pause', { method: 'POST', body: JSON.stringify({ paused }) })
 // A page can be empty for this person. Only the door knows where scanning stopped.
 export interface QueuePage<T> { items: T[]; paged: boolean; next?: number }

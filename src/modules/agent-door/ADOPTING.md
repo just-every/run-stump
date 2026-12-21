@@ -195,12 +195,29 @@ evidence" or "Pay supplier". Keep the payee and any existing explanation of
 the effect in the summary. The door never infers an effect or units from those
 words. A payee alone does not establish that this action sends funds.
 
-Check each tool's classifier, policy limits and summary separately. The
+Check each tool's classifier, policy limits and summary separately. In the shared door,
 `money` and `commitment` measures are nonnegative safe integers in native
 units. Policy compares and adds those integers directly for the matching
 currency. The worked USD example in `policy/vectors.json` uses 40000 for
 USD 400. Neither a currency code nor the separate `summary.amount.value`
 number establishes how a particular tool stores its amounts.
+
+An edition whose own classifier, limits, usage and saved approvals already
+use **major currency units to millionths** can declare that contract in
+`agent-surface.json` for verification. Set the top-level field
+`"policyMeasures": {"money": "major-millionths"}`. Declare `commitment`
+independently if used that way. Each entry applies across tools for that
+class. All other measures remain nonnegative safe integers.
+
+Give every matching journey expectation the exact measure and three-letter
+currency, for example `"facts": {"measure": 0.005, "currency": "usd"}`.
+The verifier checks the canonical JSON number, with at most six fractional
+digits and a value below 2^33 major units so adjacent millionths are distinct.
+It never converts the returned facts. This declaration affects verification
+only. It cannot change the shared classifier, policy arithmetic or display,
+or detect rounding before serialization. Validate inputs before conversion,
+sum whole millionths with overflow checks and verify historical units before
+opting in. Keep mixed units out of the same policy class.
 
 For example, if the classifier rounds up to cents and the summary rounds to
 the nearest cent, USD 12.001 appears as **Policy amount USD 12.01 (1,201
@@ -1484,6 +1501,71 @@ and saved unchanged with pending approvals. A stale initial token returns
 `revision_conflict` without running the tool. Native services
 still own atomic revision checks at their effect boundary.
 
+## Checking existing MCP inventories
+
+### Existing unprefixed names
+
+For an existing endpoint with bare wire names, put an exact list in the
+top-level `legacyToolNames` field of `agent-surface.json`. Keep `tools[].name`,
+journey steps, witnesses and every other reference identical to the wire.
+For example, a catalogue might already expose these two names.
+
+```json
+{ "legacyToolNames": ["read_catalogue", "search_items"] }
+```
+
+Keep namespaced tools under the normal namespace rule. Each exception
+must occur exactly once in the list and once in `tools`, and must match
+`[a-z][a-z0-9_]{0,127}`. Review this fixed list separately from the inventory
+so new names still need the seed prefix. The exception is for static validation
+of an existing wire contract only. Native Agent Door registration and policy
+checks retain their namespace rules. Continue comparing the actual listings
+under each grant, including partial grants for tools requiring multiple scopes.
+A passing declaration alone says nothing about runtime support for Base policy.
+
+### Separate discovery sessions
+
+Use `checkToolDiscovery` in a disposable seed test after preparing native state.
+Declare role names as keys of `discovery.roles` and give every tool a nonempty
+`visibleTo` array of distinct role names. These are alternatives. For example,
+`"visibleTo": ["sales", "finance"]` means either role should see that tool
+under the tested policy and scopes. Include shared roles explicitly.
+
+After native setup, bind one RPC to each synthetic sponsor. Request the
+primary scopes for tools visible to that person. For example
+
+```js
+import assert from 'node:assert/strict'
+import { checkToolDiscovery } from '@runeditrun/rer/internal/modules/agent-door/conformance/index.mjs'
+
+async function checkInventory({ surface, owner, sales, finance }) {
+  const report = await checkToolDiscovery(surface, [
+    { label: 'owner', roles: ['owner', 'sponsor'], rpc: owner },
+    { label: 'seller', roles: ['sales', 'sponsor'], rpc: sales },
+    { label: 'buyer', roles: ['finance', 'sponsor'], rpc: finance },
+  ])
+  assert.deepEqual(report.points.filter(point => !point.ok), [])
+}
+```
+
+Use a Base checkout or package containing this helper. In the seed test,
+call `await checkInventory(context)` once all three sessions are ready.
+Supply at least two distinct sessions with unique labels. Each
+`rpc(method, params)` returns the MCP result object and should throw on
+failure. The checker only calls `tools/list` with empty parameters, twice
+per session. It checks sorted names, schema presence, annotations, declared
+metadata, repeatability and private caching. It compares shared tool
+definitions across sessions and the union of observed names against the
+full declaration. A tool visible to the wrong session fails even when the
+union is complete.
+
+The seed harness must establish the identities, scopes and role bindings
+independently of the listings. Never combine credentials or infer roles from
+the response. Keep separate tests for narrower grants, admin pairs, revocation
+and calls. The result covers discovery for the supplied sessions only.
+For execution, see [Run one job across signed sponsors](#run-one-job-across-signed-sponsors).
+Live issuance for each role needs separate evidence.
+
 ## MCP version compatibility
 
 The negotiated versions are `2026-07-28`, `2025-11-25` and `2025-06-18`. All
@@ -1911,6 +1993,74 @@ successfully act on its own records, fail to read or change the first sponsor's
 records, and fail to read or approve the first sponsor's private approval using
 both its session and agent credential. Audits must attribute both principals
 correctly. An omitted list or one sponsor runs no extra phase or points.
+
+### Run one job across signed sponsors
+
+For a role-scoped registry, use the same native sponsor initializers as above.
+Under `verification`, map the participating labels to expected discovery roles.
+For example, a seed with an owner and an invited recipient can declare
+
+```json
+{
+  "sponsors": [
+    { "label": "owner" },
+    { "label": "recipient", "email": "recipient@example.test", "initializer": "tests/join.mjs" }
+  ],
+  "journeyRoles": {
+    "owner": ["sponsor", "owner"],
+    "recipient": ["sponsor", "invited", "accepted"]
+  },
+  "journey": "tests/native-journey.mjs"
+}
+```
+
+Declare each role in `discovery.roles` and each tool's exact `visibleTo`.
+Give every journey step a `sponsor`. A step may narrow its expected roles
+with `discoveryRoles` while the person's access is changing. For example
+
+```json
+[
+  { "id": "invite", "sponsor": "owner", "tool": "example.offer.invite",
+    "args": { "email": "recipient@example.test" }, "expect": [{ "class": "access" }] },
+  { "id": "offer", "sponsor": "recipient", "discoveryRoles": ["sponsor", "invited"],
+    "tool": "example.offer.read", "args": { "id": { "$from": "invite", "pointer": "/id" } },
+    "expect": [{ "class": "sensitive" }] },
+  { "id": "receipt", "sponsor": "recipient", "tool": "example.offer.receipt",
+    "args": { "id": { "$from": "offer", "pointer": "/id" } }, "expect": [{ "class": "sensitive" }] }
+]
+```
+
+The verifier reconciles the signed roster after native confirmation. Each
+participant gets a distinct agent, consent and native session. The disposable
+issuer requests only primary scopes for tools visible to that participant's
+declared roles. Each journey call uses only its tool’s primary scope.
+It does not add the installation's other advertised scopes.
+Roles never travel as grants. The autonomous run checks the first listing
+for each sponsor and role set after `beforeStep`, compares shared metadata,
+and requires the complete registry across those authenticated listings.
+The application checks actual access on each call. Keep independent checks
+for restricted grants, secondary scopes and changes between listings.
+
+Use the recipient's `beforeStep` at `receipt` to load and submit the native
+form with the supplied `cookie` through `request`. The active sponsor supplies
+`sponsor` (label), `email`, `cookie`, and `tool` to both step hooks. The owner
+retains the installation witness, policy, phase setup and final native journey.
+The hooks are trusted test code. Only pass deliberately shared fields from
+prior outputs. `$from` resolves earlier structured results within the current
+phase. `$sponsor` resolves the acting person. Prepare a fresh synthetic job for
+each held and blocked run. Never insert an approval, membership or receipt.
+A labelled step cannot also select a fixture client. Escalations default to
+the owner. Additional nonparticipating sponsors still require `crossSponsor`.
+If supplied, that fixture also runs against participating members.
+
+For a native fetch service, `verification.rpc` can map a binding already
+declared in the built Worker to `{ "origin": "https://actions.invalid" }`.
+The exact origin must be in `verification.network.origins`. Requests only reach
+that isolated adapter and receive its current fixture. Other origins are
+denied. This test service supplies external inputs only.
+
+This proves the installed door with synthetic issuance. It neither enables
+live partner issuance nor adds a multi-sponsor capability to an edition.
 
 ## Provision verification webhook secrets
 

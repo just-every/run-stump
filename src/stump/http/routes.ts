@@ -8,6 +8,7 @@ import type { StumpEnv } from '../env.ts'
 import type { StumpTool } from '../actions/types.ts'
 import type { InvitationDelivery } from '../people/invite.ts'
 import { stumpTools } from '../tools/index.ts'
+import { priceReviver } from '../lib/x/charge.ts'
 import { readJsonObject } from './body.ts'
 import { answer, json, personContext, refusal, signedIn } from './person.ts'
 
@@ -58,7 +59,7 @@ export async function personDoorResponse(request: Request, original: StumpEnv): 
       if (request.method !== 'POST') return refusal('method_not_allowed')
       const tool = stumpTools.find(item => item.name === action[1])
       if (!tool) return refusal('unknown_tool', { tool: action[1] })
-      const args = await readJsonObject(request, bodyLimit(tool))
+      const args = await readJsonObject(request, bodyLimit(tool), tool.name === 'stump.setup.apps' ? priceReviver : undefined)
       if (args === 'too_large') return refusal('request_too_large', { max_bytes: bodyLimit(tool) })
       if (!args) return refusal('invalid_arguments')
       // The native owner handoff belongs only to this response, outside the shared tool result.

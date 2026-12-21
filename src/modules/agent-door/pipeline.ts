@@ -279,7 +279,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       row.replay_of = previous.decision_id; row.outcome = 'replayed'
       return { result }
     }
-    const savedSummary = { ...await summary(tool, args, ctx, target), ...(company ? { company_policy: company } : {}) }
+    const savedSummary = { ...await summary(tool, args, ctx, classes, target), ...(company ? { company_policy: company } : {}) }
     const summary_sha256 = await digest(savedSummary)
     recordDecision(row, meta)
     const claim = claimKey === null ? undefined : { key: claimKey, digest: requestDigest }

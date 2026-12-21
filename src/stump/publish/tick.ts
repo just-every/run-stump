@@ -88,7 +88,7 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
         const expected = row.scheduled_by && JSON.parse(row.scheduled_by).import_evidence
         if (expected && expected !== (await deliveryEvidence(db, env.AUTH_ORIGIN, account, due)).evidence) {
           outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'approval_evidence_changed', message: 'The imported post or destination changed. Review it and schedule again.' } }
-        } else outcome = await publisher.publish(due, { db, env, account, prices: await xPrices(db), now: () => Date.now(), checkpoint, postingGuard })
+        } else outcome = await publisher.publish(due, { db, env, account, prices: await xPrices(db, account.network), now: () => Date.now(), checkpoint, postingGuard })
       } catch (error) {
         // An exception after a request left may hide a post that went out: never retry it blindly (D-5).
         outcome = { state: 'uncertain', bluesky_attempt: attempt, error: { code: 'publisher_error', message: error instanceof Error ? error.message : 'The publisher failed.' } }

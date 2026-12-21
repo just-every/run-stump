@@ -91,7 +91,7 @@ async function deleteAtNetwork(ctx: ActionContext, row: Record<string, unknown>)
   if (!target) return null
   await heldAtNetwork(ctx, row, target)
   const { account, publisher, network_id } = target
-  const answer = await publisher.remove({ network: account.network, account_id: account.id, network_id }, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db), now: ctx.now })
+  const answer = await publisher.remove({ network: account.network, account_id: account.id, network_id }, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now })
   if (answer.outcome === 'failed') refuse('network_refused', { entry_id: String(row.id), network: account.network, outcome: 'failed', message: answer.error ?? 'The network did not delete the post.' })
   return { ...answer, at: new Date(ctx.now()).toISOString() }
 }

@@ -19,7 +19,9 @@ behavior, the eleven classes, validation and decision precedence are unchanged.
 
 Stump adapts `catalogue.ts`, `document.ts` and `decide.ts` (recorded in
 `base-copies.json`): a money or commitment measure and threshold is a number of
-currency units to the millionth (an X post with a link is `0.2` USD), compared
-as whole millionths; currency codes match ignoring case; and a counterparty may
+major currency units below 2^33 with at most six decimal places (an X post
+with a link is `0.2` USD). Stump compares whole millionths and refuses
+unrepresentable usage. Only money is emitted by Stump tools.
+Currency codes match ignoring case. A counterparty may
 be the lower-case id of the provider paid (`x`) as well as internal, known, new
 or public. Whole-number measures and the vectors decide exactly as before.
