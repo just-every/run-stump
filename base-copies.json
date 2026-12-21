@@ -654,10 +654,10 @@
     {
       "path": "src/modules/agent-door",
       "originPath": "modules/agent-door",
-      "revision": "2297f470fe0466a95f1bf9e40d0a97bddb472580",
+      "revision": "80829a2f4d68ccba6623b5d30b3c95d7f5189f0e",
       "files": {
         "src/modules/agent-door/admission.ts": "8b368c747dbc8e3b9a5aff2463b2958fc5aca72b3fab1f25362a6fd9357cdce4",
-        "src/modules/agent-door/ADOPTING.md": "869d9550e1ec975770985758586a4c1c571df5ec65b31f116b816aa48d3de679",
+        "src/modules/agent-door/ADOPTING.md": "fc0b7da36fc590f6996971824d57ec4589b38d15299b1b271697cda1bebec772",
         "src/modules/agent-door/answers.ts": "7b6bdb3ba280d43bd4158052402e7c55d6156b1f1015b2ed8ff1b92c0ea912fd",
         "src/modules/agent-door/approval-execution.ts": "177ca168138c5136a76ff571b3a7a15a70db38376b8cbca719a6c7864b1aabd3",
         "src/modules/agent-door/approval-stages.ts": "70dfe1653eb920558787b9401407c917e457e3b9706d01b9a46db9a509d340d8",
@@ -1024,7 +1024,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/audit.ts": {
-          "sha256": "2cf530d53a4d94c089176725e29f3c1612660441b31231017f9adecda5d47ff8",
+          "sha256": "8462b42f6cf0a26d142ba2049adaa8dde6bd0e96e4cc6ff21c43b2b89db74e53",
           "mode": "100644"
         },
         "src/modules/agent-door/execution.ts": {
@@ -1032,7 +1032,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/pipeline.ts": {
-          "sha256": "a998adc6a4e8ef8dd73784dd12d95a1c9ffb16cf7664b910a8c34744fda03856",
+          "sha256": "93d05d415c66047b62bf9efb3b145cc831c7934cb9d673fb3f549a5933dafe11",
           "mode": "100644"
         },
         "src/modules/agent-door/policy-store.ts": {

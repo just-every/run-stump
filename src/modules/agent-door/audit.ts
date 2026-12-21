@@ -4,7 +4,7 @@ import { canonical } from './policy/document.ts'
 import { decide, scopeMatches } from './policy/decide.ts'
 import { micros, monetary, sameCurrency, type Rule, type PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
-import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
+import type { CallResult, ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
 import { preparedBy } from './people.ts'
 
 export interface AuditRow {
@@ -78,15 +78,57 @@ export function countsTowardDailyLimit(rt: Runtime, document: PolicyDocument, pr
     && (typeof rule.max_per_day !== 'object' || sameCurrency(item.facts.currency, rule.max_per_day.currency))))
 }
 
+interface MutationReplay { request: AuditRow; original: AuditRow; result: CallResult }
+
+/** The pipeline has matched the claim and obtained a completed mutation result.
+ * The reservation alone never proves completion. An approval charges its
+ * execution, not the hold, and a continuation charges just its own item. */
+async function receiptCharge(rt: Runtime, principal: Principal, { request, original, result }: MutationReplay) {
+  const decision = result.decision
+  if (result.outcome !== 'done' || !request.idempotency_key || original.tombstone ||
+      decision?.id !== original.id || decision.revision !== original.revision || original.revision !== request.revision ||
+      original.tool !== request.tool || original.door !== request.door || original.idempotency_key !== request.idempotency_key ||
+      original.agent.id !== principal.agent.id || original.agent.specialist !== request.agent.specialist ||
+      original.sponsor.id !== principal.person.id || original.client_id !== request.client_id || original.consent !== request.consent ||
+      !original.scopes?.every(scope => principal.scopes.includes(scope))) return null
+
+  const approval = original.approval?.id
+  if (approval) {
+    if (decision.disposition !== 'approval' || !result.execution_id || result.approval?.id !== approval || result.receipt?.approval_id !== approval ||
+        result.receipt.decision_id !== original.id) return null
+  } else if (result.execution_id || result.approval || decision.disposition === 'approval') return null
+
+  const id = result.execution_id ?? original.id
+  const charge = await rt.options.db.prepare(`SELECT a.row,u.classes FROM agent_door_usage u
+    JOIN agent_door_audit a ON a.id=u.decision_id AND a.evidence IS NOT NULL
+    WHERE u.decision_id=? AND u.seed=? AND u.agent=? AND u.specialist IS ?`)
+    .bind(id, rt.options.seed, principal.agent.id, principal.agent.specialist ?? null).first<{ row: string; classes: string }>()
+  if (!charge) return null
+  const execution: AuditRow = JSON.parse(charge.row)
+  const facts = canonical(original.classes)
+  if (execution.tombstone || execution.id !== id || execution.operation_id !== original.operation_id ||
+      execution.decision_id !== (approval ? original.id : null) || execution.approval?.id !== approval ||
+      execution.revision !== original.revision || execution.tool !== original.tool ||
+      execution.idempotency_key !== original.idempotency_key || execution.agent.id !== original.agent.id ||
+      execution.sponsor.id !== original.sponsor.id || execution.client_id !== original.client_id || execution.consent !== original.consent ||
+      canonical(execution.classes) !== facts || canonical(JSON.parse(charge.classes)) !== facts ||
+      canonical(decision.classes.map(({ class: cls, facts }) => ({ class: cls, facts }))) !== facts) return null
+  return id
+}
+
 /** Audit records the day's usage for every rule and declared class, even when the
  * current decision needs no daily cap. Return sums from D1, independent of the
  * number of reservations made today. Scope is matched against each counted call. */
-export async function usage(rt: Runtime, document: PolicyDocument, _principal: Principal) {
+export async function usage(rt: Runtime, document: PolicyDocument, principal: Principal, replay?: MutationReplay) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const classes = new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])
   const sums: Evidence['usage'] = {}
   for (const rule of document.rules) for (const cls of classes) sums[`${rule.id}:${cls}`] = 0
   if (!classes.size || !document.rules.length) return sums
+  // decide adds the full effect facts to these sums. Count a matching charge
+  // once, preserving every other reservation and the ledger itself.
+  const charged = replay && document.rules.some(rule => rule.max_per_day !== undefined)
+    ? await receiptCharge(rt, principal, replay) : null
   // Stump writes JSON numbers in major units. Sum each exact decimal as
   // whole millionths in D1, retaining major units in evidence. An ambiguous
   // reservation must not disappear into a total or count as zero.
@@ -106,7 +148,7 @@ export async function usage(rt: Runtime, document: PolicyDocument, _principal: P
         AND (r.currency IS NULL OR upper(r.currency)=upper(json_extract(item.value,'$.facts.currency'))
           OR (json_extract(item.value,'$.class') IN ('money','commitment')
             AND coalesce(json_extract(item.value,'$.facts.currency'),'') NOT GLOB '[A-Za-z][A-Za-z][A-Za-z]'))
-      WHERE u.at>=? AND u.at<?
+      WHERE u.at>=? AND u.at<? AND (? IS NULL OR u.decision_id IS NOT ?)
     ), units AS (
       SELECT id, cls, CASE
         WHEN cls NOT IN ('money','commitment') THEN measure
@@ -125,7 +167,7 @@ export async function usage(rt: Runtime, document: PolicyDocument, _principal: P
           THEN sum(value/1000000)*1000000 + sum(value%1000000) END
       ELSE total(value) END
     END AS amount FROM units GROUP BY id,cls`)
-    .bind(JSON.stringify(document.rules), day, day + 86400000).all<{ id: string; cls: ClassId; amount: number | null }>()
+    .bind(JSON.stringify(document.rules), day, day + 86400000, charged, charged).all<{ id: string; cls: ClassId; amount: number | null }>()
   for (const {id, cls, amount} of totals.results) if (classes.has(cls)) {
     const key = `${id}:${cls}`
     if (amount === null || !monetary(cls)) sums[key] = amount

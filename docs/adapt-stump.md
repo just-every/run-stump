@@ -212,6 +212,34 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Rehearse receipt recovery at the daily limit
+
+The change from v0.1.45 uses rer 0.2.266 and public Base
+`80829a2f4d68ccba6623b5d30b3c95d7f5189f0e`. Keep the package pin,
+frozen lock, recorded copies and built Worker together. The two local
+adaptations take the .265 to .266 changes together. In `pipeline.ts` only
+a completed mutation with matching claim and audit ID supplies replay
+evidence. Mixed tools still use `readsFor` and recheck native visibility.
+In `audit.ts` the verified decision ID (execution ID for an approval)
+is excluded only in the daily entries query before exact millionths are
+summed. Check the retry audit against other usage plus the original facts.
+All charges remain in the ledger. No migration is required.
+
+For a synthetic rehearsal build the signed v0.1.45 checkout at
+`0c884f3e0fa280983fb57ca19dc1d5a1e47ba4af` with its own frozen
+0.2.264 install. From the built candidate run
+`STUMP_CAP_BASE=/absolute/path/to/built-v0.1.45 node --test tests/stump/money.test.mjs`.
+The completed approval test switches builds on the same disposable stores,
+compares D1 directly under isolation and collects the same receipt on return.
+
+For reversal follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery).
+Keep affected reads private even under Stop. Block ingress, agent calls, retries, approvals, jobs and all writers outside
+the Worker. Pause and drain before switching. Keep the old build isolated
+and the stores read-only. It can refuse a valid retry at the limit.
+Preserve 0768–0771, claims, denials, audit, approvals, usage and observations.
+Return under isolation, reconcile the evidence and confirm current authority
+before an authorized resume. Never reissue an effect to test recovery.
+
 ## Rehearse the v0.1.45 answer review
 
 Keep rer 0.2.264 paired with the public source. Follow hosted recovery in

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.46 — 2026-12-21
+
+Agents can recover the result of a completed mutation that filled the daily allowance. The original charge counts once. Use the same arguments, key and authority. Fresh reads and new actions still face current limits.
+
+See the [receipt recovery rehearsal](docs/adapt-stump.md#rehearse-receipt-recovery-at-the-daily-limit).
+
+Use rer 0.2.266 and pnpm install --frozen-lockfile. No new migration. Keep public 0768 through 0771 and isolate private 0767 collisions. Follow OPERATIONS.md and docs/adapt-stump.md. Isolate reads and writes outside the Worker even under Stop. Pause all, suspend jobs, drain, reconcile and back up. For supported recovery keep signed v0.1.45 with rer 0.2.264 isolated and read-only on retained stores through return. It can refuse a valid receipt at the limit. Preserve bindings, authority, enforcement, withdrawals, retirements, histories, queues, original bodies and keys, cursors, approvals, receipts and ledgers. Keep uncertain effects and incompatible money limits on hold. Never rescale, replay or rewind.
+
 ## 0.1.45 — 2026-12-21
 
 Editors can review an exact noncommercial answer outside a promotion thread. Agents can inspect the decision and prepare a gated hand-off to the eligible member. Publication authority stays unchanged.
