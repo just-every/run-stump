@@ -27,7 +27,6 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', join(directory, 'key.pem'), '-out', join(directory, 'cert.pem'), '-days', '1', '-subj', '/CN=localhost', '-addext', 'subjectAltName=IP:127.0.0.1'], { stdio: 'pipe' })
   const cert = await readFile(join(directory, 'cert.pem'), 'utf8'), origin = `https://127.0.0.1:${port}`, mail = []
   const setupToken = secret()
-  const server = join(checkout, 'dist/server')
   const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
     MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
   const keys = signedOwner ? signedOwner.keys ?? await claimKeys() : null
@@ -37,7 +36,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
   })
   // Wrap the built Worker only in this fixture, keeping the test clock out of the application.
-  const clockModule = { type: 'ESModule', path: join(server, 'test-clock.js'), contents: `
+  const clockModule = server => ({ type: 'ESModule', path: join(server, 'test-clock.js'), contents: `
     import worker from './index.js'
     export default { ...worker, async fetch(request, env, context) {
       const time = request.headers.get('stump-test-time')
@@ -47,7 +46,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
       try { return await worker.fetch(request, env, context) }
       finally { Date.now = realNow }
     } }
-  ` }
+  ` })
   const clockHeader = () => {
     const time = clock?.()
     return time === undefined ? {} : { 'stump-test-time': String(time) }
@@ -59,7 +58,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     return convertV4MiniflareOptions({
       ...(restartable ? { resourcePersistencePath: join(directory, 'storage') } : {}),
       https: true, httpsKey: await readFile(join(directory, 'key.pem'), 'utf8'), httpsCert: cert, host: '127.0.0.1', port,
-      modules: [...(clock ? [clockModule] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
+      modules: [...(clock ? [clockModule(server)] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
       modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: database },
       assets: { directory: join(build, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
       bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),

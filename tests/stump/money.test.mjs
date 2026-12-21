@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { heldPolicy, policyEnvelope, signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { testDocument } from '../../src/modules/business-settings/testing/index.mjs'
 import { person, providers, published, scope, tool } from './engagement-edge.mjs'
 import { stump } from './instance.mjs'
 import { paired } from './paired.mjs'
@@ -215,7 +216,7 @@ for (const [prior, read, cap, expected] of [
   [4500000000.000016, 0.000011, 4500000000.000027, 'review'],
 ]) test(`daily USD comparison at ${cap} is ${expected} across a restart`, async t => {
   const edge = providers(), now = Date.now()
-  const { app, token, adopt } = await paired(t, edge.edge, () => now)
+  const { app, token, adopt, sync, settings } = await paired(t, edge.edge, () => now, process.cwd())
   const source = await published(app, 'x')
   const policy = heldPolicy()
   policy.rules = [blocked, policy.rules[1], { id: 'daily', seed: 'stump', class: 'money', do: 'review', max_per_day: usd(cap) }]
@@ -227,9 +228,11 @@ for (const [prior, read, cap, expected] of [
     VALUES ('prior',?,'stump','prior',?)`).bind(now, retained).run()
   await app.restart()
   const bearer = await token(scope)
-  const plan = (await app.mcp(bearer, tool, source)).result.structuredContent
+  const query = { ...source, idempotency_key: crypto.randomUUID() }
+  const plan = (await app.mcp(bearer, tool, query)).result.structuredContent
   assert.equal(plan.post_read_usd, read)
-  const result = await app.mcp(bearer, tool, plan.collect)
+  const args = { ...plan.collect, idempotency_key: crypto.randomUUID() }
+  const result = await app.mcp(bearer, tool, args)
   const meta = result.result._meta
   assert.equal(meta[decision].disposition, expected)
   if (expected === 'blocked') {
@@ -239,6 +242,17 @@ for (const [prior, read, cap, expected] of [
   } else {
     assert.equal(result.result.structuredContent.observation.estimated_charge_usd, read)
     assert.ok(meta['com.runeditrun/review'].id)
+    await app.restart()
+    const retry = await app.mcp(bearer, tool, args)
+    assert.equal(retry.error?.code, undefined)
+    assert.deepEqual(retry.result.structuredContent, result.result.structuredContent)
+    assert.deepEqual(retry.result._meta['com.runeditrun/review'], meta['com.runeditrun/review'])
+    // History is a read on the same mixed tool. Even the same key gets fresh data.
+    const next = (await app.mcp(bearer, tool, query)).result.structuredContent
+    assert.deepEqual(next.observations, [result.result.structuredContent.observation])
+    assert.equal((await app.mcp(bearer, tool, next.collect)).error.code, 'policy_blocked')
+    const charges = await app.db.prepare("SELECT decision_id FROM agent_door_usage WHERE agent!='prior' AND classes LIKE '%money%'").all()
+    assert.deepEqual(charges.results, [{ decision_id: meta[decision].id }])
     assert.deepEqual(money(meta[decision].classes), facts(read))
     assert.equal(edge.reads.length, 1)
   }
@@ -262,7 +276,141 @@ for (const [prior, read, cap, expected] of [
       assert.equal(JSON.parse(evidence).usage['daily:money'], total)
     }
     assert.equal(edge.reads.length, 0)
+  } else {
+    assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)
+    await app.restart()
+    assert.equal((await app.mcp(bearer, tool, args)).status, 401)
+    assert.equal(edge.reads.length, 1)
   }
+  assert.deepEqual(edge.unexpected, [])
+})
+
+for (const scenario of ['completed', 'competing charge', 'uncertain']) test(`daily USD approval at the limit (${scenario})`, async t => {
+  const edge = providers()
+  let now = Date.now()
+  const reached = Promise.withResolvers(), release = Promise.withResolvers()
+  const network = async request => {
+    const response = await edge.edge(request)
+    if (scenario === 'uncertain' && edge.reads.length) {
+      reached.resolve()
+      await release.promise
+    }
+    return response
+  }
+  const { app, token, adopt, context } = await paired(t, network, () => now, process.cwd())
+  const source = await published(app, 'x')
+  const policy = heldPolicy()
+  const prior = 4500000000.000016, read = 0.000011, cap = 4500000000.000027
+  policy.rules = [blocked, policy.rules[1], { ...policy.rules[0], id: 'daily', seed: 'stump',
+    class: 'money', max_per_day: usd(cap) }]
+  await adopt(policy)
+  await person(app, 'stump.setup.apps', { action: 'set_prices', network: 'x',
+    prices: { post: 0.015, post_with_url: 0.2, read, owned_read: 0.001 } })
+  const retain = (id, amount) => app.db.prepare(`INSERT INTO agent_door_usage (decision_id,at,seed,agent,classes)
+    VALUES (?,?,'stump','prior',?)`).bind(id, now, JSON.stringify([{ class: 'money', facts: facts(amount) }])).run()
+  await retain('prior', prior)
+  const bearer = await token(scope, scenario === 'uncertain' ? { exp: Math.floor(now / 1000) + 10 } : {})
+  const history = async () => (await app.mcp(bearer, tool, source)).result.structuredContent
+  const args = { ...(await history()).collect, idempotency_key: crypto.randomUUID() }
+  const call = () => app.mcp(bearer, tool, args)
+  const held = (await call()).result._meta
+  const id = held['com.runeditrun/approval'].id
+  const path = '/agents/api/approvals/' + id
+  const view = async () => (await app.json('owner', path)).body.approval
+  const { revision, summary_sha256, classes } = await view()
+  assert.deepEqual(money(classes), facts(read))
+  assert.deepEqual(money(held[decision].classes), {})
+  assert.equal(held[receipt], undefined)
+  const usage = async () => (await app.db.prepare("SELECT * FROM agent_door_usage WHERE classes LIKE '%money%' ORDER BY decision_id").all()).results
+  assert.equal((await usage()).length, 1)
+  if (scenario === 'competing charge') await retain('competing', 0.000001)
+  const before = await usage()
+  const approving = app.json('owner', path + '/approve', { revision, summary_sha256 })
+  if (scenario === 'uncertain') {
+    // The paid request reached the network but has no answer at the deadline.
+    try {
+      await Promise.race([reached.promise, approving.then(() => assert.fail('expected a request in flight'))])
+      now += 11000
+      assert.equal((await view()).state, 'uncertain')
+      // The selection is already consumed. A renewed bearer cannot reissue it.
+      const retry = await app.mcp(await token(scope), tool, args)
+      assert.equal(retry.result._meta[receipt], undefined)
+      assert.equal(retry.error.code, 'revision_conflict')
+      assert.equal(edge.reads.length, 1)
+    } finally {
+      release.resolve()
+      await approving
+    }
+    return
+  }
+  const approved = (await approving).body.approval
+  if (scenario === 'competing charge') {
+    assert.deepEqual([approved.state, approved.code], ['refused', 'approval_evidence_changed'])
+    const retry = await call()
+    assert.equal(retry.error.code, 'policy_blocked')
+    assert.equal(retry.result._meta[receipt], undefined)
+    assert.deepEqual(await usage(), before)
+    assert.equal(edge.reads.length, 0)
+    return
+  }
+  assert.equal(approved.state, 'executed')
+  const saved = JSON.parse(await app.db.prepare('SELECT result FROM agent_door_approvals WHERE id=?').bind(id).first('result'))
+  assert.notEqual(saved.execution_id, held[decision].id)
+  assert.equal(saved.receipt.decision_id, held[decision].id)
+  assert.equal(saved.receipt.approval_id, id)
+  const ledger = await usage()
+  assert.deepEqual(ledger.filter(row => row.decision_id !== saved.execution_id), before)
+  assert.equal(ledger.length, 2)
+  assert.deepEqual(money(JSON.parse(ledger.find(row => row.decision_id === saved.execution_id).classes)), facts(read))
+  await app.restart()
+  const collect = async () => {
+    const answer = await call()
+    assert.equal(answer.error?.code, undefined)
+    const meta = answer.result._meta
+    assert.equal(meta[receipt].id, saved.receipt.id)
+    assert.equal(meta[receipt].approval_id, id)
+    assert.deepEqual(money(meta[receipt].decision.classes), facts(read))
+    const evidence = await app.db.prepare('SELECT evidence FROM agent_door_audit WHERE id=?').bind(meta[decision].id).first('evidence')
+    assert.equal(JSON.parse(evidence).usage['daily:money'], prior)
+    return { receipt: meta[receipt], observation: answer.result.structuredContent.observation }
+  }
+  const done = await collect()
+  assert.equal(done.observation.estimated_charge_usd, read)
+  const retained = async () => Promise.all([
+    'SELECT * FROM agent_door_approvals ORDER BY id',
+    'SELECT * FROM agent_door_calls ORDER BY decision_id',
+    'SELECT row,evidence FROM agent_door_audit ORDER BY sequence',
+    'SELECT * FROM agent_door_usage ORDER BY decision_id',
+    'SELECT * FROM stump_post_engagement ORDER BY sequence',
+    'SELECT * FROM stump_network_calls ORDER BY id',
+  ].map(async sql => (await app.db.prepare(sql).all()).results))
+  const snapshot = await retained()
+  assert.deepEqual(snapshot[4].map(row => row.charge_micro), [11])
+  assert.deepEqual(snapshot[5].filter(row => row.act === 'read').map(row => row.usd_micro), [11])
+  // No requests or jobs on the isolated old build. Compare D1 directly.
+  for (const build of [process.env.STUMP_CAP_BASE || process.cwd(), process.cwd()]) {
+    await app.restart(build)
+    assert.deepEqual(await retained(), snapshot)
+  }
+  assert.deepEqual(await collect(), done)
+  const fresh = await history()
+  assert.deepEqual(fresh.observations, [done.observation])
+  assert.equal((await app.mcp(bearer, tool, fresh.collect)).error.code, 'policy_blocked')
+  assert.equal((await app.mcp(bearer, tool, { ...args, network_id: '42' })).error.code, 'idempotency_conflict')
+  assert.equal((await app.json('owner', '/agents/api/audit?class=money')).body.differs_from_policy, 0)
+  const other = await app.mcp(await token(scope, { consent: 'other' }), tool, args)
+  assert.equal(other.error.code, 'policy_blocked')
+  assert.equal(other.result._meta[receipt], undefined)
+  assert.equal(other.result.structuredContent, undefined)
+  await adopt(policy, { revision: 2 })
+  const changed = await call()
+  assert.equal(changed.error.code, 'policy_blocked')
+  assert.equal(changed.result._meta[receipt], undefined)
+  assert.deepEqual(money(changed.result._meta[decision].classes), {})
+  await adopt(policy, { revision: 2, revoked: { consents: [context.consent], agents: [] } })
+  assert.equal((await call()).status, 401)
+  assert.deepEqual(await usage(), ledger)
+  assert.equal(edge.reads.length, 1)
   assert.deepEqual(edge.unexpected, [])
 })
 

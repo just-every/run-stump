@@ -238,6 +238,17 @@ poll reserves a ceiling, then reports the actual charge separately.
    original audit operation before preparing another billable read. A token
    may be renewed under the same active consent. Retired bearers cannot be
    used again. Stop on withdrawal, Business Stop or agent Pause.
+
+   If the completed collection filled the daily allowance, use the original
+   sponsor, agent, consent, scopes, arguments and key to recover its result.
+   Match the operation ID and, for an approval, the original decision,
+   approval and receipt IDs. Recovery counts the charge once and makes no
+   new network request. A pending approval reserves no money. Other charges
+   can prevent execution before approval. A new collection still needs room
+   in the budget. A changed policy or lost access can prevent recovery.
+   If refused or uncertain, preserve the evidence and ask the owner to
+   reconcile it. Never change keys, raise limits or reissue the collection
+   to recover a receipt.
 4. Repeat `history`. Each observation has a sequence, UTC times, audit
    `operation_id`, status, request count, estimated charge and metrics.
    Follow `next_before` as `before` for older pages of 20. These are cumulative
