@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.44 — 2026-12-21
+
+Stump updates Hono in the Worker and Vite and semver in the build tools. Agent permissions, approval rules, pricing and provider tiers stay the same.
+
+No new migration. Keep public migrations through 0770 and the matching rer 0.2.264 installation. Use pnpm install --frozen-lockfile. Follow OPERATIONS.md and docs/adapt-stump.md. Before switching, isolate reads and writes outside the Worker even under Stop. Pause all publishing, suspend jobs, drain requests, reconcile pending effects and back up the stores. For supported recovery keep v0.1.43 read-only on the same stores through return to v0.1.44. Preserve bindings, keys, original bodies, withdrawals, retirements, approvals, receipts, queues, cursors, histories and ledgers. Recheck authority and reconcile before authorized resume. Never replay effects or rewind data.
+
 ## 0.1.43 — 2026-12-21
 
 Approved retries return the original receipt when current authority permits. Pending and refused reports withhold values and receipts. Business holds now depend on the original authorization. X prices, policy limits and approvals keep up to six decimal places in USD.
