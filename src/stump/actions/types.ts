@@ -30,6 +30,7 @@ export interface ActionContext {
   readonly operationId: string
   /** During the native run only. Appends the live bearer predicate to trusted SQL. */
   readonly bearerWrite?: (sql: string, ...values: unknown[]) => D1PreparedStatement
+  readonly confirmRead?: ToolContext['confirmRead']
   readonly approvalBatch?: ToolContext['approvalBatch']
   readonly admin: TeamAdmin
   now(): number

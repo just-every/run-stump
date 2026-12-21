@@ -37,6 +37,8 @@ export interface ToolContext {
   readonly nativeProof?: Readonly<{ kind: string; reference: string }>
   readonly actor: { readonly agent: Readonly<PreparedBy['agent']>; readonly for: Readonly<PreparedBy['for']>; readonly label: string }
   readonly seed: string; readonly origin: string; readonly door: 'mcp' | 'embedded'
+  /** Recheck the current read before each outbound request, including redirects. */
+  readonly confirmRead?: () => Promise<void>
   /** During a saved Business mutation only. First write must affect exactly one row. */
   readonly approvalBatch?: (effect: D1PreparedStatement, dependents?: D1PreparedStatement[]) => Promise<D1Result[]>
   readonly approvers: readonly Readonly<{ id: string; name: string }>[]

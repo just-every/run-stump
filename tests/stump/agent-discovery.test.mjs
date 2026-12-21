@@ -1,27 +1,15 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { claimKeys } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
+import { installation } from './paired.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { signSettings, testDocument, testTrust } from '../../src/modules/business-settings/testing/index.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
-import { stump } from './instance.mjs'
 
 const ideas = 'stump.ideas.manage', write = 'stump.drafts.write', revise = 'stump.drafts.revise'
 const inbox = 'stump.inbox.read', reply = 'stump.inbox.reply', calendar = 'stump.calendar.plan'
 const list = { action: 'list' }
 
 test('local and Business discovery follow the same sponsor through a role change, a held write and withdrawal', async t => {
-  const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const app = await stump({ signedOwner: { keys, installationId }, restartable: true,
-    bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
-  t.after(() => app.stop())
-  await app.owner()
-  const settings = testDocument({ owner_id: 'approver' })
-  async function sync(changes = {}) {
-    const signed = await signSettings({ ...settings, ...changes })
-    assert.equal((await app.json('business', '/api/rer/business-settings', { settings: signed })).status, 200)
-  }
-  await sync()
+  const { app, signer, settings, sync } = await installation(t, 'approver')
   const person = { sub: 'writer', email: app.email('writer') }
   const team = args => app.action('owner', 'stump.team.manage', args)
   assert.equal((await team({ action: 'invite', email: person.email, display_name: 'Writer', role: 'editor' })).status, 200)
@@ -30,7 +18,7 @@ test('local and Business discovery follow the same sponsor through a role change
   await app.db.prepare("INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role) VALUES(?,?,0,'active',?,'admin')")
     .bind(person.email, id, person.sub).run()
   const change = async role => assert.equal((await team({ action: 'set_role', person_id: id, role })).status, 200)
-  const context = { origin: app.origin, signer: { ...keys, issuer: app.origin, installationId }, person,
+  const context = { origin: app.origin, signer, person,
     agentId: 'discovery-agent', consent: 'writing', business: settings.business, surface }
   async function adopt(revision, document, options = {}) {
     const { policy } = await policyEnvelope(context, document, { seq: revision, revision, ...options })
@@ -129,7 +117,7 @@ test('local and Business discovery follow the same sponsor through a role change
   await refused(broad)
   const fresh = await accessToken(context, { scope: 'stump:drafts', consent: 'replacement' })
   assert.ok((await names(fresh)).includes(revise))
-  await sync({ rev: 2, detached: true, jti: crypto.randomUUID() })
+  assert.equal((await sync({ ...settings, rev: 2, detached: true, jti: crypto.randomUUID() })).status, 200)
   await refused(fresh)
   assert.ok((await names(local)).includes(revise))
   assert.equal((await app.json('writer', '/app/api/agent-credentials/' + client_id + '/revoke', {})).body.revoked, true)

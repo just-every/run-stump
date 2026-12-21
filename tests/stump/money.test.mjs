@@ -242,11 +242,17 @@ for (const [prior, read, cap, expected] of [
   } else {
     assert.equal(result.result.structuredContent.observation.estimated_charge_usd, read)
     assert.ok(meta['com.runeditrun/review'].id)
+    const original = async () => app.db.prepare('SELECT decision_id,outcome FROM agent_door_calls WHERE key=?')
+      .bind(args.idempotency_key).first()
+    const stored = await original()
+    assert.equal(stored.decision_id, meta[decision].id)
+    assert.deepEqual(JSON.parse(stored.outcome).review, meta['com.runeditrun/review'])
     await app.restart()
     const retry = await app.mcp(bearer, tool, args)
     assert.equal(retry.error?.code, undefined)
     assert.deepEqual(retry.result.structuredContent, result.result.structuredContent)
     assert.deepEqual(retry.result._meta['com.runeditrun/review'], meta['com.runeditrun/review'])
+    assert.deepEqual(await original(), stored)
     // History is a read on the same mixed tool. Even the same key gets fresh data.
     const next = (await app.mcp(bearer, tool, query)).result.structuredContent
     assert.deepEqual(next.observations, [result.result.structuredContent.observation])
@@ -308,6 +314,8 @@ for (const scenario of ['completed', 'competing charge', 'uncertain']) test(`dai
     prices: { post: 0.015, post_with_url: 0.2, read, owned_read: 0.001 } })
   const retain = (id, amount) => app.db.prepare(`INSERT INTO agent_door_usage (decision_id,at,seed,agent,classes)
     VALUES (?,?,'stump','prior',?)`).bind(id, now, JSON.stringify([{ class: 'money', facts: facts(amount) }])).run()
+  // Start the ten-second grant after migration and setup. D1 also checks wall time.
+  if (scenario === 'uncertain') now = Date.now()
   await retain('prior', prior)
   const bearer = await token(scope, scenario === 'uncertain' ? { exp: Math.floor(now / 1000) + 10 } : {})
   const history = async () => (await app.mcp(bearer, tool, source)).result.structuredContent

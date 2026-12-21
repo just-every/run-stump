@@ -5,17 +5,27 @@ import { signSettings, testDocument, testTrust } from '../../src/modules/busines
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { stump } from './instance.mjs'
 
-export async function paired(t, edge = null, clock = null, checkout = undefined) {
-  const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const app = await stump({ checkout, edge, clock, restartable: true, signedOwner: { keys, installationId },
-    bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
+export async function installation(t, owner_id, options = {}) {
+  const keys = await claimKeys(), installationId = crypto.randomUUID()
+  const trust = testTrust({ subject: installationId })
+  const app = await stump({ ...options, restartable: true, signedOwner: { keys, installationId },
+    bindings: origin => ({ OWNER_EMAIL: trust.email,
+      RER_BUSINESS_TRUST: JSON.stringify({ ...trust, issuer: origin, audience: origin }) }) })
   t.after(() => app.stop())
-  await app.owner()
-  const settings = testDocument({ owner_id: 'business-owner' })
-  const sync = async document => app.json('business', '/api/rer/business-settings', { settings: await signSettings(document) })
+  const owner = await app.owner()
+  const identity = { iss: app.origin, aud: app.origin, sub: installationId }
+  const settings = testDocument({ ...identity, owner_id })
+  const sync = async document => app.json('business', '/api/rer/business-settings', {
+    settings: await signSettings({ ...document, ...identity }),
+  })
   assert.equal((await sync(settings)).status, 200)
-  const context = { origin: app.origin, signer: { ...keys, issuer: app.origin, installationId },
-    person: { sub: settings.owner_id, email: trust.email }, agentId: 'planning-agent',
+  return { app, owner, settings, sync, signer: { ...keys, issuer: app.origin, installationId } }
+}
+
+export async function paired(t, edge = null, clock = null, checkout = undefined) {
+  const { app, settings, sync, signer } = await installation(t, 'business-owner', { checkout, edge, clock })
+  const context = { origin: app.origin, signer,
+    person: { sub: settings.owner_id, email: settings.email }, agentId: 'planning-agent',
     consent: 'planning-consent', business: settings.business, surface }
   let seq = 0
   async function adopt(document, options = {}) {

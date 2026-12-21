@@ -157,7 +157,7 @@ export const brandTools: StumpTool[] = [{
       classify: () => standard(0),
       async run(args, ctx) {
         const given = String(args.url).trim()
-        const page = await readSource(ctx.env, /^https?:\/\//i.test(given) ? given : `https://${given}`, ctx.now())
+        const page = await readSource(ctx.env, /^https?:\/\//i.test(given) ? given : `https://${given}`, ctx.now(), ctx.confirmRead)
         const name = page.title?.split(/\s+[|·•–—:-]\s+/)[0]?.trim() || null
         return { url: page.url, title: page.title, name }
       },

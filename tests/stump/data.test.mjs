@@ -1,9 +1,8 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { after, before, test } from 'node:test'
-import { claimKeys } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
+import { installation } from './paired.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { signSettings, testDocument, testTrust } from '../../src/modules/business-settings/testing/index.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { stump } from './instance.mjs'
 
@@ -207,14 +206,8 @@ test('a changed redirect invalidates Buffer release evidence and stops delivery 
 })
 
 test('a paired Business queue agent needs current scope, consent and a running Business', async t => {
-  const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const paired = await stump({ signedOwner: { keys, installationId }, bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
-  t.after(() => paired.stop())
-  await paired.owner()
-  const settings = testDocument({ owner_id: 'business-owner' })
-  const sync = async document => assert.equal((await paired.json('business', '/api/rer/business-settings', { settings: await signSettings(document) })).status, 200)
-  await sync(settings)
-  const context = { origin: paired.origin, signer: { ...keys, issuer: paired.origin, installationId }, person: { sub: settings.owner_id, email: trust.email },
+  const { app: paired, signer, settings, sync } = await installation(t, 'business-owner')
+  const context = { origin: paired.origin, signer, person: { sub: settings.owner_id, email: settings.email },
     agentId: 'queue-agent', consent: 'queue-consent', business: settings.business, surface, revision: 0, seq: 0 }
   async function adopt(seq, options = {}) {
     const { policy } = await policyEnvelope(context, autonomousPolicy(), { seq, ...options })
@@ -260,7 +253,7 @@ test('a paired Business queue agent needs current scope, consent and a running B
   assert.equal((await get()).body.result.hold.kind, 'agent_revoked')
   const reader = await accessToken(context, { scope: 'stump:drafts', consent: 'reader-consent' })
   assert.equal((await paired.mcp(reader, 'stump.drafts.revise', list)).status, 200)
-  await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))
+  assert.equal((await sync({ ...settings, rev: 2, detached: true, jti: crypto.randomUUID() })).status, 200)
   assert.equal((await paired.mcp(reader, 'stump.drafts.revise', list)).status, 401)
 })
 

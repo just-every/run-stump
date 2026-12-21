@@ -12,7 +12,10 @@ export async function policyState(rt: Runtime): Promise<PolicyState> {
   const row = await rt.options.db.prepare('SELECT * FROM agent_door_state WHERE id=1').first<{ envelope: string | null; local_document: string | null; local_revision: number; local_paused: number }>()
   const envelope = row?.envelope ? JSON.parse(row.envelope) : null
   // Stump activates local agent policy after the owner answers each action class.
-  return { revoked: rt.options.trust ? envelope?.revoked ?? { agents: [], consents: [] } : { agents: [], consents: [] }, business: rt.options.trust ? envelope?.business ?? null : null, seq: rt.options.trust ? envelope?.seq ?? null : null,
+  const { trust, origin } = rt.options
+  const business = trust && envelope && envelope.iss === trust.issuer && envelope.sub === trust.installationId &&
+    envelope.aud === origin && origin === trust.appOrigin ? envelope.business : null
+  return { revoked: trust ? envelope?.revoked ?? { agents: [], consents: [] } : { agents: [], consents: [] }, business, seq: trust ? envelope?.seq ?? null : null,
     revision: rt.options.trust ? envelope?.revision ?? null : row?.local_revision || null,
     paused: !!rt.options.trust && !!envelope?.paused, localPaused: !!row?.local_paused,
     document: rt.options.trust ? envelope?.document ?? null : row?.local_document ? JSON.parse(row.local_document) : null,

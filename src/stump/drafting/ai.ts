@@ -46,13 +46,18 @@ async function sha256(text: string) {
 }
 
 /** Reads a public source page (a changelog entry, docs page or post) through the network edge, or refuses saying why. */
-export async function readSource(env: StumpEnv, url: string, now: number): Promise<Source> {
+export async function readSource(env: StumpEnv, url: string, now: number, confirmRead?: () => Promise<void>): Promise<Source> {
   let parsed: URL
   try { parsed = new URL(url) } catch { refuse('invalid_arguments', { field: 'source_url' }) }
   if (!['http:', 'https:'].includes(parsed.protocol) || parsed.username || parsed.password) refuse('invalid_arguments', { field: 'source_url' })
+  // The public fetcher calls this again for every redirect.
+  const send: typeof fetch = async (input, init) => {
+    await confirmRead?.()
+    return fetch(input, init)
+  }
   let response: Response
   try {
-    response = await publicFetch(env)(parsed.href, { headers: { accept: 'text/html, text/plain, application/xhtml+xml;q=0.9, */*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(15_000) })
+    response = await publicFetch(env, send)(parsed.href, { headers: { accept: 'text/html, text/plain, application/xhtml+xml;q=0.9, */*;q=0.5' }, redirect: 'follow', signal: AbortSignal.timeout(15_000) })
   } catch (error) {
     refuse('source_unreadable', { source_url: parsed.href, reason: error instanceof NotPublicError ? 'Stump reads public web pages only.' : 'The page could not be reached.' })
   }

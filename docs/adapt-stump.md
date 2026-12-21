@@ -212,6 +212,57 @@ forward before resuming. Never replay effects. Follow the
 [hosted recovery procedure](../OPERATIONS.md#hosted-worker-recovery)
 and [release requirements](../RELEASE.json) for hosted installations.
 
+## Check pairing and delegated reads before cutover
+
+Reviewed 2026-12-21T08:01:32Z for #984 on Stump 0.1.46. Keep rer 0.2.266, the
+frozen dependencies and migrations through 0771. Rebuild the Worker with
+the [Base pairing and read changes](https://github.com/runeditrun/base/blob/1435e2eb2884e97153e736e4d038c153f3d0a8d8/modules/agent-door/ADOPTING.md#pairing-and-read-authority).
+Only the recorded agent door moves from `80829a2f` to `1435e2eb`. Compare
+each adaptation by its own revision and origin path in `base-copies.json`.
+Keep all 14. The policy store preserves owner configuration and exact price
+parsing. Execution and the pipeline check mixed `readsFor` actions too.
+The tool context carries a request-only check for site redirects. Preserve
+the native role, scope, erasure and target checks. Keep the audit prerequisite
+and `!reads` restriction for completed claims described below.
+
+1. Apply signed Business settings **before** policy. Compare issuer (`iss`),
+   canonical app origin (`aud`), installation ID (`sub`) and Business ID
+   (`business`) with the intended pairing. For example, settings for Business A
+   and a first policy for B yield `409 policy_stale`, with no adoption event.
+   Isolate a mismatch externally and reconcile the signed sources with the
+   owner. Never edit claims, clear a head, remove exclusions or reset Stop.
+   The delivery signature can expire while applied settings remain valid.
+2. In a disposable built installation run
+   `node --test tests/stump/read-authority.test.mjs tests/stump/report-approval.test.mjs tests/stump/agent-discovery.test.mjs`.
+   Check discovery and populated results, then withdraw authority during a
+   read. Expect no result, resource links or receipt. Retiring only the polling
+   grant permits a fresh authorized poll of a still-valid original. Retiring
+   the original ends that approval. Restore access with a new authorized
+   request where allowed. Stop retains the subject mapping and accepts
+   matching signed controls but still denies Business reads.
+3. Allow for disclosures already made. A remote site can see a request that
+   left before withdrawal. The Worker cannot recall delivered data or see
+   changes still in transit. Authorized people retain decision and audit
+   evidence. Independent credentials remain subject to their own grants,
+   native permissions, configured policy and Pause.
+4. For reversal retain the built pre-change 0.1.46 at
+   `657b0b1514b09cb18282c7d848842070ed8abaab` with its own frozen install.
+   Run `STUMP_CAP_BASE=/absolute/path/to/retained-46 node --test tests/stump/money.test.mjs`
+   from the candidate. The completed approval journey switches the same
+   disposable storage to the retained build, compares D1 without Worker
+   requests, then returns to the candidate and collects the original receipt.
+   Confirm one observation and charge at equality on each path, with the
+   original review for direct execution and original receipt for approval.
+
+Follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery). Pause,
+drain and block ingress, agents, retries, approvals, jobs and writers outside
+the Worker before switching. Keep the retained build externally isolated
+and storage read-only even under Stop. It lacks these read checks. Preserve
+both heads, denials, bindings, approvals, claims, audit, usage and observations.
+Return under isolation, compare retained evidence, check current authority
+and obtain owner approval before reopening. No replay, backfill, rescaling
+or reissue is required or safe.
+
 ## Rehearse receipt recovery at the daily limit
 
 The change from v0.1.45 uses rer 0.2.266 and public Base

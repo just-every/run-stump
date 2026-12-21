@@ -1,35 +1,23 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium, expect } from '@playwright/test'
-import { claimKeys } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
+import { installation } from './paired.mjs'
 import { accessToken, heldPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
-import { signSettings, testDocument, testTrust } from '../../src/modules/business-settings/testing/index.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
-import { stump } from './instance.mjs'
 
 const queues = ['approvals', 'reviews']
 const api = queue => '/agents/api/' + queue
 
 // A different sponsor matters here. A sponsor can still read their own approvals after Business stops.
 async function populate(t) {
-  const trust = testTrust(), keys = await claimKeys(), installationId = crypto.randomUUID()
-  const app = await stump({ signedOwner: { keys, installationId }, restartable: true,
-    bindings: { OWNER_EMAIL: trust.email, RER_BUSINESS_TRUST: JSON.stringify(trust) } })
-  t.after(() => app.stop())
-  const owner = await app.owner()
-  const settings = testDocument({ owner_id: 'reviewer' })
-  const sync = async changes => {
-    const settingsToken = await signSettings({ ...settings, ...changes })
-    assert.equal((await app.json('business', '/api/rer/business-settings', { settings: settingsToken })).status, 200)
-  }
-  await sync({})
+  const { app, owner, signer, settings, sync } = await installation(t, 'reviewer')
   const person = { sub: 'writer', email: app.email('writer') }
   await app.db.batch([
     app.db.prepare("INSERT INTO oa_operators(id,email,display_name,role,status,created_at) VALUES('writer',?,'Writer','admin','active',1)").bind(person.email),
     app.db.prepare("INSERT INTO stump_people(id,email,display_name,role,joined_at) VALUES('writer',?,'Writer','editor',1)").bind(person.email),
     app.db.prepare("INSERT INTO bs_team(email,operator_id,invite,state,business_id,business_role) VALUES(?,'writer',0,'active','writer','admin')").bind(person.email),
   ])
-  const context = { origin: app.origin, signer: { ...keys, issuer: app.origin, installationId }, person,
+  const context = { origin: app.origin, signer, person,
     agentId: 'queue-agent', consent: 'queue-consent', business: settings.business, surface }
   const document = heldPolicy()
   document.rules[0].approver = document.reviewers = ['person:reviewer']
@@ -59,11 +47,11 @@ async function populate(t) {
       FROM agent_door_${queue},seq WHERE id=?`).bind(ids[queue][0]).run()
   }
   const blockDrafts = () => adopt(3, { ...document, rules: [{ id: 'deny', class: '*', do: 'blocked' }] })
-  return { app, owner, ids, approval, changed, review, draft, blockDrafts, sync }
+  return { app, owner, ids, approval, changed, review, draft, blockDrafts, sync, settings }
 }
 
 test('older agent decisions survive two invisible windows in Settings and the person APIs', async t => {
-  const { app, owner, ids, approval, changed, review, draft, blockDrafts, sync } = await populate(t)
+  const { app, owner, ids, approval, changed, review, draft, blockDrafts, sync, settings } = await populate(t)
   const browser = await chromium.launch({ executablePath: process.env.STUMP_CHROMIUM || undefined, args: ['--ignore-certificate-errors'] })
   t.after(() => browser.close())
   const page = await browser.newPage({ ignoreHTTPSErrors: true })
@@ -202,7 +190,7 @@ test('older agent decisions survive two invisible windows in Settings and the pe
     json_extract(saved,'$.businessAuthority') IS NOT NULL AS bound
     FROM agent_door_approvals WHERE id=?`).bind(newer).first()
   assert.deepEqual(await newerHold(), { state: 'pending', code: null, bound: 1 })
-  await sync({ rev: 2, detached: true, jti: crypto.randomUUID() })
+  assert.equal((await sync({ ...settings, rev: 2, detached: true, jti: crypto.randomUUID() })).status, 200)
   const closed = { state: 'refused', code: 'sponsor_unavailable', bound: 0 }
   assert.deepEqual(await newerHold(), closed)
   await app.restart()

@@ -28,7 +28,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   const cert = await readFile(join(directory, 'cert.pem'), 'utf8'), origin = `https://127.0.0.1:${port}`, mail = []
   const setupToken = secret()
   const workerBindings = { AUTH_ORIGIN: origin, AUTH_LOCAL: 'false', OWNER_EMAIL: 'synthetic-stump-owner@example.com', SESSION_SECRET: secret(), INSTALLATION_KEY: secret(), SETUP_TOKEN: setupToken,
-    MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...bindings }
+    MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...(typeof bindings === 'function' ? bindings(origin) : bindings) }
   const keys = signedOwner ? signedOwner.keys ?? await claimKeys() : null
   const installationId = signedOwner?.installationId ?? randomUUID()
   if (keys) Object.assign(workerBindings, {
