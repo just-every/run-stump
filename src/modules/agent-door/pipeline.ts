@@ -191,7 +191,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     }
     const currentClasses = await classify(tool, args, ctx, original?.classes)
     let classes = original?.classes ?? currentClasses
-    const policyDecision = (sums: Record<string, number>) => decide({ document: state.document, revision: state.revision,
+    const policyDecision = (sums: Evidence['usage']) => decide({ document: state.document, revision: state.revision,
       call: { seed: rt.options.seed, specialist: principal.agent.specialist ?? null, agent: principal.agent.id, classes }, usageToday: usageToday(sums) })
     // A native item identity and the operation-scoped key protect this one effect.
     // Any daily total it could contribute to, or a held/replayed call, still takes the lease.

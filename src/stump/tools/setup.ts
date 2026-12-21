@@ -1,3 +1,4 @@
+import { micros } from '../../modules/agent-door/policy/document.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
 import { APP_NETWORKS, checkKeys, checkPrices, describeApps, saveKeys, savePrices, type AppNetwork } from '../accounts/apps.ts'
@@ -46,7 +47,14 @@ export const setupTools: StumpTool[] = [{
       properties: { network: { enum: [...APP_NETWORKS] }, prices: { type: 'object', additionalProperties: false, required: ['post', 'post_with_url', 'read', 'owned_read'],
         properties: { post: price, post_with_url: price, read: price, owned_read: price } } },
       required: ['network', 'prices'],
-      classify: () => [security('x_prices')],
+      classify(args) {
+        // Both doors must reject excess precision before an approval can
+        // capture the request or the price table can normalize it.
+        for (const [field, value] of Object.entries(args.prices as Record<string, unknown>)) {
+          if (micros(value) === null) refuse('invalid_arguments', { field, reason: field + ' has more than six decimal places.' })
+        }
+        return [security('x_prices')]
+      },
       summary: () => ({ target: { name: 'Update the X price table' } }),
       target: () => ({ kind: 'network_app', id: 'x' }),
       async run(args, ctx) {

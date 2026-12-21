@@ -2,7 +2,7 @@ import { retire } from './retired-refs.ts'
 import { restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
 import { decide, scopeMatches } from './policy/decide.ts'
-import { sameCurrency, type Rule, type PolicyDocument } from './policy/document.ts'
+import { micros, monetary, sameCurrency, type Rule, type PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
 import type { ClassAndFacts, CompanyPolicyDecision, DecisionMeta, NativeTarget, Principal, Runtime } from './types.ts'
 import { preparedBy } from './people.ts'
@@ -24,7 +24,7 @@ export interface AuditRow {
   /** An act_refused call: the product rule that refused it and its source (Stump adaptation). */
   rule?: string; source?: string; read_at?: string
 }
-export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number>; classes: ClassAndFacts[]; result: string; rules: unknown }
+export interface Evidence { company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number | null>; classes: ClassAndFacts[]; result: string; rules: unknown }
 export function newAudit(rt: Runtime, principal: Principal, tool: string, door: AuditRow['door'], trace: unknown): AuditRow {
   const id = crypto.randomUUID()
   return { id, role: principal.person.role, operation_id: principal.operationId ?? id, scopes: [...principal.scopes], client_id: principal.clientId ?? null, at: new Date(rt.now()).toISOString(), door, agent: { ...principal.agent, specialist: principal.agent.specialist ?? null }, sponsor: { id: principal.person.id, name: principal.person.name }, label: preparedBy(principal).label,
@@ -84,28 +84,51 @@ export function countsTowardDailyLimit(rt: Runtime, document: PolicyDocument, pr
 export async function usage(rt: Runtime, document: PolicyDocument, _principal: Principal) {
   const day = Math.floor(rt.now() / 86400000) * 86400000
   const classes = new Set([...rt.tools.flatMap(tool => tool.classes), ...rt.options.resources?.flatMap(resource => resource.classes) ?? []])
-  const sums: Record<string, number> = {}
+  const sums: Evidence['usage'] = {}
   for (const rule of document.rules) for (const cls of classes) sums[`${rule.id}:${cls}`] = 0
   if (!classes.size || !document.rules.length) return sums
+  // Stump writes JSON numbers in major units. Sum each exact decimal as
+  // whole millionths in D1, retaining major units in evidence. An ambiguous
+  // reservation must not disappear into a total or count as zero.
   const totals = await rt.options.db.prepare(`WITH rules AS MATERIALIZED (
       SELECT json_extract(value,'$.id') AS id, json_extract(value,'$.seed') AS seed,
         json_extract(value,'$.specialist') AS specialist, json_extract(value,'$.agent') AS agent,
         json_extract(value,'$.counterparty') AS counterparty, json_extract(value,'$.direction') AS direction,
         json_extract(value,'$.max_per_day.currency') AS currency FROM json_each(?)
+    ), entries AS (
+      SELECT r.id, json_extract(item.value,'$.class') AS cls, item.value -> '$.facts.measure' AS measure
+      FROM agent_door_usage u CROSS JOIN json_each(u.classes) item JOIN rules r
+      ON (r.seed IS NULL OR r.seed=u.seed) AND (r.specialist IS NULL OR r.specialist=u.specialist)
+        AND (r.agent IS NULL OR r.agent=u.agent)
+        AND (r.counterparty IS NULL OR r.counterparty=json_extract(item.value,'$.facts.counterparty'))
+        AND (r.direction IS NULL OR r.direction=json_extract(item.value,'$.facts.direction'))
+        AND (r.currency IS NULL OR upper(r.currency)=upper(json_extract(item.value,'$.facts.currency')))
+      WHERE u.at>=? AND u.at<?
+    ), units AS (
+      SELECT id, cls, CASE
+        WHEN cls NOT IN ('money','commitment') THEN measure
+        WHEN measure GLOB '*[^0-9.]*' THEN NULL
+        WHEN instr(measure,'.')=0 THEN cast(measure AS INTEGER)*1000000
+        WHEN length(rtrim(measure,'0'))-instr(measure,'.')<=6 THEN
+          cast(replace(substr(measure||'000000',1,instr(measure,'.')+6),'.','') AS INTEGER)
+      END AS value FROM entries
     )
-    SELECT r.id, json_extract(item.value,'$.class') AS cls, total(json_extract(item.value,'$.facts.measure')) AS amount
-    FROM agent_door_usage u CROSS JOIN json_each(u.classes) item JOIN rules r
-    ON (r.seed IS NULL OR r.seed=u.seed) AND (r.specialist IS NULL OR r.specialist=u.specialist)
-      AND (r.agent IS NULL OR r.agent=u.agent)
-      AND (r.counterparty IS NULL OR r.counterparty=json_extract(item.value,'$.facts.counterparty'))
-      AND (r.direction IS NULL OR r.direction=json_extract(item.value,'$.facts.direction'))
-      AND (r.currency IS NULL OR upper(r.currency)=upper(json_extract(item.value,'$.facts.currency')))
-    WHERE u.at>=? AND u.at<? GROUP BY r.id,cls`)
-    .bind(JSON.stringify(document.rules), day, day + 86400000).all<{ id: string; cls: ClassId; amount: number }>()
-  for (const {id, cls, amount} of totals.results) if (classes.has(cls)) sums[`${id}:${cls}`] = amount
+    SELECT id, cls, CASE WHEN count(value)=count(*) THEN total(value) END AS amount FROM units GROUP BY id,cls`)
+    .bind(JSON.stringify(document.rules), day, day + 86400000).all<{ id: string; cls: ClassId; amount: number | null }>()
+  for (const {id, cls, amount} of totals.results) if (classes.has(cls)) {
+    const key = `${id}:${cls}`
+    if (amount === null || !monetary(cls)) sums[key] = amount
+    else {
+      const value = amount / 1e6
+      sums[key] = micros(value) === amount ? value : null
+    }
+  }
   return sums
 }
-export const usageToday = (sums: Record<string, number>) => (rule: Rule, cls: ClassId) => sums[`${rule.id}:${cls}`] ?? 0
+export const usageToday = (sums: Evidence['usage']) => (rule: Rule, cls: ClassId) => {
+  const value = sums[`${rule.id}:${cls}`]
+  return value === undefined ? 0 : value
+}
 export async function auditPage(rt: Runtime, url: URL) {
   // Stump adaptation: the agent and class filters apply before the page limit, so a filtered page is never empty while matching rows lie further on.
   const agent = url.searchParams.get('agent') || null, cls = url.searchParams.get('class') || null
