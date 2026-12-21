@@ -190,12 +190,26 @@ test('older agent decisions survive two invisible windows in Settings and the pe
   const pending = await evidence(newer)
   await blockDrafts()
   assert.equal((await decide(changed, stale)).body.approval.code, 'approval_evidence_changed')
+  const refused = await app.db.prepare(`SELECT event FROM agent_door_events
+    WHERE uri=? AND json_extract(event,'$.type')='approval.decided'`).bind(app.origin + '/agents/approvals/' + changed).all()
+  assert.equal(refused.results.length, 1)
+  const event = JSON.parse(refused.results[0].event)
+  assert.deepEqual([event.state, event.code, event.classes], ['refused', 'approval_evidence_changed', [{ class: 'standard' }]])
+  assert.doesNotMatch(JSON.stringify(event), /"facts"|"measure"|This draft must stay held/)
+
+  // Changing the rule alone leaves the untouched hold bound. Business Stop closes it immediately.
+  const newerHold = () => app.db.prepare(`SELECT state, json_extract(result,'$.code') AS code,
+    json_extract(saved,'$.businessAuthority') IS NOT NULL AS bound
+    FROM agent_door_approvals WHERE id=?`).bind(newer).first()
+  assert.deepEqual(await newerHold(), { state: 'pending', code: null, bound: 1 })
   await sync({ rev: 2, detached: true, jti: crypto.randomUUID() })
+  const closed = { state: 'refused', code: 'sponsor_unavailable', bound: 0 }
+  assert.deepEqual(await newerHold(), closed)
   await app.restart()
   for (const queue of queues) assert.deepEqual(await tail(queue), [])
   assert.equal((await decide(approval, choice)).status, 403)
   assert.equal((await decide(newer, pending)).status, 403)
-  assert.equal(await app.db.prepare('SELECT state FROM agent_door_approvals WHERE id=?').bind(newer).first('state'), 'pending')
+  assert.deepEqual(await newerHold(), closed)
   assert.equal((await app.json('owner', api('reviews') + '/' + review + '/flag', {})).status, 403)
   const drafts = await app.db.prepare('SELECT text,state FROM stump_items ORDER BY text').all()
   assert.deepEqual(drafts.results, [{ text: 'The exact draft.', state: 'draft' }, { text: 'The review draft.', state: 'draft' }])

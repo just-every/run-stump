@@ -6,6 +6,7 @@ import type { postTraffic } from '../stump/ledger/traffic.ts'
 import { Reports } from '../stump/ledger/Reports.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
 import { NETWORK_OPTIONS, ROUTE_WORDS, STATE_WORDS, networkName } from '../stump/ledger/words.ts'
+import { usd } from '../stump/ui/usd.ts'
 import { me, runAction } from '../stump/ui/api.ts'
 import { downloadCsv } from '../stump/ui/download.ts'
 import { Chip, Empty, Outcome, useLoaded, useRun, when, SelectField } from '../stump/ui/kit.tsx'
@@ -193,7 +194,7 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
       {[entry.disclosure_line ? `Disclosure: ${entry.disclosure_line}` : null, entry.campaign ? `Campaign ${entry.campaign}` : null, entry.network_id ? `${networkName(entry.network) || 'Network'} id ${entry.network_id}` : null,
         entry.confirmation === 'network' ? 'Read back from the network' : entry.confirmation === 'person' ? `Link recorded by ${person(entry.person_id) ?? 'the member'}`
           : entry.id.startsWith('sprout_') ? 'Publication reported by Sprout Social' : entry.by === 'Hootsuite' ? 'Imported from Hootsuite' : null,
-        entry.charge_usd ? `Charge $${Number(entry.charge_usd).toFixed(2)}` : null, entry.utm_content ? `Assigned utm_content=${entry.utm_content}` : null].filter(Boolean).join(' · ')}
+        entry.charge_usd != null ? `Charge ${usd(entry.charge_usd)}` : null, entry.utm_content ? `Assigned utm_content=${entry.utm_content}` : null].filter(Boolean).join(' · ')}
     </div>
     {entry.results && Object.keys(entry.results.values).length ? <div>
       <h3>{entry.results.source === 'hootsuite' ? 'Hootsuite results' : 'Imported metrics'}</h3>

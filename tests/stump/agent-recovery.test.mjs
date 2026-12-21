@@ -37,7 +37,12 @@ test('the declared Bluesky journeys verify lost answers and cancel only the unse
       const call = () => app.mcp(token, step.tool, args)
       const { result, error } = await call()
       const classes = result._meta['com.runeditrun/decision'].classes
-      assert.deepEqual(classes.map(({ class: name, facts }) => ({ class: name, facts })), step.expect)
+      if (result.isError || result.resultType === 'input_required') {
+        assert.deepEqual(classes.map(({ class: name, facts }) => ({ class: name, facts })), step.expect.map(item => ({ class: item.class, facts: {} })))
+        assert.equal(result._meta['com.runeditrun/receipt'], undefined)
+        const { rows } = (await app.json('owner', '/agents/api/audit')).body
+        assert.deepEqual(rows.find(row => row.id === result._meta['com.runeditrun/decision'].id).classes, step.expect)
+      } else assert.deepEqual(classes.map(({ class: name, facts }) => ({ class: name, facts })), step.expect)
       if (phase === 'blocked:live' && id === 'cancel-bsky-remainder') {
         assert.equal(error.code, 'policy_blocked')
         assert.equal((await app.action('owner', step.tool, { action: 'get', item_id: args.item_id })).body.result.state, 'partly_posted')

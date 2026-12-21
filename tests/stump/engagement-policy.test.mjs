@@ -65,7 +65,8 @@ test('review, spending limits, Pause and durable Business authority govern the a
   const withdraw = await hold(fresh)
   await adopt(heldPolicy(), { revision: 2, revoked: { consents: [context.consent], agents: [] } })
   assert.equal((await run(source, fresh)).status, 401)
-  assert.equal((await withdraw()).body.code, 'approval_expired')
+  const withdrawn = (await withdraw()).body.approval
+  assert.deepEqual([withdrawn.state, withdrawn.code], ['refused', 'approval_authority_lost'])
   const replacement = await token(scope, { consent: 'new-consent' })
   const stop = await hold(replacement)
   assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true }))).status, 200)

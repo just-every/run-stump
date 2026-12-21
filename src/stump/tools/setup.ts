@@ -12,6 +12,12 @@ const security = (setting: string, measure = 1) => ({ class: 'security' as const
 const price = { type: 'number', minimum: 0, maximum: 1000 }
 const hostOf = (value: unknown) => { try { return new URL(String(value)).host } catch { return 'not set' } }
 
+function priceTable(input: unknown) {
+  const checked = checkPrices(input)
+  if (!checked.ok) refuse('invalid_arguments', { field: checked.field ?? 'prices', reason: checked.error })
+  return checked.table
+}
+
 export const setupTools: StumpTool[] = [{
   name: 'stump.setup.apps', title: 'Set up network apps',
   description: 'List each network\'s app with its steps, callback URLs, scopes and state; record the company\'s own X and LinkedIn app keys; keep the X price table.',
@@ -46,14 +52,16 @@ export const setupTools: StumpTool[] = [{
       properties: { network: { enum: [...APP_NETWORKS] }, prices: { type: 'object', additionalProperties: false, required: ['post', 'post_with_url', 'read', 'owned_read'],
         properties: { post: price, post_with_url: price, read: price, owned_read: price } } },
       required: ['network', 'prices'],
-      classify: () => [security('x_prices')],
+      classify(args) {
+        // Validate before either door can capture an approval.
+        priceTable(args.prices)
+        return [security('x_prices')]
+      },
       summary: () => ({ target: { name: 'Update the X price table' } }),
       target: () => ({ kind: 'network_app', id: 'x' }),
       async run(args, ctx) {
         if (args.network !== 'x') refuse('invalid_arguments', { field: 'network', reason: 'Only X charges per call.' })
-        const checked = checkPrices(args.prices)
-        if (!checked.ok) refuse('invalid_arguments', { field: checked.field ?? 'prices', reason: checked.error })
-        await savePrices(ctx.db, checked.table, ctx.person.id, ctx.now())
+        await savePrices(ctx.db, priceTable(args.prices), ctx.person.id, ctx.now())
         return { app: (await describeApps(ctx.db, ctx.env)).find(app => app.network === 'x') }
       },
     },

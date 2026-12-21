@@ -61,7 +61,8 @@ export const ANSWERS: Record<Disposition, string> = { autonomous: 'Allow', revie
 const REASONS: Record<string, string> = {
   agents_paused: 'agents were paused', policy_unset: 'no policy answer yet', policy_blocked: 'the policy blocks it', insufficient_scope: 'outside its permissions',
   approval_required: 'it needs approval', approval_expired: 'the request expired', act_refused: 'Stump never does that', rate_limited: 'too many requests',
-  execution_failed: 'it failed', unauthenticated: 'it was not signed in',
+  approval_authority_lost: 'the original Business authorization ended', approval_unbound: 'the original authorization is missing',
+  approval_uncertain: 'the outcome needs reconciliation', execution_failed: 'the call failed', unauthenticated: 'it was not signed in',
 }
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)
 const words = (key: string) => sentence(key.replace(/[._-]+/g, ' ').trim().toLowerCase())
@@ -88,9 +89,9 @@ export const principal = (value: string | { name: string }) => typeof value === 
 export function outcomeWords(row: Pick<ActivityRow, 'decision' | 'outcome' | 'code'>): string {
   if (row.code === 'approval_rejected') return 'Declined'
   if (row.outcome === 'refused' || (row.outcome === 'replayed' && row.code)) return `Refused: ${row.code ? REASONS[row.code] ?? words(row.code).toLowerCase() : 'no reason recorded'}`
-  if (row.outcome === 'replayed') return 'Result sent to the agent'
+  if (row.outcome === 'replayed') return 'Repeated request'
   if (row.outcome === 'pending') return 'Waiting for approval'
-  if (row.outcome === 'done') return row.decision === 'approval' ? 'Approved and done' : row.decision === 'review' ? 'Done, to review' : 'Done'
+  if (row.outcome === 'done') return row.decision === 'approval' ? 'Approved. Tool returned a result' : row.decision === 'review' ? 'Tool returned a result for review' : 'Tool returned a result'
   return { running: 'Running', failed: 'Failed' }[row.outcome] ?? words(row.outcome)
 }
 

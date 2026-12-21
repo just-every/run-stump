@@ -1,3 +1,4 @@
+import { commitEffect } from '../actions/commit.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
@@ -305,7 +306,7 @@ export const draftTools: StumpTool[] = [{
           refuse('checks_failed', { item_id: row.id, codes: [...new Set(blocking.map(flag => flag.code))], ...(words.length ? { words: [...new Set(words)] } : {}), flags: blocking })
         }
         const approvers = ctx.approvers.length ? JSON.stringify(ctx.approvers) : null
-        const [update] = await ctx.db.batch([
+        const [update] = await commitEffect(ctx, [
           ctx.db.prepare("UPDATE stump_items SET state='ready',flags=?,claims_used=?,approved_by=?,updated_at=? WHERE id=? AND state='draft' AND revision=?")
             .bind(JSON.stringify(check.flags), JSON.stringify(check.claims_used), approvers, now, row.id, row.revision),
           ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,'draft','ready',?,?,?,? WHERE changes()=1")
@@ -351,7 +352,7 @@ export const draftTools: StumpTool[] = [{
           refuse('invalid_state', { item_id: row.id, state: row.state, reason: 'A hand-off holds this draft; skip the hand-off instead.' })
         }
         const now = ctx.now()
-        const [update] = await ctx.db.batch([
+        const [update] = await commitEffect(ctx, [
           ctx.db.prepare(`UPDATE stump_items SET state='cancelled',hold=NULL,scheduled_at=NULL,updated_at=? WHERE id=? AND state=? AND revision=?${rest ? `
             AND account_id=? AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?)
             AND (SELECT COUNT(*) FROM stump_item_parts WHERE item_id=stump_items.id)=?
@@ -378,7 +379,7 @@ export const draftTools: StumpTool[] = [{
         // Variants nobody edited follow the master; edited ones keep their text and stay marked as differing (STUMP-DRAFT-010.4).
         const following = rows.filter(row => Number(row.differs_from_master) === 0 && !['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled'].includes(String(row.state)))
         for (const row of following) statements.push(...(await prepareSave(ctx, brand, row, { text, parts: null, differs_from_master: 0 }, 'master changed')).statements)
-        const [update] = await ctx.db.batch(statements)
+        const [update] = await commitEffect(ctx, statements)
         if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await master(ctx, current.id)).revision })
         return { master: await master(ctx, current.id), variants: await Promise.all(rows.map(row => itemView(ctx.db, String(row.id)))), followed: following.map(row => row.id) }
       },

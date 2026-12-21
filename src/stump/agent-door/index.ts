@@ -1,5 +1,6 @@
 import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
-import { createAgentDoor, operatorAuthPeople, type PeopleAdapter, type Person, type ToolContext, type Trust } from '../../modules/agent-door/index.ts'
+import { createAgentDoor, operatorAuthPeople, prepareBearerWrite, type PeopleAdapter, type Person, type ToolContext, type Trust } from '../../modules/agent-door/index.ts'
+import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
 import { queueCursor } from '../../modules/agent-door/queue.ts'
 import { versions } from '../../modules/agent-door/wire.ts'
 import { operatorAuth, runtimeBindings } from '../../auth.server'
@@ -47,6 +48,7 @@ export function stumpPeople(env: StumpEnv): PeopleAdapter {
     session: async request => overlay(await base.session(request)),
     businessMember: base.businessMember,
     businessStopped: base.businessStopped,
+    businessRunningSql: base.businessRunningSql,
     businessRole: person => person.role === 'owner' ? 'owner' : person.role === 'admin' || person.role === 'editor' ? 'editor' : null,
   }
 }
@@ -58,6 +60,8 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
   const agent = { id: toolContext.agent.id, name: toolContext.agent.name }
   return {
     db: env.DB, env, person, agent, consent: toolContext.consent ?? null, door: toolContext.door === 'embedded' ? 'embedded' : 'mcp', approvers: toolContext.approvers,
+    bearerWrite: (sql, ...values) => prepareBearerWrite(toolContext, sql, ...values),
+    approvalBatch: toolContext.approvalBatch,
     operationId: toolContext.operationId, now: toolContext.now, emit: toolContext.emit,
     admin: baseInvite(env, operatorAuth(env).delegatedAdministration({ personId: person.id, agentId: agent.id, auditLabel: toolContext.actor.label })),
   }
@@ -76,7 +80,9 @@ export function stumpAgentDoor(original: StumpEnv) {
     capabilities: [...capabilities],
     limits: { maxBodyBytes: MCP_BODY_BYTES },
     answers: stumpAnswers,
-    tools: stumpTools.map(tool => doorTool(tool, toolContext => agentContext(env, toolContext))),
+    tools: stumpTools.map(tool => withMoneyDisplay(doorTool(tool, toolContext => agentContext(env, toolContext)), {
+      money: { USD: 'major' }, summary: { USD: 'major' },
+    })),
     people: stumpPeople(env),
     // stumpPeople already resolved the live native role. Base owns scopes and built-ins.
     filterTools({ person }, names) {

@@ -36,7 +36,15 @@ const natural=(value:unknown)=>typeof value==='number'&&Number.isSafeInteger(val
 // units to the millionth (0.2 USD for a $0.20 call), compared as whole millionths;
 // a currency code matches ignoring case; a counterparty is internal, known, new,
 // public or the lower-case id of the provider paid (x).
-export const micros=(value:unknown)=>typeof value==='number'&&Number.isFinite(value)&&value>=0&&Number.isSafeInteger(Math.round(value*1e6))?Math.round(value*1e6):null
+export function micros(value:unknown):number|null {
+ if(typeof value!=='number'||!Number.isFinite(value)||value<0)return null
+ // Read the number's decimal spelling. Multiplying a valid price such as
+ // 0.000249 by 1e6 can give a non-integer, and rounding admits sub-micros.
+ const parts=/^(\d+)(?:\.(\d{1,6}))?$/.exec(String(value))
+ if(!parts)return null
+ const units=Number(parts[1]+(parts[2]??'').padEnd(6,'0'))
+ return Number.isSafeInteger(units)?units:null
+}
 export const currencyOk=(value:unknown)=>typeof value==='string'&&/^[A-Za-z]{3}$/.test(value)
 export const sameCurrency=(a:unknown,b:unknown)=>currencyOk(a)&&currencyOk(b)&&(a as string).toUpperCase()===(b as string).toUpperCase()
 export const counterpartyOk=(value:unknown)=>typeof value==='string'&&/^[a-z0-9][a-z0-9._-]{0,63}$/.test(value)

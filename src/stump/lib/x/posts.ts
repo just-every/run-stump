@@ -13,7 +13,7 @@
  * X has no idempotency key. A write that times out or answers 5xx is an unknown outcome:
  * look the post up with findOwnXPostByText before anything is sent again.
  */
-import { quoteXPost, quoteXRead, sumCharges } from './charge'
+import { quoteXPost, quoteXRead, quoteXThread, sumCharges } from './charge'
 import { localXError } from './errors'
 import { checkXLength, X_DEFAULT_POST_LIMIT } from './length'
 import { fieldsParam, resourceError, xCall } from './http'
@@ -116,7 +116,7 @@ export async function getXPost(
   prices: XPriceTable,
   opts: XReadOptions = {},
 ): Promise<XResult<XPostReadback & { charge: XChargeQuote }>> {
-  const owned = opts.owned ?? true
+  const charge = quoteXRead(1, prices, opts.owned ?? true)
   return xCall(ctx, {
     method: 'GET',
     visible: false,
@@ -134,7 +134,7 @@ export async function getXPost(
       if (!body?.data?.id) {
         return { kind: 'server_error', status, message: 'X answered the read without a post.', type: null, code: 'no_post', resetAt: null, retry: 'safe', mayHaveApplied: false }
       }
-      return { ...parsePost(body.data, body.includes, ctx), charge: quoteXRead(1, prices, owned) }
+      return { ...parsePost(body.data, body.includes, ctx), charge }
     },
   })
 }
@@ -248,6 +248,8 @@ export async function publishXThread(ctx: XContext, input: XThreadInput, prices:
     const bad = validateXPost({ ...input.parts[i], replyToId: undefined })
     if (bad) return result(posts.length ? 'partial' : 'failed', i, { ...bad, message: `Part ${i + 1}: ${bad.message}` }, [])
   }
+  // Check the total before sending the first remaining part.
+  quoteXThread(input.parts.slice(prior.length).map(part => part.text), prices)
   const charges: XChargeQuote[] = []
   for (let i = prior.length; i < input.parts.length; i++) {
     const replyToId = i === 0 ? input.replyToId : posts[i - 1].id

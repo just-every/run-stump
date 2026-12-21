@@ -6,7 +6,7 @@ export type {
   FetchFn, RateLimit, XChargeAct, XChargeQuote, XContext, XError, XErrorKind, XPriceTable, XResult, XRetryAdvice,
 } from './types'
 
-export { X_DEFAULT_PRICES, postHasUrl, quoteXPost, quoteXRead, quoteXThread, sumCharges, validateXPriceTable } from './charge'
+export { X_DEFAULT_PRICES, postHasUrl, quoteXPost, quoteXRead, quoteXThread, sumCharges, usdFromMicros, validateXPriceTable } from './charge'
 export type { XPriceValidation } from './charge'
 
 export { X_DEFAULT_POST_LIMIT, X_URL_WEIGHT, checkXLength, xWeightedLength } from './length'

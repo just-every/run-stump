@@ -245,11 +245,23 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   assert.equal(held.item.hold.reconnect_url, `${app.origin}/app/settings/accounts?reconnect=${account.id}`)
   assert.match(held.item.hold.reason, /Reconnect .*access was revoked/)
   const resume = { action: 'resume', item_id: suspended.id }
+  const eventCount = () => app.db.prepare('SELECT COUNT(*) AS n FROM agent_door_events').first('n')
+  const eventsBeforeResume = await eventCount()
+  const createsBeforeResume = state.creates.length
   const blockedResume = await act(SCHEDULE, resume)
   assert.equal(blockedResume.error?.code, 'policy_blocked')
-  assert.deepEqual(blockedResume.result._meta['com.runeditrun/decision'].classes, [{
-    class: 'gated', rule: 'human-step', do: 'blocked', facts: { measure: 1, provider: 'bluesky', step: 'reconnect_account' },
-  }])
+  const decision = blockedResume.result._meta['com.runeditrun/decision']
+  const rule = { class: 'gated', rule: 'human-step', do: 'blocked' }
+  assert.deepEqual(decision.classes, [{ ...rule, facts: {} }])
+  assert.equal(blockedResume.result.structuredContent, undefined)
+  assert.equal(blockedResume.result._meta['com.runeditrun/receipt'], undefined)
+  assert.doesNotMatch(JSON.stringify(blockedResume), /"measure"|"provider"|bluesky|reconnect_account/i)
+  const audit = (await app.json('owner', '/agents/api/audit')).body.rows.find(row => row.id === decision.id)
+  assert.deepEqual([audit.tool, audit.outcome, audit.code, audit.rules], [SCHEDULE, 'refused', 'policy_blocked', [rule]])
+  assert.deepEqual(audit.classes, [{ class: 'gated', facts: { measure: 1, provider: 'bluesky', step: 'reconnect_account' } }])
+  assert.equal(await eventCount(), eventsBeforeResume)
+  assert.equal(state.creates.length, createsBeforeResume)
+  assert.deepEqual((await current(suspended.id)).hold, held.item.hold)
   const reconnect = await person(ACCOUNT, { action: 'reconnect', account_id: account.id })
   assert.equal(reconnect.needs, 'app_password')
   const connection = await person(ACCOUNT, { action: 'complete', connection_id: reconnect.connection_id, app_password: 'synthetic-app-pass' })
@@ -258,6 +270,8 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   const resumed = await result(SCHEDULE, resume)
   assert.equal(resumed.outcome, 'posted')
   assert.equal(resumed.item.hold, null)
+  assert.equal(state.creates.length, createsBeforeResume + 1)
+  assert.equal(resumed.item.history.filter(entry => entry.to_state === 'posted').length, 1)
   assert.equal(state.records.size, 4)
 
   const reply = await result(DRAFTS, { action: 'create', format: 'reply', network: 'bluesky', account_id: account.id,

@@ -1,7 +1,7 @@
 import type { StumpTool } from '../actions/types.ts'
 import { campaignResults, countCampaignEntries, CAMPAIGN_PAGE } from '../ledger/campaign-results.ts'
 import { reportCsv } from '../ledger/csv.ts'
-import { REPORT_PERIODS, countReportEntries, summarizeLedger } from '../ledger/reports.ts'
+import { REPORT_PERIODS, reportWindow, countReportEntries, summarizeLedger } from '../ledger/reports.ts'
 import { EVERYONE } from '../people/roles.ts'
 
 const calendar = {
@@ -27,6 +27,7 @@ export const resultsTools: StumpTool[] = [{
         continuation: { type: 'string', pattern: '^[0-9a-f]{64}$', maxLength: 64, description: 'Copy next_continuation from the preceding page with next_offset and identical filters and limit. On refusal discard all pages and restart.' },
       },
       required: ['campaign'],
+      summary: args => ({ target: { name: `Campaign results for ${args.campaign}` } }),
       async classify(args, ctx) { return [{ class: 'standard', facts: { measure: await countCampaignEntries(args, ctx) } }] },
       run: campaignResults,
     },
@@ -34,6 +35,7 @@ export const resultsTools: StumpTool[] = [{
       roles: EVERYONE, read: true,
       properties: calendar,
       required: ['period'],
+      summary: (args, ctx) => ({ target: { name: `UTC ${args.period} ending ${reportWindow(args, ctx.now()).through}` } }),
       async classify(args, ctx) { return [{ class: 'standard', facts: { measure: await countReportEntries(args, ctx) } }] },
       async run(args, ctx) {
         const report = await summarizeLedger(args, ctx)
