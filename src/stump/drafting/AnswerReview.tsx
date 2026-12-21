@@ -50,8 +50,15 @@ export function AnswerControls({ itemId, revision, editing, refresh, passed }: {
     <p>{context.agent_written ? 'Agent draft' : context.ai_written ? 'AI draft' : 'Saved reply'} · {context.venue_url}</p>
     {context.rules.disclosure_line ? <p>Disclosure · {String(context.rules.disclosure_line.value)}</p> : null}
     <p>Promotion thread · {context.rules.self_promotion?.thread_url}</p>
-    <p role="status">{status} {decision ? `· ${decision.reviewer} · ${decision.reason}` : ''}. {status === 'noncommercial'
+    <p role="status">{status} {decision ? `· ${decision.agent_id ? `${decision.agent_name} (${decision.agent_id}) for ` : ''}${decision.reviewer} · ${decision.reason}` : ''}. {status === 'noncommercial'
       ? 'The promotion thread rule does not apply to this answer. Check the other flags before handing it off.' : review.next}</p>
+    {review.history.length > 0 && <details>
+      <summary>Recent answer decisions</summary>
+      <ol>{review.history.map(entry => <li key={entry.id}>
+        Revision {entry.revision} · {entry.decision} · {entry.at} · {entry.agent_id && <>{entry.agent_name} ({entry.agent_id}) for </>}
+        {entry.reviewer_id} · {entry.reason}
+      </li>)}</ol>
+    </details>}
     {!problem ? <>
       <label className="st-field">Why does this answer help the member or promote an offer?
         <textarea value={reason} maxLength={500} onChange={event => setReason(event.target.value)} />

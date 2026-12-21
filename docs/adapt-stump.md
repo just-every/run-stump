@@ -356,6 +356,35 @@ Preserve 0768–0771, claims, denials, audit, approvals, usage and observations.
 Return under isolation, reconcile the evidence and confirm current authority
 before an authorized resume. Never reissue an effect to test recovery.
 
+## Rehearse delegated answer review after #986
+
+Reviewed 2026-12-21T09:30:33Z on Stump 0.1.47 with #986 (`acb7b838`).
+This ports the review change from `47a221303784984d5121c45e8db29fec9c6c0aa5`
+relative to `02dc9e437168de6b9525d7bc6b18c3c91969c815`. Keep rer 0.2.266,
+all 15 door adaptations and the public history through 0771. Follow
+[hosted recovery](../OPERATIONS.md#hosted-worker-recovery). Isolate ingress,
+pause publishing, stop jobs, drain writers and record the source, migration
+ledger and tested backup. Apply 0772 once. It adds
+nullable agent and consent fields to the decision log. Existing signed-in
+reviews keep their original evidence.
+
+Build the retained 0.1.47 release at `18e0c4953aaf532b44dc719389a40556daa6f2d1`
+and this checkout separately with frozen installs. Apply matching signed
+Business settings before policy as described above. A mismatch
+makes a delegated review stale even for a signed-in hand-off. Retiring an
+approval’s original grant blocks a pending withdrawal. Check history again
+with current authority before taking further action.
+
+From this checkout run `node tests/stump/community-return.mjs /path/to/built-47`
+on synthetic data. Verify the old hold, independent decision, manual hand-off,
+withdrawal and retained history. For reversal, block ingress, agent calls,
+outbound traffic, retries, jobs and writers outside the Worker. Keep the
+retained build isolated and the stores read-only through the return. It lacks
+delegated review and exact policy input checks. Retain 0772, Pause, Stop, revocations,
+approvals, original receipts and all queues. Compare records and recheck
+authority, rules, decisions and hand-offs before authorized resumption. Never
+replay an effect. Fix forward on any difference.
+
 ## Rehearse the v0.1.45 answer review
 
 Keep rer 0.2.264 paired with the public source. Follow hosted recovery in
