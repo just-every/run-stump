@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.1.48 — 2026-12-21
+
+An independent agent with editor authority can classify an exact community reply and withdraw a noncommercial decision under company policy. Only the eligible member posts. The policy editor preserves entered JSON. Owner saves and signed deliveries reject duplicate names and inexact limits.
+
+See the [community answer guide](docs/agents.md#review-a-community-answer) and [exact policy checks](docs/adapt-stump.md#check-exact-policy-limits-before-saving).
+
+Keep rer 0.2.266 and the frozen lock. Follow OPERATIONS.md and docs/adapt-stump.md. Block affected reads and writes externally even under Stop. Pause all, suspend jobs, drain, reconcile and back up. Apply public 0772 once after 0771. Keep 0768 through 0772 and isolate private 0767 collisions. Apply matching signed settings before policy. Reload open editors. Older clients can lose digits before submission. Hold affected approvals, actions and paid reads. For supported recovery keep signed v0.1.47 with rer 0.2.266 isolated and read-only on retained stores through return. It lacks delegated review and exact input checks. Preserve data, bindings, authority, enforcement, withdrawals, retirements, histories, queues, original bodies and keys, cursors, approvals, receipts and ledgers. Recheck current authority and hand-offs before authorized resume. Never widen access, convert, round, reissue, replay or rewind.
+
 ## 0.1.47 — 2026-12-21
 
 Stump now checks that Business settings and policy name the same installation. If an agent loses authority while a delegated read is in progress, Stump withholds the result and receipt. Requests already sent cannot be recalled.
