@@ -1,4 +1,4 @@
-import { decideAnswer, inspectAnswer } from '../drafting/decide-answer.ts'
+import { decideAnswer, inspectAnswer, prepareDecision } from '../drafting/decide-answer.ts'
 import { answerStatus } from '../drafting/answer.ts'
 import { commitEffect } from '../actions/commit.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
@@ -389,7 +389,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.check', title: 'Check drafts',
-  description: 'Inspect an outside-thread reply with answer_review. A signed-in editor decides whether the promotion rule applies in Compose. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item, count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
+  description: 'Inspect an outside-thread reply with answer_review. An independent agent with editor authority can use decide_answer under company policy. Explain the exact decision or withdrawal. Only the member posts. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item, count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-VENUE-002', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
   actions: {
     answer_review: {
@@ -397,11 +397,17 @@ export const draftTools: StumpTool[] = [{
       classify: () => standard(0), target: itemTarget, run: inspectAnswer,
     },
     decide_answer: {
-      roles: EDITORS, personOnly: true,
+      roles: EDITORS,
       properties: { item_id: id, revision: revisionNumber, fingerprint: id, decision: { enum: ['noncommercial', 'promotion', 'withdrawn'] },
         reason: { type: 'string', minLength: 1, maxLength: 500 } },
       required: ['item_id', 'revision', 'fingerprint', 'decision', 'reason'],
-      classify: () => standard(), target: itemTarget, revision: itemRevision, run: decideAnswer,
+      async classify(args, ctx, completed) {
+        if (ctx.agent && !completed) await prepareDecision(args, ctx)
+        return standard()
+      },
+      target: itemTarget, revision: itemRevision,
+      summary: args => ({ target: { id: String(args.item_id), name: `Community answer · revision ${args.revision} · ${args.decision}` }, items: [String(args.reason)] }),
+      run: decideAnswer,
     },
     run: {
       roles: CONTRIBUTORS, properties: { item_id: id }, required: ['item_id'],
