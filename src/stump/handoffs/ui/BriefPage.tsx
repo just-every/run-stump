@@ -216,6 +216,10 @@ function draftedBy(handoff: Handoff, viewer: string): string {
   if (drafted.in_voice) return `In ${(handoff.person_name ?? '').split(/\s+/)[0] || 'their'}'s voice`
   const yours = drafted.by.person_id === viewer, person = yours ? 'you' : drafted.by.name ?? 'someone who left'
   const who = handoff.agent ? yours ? `your agent, ${handoff.agent.name}` : `${handoff.agent.name} for ${person}` : person
+  // A reviewed reply already existed when the preparer handed it off.
+  if (handoff.history.some(entry => entry.action === 'prepared' && entry.detail.answer_review_id)) {
+    return `Hand-off prepared by ${who}`
+  }
   return drafted.ai ? `AI draft, prepared by ${who}` : `Written by ${who}`
 }
 

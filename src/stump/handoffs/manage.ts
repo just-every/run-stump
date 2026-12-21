@@ -62,6 +62,11 @@ export async function edit(args: Args, ctx: ActionContext) {
   // The edited text is read against the venue's rules again: a link where links are banned holds it, naming the rule. A draft that still
   // nearly repeats a queued or posted one stays held with its matches; a rewrite that clears the check's flag releases it (STUMP-TRUTH-004).
   const current = row.hold ? JSON.parse(row.hold) as Hold : null
+  // Editing invalidates the review, but the person's hold still owns its
+  // review date. Release rechecks the answer before it can open again.
+  if (row.answer_review_id && row.state === 'held' && current?.kind === 'person') {
+    return changed(ctx, move(actorOf(ctx), row, 'held', 'edited', { draft_text: saved.item.text }, { item_revision: saved.item.revision }), row)
+  }
   const ruleHeld = row.state === 'held' && current?.kind === 'rule' && current.rule !== 'shared_limit'
   const found = ruleHold(venue, { draft_text: text, thread_url: row.thread_url }) ?? duplicateHold(saved.check.flags)
   // A hold that clears lands the hand-off back in its period, which the shared limit may have filled meanwhile.

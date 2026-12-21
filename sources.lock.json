@@ -4385,7 +4385,7 @@
       "executable": false
     },
     "src/stump/handoffs/manage.ts": {
-      "sha256": "c9111eaa8e0cf2388ae1259fb4f4668b5989778e4404e0bcb921f8cd8dad6365",
+      "sha256": "a843dd20d2f08d83282101bcc1943f5cfa5a560c9085fe3778a0ca16125837bd",
       "executable": false
     },
     "src/stump/handoffs/model.ts": {
@@ -4409,7 +4409,7 @@
       "executable": false
     },
     "src/stump/handoffs/ui/BriefPage.tsx": {
-      "sha256": "3bb38b772f73472bd9ee0abe97945606bcc5d044e24e495bf8bcc540556983d0",
+      "sha256": "b7159c41f967edbe1ce89c25692f1da33182504d99b1ed133e32f69864348915",
       "executable": false
     },
     "src/stump/handoffs/ui/HandoffStart.tsx": {
@@ -5645,7 +5645,7 @@
       "executable": false
     },
     "test-budget.json": {
-      "sha256": "d4cfb8c61c6b2c44ad1618cc139c4d0cf017ddda0140f4771a5ec6ab8b87b2c5",
+      "sha256": "77b83be7056bb9962bdc03d7f4380e2ed33d03c27725d5667abe283d30de4e84",
       "executable": false
     },
     "tests/agent/ai-base-url.mjs": {
