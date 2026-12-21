@@ -49,6 +49,14 @@ async function connectionNetwork(ctx: ActionContext, args: Args): Promise<Networ
   return row.network
 }
 
+/** An agent cannot sign in at a network, so its answer says who does, where, and what to read afterwards. */
+function withNextStep<T extends object>(ctx: ActionContext, started: T) {
+  if (!ctx.agent) return started
+  const step = 'consent_url' in started ? 'Give consent_url to the person you work for. They open it in the browser where they are signed in to Stump.'
+    : `Ask the person you work for to connect this account at ${new URL('/app/settings/accounts', ctx.env.AUTH_ORIGIN).href}, where they type an app password from the network.`
+  return { ...started, next: `${step} Then read stump.accounts.connect list for the connected account's id.` }
+}
+
 export const accountTools: StumpTool[] = [{
   name: 'stump.accounts.connect', title: 'Connect network accounts',
   description: 'Connect a person\'s own or the company\'s Bluesky, Mastodon, X or LinkedIn account through the network\'s consent screen, list accounts, record X\'s Automated label, and disconnect or reconnect an account. Tokens never leave Stump.',
@@ -67,9 +75,9 @@ export const accountTools: StumpTool[] = [{
       },
       classify: args => [security('network_connection'), gated(String(args.network), 'consent'), accounts(String(args.network))],
       summary: args => ({ target: { name: `Connect ${args.owner === 'company' ? 'the company\'s' : 'my'} ${String(args.network)} account` } }),
-      run: (args, ctx) => startConnection(ctx, { network: args.network as Network, owner: args.owner as 'me' | 'company',
+      run: async (args, ctx) => withNextStep(ctx, await startConnection(ctx, { network: args.network as Network, owner: args.owner as 'me' | 'company',
         ...(typeof args.instance === 'string' ? { instance: args.instance } : {}), ...(typeof args.service === 'string' ? { service: args.service } : {}),
-        ...(typeof args.handle === 'string' ? { handle: args.handle } : {}) }),
+        ...(typeof args.handle === 'string' ? { handle: args.handle } : {}) })),
     },
     complete: {
       roles: CONNECTORS,
@@ -121,7 +129,7 @@ export const accountTools: StumpTool[] = [{
       async run(args, ctx) {
         // Only its owner reconnects a personal account; a company account, its admins (STUMP-CONNECT-001.3).
         const row = await managed(ctx, args)
-        return startConnection(ctx, { network: row.network, owner: row.owner_kind === 'company' ? 'company' : 'me', account: row })
+        return withNextStep(ctx, await startConnection(ctx, { network: row.network, owner: row.owner_kind === 'company' ? 'company' : 'me', account: row }))
       },
     },
     record_label: {

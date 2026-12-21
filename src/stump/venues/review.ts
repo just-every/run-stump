@@ -97,7 +97,8 @@ export async function ruleWarnings(db: D1Database, venue: VenueRow, now: number)
   ]
 }
 
-type Observation = { text: string; error: null } | { text: null; error: string }
+/** `excerpt` is the opening of a page too long to compare: readable, never a baseline. */
+type Observation = { text: string; error: null } | { text: null; error: string; excerpt?: string }
 async function readRulePage(env: StumpEnv, url: string): Promise<Observation> {
   try {
     const response = await publicFetch(env, fetch, { maxBytes: PAGE_BYTES })(url, {
@@ -118,7 +119,7 @@ async function readRulePage(env: StumpEnv, url: string): Promise<Observation> {
     const text = (json ? jsonRuleText(raw)! : /html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw, true).text : raw)
       .replace(/[\t \r\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n+/g, '\n').trim()
     if (!text) return { text: null, error: 'The page had no readable text.' }
-    if (text.length > TEXT_LIMIT) return { text: null, error: 'The page text is too long to compare.' }
+    if (text.length > TEXT_LIMIT) return { text: null, error: 'The page text is too long to compare.', excerpt: text.slice(0, TEXT_LIMIT) }
     return { text, error: null }
   } catch (error) {
     return { text: null, error: error instanceof NotPublicError ? 'The source is not a public web page.'
@@ -148,19 +149,25 @@ async function pollPage(env: StumpEnv, page: Page, now: number) {
     ),1) WHERE changes()=1`)
     .bind(version, page.venue_id, page.source_url, page.owner_id, page.page_text, observation.text, now))
   await env.DB.batch(statements)
+  return observation
 }
 
 const selectPage = `SELECT s.*,p.version,p.page_text,p.checked_at,p.succeeded_at,p.error,p.review_id ${pages}`
 
-export async function rulePage(db: D1Database, venueId: string, url: string) {
-  const page = await db.prepare(`${selectPage} WHERE s.venue_id=? AND s.source_url=?`).bind(venueId, url).first<Page>()
-  if (!page) refuse('not_found', { venue_id: venueId, source_url: url })
-  return page
-}
+/** The page as a source one of the venue's rules cites, or null before any does. */
+export const rulePage = (db: D1Database, venueId: string, url: string) =>
+  db.prepare(`${selectPage} WHERE s.venue_id=? AND s.source_url=?`).bind(venueId, url).first<Page>()
 
+/**
+ * Reads one rules page now and answers its words. A page a rule cites is also compared with its last
+ * snapshot; one nobody has cited yet is only read, so its rules can be recorded from what it says.
+ */
 export async function checkRulePage(env: StumpEnv, venue: VenueRow, url: string, now: number) {
-  await pollPage(env, await rulePage(env.DB, venue.id, url), now)
-  return ruleReview(env.DB, venue, now)
+  const recorded = await rulePage(env.DB, venue.id, url)
+  const seen = recorded ? await pollPage(env, recorded, now) : await readRulePage(env, url)
+  const excerpt = seen.text === null ? seen.excerpt ?? null : null, text = seen.text ?? excerpt
+  return { ...await ruleReview(env.DB, venue, now),
+    page: { source_url: url, recorded: !!recorded, read_at: text === null ? null : new Date(now).toISOString().slice(0, 10), text, truncated: excerpt !== null, error: seen.error } }
 }
 
 export async function pollDueRulePages(env: StumpEnv, now: number) {

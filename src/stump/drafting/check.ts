@@ -209,7 +209,7 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   const held = venue ? venueHold(venue, draft, reviewedAnswer) : null
   // `where` and `thread_url` let a screen link the words that name the venue's thread, never printing its address.
   if (held) flags.push({ code: 'venue_rule', blocking: true, venue_id: held.venue_id, rule: held.rule, reason: held.reason, source_url: held.source_url,
-    ...(held.where ? { where: held.where } : {}), ...(held.thread_url ? { thread_url: held.thread_url } : {}) })
+    ...(held.where ? { where: held.where } : {}), ...(held.thread_url ? { thread_url: held.thread_url } : {}), ...(held.unrecorded ? { unrecorded: true } : {}) })
 
   if (venue) flags.push(...await ruleWarnings(db, venue, now))
 

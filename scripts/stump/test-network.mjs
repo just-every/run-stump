@@ -22,6 +22,7 @@ export const DOMAIN = 'stump-test.example'
 export const PDS = `https://pds.${DOMAIN}`
 export const FEED = `https://changelog.${DOMAIN}/feed.xml`
 export const RELEASE = `https://changelog.${DOMAIN}/releases/1`
+export const RULES = `https://pds.${DOMAIN}/rules`
 export const APP_PASSWORD = 'test-app-pass-word'
 const APPVIEWS = ['https://public.api.bsky.app', 'https://api.bsky.app']
 const RESOLVERS = ['https://bsky.social', PDS, ...APPVIEWS]
@@ -45,11 +46,15 @@ const releaseFeed = () => `<?xml version="1.0"?><rss version="2.0"><channel><tit
 <pubDate>${new Date(Date.UTC(2026, 11, 1)).toUTCString()}</pubDate><description>Calendar export now keeps each event's notes.</description></item></channel></rss>`
 const releasePage = () => `<!doctype html><html><head><title>Calendar export keeps event notes</title></head><body><main><article>
 <h1>Calendar export keeps event notes</h1><p>Calendar export now keeps each event's notes.</p></article></main></body></html>`
+const rulesPage = () => `<!doctype html><html><head><title>Posting rules</title></head><body><main><h1>Posting rules</h1>
+<p>A company may post from its own account, by hand or through the API.</p><p>AI-written text is allowed.</p>
+<p>A company may write about its own products, and links to its own site are welcome.</p></main></body></html>`
 
 /** The network's state and its handler. `handle(request)` answers a request from Stump (edge header or a direct Miniflare outbound request) or an operator /_test call. */
 export function testNetwork({ handle: companyHandle = `company.${DOMAIN}` } = {}) {
   const people = new Map(), records = new Map(), sessions = new Map(), log = []
-  const pages = new Map([[FEED, { type: 'application/rss+xml', body: releaseFeed() }], [RELEASE, { type: 'text/html; charset=utf-8', body: releasePage() }]])
+  const pages = new Map([[FEED, { type: 'application/rss+xml', body: releaseFeed() }], [RELEASE, { type: 'text/html; charset=utf-8', body: releasePage() }],
+    [RULES, { type: 'text/html; charset=utf-8', body: rulesPage() }]])
   const faults = { create: null, read: null }
   const person = handle => {
     const name = handle.toLowerCase().replace(/^@/, '')
@@ -104,6 +109,12 @@ export function testNetwork({ handle: companyHandle = `company.${DOMAIN}` } = {}
     if (APPVIEWS.includes(origin) && name === 'app.bsky.feed.getPostThread') {
       const row = records.get(q.get('uri'))
       return row ? json({ thread: thread(row) }) : xrpcError(400, 'NotFound', `Post not found: ${q.get('uri')}`)
+    }
+    if (origin === 'https://api.bsky.app' && name === 'app.bsky.feed.searchPosts') {
+      // Loose like the real search: every word somewhere in the text, newest first. Stump re-checks the terms itself.
+      const wanted = (q.get('q') ?? '').toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [], since = q.get('since')
+      const found = [...records.values()].reverse().filter(row => wanted.every(word => row.value.text.toLowerCase().includes(word)) && (!since || row.value.createdAt >= since))
+      return json({ posts: found.slice(0, Number(q.get('limit') ?? 25)).map(view), hitsTotal: found.length })
     }
     if (APPVIEWS.includes(origin) && name === 'app.bsky.feed.getPosts') {
       return json({ posts: q.getAll('uris').map(uri => records.get(uri)).filter(Boolean).map(view) })
@@ -183,7 +194,7 @@ export function testNetwork({ handle: companyHandle = `company.${DOMAIN}` } = {}
     const body = request.method === 'POST' ? await request.json().catch(() => ({})) : {}
     switch (`${request.method} ${url.pathname}`) {
       case 'GET /_test': return json({ company: { handle: company.handle, did: company.did, app_password: APP_PASSWORD, server: PDS },
-        release_feed: FEED, release_url: RELEASE, faults, records: records.size, calls: log.length, unserved: log.filter(entry => !entry.served).length })
+        release_feed: FEED, release_url: RELEASE, rules_url: RULES, faults, records: records.size, calls: log.length, unserved: log.filter(entry => !entry.served).length })
       case 'GET /_test/records': return json({ items: [...records.values()].map(summary) })
       case 'GET /_test/log': return json({ items: log })
       case 'POST /_test/posts': {
@@ -258,7 +269,7 @@ if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   const at = process.argv.indexOf('--port')
   const served = await serveTestNetwork({ port: at > 0 ? Number(process.argv[at + 1]) : 0 })
   console.log(`STUMP_NETWORK_EDGE=${served.origin}`)
-  console.log(`Bluesky handle ${served.company.handle}, app password ${APP_PASSWORD}; release feed ${FEED}`)
+  console.log(`Bluesky handle ${served.company.handle}, app password ${APP_PASSWORD}; release feed ${FEED}; posting rules ${RULES}`)
   console.log(`Records: ${served.origin}/_test/records · calls: ${served.origin}/_test/log · Ctrl-C stops it`)
   for (const signal of ['SIGINT', 'SIGTERM']) process.on(signal, () => served.close().then(() => process.exit(0)))
 }

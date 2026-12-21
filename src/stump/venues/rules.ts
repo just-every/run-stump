@@ -132,7 +132,7 @@ export const generatedTextBanned = (venue: VenueRow) => !routesFor(venue).routes
 
 export interface ItemAtVenue { id: string; state: ItemState; format: string; account_id: string | null; text: string | null; parts: string | null; reply_to: string | null; options: string; routes: string; flags: string; hold: string | null }
 /** A hold in words; `where` and `thread_url` name the promotion thread, so a screen links the words and never prints the address. */
-export interface VenueHold { rule: NonNullable<RouteReason['rule']>; reason: string; source_url: string | null; where?: string; thread_url?: string; time_specific?: true }
+export interface VenueHold { rule: NonNullable<RouteReason['rule']>; reason: string; source_url: string | null; where?: string; thread_url?: string; time_specific?: true; unrecorded?: true }
 
 export const threadOf = (venue: VenueRow, item: Pick<ItemAtVenue, 'reply_to' | 'options'>) => {
   const reply = item.reply_to ? (JSON.parse(item.reply_to) as { url?: string }).url : undefined
@@ -202,7 +202,11 @@ export function holdFor(venue: VenueRow, item: ItemAtVenue | Pick<ItemAtVenue, '
   }
   if (said(rules.links, 'banned') && /https?:\/\//i.test(textOf(item))) return hold('links', `${name} does not allow links.`)
   if (item.account_id && isHackerNews(venue.url)) return { rule: 'posting', reason: 'The named author writes and posts on Hacker News.', source_url: HN_GUIDELINES }
-  if (item.account_id && !routesFor(venue).routes.includes('publish')) return hold('posting', `${name} keeps posting for its members; hand it to a member instead.`)
+  if (item.account_id && !routesFor(venue).routes.includes('publish')) {
+    // Nobody has read who may post here yet: that reserves nothing for a member.
+    if (rules.posting === null) return { ...hold('posting', `${name} has no posting rule on record. Read its rules and record who may post there.`), unrecorded: true }
+    return hold('posting', `${name} keeps posting for its members; hand it to a member instead.`)
+  }
   return null
 }
 

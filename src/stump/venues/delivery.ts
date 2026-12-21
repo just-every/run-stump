@@ -66,6 +66,15 @@ function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
   return profile ? sameHandle(profile) || profile === account.network_user_id : !path
 }
 
+function unreachable(venue: VenueRow, delivery: Destination, account: AccountRow) {
+  const network = venueNetwork(venue)
+  if (!network) return `Stump has no connection that posts at ${venue.name}. It posts to Bluesky, Mastodon, X and LinkedIn addresses.`
+  if (network === account.network && account.network_user_id && !delivery.target) {
+    return `Account ${account.handle} posts to its own profile, and the venue's recorded address is another page. Record a venue at that profile or at the network itself, with its rules.`
+  }
+  return 'Choose a connected account with access to publish this format to the exact destination.'
+}
+
 export function connectedPostingIssue(venue: VenueRow, delivery: Destination, account: AccountRow) {
   const posting = routesFor(venue).reasons.find(reason => reason.route === 'publish')!
   if (!posting.open) return { rule: posting.rule, reason: posting.because, source_url: posting.source_url ?? null }
@@ -74,7 +83,7 @@ export function connectedPostingIssue(venue: VenueRow, delivery: Destination, ac
     return { rule: 'posting', reason: 'Record the source and read date for connected posting.', source_url: posting.source_url ?? null }
   }
   if (!matches(venue, delivery, account)) {
-    return { rule: 'posting', reason: 'Choose a connected account with access to publish this format to the exact destination.', source_url: posting.source_url ?? null }
+    return { rule: 'posting', reason: unreachable(venue, delivery, account), source_url: posting.source_url ?? null }
   }
   return null
 }

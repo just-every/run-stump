@@ -31,6 +31,9 @@ const reconnect = (f: Fields) => f.reconnect_url
   ? `Reconnecting is a person's step at ${text(f.reconnect_url)}; tell the person who owns the account. Carry on with other work or another connected account.`
   : 'A person reconnects it in Stump (stump.accounts.connect, action reconnect, starts it); tell them and carry on with other work or another connected account.'
 const recheck = 'Revise the text with stump.drafts.revise, run stump.drafts.check until it passes, then resend.'
+const readRules = 'Read the venue\'s rules page with stump.venues.rules (action check_page), record what it says with set, giving its source_url and read date, then run stump.drafts.check again. If the rules keep posting for members, use stump.handoffs.prepare.'
+/** What clears a flagged item: a venue nobody has read needs its rules, not new words. */
+const clearFlags = (f: Fields) => Array.isArray(f.flags) && f.flags.some(flag => (flag as Fields).code === 'venue_rule' && (flag as Fields).unrecorded === true) ? readRules : recheck
 const newConnection = 'Start a new connection with stump.accounts.connect (action start); the person who owns the account signs in at the link it returns.'
 
 export const stumpAnswers = {
@@ -89,7 +92,7 @@ export const stumpAnswers = {
   source_unreadable: f => ({ message: `Stump could not read ${text(f.source_url)}.${because(f)}`,
     next: 'Use a public page with text, or pass the facts yourself and draft with stump.drafts.write.' }),
   checks_failed: f => ({ message: `${subject(f, 'The draft')} failed its checks: ${list(f.codes)}${Array.isArray(f.words) && f.words.length ? ` (words: ${list(f.words)})` : ''}. Nothing changed.`, next: recheck }),
-  item_flagged: f => ({ message: `${subject(f, 'The post')} has an unresolved check: ${list(f.flags ?? f.flag)}. Nothing was sent.`, next: recheck }),
+  item_flagged: f => ({ message: `${subject(f, 'The post')} has an unresolved check: ${list(f.flags ?? f.flag)}. Nothing was sent.`, next: clearFlags(f) }),
   variant_flagged: f => ({ message: `${subject(f, 'The variant')} has unresolved checks${Array.isArray(f.flags) && f.flags.length ? `: ${list(f.flags)}` : ''}.${because(f)}`, next: recheck }),
   variant_mismatch: f => ({ message: `This is not the checked variant for this hand-off.${because(f)}`,
     next: 'Use the variant stump.drafts.check checked for this venue and target, and resend.' }),
@@ -182,7 +185,8 @@ export const stumpAnswers = {
     next: `Follow the rule${f.source_url ? ` at ${text(f.source_url)}` : ''}; a person releases a rule hold. Carry on with other work.` }),
   owner_protected: f => ({ message: `The owner's record cannot be changed this way.${because(f)}`, next: 'Leave the owner out of this change.' }),
   person_only: f => ({ message: `${text(f.field ?? f.action)} is for a signed-in person, not an agent.${because(f)}`,
-    next: 'Leave it out of the call (send the rest without it), and ask the person you work for to do this step in Stump.' }),
+    next: f.field === 'app_password' ? 'Ask the person you work for to connect the account in Stump under Settings › Accounts, where they type the app password. Then read stump.accounts.connect list for its account id.'
+      : 'Leave it out of the call (send the rest without it), and ask the person you work for to do this step in Stump.' }),
   confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
     next: 'Read hold.clearance.id with stump.drafts.revise get. If missing or stale, have an editor verify removal and choose Record removal only in Settings → Import. Retry release_import with the current clearance_id.' }),
   act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,

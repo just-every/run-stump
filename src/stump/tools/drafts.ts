@@ -18,6 +18,7 @@ import { readAccount } from '../accounts/store.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { mayPublishTo } from '../publish/schedule.ts'
+import { linkResults } from '../links/results.ts'
 import { previewText } from '../publish/outgoing.ts'
 import { venueOrRefuse } from '../venues/model.ts'
 import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
@@ -389,7 +390,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.check', title: 'Check drafts',
-  description: 'Inspect an outside-thread reply with answer_review. An independent agent with editor authority can use decide_answer under company policy. Explain the exact decision or withdrawal. Only the member posts. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item, count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
+  description: 'Inspect an outside-thread reply with answer_review. An independent agent with editor authority can use decide_answer under company policy. Explain the exact decision or withdrawal. Only the member posts. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item (link_results says whether the clicks or visits from the post can be counted, and how to fix that before it goes out), count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-VENUE-002', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
   actions: {
     answer_review: {
@@ -416,7 +417,9 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id), review = await reviewForRow(ctx, row)
         const check = await storeCheck(ctx, row, await checkSaved(ctx, row, review))
-        return { item_id: row.id, revision: Number(row.revision), ...checkView(check), ...(review ? { answer_review: answerStatus(review) } : {}) }
+        const item = itemRecord(row)
+        const results = await linkResults(ctx, { id: item.id, utm_content: item.utm_content, network: item.network as string | null, campaign: item.campaign as string | null, text: itemText(item) })
+        return { item_id: row.id, revision: Number(row.revision), ...checkView(check), ...(results ? { link_results: results } : {}), ...(review ? { answer_review: answerStatus(review) } : {}) }
       },
     },
     count: {

@@ -47,6 +47,10 @@ Every rule is a field with the URL it came from and the date it was read:
 
 A rule is sourced only with both its source page and the date you read it. A rule with either missing reads as unsourced, and the rule editor says which half is missing. In the editor, choose the rule's value first; its source and date save with it as you type.
 
+A venue with no posting rule on record holds a draft for a connected account until someone reads its rules and records who may post. That hold does not mean the venue keeps posting for its members.
+
+An agent reads a public rules page with `stump.venues.rules` `check_page` and gets its text, before or after a rule cites it. Reading a page records no rule: the agent sets each one with its source and read date.
+
 ## Discord servers
 
 Discord message links look like `https://discord.com/channels/<server id>/<channel id>/<message id>`. To record a hand-off's link at a Discord venue, Stump needs the server: record the venue by a `https://discord.com/channels/<server id>` address, or keep its invite link (`discord.gg/…`) as the address and set **Server** to the server id (the first number in any message link from it). A message link from another server is refused, naming the venue.
