@@ -2,9 +2,10 @@ import { refuse } from '../actions/refusals.ts'
 
 import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './image-limits.ts'
 
+// base64 takes more than an image may weigh, so that one over the limit is answered with its size and the limit.
 export const imageFile = {
   type: 'object', additionalProperties: false, required: ['name', 'type', 'base64'],
-  properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 2_600_000 } },
+  properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 8_000_000 } },
 }
 export const imageAlt = { type: 'string', maxLength: 2000 }
 

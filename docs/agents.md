@@ -400,7 +400,7 @@ const attached = await call('items.media', 'attach', {
 const check = await call('drafts.check', 'check', { action: 'run', item_id })
 ```
 
-The file lives on the agent's machine. Send plain base64 without a data URL prefix. A path or URL alone cannot supply the bytes. PNG, JPEG, GIF and WebP files may contain up to 1,900,000 decoded bytes each. The MCP request limit is 2,665,536 bytes including JSON. Compare `attached.media.sha256` with the approved file. `drafts.revise` `get` and the `ledger.search` entry of the published post return the same `sha256`. To correct the description, call `items.media` with `{ action: 'set_alt', media_id: attached.media.id, alt }` and a new key. A media change requires checking the new revision and obtaining any required approval again.
+The file lives on the agent's machine. Send plain base64 without a data URL prefix. A path or URL alone cannot supply the bytes. PNG, JPEG, GIF and WebP files may contain up to 1,900,000 decoded bytes each. The MCP request limit is 8,388,608 bytes including JSON. A call that waits for a person's approval carries at most 1,800,000 bytes of arguments, about 1,300,000 bytes of image. Compare `attached.media.sha256` with the approved file. `drafts.revise` `get` and the `ledger.search` entry of the published post return the same `sha256`. To correct the description, call `items.media` with `{ action: 'set_alt', media_id: attached.media.id, alt }` and a new key. A media change requires checking the new revision and obtaining any required approval again.
 
 When `check.passed` is true and the revision is still current, request publication.
 

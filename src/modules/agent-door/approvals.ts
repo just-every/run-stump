@@ -10,12 +10,13 @@ import { error, json, ToolRefusal } from './errors.ts'
 import { matchingRefs, preparedBy, businessRole } from './people.ts'
 import { queueResponse, queueWindow } from './queue.ts'
 import { executeApproval } from './approval-execution.ts'
+import { dropFinishedPayloads, payloadDropped } from './held-payload.ts'
 
 export interface SavedApproval {
   businessAuthority?: BusinessAuthority
   withdrawn?: string
   nativeCommitted?: number
-  decision_id: string; revision: number | null; tool: string; args: Record<string, unknown>; digest: string; key: string | null; claimKey?: string | null
+  decision_id: string; revision: number | null; tool: string; /** Gone once the call can no longer run (held-payload.ts). */ args?: Record<string, unknown>; digest: string; key: string | null; claimKey?: string | null
   classes: ClassAndFacts[]; principal: Principal; approvers: string[]; expires_at: string; door: ToolContext['door']; evidence: Evidence
   result: CallResult; expected_revision?: string | number; summary: ApprovalDisplaySummary; summary_sha256: string
   /** The writeOnly arguments, sealed for this decision, until the approval reaches a final state. */
@@ -47,9 +48,9 @@ export async function sealArguments(rt: Runtime, tool: ToolDefinition, args: Rec
 }
 /** The arguments a held call runs with: what the approval kept, with its sealed values opened. */
 export async function openArguments(rt: Runtime, saved: SavedApproval): Promise<Record<string, unknown>> {
-  if (saved.sealed === undefined) return saved.args
+  if (saved.sealed === undefined) return saved.args!
   if (!rt.options.sealing) throw new Error('sealing_unavailable')
-  const args = structuredClone(saved.args), secrets = await rt.options.sealing.open(`approval:${saved.decision_id}`, saved.sealed) as Array<[string[], unknown]>
+  const args = structuredClone(saved.args!), secrets = await rt.options.sealing.open(`approval:${saved.decision_id}`, saved.sealed) as Array<[string[], unknown]>
   for (const [path, value] of secrets) {
     let node: Node = args
     for (const key of path.slice(0, -1)) { if (!isNode(node[key])) node[key] = {}; node = node[key] as Node }
@@ -57,13 +58,12 @@ export async function openArguments(rt: Runtime, saved: SavedApproval): Promise<
   }
   return args
 }
-/** SQL that drops a decided approval's sealed arguments: nothing runs with them again. */
-export const DROP_SEALED = "saved=json_remove(saved,'$.sealed')"
 export async function openApproval(rt: Runtime, saved: SavedApproval, seq: number | null): Promise<CallResult> {
   const binding = saved.businessAuthority
   if (binding) saved.expires_at = new Date(Math.min(Date.parse(saved.expires_at), binding.exp * 1000)).toISOString()
   const erased = await rt.options.db.prepare("SELECT json_extract(row,'$.tombstone') AS tombstone FROM agent_door_audit WHERE id=?").bind(saved.decision_id).first<{ tombstone: string | null }>()
   if (erased?.tombstone) return erasedResult(JSON.parse(erased.tombstone))
+  await dropFinishedPayloads(rt)
   const id = crypto.randomUUID(), requestState = crypto.randomUUID()
   const approval = { id, url: `${rt.options.origin}/agents/approvals/${id}`, expires_at: saved.expires_at }
   saved.result = { ...saved.result, outcome: 'pending', approval, requestState }
@@ -95,7 +95,10 @@ export async function approvalReplay(rt: Runtime, result: CallResult): Promise<C
   }
   if (row.state === 'pending' && unbound(saved)) return { ...result, outcome: 'refused', code: 'approval_unbound' }
   if (row.state === 'rejected') return { ...result, outcome: 'refused', code: 'approval_rejected' }
-  if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) return { ...result, outcome: 'refused', code: 'approval_expired' }
+  if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at)) {
+    await dropFinishedPayloads(rt)
+    return { ...result, outcome: 'refused', code: 'approval_expired' }
+  }
   return result
 }
 export function approvalView(rt: Runtime, row: ApprovalRecord) {
@@ -127,8 +130,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   try { body = await request.json() } catch { return error('invalid_arguments') }
   if (body.summary_sha256 !== saved.summary_sha256) return error('approval_summary_mismatch', 409)
   if (body.revision !== saved.revision) return error('revision_conflict', 409, { current_revision: saved.revision })
-  if (row.state === 'expired' || rt.now() >= Date.parse(saved.expires_at) && row.state === 'pending') {
-    await rt.options.db.prepare(`UPDATE agent_door_approvals SET state='expired',${DROP_SEALED} WHERE id=? AND state='pending'`).bind(id).run()
+  if (row.state === 'expired' || row.state === 'pending' && (rt.now() >= Date.parse(saved.expires_at) || !saved.args)) {
+    await rt.options.db.prepare("UPDATE agent_door_approvals SET state='expired' WHERE id=? AND state='pending'").bind(id).run()
+    await dropFinishedPayloads(rt)
     return error('approval_expired', 409)
   }
   const approvals: ApprovalMark[] = JSON.parse(row.approvals)
@@ -146,9 +150,9 @@ export async function approvalDoor(rt: Runtime, request: Request, person: Person
   if (action === 'approve') approvals.push(...unsatisfied.map(ref => ({ ref, person: person.id, name: person.name, at: new Date(rt.now()).toISOString() })))
   const complete = action === 'approve' && saved.approvers.every(ref => approvals.some(mark => mark.ref === ref))
   const nextState = action === 'reject' ? 'rejected' : complete ? 'executing' : 'pending'
-  const stored = await retire(rt.options.db, approvals)
-  const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},version=version+1${nextState === 'rejected' ? `,${DROP_SEALED}` : ''} WHERE id=? AND version=? AND state=?`)
-    .bind(nextState, stored.value, id, row.version, 'pending').run()
+  const stored = await retire(rt.options.db, approvals), dropped = nextState === 'rejected' ? await payloadDropped(rt.options.db, saved.summary) : { sql: 'saved', value: null }
+  const changed = await rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,approvals=${stored.sql},saved=${dropped.sql},version=version+1 WHERE id=? AND version=? AND state=?`)
+    .bind(nextState, stored.value, ...(dropped.value === null ? [] : [dropped.value]), id, row.version, 'pending').run()
   if (!changed.meta.changes) return error('approval_conflict', 409)
   const final = complete ? await executeApproval(rt, id, saved, approvals) : { state: nextState, code: undefined }
   await appendEvents(rt, [{ type: 'approval.decided', uri: `${rt.options.origin}/agents/approvals/${id}`, actor: { kind: 'person', person: { id: person.id, name: person.name } }, data: { decision_id: saved.decision_id, classes: saved.classes, decision: 'approval', state: final.state, ...(final.code ? { code: final.code } : {}) } }], saved.decision_id)

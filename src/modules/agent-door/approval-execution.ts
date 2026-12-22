@@ -1,7 +1,8 @@
 import { checkApproval, type ApprovalExecution } from './saved-authority.ts'
+import { payloadDropped, withoutPayload } from './held-payload.ts'
 import { retire } from './retired-refs.ts'
 import { captureFence, REPLAY_WINDOW_MS } from './erasure.ts'
-import { DROP_SEALED, openArguments, type SavedApproval, type ApprovalMark } from './approvals.ts'
+import { openArguments, type SavedApproval, type ApprovalMark } from './approvals.ts'
 import type { Runtime } from './types.ts'
 import { audit, newAudit, recordDecision, outcomeRow, usage, usageToday } from './audit.ts'
 import { classify, context, livePrincipal, runTool, sameFacts, digest, selfEscalation, summary, revoked, type Effect } from './execution.ts'
@@ -25,7 +26,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   row.decision_id = saved.decision_id
   row.operation_id = saved.principal.operationId ?? saved.decision_id
   row.idempotency_key = saved.key
-  if (saved.tool === 'resources/read') row.resource = String(saved.args.uri)
+  if (saved.tool === 'resources/read') row.resource = String(saved.args!.uri)
   else row.resource = saved.summary.nativeTarget ?? null
   let result = { ...saved.result }, locked = false, effects: Effect[] = [], evidence = saved.evidence
   let execution: ApprovalExecution | undefined
@@ -149,16 +150,16 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   if (result.outcome === 'done') result.receipt = { id: crypto.randomUUID(), decision_id: saved.decision_id, approval_id: id, prepared_by: preparedBy(saved.principal), approved_by: by }
   result.execution_id = row.id
   const state = result.outcome === 'done' ? 'executed' : uncertain ? 'uncertain' : 'refused'
-  const stored = await retire(rt.options.db, result)
+  const stored = await retire(rt.options.db, result), dropped = await payloadDropped(rt.options.db, saved.summary)
   // Keep the recorded outcome durable before attempting the final audit write.
   await rt.options.db.batch([
-    rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql},${DROP_SEALED} WHERE id=? AND state='executing' AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, id),
+    rt.options.db.prepare(`UPDATE agent_door_approvals SET state=?,result=${stored.sql},saved=${dropped.sql} WHERE id=? AND state='executing' AND json_extract(saved,'$.tombstone') IS NULL`).bind(state, stored.value, dropped.value, id),
     ...(saved.key === null ? [] : [rt.options.db.prepare(`UPDATE agent_door_calls SET state=?,outcome=${stored.sql},expires_at=coalesce(expires_at,?) WHERE agent=? AND key=? AND decision_id=?`)
       .bind(uncertain ? 'uncertain' : result.outcome, stored.value, rt.now() + REPLAY_WINDOW_MS, saved.principal.agent.id, saved.claimKey ?? saved.key, saved.decision_id)]),
   ])
   if (row.outcome === 'running') row.outcome = result.outcome
   outcomeRow(row, result); row.approval = { id, by }
-  if (evidence.fixedRead && result.outcome === 'done') evidence.readResult = await readResult(saved, approvals, result, row, evidence)
+  if (evidence.fixedRead && result.outcome === 'done') evidence.readResult = await readResult(withoutPayload(saved), approvals, result, row, evidence)
   await audit(rt, row, evidence)
   await appendEvents(rt, effects.map(effect => ({ ...effect, actor: { kind: 'agent', ...preparedBy(saved.principal) } })), row.id)
   return { state, code: result.code }

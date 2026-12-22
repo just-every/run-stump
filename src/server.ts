@@ -97,8 +97,8 @@ const worker: ExportedHandler<Bindings> = {
       const agent = await handleAgentDoor(env, bounded)
       if (agent) {
         const mcp = path === '/mcp'
-        // Let a just-over-limit upload finish within a bounded discard so its 413 reaches the client.
-        const discardLimit = mcp && agent.status === 413 ? MCP_BODY_BYTES + 64 * 1024 : undefined
+        // Let an over-limit upload finish within a bounded discard, so the 413 that names its size and the limit reaches the client.
+        const discardLimit = mcp && agent.status === 413 ? 4 * MCP_BODY_BYTES : undefined
         return rejectedResponse(bounded, mcp ? await withProtocolHint(agent) : agent, discardLimit)
       }
     }

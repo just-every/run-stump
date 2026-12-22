@@ -13,6 +13,7 @@ import { ignoredArguments, invalidArguments, undeclaredArguments } from './argum
 import { ToolRefusal } from './errors.ts'
 import { businessHold, checkApproval } from './saved-authority.ts'
 import { openApproval, approvalReplay, sealArguments, type SavedApproval } from './approvals.ts'
+import { argumentBytes, HELD_ARGUMENT_BYTES } from './held-payload.ts'
 import { openReview } from './reviews.ts'
 import { appendEvents } from './events.ts'
 import { acquireDecision, releaseDecision, startExecution, startPending } from './counting.ts'
@@ -166,6 +167,7 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
       if (cause instanceof ToolRefusal && cause.code !== 'invalid_arguments') throw cause
     }
     const cached = previous?.outcome ? await approvalReplay(rt, JSON.parse(previous.outcome)) : undefined
+    if (cached?.code === 'subject_erased') { row.replay_of = previous!.decision_id; return refuse('subject_erased') }
     // A successful read replay performs a new native read. The polling
     // credential cannot supply authority missing from the original hold.
     const reread = approvedRead && cached?.outcome === 'done'
@@ -309,6 +311,8 @@ export async function callTool(rt: Runtime, name: string, input: unknown, princi
     if (principal.consent && (await policyState(rt)).revoked.consents.includes(principal.consent)) return refuse('consent_revoked')
     if (decision.result === 'approval') {
       if (rt.admission?.businessAuthority && rt.admission.seq !== state.seq) return refuse('approval_evidence_changed')
+      const carried = argumentBytes(args)
+      if (carried > HELD_ARGUMENT_BYTES) return refuse('held_call_too_large', { max_bytes: HELD_ARGUMENT_BYTES, sent_bytes: carried })
       // A secret the call carries waits sealed, never in clear, until the approval is decided.
       const held = await sealArguments(rt, tool, args, row.id)
       if (tool.fixedRead) evidence.fixedRead = await fixedRead(tool, args, ctx, target)

@@ -105,8 +105,7 @@ export async function residueStatements(db: D1Database, trace: Trace, erasureId:
     agent += 1
     statements.push({ sql: 'UPDATE agent_door_calls SET outcome=? WHERE agent=? AND key=?', params: [JSON.stringify(outcome.value), row.agent, row.key] })
   }
-  for (const row of await candidates(db, 'agent_door_approvals', ['id'], ['saved', 'result'], trace.needles)) {
-    // An approval waiting for a decision that names the person no longer matches what was asked, so it cannot run.
+  for (const row of await candidates(db, 'agent_door_approvals', ['id', 'state'], ['saved', 'result'], trace.needles)) {
     const record = whole(row, ['saved', 'result'])
     const saved = parts(row.saved, ['args', 'summary'], record)
     const inner = saved.value.result && typeof saved.value.result === 'object' ? parts(JSON.stringify(saved.value.result), RESULT, record) : null
@@ -114,6 +113,13 @@ export async function residueStatements(db: D1Database, trace: Trace, erasureId:
     const result = row.result === null ? null : parts(row.result, RESULT, record)
     if (!saved.changed && !inner?.changed && !result?.changed) continue
     agent += 1
+    // A call still waiting for a decision that names the person closes and never runs, as heldCallErasure closes one that carries their id or address.
+    if (row.state === 'pending') {
+      statements.push({ sql: `UPDATE agent_door_approvals SET state='refused',version=version+1,result=?,
+        saved=json_set(json_remove(saved,'$.args','$.sealed','$.digest'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256','') WHERE id=? AND state='pending'`,
+      params: [JSON.stringify({ outcome: 'refused', decision: null, code: 'subject_erased' }), row.id] })
+      continue
+    }
     statements.push({ sql: 'UPDATE agent_door_approvals SET saved=?,result=? WHERE id=?', params: [JSON.stringify(saved.value), result === null ? null : JSON.stringify(result.value), row.id] })
   }
   for (const row of await candidates(db, 'agent_door_reviews', ['id'], ['saved'], trace.needles)) {

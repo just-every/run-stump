@@ -480,7 +480,24 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   const opening = new URL((await sharePitch(1)).url).pathname
   assert.match(await (await app.request('outside', opening)).text(), /Hi Jordan/)
   await act('stump.drafts.revise', { action: 'save', item_id: pitch.id, parts: ['Hi jordan reed,', 'Recurring bookings shipped today.'] })
+  // Calls an agent left waiting for the owner: one with the journalist's name, one with only their address, one about somebody else.
+  const personal = [...rules, { id: 'routes', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'P1D' }]
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: personal } }, 'PUT')).status, 200)
+  const hold = (name, value) => app.mcp(agent.token, 'stump.press.contacts', { action: 'create', kind: 'journalist', name, idempotency_key: 'hold-' + value.length, contact_route: { kind: 'email', value, source_url: 'https://example.com/staff', read_at: '2026-10-30' } })
+  const holds = [['Jordan Reed', 'other@example.com'], ['News desk', 'synthetic-stump-reporter@example.com'], ['Robin Vale', 'robin.vale@example.com']], waiting = []
+  for (const [name, value] of holds) waiting.push((await hold(name, value)).result._meta['com.runeditrun/approval'].id)
+  const heldRow = async id => { const row = await app.db.prepare('SELECT state,saved FROM agent_door_approvals WHERE id=?').bind(id).first(); return { state: row.state, saved: JSON.parse(row.saved) } }
   const journalist = await act('stump.data.erase', { action: 'erase', subject: { kind: 'journalist', contact_id: contact.id } })
+  for (const index of [0, 1]) {
+    const { state, saved } = await heldRow(waiting[index])
+    assert.deepEqual([state, saved.args, saved.summary], ['refused', undefined, { withheld: ['erased'] }])
+    assert.equal((await hold(...holds[index])).error?.code, 'subject_erased', 'a waiting call that named them never runs')
+  }
+  assert.deepEqual([(await heldRow(waiting[2])).state, (await heldRow(waiting[2])).saved.args.name], ['pending', 'Robin Vale'])
+  // Nobody decides the third: the scheduled clean-up lets go of what it carried.
+  await app.scheduled(Date.now() + 2 * 86_400_000)
+  const lapsed = await heldRow(waiting[2])
+  assert.deepEqual([lapsed.state, lapsed.saved.args, /robin/i.test(JSON.stringify(lapsed.saved))], ['expired', undefined, false])
   assert.equal(journalist.removed.press_contacts, 1)
   assert.equal((await app.action('owner', 'stump.press.contacts', { action: 'get', contact_id: contact.id })).body.code, 'not_found')
   const anonymised = await act('stump.drafts.revise', { action: 'get', item_id: pitch.id })

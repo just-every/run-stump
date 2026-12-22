@@ -18,7 +18,7 @@ const file = {
   description: 'The export with its name, as text, or as gzip when it is long. One of the two.',
   properties: {
     name: { type: 'string' as const, minLength: 1, maxLength: 200 },
-    text: { type: 'string' as const, minLength: 1, maxLength: MAX_ARGUMENT, description: 'The file as it is, UTF-8.' },
+    text: { type: 'string' as const, minLength: 1, maxLength: MAX_ARGUMENT, description: 'The file as it is, UTF-8. Up to 2,500,000 characters; send a longer one as gzip.' },
     gzip: { type: 'string' as const, minLength: 1, maxLength: MAX_ARGUMENT, description: 'The file compressed with gzip, in base64. Up to 8 MiB once unpacked.' },
   },
 }

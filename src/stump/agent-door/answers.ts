@@ -121,6 +121,8 @@ export const stumpAnswers = {
   claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
     next: 'Use a current claim (stump.brand.manage, action claim_list) or leave the claim out.' }),
   voice_archived: f => ({ message: `Voice ${text(f.voice_id)} is archived.`, next: 'Use an active voice (stump.brand.manage, action voice_list).' }),
+  held_call_too_large: f => ({ message: `A person must approve this call, and a waiting call can carry at most ${text(f.max_bytes)} bytes of arguments. These are ${text(f.sent_bytes)} bytes. Nothing ran and nobody was asked.`,
+    next: 'Send an image as a smaller copy. Send an export as gzip in base64 (stump.data.import, file.gzip), or with less history. Split any other table by rows and repeat its heading line in every part.' }),
   media_too_large: f => ({ message: `The image is ${text(f.size)} bytes, over Stump's ${text(f.limit)} byte limit.`, next: 'Resize it below the limit and attach it again.' }),
   alt_text_missing: f => ({ message: `Image ${text(f.media_id)} on item ${text(f.item_id)} has no alt text, so the post is not sent.`,
     next: 'Set the alt text with stump.items.media (action set_alt), then resend.' }),

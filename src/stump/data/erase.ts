@@ -14,6 +14,7 @@ import { xPrices } from '../accounts/apps.ts'
 import { readAccount } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
+import { heldCallErasure } from '../../modules/agent-door/index.ts'
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 import { HOOTSUITE_NETWORKS, matchesHistoryRecord } from '../imports/hootsuite-identities.ts'
 import { eraseHootsuiteCustody, hootsuiteErasureScope, type HootsuiteScope } from '../imports/hootsuite-erasure.ts'
@@ -149,7 +150,8 @@ export interface SentOffer { offer_id: string; seed: string; sent_at: string | n
 export interface Scope {
   subject: Subject
   hootsuite?: HootsuiteScope
-  contact: { id: string; name: string } | null
+  /** The journalist, with the email address or phone number Stump holds for them. */
+  contact: { id: string; name: string; addresses: string[] } | null
   pitches: string[]
   venues: string[]
   findings: string[]
@@ -174,9 +176,10 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
     .all<Named & { text: string | null; url: string | null; reply_to: string | null; recipient: string | null }>()).results
   let names: (entry: typeof entries[number]) => boolean
   if (subject.kind === 'journalist') {
-    const contact = await db.prepare('SELECT id,name FROM stump_press_contacts WHERE id=?').bind(subject.contact_id).first<{ id: string; name: string }>()
+    const contact = await db.prepare("SELECT id,name,json_extract(contact_route,'$.kind') AS kind,json_extract(contact_route,'$.value') AS address FROM stump_press_contacts WHERE id=?")
+      .bind(subject.contact_id).first<{ id: string; name: string; kind: string | null; address: string | null }>()
     if (!contact) refuse('not_found', { contact_id: subject.contact_id })
-    scope.contact = contact
+    scope.contact = { id: contact.id, name: contact.name, addresses: contact.address !== null && (contact.kind === 'email' || contact.kind === 'phone') ? [contact.address] : [] }
     scope.venues = (await db.prepare("SELECT id FROM stump_venues WHERE kind='journalist' AND lower(trim(name))=lower(trim(?)) ORDER BY id").bind(contact.name).all<{ id: string }>()).results.map(row => row.id)
     // Pitches to the contact, everything aimed at their venue, and imported entries that name them.
     const marks = scope.venues.map(() => '?').join(',')
@@ -282,6 +285,14 @@ function traceOf(scope: Scope): Trace {
     needles: [...new Set([...ids, ...forms, ...(refs?.size ? ['"fields"'] : [])].map(text => text.toLowerCase()))] }
 }
 
+/** The agent door's own statements that take a person's ids and addresses out of held calls and saved answers, for the erasure's batch. */
+function heldCalls(values: string[], now: number): D1Sql[] {
+  const known = values.filter(value => value.trim().length >= 5)
+  if (!known.length) return []
+  const statements = { prepare: (text: string) => ({ bind: (...params: unknown[]) => sql(text, ...params) }) }
+  return heldCallErasure(statements as unknown as D1Database, known, now) as unknown as D1Sql[]
+}
+
 export async function erase(ctx: ActionContext, scope: Scope) {
   const db = ctx.db, id = crypto.randomUUID()
   const deletion_requests: DeletionRequest[] = []
@@ -336,7 +347,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   if (scope.subject.kind === 'engager') for (const source of ENGAGER_DATA) statements.push(...source.remove(scope.subject.handles))
   const trace = traceOf(scope)
   const residue = await residueStatements(db, trace, id)
-  statements.push(...residue.statements)
+  statements.push(...residue.statements, ...heldCalls([...trace.ids, ...scope.contact?.addresses ?? []], now))
   const attribution = (post: SproutPost, value: string) => scope.contact
     ? !!trace.words?.test(value)
     : !!handleWords(on(scope.subject.handles, post.network))?.test(value)
