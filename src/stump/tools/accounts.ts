@@ -59,13 +59,13 @@ function withNextStep<T extends object>(ctx: ActionContext, started: T) {
 
 export const accountTools: StumpTool[] = [{
   name: 'stump.accounts.connect', title: 'Connect network accounts',
-  description: 'Connect a person\'s own or the company\'s Bluesky, Mastodon, X or LinkedIn account through the network\'s consent screen, list accounts, record X\'s Automated label, and disconnect or reconnect an account. Tokens never leave Stump.',
+  description: 'Connect a person\'s own or the company\'s Bluesky, Mastodon, X, LinkedIn, Facebook Page or Instagram professional account through the network\'s consent screen, list accounts, record X\'s Automated label, and disconnect or reconnect an account. Tokens never leave Stump.',
   scope: 'stump:accounts', classes: ['security', 'gated', 'accounts', 'standard'], clauses: ['STUMP-PUBLISH-001', 'STUMP-CONNECT-001'],
   actions: {
     start: {
       roles: CONNECTORS,
       properties: { network, owner: { enum: ['me', 'company'] }, instance: { type: 'string', minLength: 1, maxLength: 300 }, service: { type: 'string', minLength: 1, maxLength: 300 },
-        handle: { type: 'string', minLength: 1, maxLength: 300 } },
+        handle: { type: 'string', minLength: 1, maxLength: 300, description: 'Bluesky: the account to connect. Facebook or Instagram: the Page or account to take when the sign-in opens several, by name, username or ID.' } },
       required: ['network', 'owner'],
       // A person's accounts are connected only by that person, once they have signed in: naming anyone else is D-1 (STUMP-TRUTH-001.5).
       async refuses(args, ctx) {
@@ -81,7 +81,8 @@ export const accountTools: StumpTool[] = [{
     },
     complete: {
       roles: CONNECTORS,
-      properties: { state: secret, connection_id: id, code: secret, iss: { type: 'string', minLength: 1, maxLength: 300 }, error: { type: 'string', minLength: 1, maxLength: 200 }, app_password: secret },
+      properties: { state: secret, connection_id: id, code: secret, iss: { type: 'string', minLength: 1, maxLength: 300 }, error: { type: 'string', minLength: 1, maxLength: 200 }, app_password: secret,
+        page_id: { ...id, description: 'Facebook or Instagram: the one of the listed pages to connect, with the connection_id that listed them.' } },
       // An app password is the account's own person's to type; an agent never carries one (D-1), and is refused before any policy decision.
       async refuses(args, ctx) { if (args.app_password !== undefined && ctx.agent) refuse('person_only', { field: 'app_password' }) },
       async classify(args, ctx) { const provider = await connectionNetwork(ctx, args); return [security('network_connection'), accounts(provider)] },

@@ -14,6 +14,15 @@ Stump defaults to letting a hand-off expire. Your installation can set a differe
 
 An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing a hand-off is a step a person completes, so it follows your company's policy for that kind of action, and an approver sees "Hand <person> a post on <venue>", the product it is for, and whether the brief carries talking points, an AI draft or a draft written by the preparer.
 
+## Facebook, Instagram and Google
+
+While no connected account reaches the company's Facebook Page or Instagram account, a post for it is a hand-off. An update for a Google Business Profile always is, because Google grants that access company by company.
+
+1. Record the place under **Venues** with its own address, such as `https://www.facebook.com/yourcompany`, `https://www.instagram.com/yourcompany/` or the profile's Google Maps link. Record who may post there and add the person who manages it as a member. Without that the brief shows its join steps first.
+2. Write the draft for that venue and attach its picture. The check says what the network would refuse, with the limit and what to change.
+3. Hand it off. A draft the network would refuse is not handed off, and the answer says why. The brief carries the text, the picture, the tagged link and the place.
+4. The person posts it and records the link they get from **Share**. The post then counts as posted, confirmed by that person. Its likes and comments stay unknown.
+
 ## What a brief holds
 
 - The exact thread or channel, and why it fits.
@@ -39,7 +48,7 @@ Each person works their own queue, ordered by due date. A poster sees only their
 
 ## Record the link
 
-Paste the link to the post. Stump checks that it belongs to the venue (for a Discord server, that the message link's server is the venue's server; see [Venues](/docs/venues)), and where the network offers an official way to confirm the post and its author, uses it. Reddit, LinkedIn and members-only links are recorded as confirmed by the person, and Stump makes no request to their pages.
+Paste the link to the post. Stump checks that it belongs to the venue (for a Discord server, that the message link's server is the venue's server; see [Venues](/docs/venues)), and where the network offers an official way to confirm the post and its author, uses it. Reddit, LinkedIn, Facebook, Instagram, Google and members-only links are recorded as confirmed by the person, and Stump makes no request to their pages.
 
 A confirmed link marks the hand-off posted and writes the [ledger](/docs/ledger) entry with the posted text. A link to another venue or another author is refused, with the reason.
 

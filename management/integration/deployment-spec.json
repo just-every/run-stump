@@ -570,6 +570,12 @@
       "name": "0772_stump_answer_reviewer.sql",
       "sha256": "62cf0ff37962a64556ff4b2c4cb478ac5d1395810f3ad44eba9d8f99e012b5d1",
       "sql": "-- Existing reviews were made by signed-in people. reviewer_id remains the\n-- native person responsible for a delegated decision.\nALTER TABLE stump_answer_reviews ADD COLUMN agent_id TEXT;\nALTER TABLE stump_answer_reviews ADD COLUMN agent_name TEXT;\nALTER TABLE stump_answer_reviews ADD COLUMN consent_id TEXT;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0775_stump_meta.sql",
+      "sha256": "e413388c0f2c11f34302c0618d3dd9becaf4ca73a38035470d903de9d8017008",
+      "sql": "-- The company's own Meta app, which connects both Facebook Pages and Instagram\n-- professional accounts. One app, one row; both keys are sealed together and\n-- client_id holds the App ID masked for display.\nCREATE TABLE stump_meta_app (\n  id INTEGER PRIMARY KEY CHECK(id=1),\n  client_id TEXT NOT NULL,\n  client_secret TEXT NOT NULL,\n  updated_by TEXT NOT NULL,\n  updated_at INTEGER NOT NULL,\n  revision INTEGER NOT NULL DEFAULT 1\n);\n\n-- Which connected accounts each person's Meta consent opened, so removing the\n-- app or asking Meta for deletion finds them. Only a digest of Meta's app-scoped\n-- user id is kept.\nCREATE TABLE stump_meta_grants (\n  account_id TEXT PRIMARY KEY,\n  user_hash TEXT NOT NULL,\n  granted_at INTEGER NOT NULL\n);\nCREATE INDEX stump_meta_grants_user ON stump_meta_grants(user_hash);\n\n-- The Instagram container an item's post is published from. A container\n-- publishes at most once, so the same one is asked again after a lost answer.\nCREATE TABLE stump_meta_containers (\n  item_id TEXT NOT NULL,\n  account_id TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  container_id TEXT NOT NULL,\n  created_at INTEGER NOT NULL,\n  PRIMARY KEY(item_id,account_id)\n);\n\n-- Each deletion or removal Meta asked for, by the code its status page answers.\nCREATE TABLE stump_meta_requests (\n  code TEXT PRIMARY KEY,\n  kind TEXT NOT NULL CHECK(kind IN ('data_deletion','deauthorize')),\n  request_hash TEXT NOT NULL UNIQUE,\n  accounts INTEGER NOT NULL CHECK(accounts>=0),\n  at INTEGER NOT NULL\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

@@ -12,7 +12,7 @@ import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { authResponse, businessSettings, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
-import { AGENT_PATHS, MCP_BODY_BYTES, agentsPageRedirect, handleAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
+import { AGENT_PATHS, MCP_DISCARD_BYTES, agentsPageRedirect, handleAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
 import { consentCallback } from './stump/accounts/callback.ts'
 import { appDocumentGate } from './stump/http/app-gate.ts'
 import { importDoorResponse } from './stump/imports/door.ts'
@@ -25,7 +25,10 @@ import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueRulePages } from './stump/venues/review.ts'
 import { pollDueChangelogs } from './stump/changelogs/feeds.ts'
+import { dropLapsedChoices } from './stump/accounts/meta.ts'
+import { isMetaRequest, metaRequestResponse } from './stump/accounts/meta-requests.ts'
 import { expireLapsedAccounts } from './stump/accounts/store.ts'
+import { PICTURE_PATH, pictureResponse } from './stump/publish/post-pictures.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
 import { snapshotDuePosts } from './stump/ledger/performance.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
@@ -62,6 +65,7 @@ const worker: ExportedHandler<Bindings> = {
     const bindings = runtimeBindings(env), now = controller.scheduledTime
     try {
       await expireLapsedAccounts(bindings, now)
+      await dropLapsedChoices(bindings.DB, now)
       await publishDue(bindings, now)
     }
     finally {
@@ -86,6 +90,9 @@ const worker: ExportedHandler<Bindings> = {
     const url = new URL(request.url), path = url.pathname
     if (path === '/review' || path.startsWith(REVIEW_PATH)) return rejectedResponse(request, await reviewPage(request, runtimeBindings(env), url))
     if (path === '/s' || path.startsWith('/s/')) return rejectedResponse(request, await shortLinkResponse(request, path, env.DB))
+    // Meta's own signed requests, and the pictures Instagram fetches for a post being made: both carry their proof in the request.
+    if (isMetaRequest(path)) return rejectedResponse(request, await metaRequestResponse(request, env, url))
+    if (path.startsWith(PICTURE_PATH)) return rejectedResponse(request, await pictureResponse(request, path, runtimeBindings(env)))
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
     // The one MCP door and the Agents pages, before app sign-in redirects (Base modules/agent-door/ADOPTING.md).
@@ -97,8 +104,8 @@ const worker: ExportedHandler<Bindings> = {
       const agent = await handleAgentDoor(env, bounded)
       if (agent) {
         const mcp = path === '/mcp'
-        // Let a just-over-limit upload finish within a bounded discard so its 413 reaches the client.
-        const discardLimit = mcp && agent.status === 413 ? MCP_BODY_BYTES + 64 * 1024 : undefined
+        // Let an over-limit upload finish within a bounded discard so its 413 reaches the client.
+        const discardLimit = mcp && agent.status === 413 ? MCP_DISCARD_BYTES : undefined
         return rejectedResponse(bounded, mcp ? await withProtocolHint(agent) : agent, discardLimit)
       }
     }

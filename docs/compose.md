@@ -5,7 +5,7 @@ Variants open for connected accounts ([Accounts](/docs/accounts)). A network wit
 ## One post, every network
 
 1. Write the master post.
-2. Pick the accounts: Bluesky, X, LinkedIn and Mastodon accounts the company or you own.
+2. Pick the accounts: Bluesky, X, LinkedIn, Mastodon, Facebook Page and Instagram accounts the company or you own.
 3. Choose the product it is for (with one product, that one), and, where you keep venues on that network, the venue each account's variant goes to, such as your Mastodon instance. The venue's rules then apply to the variant, and the ledger files the post under that venue and product. A venue whose rules let only members post is shown but cannot be picked. Once the variants are open, the product and each variant's venue stay above them, so you can change either before scheduling: the variant's checks run again for its new venue and product.
 4. Edit any variant on its own. Changing the master updates the variants nobody has edited, and marks the edited ones.
 5. Schedule them all with one press, each at its account's time, or add them to each account's queue. The page then shows the exact text each account sends, its links with their [tags](/docs/links), and once posted, the text the network read back.
@@ -20,6 +20,8 @@ A variant that fails a check holds alone, naming the check, and the rest go ahea
 | X | Weighted characters | 280, or the account's longer limit |
 | LinkedIn | Characters | 3,000 |
 | Mastodon | Characters | The instance's own limit |
+| Facebook Page | Characters | 63,206 |
+| Instagram | Characters | 2,200, with at least one JPEG picture |
 
 A long post splits into a thread at sentence boundaries. The full table of limits and prices is in [Networks](/docs/networks).
 

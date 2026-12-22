@@ -85,7 +85,7 @@ export function BufferImport() {
     </form> : <div className="st-spaced">
       <p className="st-name">{nothing ? 'Nothing new in this file. It matches what Stump already holds.'
         : `${plural(plan.summary.channels ?? 0, 'channel')} · ${plural(plan.summary.sent ?? 0, 'sent post')} · ${plural(plan.summary.queued ?? 0, 'queued post')}${plan.summary.drafts ? ` · ${plural(plan.summary.drafts, 'draft')}` : ''}`}</p>
-      {plan.summary.history_only ? <p className="st-meta">{plural(plan.summary.history_only, 'sent post')} from accounts Stump does not publish to come as history only.</p> : null}
+      {plan.summary.history_only ? <p className="st-meta">{plural(plan.summary.history_only, 'sent post')} from accounts the import does not set up come as history only.</p> : null}
       {!nothing ? <p className="st-meta">Channels arrive as accounts that wait for their owners to connect. Queued posts arrive paused until you confirm Buffer's queue is cleared.</p> : null}
       {!nothing && plan.summary.warnings?.length ? <><h3>Worth knowing</h3><ul className="st-list">{plan.summary.warnings.map(note => <li className="st-row" key={note}>
         <span className="st-row-main" style={{ overflowWrap: 'anywhere' }}><span className="st-meta">{note}</span></span></li>)}</ul></> : null}

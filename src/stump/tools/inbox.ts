@@ -11,7 +11,7 @@ import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/impor
 import { EDITORS, OWNER, READERS } from '../people/roles.ts'
 
 // stump.inbox.read and stump.inbox.reply: X mentions at the company's read price,
-// replies to a published Bluesky post, and answers to the people who engaged first
+// replies to a published Bluesky post, comments on a Facebook or Instagram one, and answers to the people who engaged first
 // (STUMP-INBOX-001, STUMP-INBOX-002). There is no like,
 // repost, quote, follow or direct message here: asking for one by name answers
 // act_refused with its rule (D-4).
@@ -37,12 +37,12 @@ const NO_MESSAGES = { dm: NO_DM, direct_message: NO_DM, send_dm: NO_DM, message:
 
 export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.read', title: 'Read the inbox',
-  description: 'Read replies to a published Bluesky post by ledger entry ID, or read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
+  description: 'Read replies to a published Bluesky post, or comments on a published Facebook or Instagram post, by ledger entry ID, or read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
   scope: 'stump:inbox', classes: ['standard', 'money', 'sensitive'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003', 'STUMP-SURFACE-015'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     poll: {
       roles: EDITORS,
-      properties: { account_id: id, entry_id: { ...id, description: 'Published Bluesky ledger entry to read replies to.' } }, required: ['account_id'],
+      properties: { account_id: id, entry_id: { ...id, description: 'Published Bluesky, Facebook or Instagram ledger entry to read replies or comments on. X reads the account\'s mentions and takes none.' } }, required: ['account_id'],
       // Policy weighs the most one read can cost before it runs; the answer carries what it did cost.
       async classify(args, ctx) {
         const row = await account(ctx, args)
@@ -95,7 +95,7 @@ export const inboxTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.inbox.reply', title: 'Answer someone who engaged first',
-  description: 'Reply from the account to a post in its inbox, only where the author engaged with the account first and only once per interaction. Give the text for a Bluesky reply. On X you may also ask for a draft in the person\'s voice through the company\'s AI provider; every reply passes the claim, disclosure and near-duplicate checks, posts through the network and lands on the ledger. An AI-drafted reply on X waits for X\'s approval step.',
+  description: 'Reply from the account to a post in its inbox, only where the author engaged with the account first and only once per interaction. Give the text for a Bluesky, Facebook or Instagram reply. On X you may also ask for a draft in the person\'s voice through the company\'s AI provider; every reply passes the claim, disclosure and near-duplicate checks, posts through the network and lands on the ledger. An AI-drafted reply on X waits for X\'s approval step.',
   scope: 'stump:inbox', classes: ['external', 'money', 'gated'], clauses: ['STUMP-INBOX-002', 'STUMP-SURFACE-003', 'STUMP-SURFACE-005', 'STUMP-TRUTH-003', 'STUMP-TRUTH-004'], refused: NO_MESSAGES,
   actions: {
     reply: {

@@ -13,8 +13,8 @@ import { canonicalUrl, findingKey, type Finding } from '../lib/discovery/index.t
 
 /** The sources findings come from, each a key an engager's handle is named by. */
 export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon', 'discourse'] as const
-/** Where an erased author is kept out: the finding sources, and X, whose inbox reads a thread's earlier posts. */
-export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x', 'brand24'] as const
+/** Where an erased author is kept out: the finding sources, X, whose inbox reads a thread's earlier posts, and Facebook and Instagram, whose inbox reads comments again. */
+export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x', 'brand24', 'facebook', 'instagram'] as const
 const CHUNK = 80
 const PREFIX = 'stump-erasure\u0000'
 

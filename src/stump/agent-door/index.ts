@@ -73,6 +73,8 @@ const INSTRUCTIONS = `the company's earned channels: its posts, the places worth
 
 // Leave space for the JSON-RPC envelope, filename and alt text around an inline image.
 export const MCP_BODY_BYTES = imageFile.properties.base64.maxLength + 64 * 1024
+/** How much of an oversized call is read to its end and dropped, so its answer arrives: a phone's photo at full size, which the agent then knows to save smaller. */
+export const MCP_DISCARD_BYTES = 16 * 1024 * 1024
 
 // Keep the original spelling for price edits. Base authenticates, caps and
 // parses the request first. Only the setup tool needs the raw numeric tokens.

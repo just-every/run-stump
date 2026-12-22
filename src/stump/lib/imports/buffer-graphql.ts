@@ -96,7 +96,7 @@ export function parseBufferAnswers(root: unknown, limits: Partial<ImportLimits> 
     const instance = server ? new URL(server).origin : null, bare = name.trim().replace(/^@/, '');
     const handle = network === 'linkedin' ? name.trim() : instance && !bare.includes('@') ? `${bare}@${new URL(instance).host}` : bare;
     const where = page ? 'a LinkedIn page' : NAMES[network] ?? network, zone = zoneOf(node.timezone);
-    const why = publishes ? null : `Stump does not publish to ${where}`;
+    const why = publishes ? null : `The Buffer import does not set up ${where}`;
     known.set(id, { id, network, handle, publishes, why, zone });
     if (!publishes) { reject(id, 'channel', `${why}. The sent posts of ${handle} come across as history; its queued posts do not. Leave those in Buffer until they have gone out, or have a person post them by hand.`); continue; }
     if (network === 'mastodon' && !instance) warn('mastodon_server', `Buffer's answer does not name the server of ${handle}. Its owner names it when they connect the account.`, id);

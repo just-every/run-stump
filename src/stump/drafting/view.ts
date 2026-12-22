@@ -25,13 +25,13 @@ export function proofLabel(proof: unknown): string {
 }
 
 /** Network names are text, written the way each network writes its own. */
-export const NETWORK_NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', threads: 'Threads' }
+export const NETWORK_NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads' }
 export function networkName(network: string | null | undefined) {
   if (!network) return 'No network'
   return Object.hasOwn(NETWORK_NAMES, network) ? NETWORK_NAMES[network]! : network
 }
 export const accountLabel = (account: Pick<Account, 'network' | 'handle' | 'display_name'>) =>
-  `${account.network === 'linkedin' ? account.display_name ?? account.handle : account.handle.startsWith('@') ? account.handle : `@${account.handle}`} · ${networkName(account.network)}`
+  `${account.network === 'linkedin' || account.network === 'facebook' ? account.display_name ?? account.handle : account.handle.startsWith('@') ? account.handle : `@${account.handle}`} · ${networkName(account.network)}`
 
 /** A short quote, cut at a word, never inside one. */
 const quote = (text: string) => {
@@ -96,7 +96,7 @@ export function claimRange(text: string, flag: Flag, claims: ClaimFinding[] = []
 
 /** One line for a flag, in the person's words; `span` names the claim itself where the check found it. */
 export function flagLine(flag: Flag, span?: string | null): string {
-  if (isRuleWarning(flag.code)) return String(flag.reason)
+  if (isRuleWarning(flag.code) || flag.network_rule === true) return String(flag.reason)
   switch (flag.code) {
     case 'claim_number_mismatch': {
       // The claim it is about and what its proof says: "'5 minutes' differs from the proof of 'Builds a month rota…': 10 minutes".

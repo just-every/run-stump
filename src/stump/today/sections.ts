@@ -160,7 +160,7 @@ export function goingOut(items: ItemRecord[], accounts: Map<string, Account>, da
     .map(item => {
       const account = item.account_id ? accounts.get(String(item.account_id)) : undefined
       const network = String(item.network ?? account?.network ?? '')
-      const who = account ? account.network === 'linkedin' ? account.display_name ?? account.handle : account.handle.startsWith('@') ? account.handle : `@${account.handle}` : ''
+      const who = account ? account.network === 'linkedin' || account.network === 'facebook' ? account.display_name ?? account.handle : account.handle.startsWith('@') ? account.handle : `@${account.handle}` : ''
       const parts = item.parts as string[] | null
       return { id: item.id, time: timeOf(item.scheduled_at!), network: networkName(network || null), who, text: String(item.text ?? parts?.[0] ?? ''),
         paused: item.state === 'paused', to: { kind: 'compose' as const, ...(typeof item.master_id === 'string' ? { master: item.master_id } : { item: item.id }) } }

@@ -28,7 +28,7 @@ Without the helper, save the raw answers yourself as `{"format":"buffer-graphql"
 
 These do not come across. The dry run names what the file shows; a picture's size is known only when Apply fetches it:
 
-- **Channels Stump does not publish to**, such as Instagram and LinkedIn pages. Their sent posts arrive as history. Their queued posts stay in Buffer or are posted by hand.
+- **Channels this import does not set up**, such as Facebook, Instagram and LinkedIn pages. Their sent posts arrive as history. Their queued posts stay in Buffer or are posted by hand. Stump publishes to a Facebook Page and an Instagram account once you [connect them](/docs/accounts#facebook-pages-and-instagram), so plan new posts for those in Stump.
 - **Videos, documents, pictures over 1,900,000 bytes, and pictures on later parts of a thread.** The post stays held and says why. Attach a smaller copy, or discard it and write it again without.
 - **First comments, quotes and reposts.**
 - **Comments people left.** After connecting, `stump.inbox.read` reads X mentions and the replies to a Bluesky post. Answer the others on their networks.

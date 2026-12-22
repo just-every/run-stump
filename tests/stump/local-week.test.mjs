@@ -1,0 +1,177 @@
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { after, before, test } from 'node:test'
+import { stump } from './instance.mjs'
+import { APP, INSTAGRAM, jpeg, meta, OTHER_PAGE, PAGE, PNG } from './local-week/meta.mjs'
+
+// A plumber's week on Facebook and Instagram, and a Google update by hand. The agent makes every call through the MCP
+// door; `owner` marks the owner's own steps. Only Meta stands in at the network edge, in its documented shapes.
+let now = Date.parse('2027-01-10T18:00:00Z'), app, token
+const at = iso => { now = Date.parse(iso) }
+const network = meta({ now: () => now, picture: url => { assert.equal(new URL(url).origin, app.origin); return app.request('meta', new URL(url).pathname) } })
+before(async () => { app = await stump({ edge: network.edge, clock: () => now }) })
+after(() => app?.stop())
+
+const ok = answer => { assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
+const owner = (tool, args) => app.action('owner', `stump.${tool}`, args)
+/** The agent's call: its answer, or what it was refused with. */
+async function agent(tool, args) {
+  now += 1000
+  const got = await app.mcp(token, `stump.${tool}`, { idempotency_key: randomUUID(), ...args })
+  return got.result && !got.result.isError ? got.result.structuredContent : { refused: got.error?.code ?? JSON.stringify(got.rpcError ?? got.result), words: got.result?.content?.[0]?.text, meta: got.error }
+}
+async function done(tool, args) { const answer = await agent(tool, args); assert.ok(!answer.refused, answer.words ?? answer.refused); return answer }
+/** The installation's own schedule, every five minutes up to a time. */
+async function until(iso) { for (const end = Date.parse(iso); now < end;) { now = Math.min(end, (Math.floor(now / 300_000) + 1) * 300_000); await app.scheduled(now) } }
+const item = id => done('drafts.revise', { action: 'get', item_id: id })
+const picture = (name, type, base64) => ({ name, type, base64 })
+/** The owner at Meta's consent screen, sent back to Stump with a code. */
+async function consent(started) {
+  const url = new URL(started.consent_url)
+  assert.equal(url.origin + url.pathname, 'https://www.facebook.com/v27.0/dialog/oauth')
+  const callback = new URL(url.searchParams.get('redirect_uri'))
+  const back = await app.request('owner', `${callback.pathname}?${new URLSearchParams({ code: randomUUID(), state: url.searchParams.get('state') })}`)
+  assert.equal(back.status, 303)
+  assert.ok(!back.headers.get('location').includes('code='))
+}
+
+test('a plumber posts to Facebook and Instagram for a week, and each post, comment and result is what Meta itself shows', async () => {
+  const person = await app.owner()
+  const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'rest', class: '*', do: 'autonomous' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')).status, 200)
+  token = (await app.json('owner', '/app/api/agent-credentials', { name: 'Marketer' })).body.token
+  const product = await done('brand.manage', { action: 'product_create', name: 'Harbor Plumbing', description: 'Plumbing repairs', urls: ['https://harbor.example/'], tone: 'plain' })
+  await done('links.manage', { action: 'set_rules', own_domains: ['harbor.example'], mediums: { published: 'social', handoff: 'community' } })
+
+  // Sunday. Nothing is connected: each post is ready for a person, and what a network would refuse is said now.
+  const places = {}
+  for (const [name, url] of [['Facebook', `https://www.facebook.com/${PAGE.username}`], ['Instagram', `https://www.instagram.com/${INSTAGRAM.username}/`], ['Google', 'https://www.google.com/maps/place/Harbor+Plumbing']]) {
+    const venue = await done('venues.manage', { action: 'propose', url, name: `Harbor Plumbing on ${name}`, products: [{ product_id: product.id }] }), rule = value => ({ value, source_url: 'https://harbor.example/terms', read_at: '2027-01-10' })
+    await done('venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: rule('company_account'), ai_text: rule('allowed'), self_promotion: rule('allowed'), links: rule('allowed') } })
+    await done('venues.members', { action: 'add', venue_id: venue.id, person_id: person.id, handle: 'harborplumbing', joined_on: '2020-01-01' })
+    places[name] = venue.id
+  }
+  const byHand = (place, more) => agent('handoffs.prepare', { action: 'prepare', venue_id: places[place], person_id: person.id, product_id: product.id, due_at: '2027-01-11T17:00:00Z', lapse: 'expire', ...more })
+  const update = await done('drafts.write', { action: 'create', format: 'post', venue_id: places.Google, person_id: person.id, product_id: product.id, text: 'Frost is due on Tuesday. Leave the tap furthest from the meter on a slow drip overnight.' })
+  await done('items.media', { action: 'attach', item_id: update.id, file: picture('van.jpg', 'image/jpeg', jpeg(1200, 900)), alt: 'The Harbor van in the frost' })
+  const google = await byHand('Google', { item_id: update.id })
+  assert.equal(google.state, 'open', google.words); assert.equal(google.step.may_post, true)
+  assert.match(google.delivery.reason, /Google grants/)
+  const square = await done('drafts.write', { action: 'create', format: 'post', venue_id: places.Instagram, person_id: person.id, product_id: product.id, text: 'Frost is due on Tuesday.' })
+  assert.deepEqual(square.flags.map(flag => [flag.code, flag.blocking]), [['picture_required', false]])
+  const wordsOnly = await byHand('Instagram', { item_id: square.id })
+  assert.equal(wordsOnly.refused, 'not_publishable'); assert.match(wordsOnly.words, /Attach a JPEG/)
+  const posted = ok(await owner('handoffs.check_link', { action: 'record', handoff_id: google.id, url: 'https://share.google/abcDEF123' }))
+  assert.deepEqual([posted.state, posted.confirmation], ['posted', 'person'])
+
+  // The owner's one-off step at Meta: the company's app keys and one consent for each network. Two Pages came back, so they choose.
+  ok(await owner('setup.apps', { action: 'set', network: 'facebook', client_id: APP.id, client_secret: APP.secret }))
+  const started = ok(await owner('accounts.connect', { action: 'start', network: 'facebook', owner: 'company' }))
+  await consent(started)
+  const waiting = ok(await owner('accounts.connect', { action: 'list', connection_id: started.connection_id })).connection.outcome
+  assert.deepEqual([waiting.code, waiting.pages.map(page => page.page_id)], ['choose_page', [PAGE.id, OTHER_PAGE.id]])
+  const facebook = ok(await owner('accounts.connect', { action: 'complete', connection_id: started.connection_id, page_id: PAGE.id })).account.id
+  await consent(ok(await owner('accounts.connect', { action: 'start', network: 'instagram', owner: 'company' })))
+  const instagram = (await done('accounts.connect', { action: 'list' })).items.find(row => row.network === 'instagram').id
+  const kept = JSON.stringify((await app.db.prepare('SELECT * FROM stump_accounts').all()).results) + JSON.stringify((await app.db.prepare('SELECT * FROM stump_connections').all()).results)
+  for (const secret of [...network.tokens.keys(), APP.secret]) assert.ok(!kept.includes(secret), 'no Meta token is kept in the open')
+
+  /** Draft, make its link countable, attach, check and schedule. */
+  async function plan(account_id, time, text, pictures = []) {
+    const draft = await done('drafts.write', { action: 'create', format: 'post', account_id, product_id: product.id, campaign: 'frost', text })
+    const destination = (await done('drafts.check', { action: 'run', item_id: draft.id })).link_results?.shorten?.[0]
+    const short = destination && (await done('links.manage', { action: 'shorten', destination: destination.destination })).short_url
+    if (short) await done('drafts.revise', { action: 'save', item_id: draft.id, expected_revision: draft.revision, text: text.replace(destination.original, short) })
+    for (const [file, alt] of pictures) await done('items.media', { action: 'attach', item_id: draft.id, file, alt })
+    const planned = await agent('items.schedule', { action: 'schedule', item_id: draft.id, account_id, at: time })
+    return { id: draft.id, short, planned }
+  }
+  const van = [picture('van.jpg', 'image/jpeg', jpeg(1080, 1080)), 'The Harbor van in the frost'], tap = [picture('tap.jpg', 'image/jpeg', jpeg(1080, 1080)), 'A dripping tap']
+
+  // Monday. A link with its tags on Facebook, and a picture Instagram will not take, said before its day with what to do.
+  at('2027-01-11T08:00:00Z')
+  const linked = await plan(facebook, '2027-01-11T10:00:00Z', 'Frost is due on Tuesday. How to keep pipes from freezing: https://harbor.example/frost')
+  const both = await plan(facebook, '2027-01-12T10:00:00Z', 'Two things to do before a frost: lag the outside tap, and find your stopcock.', [van, tap])
+  const wrong = await plan(instagram, '2027-01-11T11:00:00Z', 'Lag the outside tap before the frost.', [[picture('tap.png', 'image/png', PNG), 'A lagged tap']])
+  assert.match(wrong.planned.words, /takes JPEG only.*replaces/)
+  await done('items.media', { action: 'attach', item_id: wrong.id, file: tap[0], alt: tap[1], replaces: wrong.planned.meta.flags.find(flag => flag.code === 'picture_type').media_id })
+  await done('items.schedule', { action: 'schedule', item_id: wrong.id, account_id: instagram, at: '2027-01-11T11:00:00Z' })
+  const wide = await done('drafts.write', { action: 'create', format: 'post', account_id: instagram, product_id: product.id, text: 'Our van, ready for the frost.' })
+  const heavy = await agent('items.media', { action: 'attach', item_id: wide.id, file: picture('big.jpg', 'image/jpeg', jpeg(6000, 4000, 2_600_000)), alt: 'The van' })
+  assert.match(heavy.refused, /at most 1900000 bytes/)
+  await done('items.media', { action: 'attach', item_id: wide.id, file: picture('wide.jpg', 'image/jpeg', jpeg(3000, 1000)), alt: 'The van' })
+  const shape = (await done('drafts.check', { action: 'run', item_id: wide.id })).flags.find(flag => flag.code === 'picture_shape')
+  assert.equal(shape.blocking, true); assert.match(shape.reason, /1\.91 by 1/)
+  await until('2027-01-11T11:05:00Z')
+  const first = await item(linked.id), post = network.posts.get(first.network_id)
+  assert.equal(first.state, 'posted'); assert.equal(first.url, `https://www.facebook.com/${PAGE.username}/posts/${first.network_id.split('_')[1]}`)
+  assert.ok(post.text.includes(linked.short))
+  const tagged = new URL((await app.request('neighbour', new URL(linked.short).pathname)).headers.get('location'))
+  assert.deepEqual(['utm_source', 'utm_medium', 'utm_campaign'].map(name => tagged.searchParams.get(name)), ['facebook', 'social', 'frost'])
+  const onInstagram = await item(wrong.id)
+  assert.equal(onInstagram.state, 'posted'); assert.equal(network.media.get(onInstagram.network_id).pictures[0].alt, 'A dripping tap')
+  const address = new URL(network.media.get(onInstagram.network_id).pictures[0].url)
+  at('2027-01-11T12:00:00Z'); assert.equal((await app.request('meta', address.pathname)).status, 404, 'the picture\'s public address has ended')
+
+  // Tuesday. Facebook takes two pictures and its answer is lost; Stump finds the post and sends nothing twice. A neighbour asks something.
+  network.next.facebook = 'lost'
+  await until('2027-01-12T10:05:00Z')
+  const found = await item(both.id)
+  assert.equal(found.state, 'posted', JSON.stringify(found.hold))
+  assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Two things')).length, 1)
+  assert.deepEqual(network.posts.get(found.network_id).photos.map(photo => photo.alt), ['The Harbor van in the frost', 'A dripping tap'])
+  const asked = network.comment(first.network_id, 'Ines Moreau', 'Do you come out to Eastport?')
+  const entries = async () => (await done('ledger.search', { action: 'search', state: 'posted' })).items, entry = async id => (await entries()).find(row => row.network_id === id)
+  await done('inbox.read', { action: 'poll', account_id: facebook, entry_id: (await entry(first.network_id)).id })
+  const [comment] = (await done('inbox.read', { action: 'list', account_id: facebook })).items
+  assert.deepEqual([comment.author, comment.text], ['Ines Moreau', 'Do you come out to Eastport?'])
+  assert.equal((await done('inbox.reply', { action: 'reply', inbox_item_id: comment.id, account_id: facebook, text: 'We do, on Tuesdays and Fridays.' })).outcome, 'posted')
+  assert.equal((await agent('inbox.reply', { action: 'reply', inbox_item_id: comment.id, account_id: facebook, text: 'And on Mondays.' })).refused, 'act_refused')
+  assert.deepEqual([...network.comments.values()].filter(row => row.on === asked).map(row => row.text), ['We do, on Tuesdays and Fridays.'])
+
+  // Wednesday. The owner pauses over a burst main; nothing goes out until they resume. Then Instagram is busy, and the post waits.
+  const quiet = await plan(facebook, '2027-01-13T10:00:00Z', 'Book your boiler service for February.'), pair = await plan(instagram, '2027-01-13T15:00:00Z', 'Before and after: a leaking joint in Eastport.', [van, tap])
+  at('2027-01-13T09:00:00Z'); ok(await owner('calendar.pause', { action: 'pause', scope: 'all' }))
+  await until('2027-01-13T12:00:00Z')
+  assert.equal((await item(quiet.id)).state, 'paused')
+  assert.equal((await agent('items.schedule', { action: 'publish', item_id: quiet.id, account_id: facebook })).refused, 'publishing_paused')
+  const resumed = ok(await owner('calendar.pause', { action: 'resume', scope: 'all' }))
+  assert.deepEqual([resumed.will_post.map(row => row.item_id), resumed.held_overdue.map(row => row.item_id)], [[pair.id], [quiet.id]])
+  assert.equal(network.posts.size, 2)
+  network.next.container = 'busy'
+  await until('2027-01-13T15:20:00Z')
+  const held = await item(pair.id)
+  assert.deepEqual([held.state, held.hold.kind], ['held', 'rate_limit']); assert.equal(network.media.size, 1)
+  await until('2027-01-13T15:40:00Z')
+  const carousel = await item(pair.id)
+  assert.equal(carousel.state, 'posted', JSON.stringify(carousel.hold)); assert.equal(network.media.get(carousel.network_id).pictures.length, 2)
+
+  // Thursday. Meta ends the sign-in: the post waits and says so, the owner signs in again, and it goes out once.
+  await done('items.schedule', { action: 'schedule', item_id: quiet.id, account_id: facebook, at: '2027-01-14T10:00:00Z' })
+  network.expired = true
+  await until('2027-01-14T10:05:00Z')
+  assert.deepEqual([(await item(quiet.id)).state, (await item(quiet.id)).hold.kind], ['held', 'reconnect'])
+  assert.equal((await done('accounts.connect', { action: 'list' })).items.find(row => row.id === facebook).state, 'expired')
+  network.expired = false
+  await consent(ok(await owner('accounts.connect', { action: 'reconnect', account_id: facebook })))
+  assert.equal((await done('items.schedule', { action: 'publish', item_id: quiet.id, account_id: facebook })).outcome, 'posted')
+  assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Book your')).length, 1)
+
+  // Friday. The owner deleted Tuesday's post on Facebook. Its results are unknown, not zero; the others carry Meta's own counts.
+  network.posts.get(found.network_id).deleted = true
+  at('2027-01-15T12:00:00Z'); await app.scheduled(now)
+  const read = async id => done('ledger.search', { action: 'get', entry_id: (await entry(id)).id }), counts = row => { const { likes, reposts, replies } = row.performance.at(-1); return [likes, reposts, replies] }
+  const links = await read(first.network_id), pictures = await read(found.network_id), grams = await read(onInstagram.network_id)
+  assert.deepEqual([counts(links), links.traffic.clicks], [[11, null, 1], 1])
+  assert.deepEqual([counts(pictures), pictures.performance[0].likes], [[null, null, null], 11])
+  assert.deepEqual(counts(grams), [23, null, 0])
+
+  // Later the owner removes the app at Meta and asks for deletion. A request Meta did not sign changes nothing.
+  const asks = signed_request => app.request('meta', '/meta/data-deletion', { method: 'POST', type: 'application/x-www-form-urlencoded', body: new URLSearchParams({ signed_request }).toString() })
+  assert.equal((await asks(network.signedRequest(undefined, 'f'.repeat(32)))).status, 400)
+  const deletion = await asks(network.signedRequest()), answer = await deletion.json()
+  assert.equal(deletion.status, 200, JSON.stringify(answer))
+  assert.match(await (await app.request('visitor', answer.url.replace(app.origin, ''))).text(), /2 connected accounts were disconnected/)
+  assert.deepEqual((await app.db.prepare('SELECT state,credentials FROM stump_accounts ORDER BY id').all()).results, [{ state: 'disconnected', credentials: null }, { state: 'disconnected', credentials: null }])
+  assert.equal((await agent('items.schedule', { action: 'publish', item_id: wide.id, account_id: facebook })).refused, 'account_not_connected')
+})

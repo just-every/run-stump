@@ -25,6 +25,10 @@ export type Credentials =
   | { network: 'bluesky'; pds_url: string; auth: BlueskyAuth }
   | { network: 'x'; tokens: XTokenSet; user_id: string; username: string }
   | { network: 'linkedin'; tokens: LinkedInTokenSet; urn: string }
+  | MetaCredentials
+
+/** A Page's own token, and the consent it came from: the user token gives the grant back, the digest finds it again. */
+export interface MetaCredentials { network: 'facebook' | 'instagram'; page_id: string; page_token: string; ig_id: string | null; user_token: string; user_hash: string; scopes: string[] }
 
 export const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 
@@ -69,11 +73,12 @@ export async function saveCredentials(db: D1Database, env: StumpEnv, accountId: 
 export const reconnectUrl = (env: Pick<StumpEnv, 'AUTH_ORIGIN'>, accountId: string) => `${env.AUTH_ORIGIN}/app/settings/accounts?reconnect=${encodeURIComponent(accountId)}`
 
 /**
- * When an account's access ends, or ended, unless its owner reconnects it: LinkedIn gives most apps no way to renew it.
+ * When an account's access ends, or ended, unless its owner reconnects it: LinkedIn gives most apps no way to renew it,
+ * and Meta ends an Instagram account's access 90 days after the person last signed in.
  * Null when Stump renews the access itself or the network gave no end.
  */
 export async function accessEndsAt(env: StumpEnv, row: AccountRow): Promise<number | null> {
-  if (row.state === 'disconnected' || row.token_expires_at === null || !['linkedin', 'x'].includes(row.network)) return null
+  if (row.state === 'disconnected' || row.token_expires_at === null || !['linkedin', 'x', 'facebook', 'instagram'].includes(row.network)) return null
   const held = await openCredentials(env, row)
   if (held?.network === 'linkedin' && held.tokens.refreshToken) return held.tokens.refreshTokenExpiresAt ? Date.parse(held.tokens.refreshTokenExpiresAt) : null
   if (held?.network === 'x' && held.tokens.refreshToken) return null
@@ -92,7 +97,7 @@ const EXPIRED = 'Its access expired at the network.'
  * Their scheduled posts keep their times: a reconnect before then lets them go out, and otherwise each holds with the reconnect step.
  */
 export async function expireLapsedAccounts(env: StumpEnv, now: number): Promise<void> {
-  const rows = (await env.DB.prepare("SELECT * FROM stump_accounts WHERE state='connected' AND network IN ('linkedin','x') AND token_expires_at<=?").bind(now).all<AccountRow>()).results
+  const rows = (await env.DB.prepare("SELECT * FROM stump_accounts WHERE state='connected' AND network IN ('linkedin','x','facebook','instagram') AND token_expires_at<=?").bind(now).all<AccountRow>()).results
   for (const row of rows) {
     const ends = await accessEndsAt(env, row)
     if (ends !== null && ends <= now) await markExpired(env, row, EXPIRED, now, { sql: "state='connected' AND credentials IS ?", values: [row.credentials] }).run()

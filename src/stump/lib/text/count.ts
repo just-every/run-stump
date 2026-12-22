@@ -21,6 +21,9 @@
 //   little-text form that is sent is checked against the same limit.
 //   https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin
 //   https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api
+// Instagram: 2,200 characters of caption. Facebook: Meta's pages give no figure; 63,206 is
+//   the one other tools publish, and Facebook's own answer decides. Both counted in UTF-16 units.
+//   https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/media
 
 import { graphemeCount, isEmojiGrapheme, normalizeNewlines, splitGraphemes, utf8Length } from './graphemes'
 import { escapeLinkedInCommentary } from './linkedin'
@@ -32,6 +35,8 @@ export const NETWORK_LIMITS: Readonly<Record<Network, number>> = {
   bluesky: 300,
   mastodon: 500,
   linkedin: 3000,
+  facebook: 63_206,
+  instagram: 2200,
 }
 
 export const BLUESKY_MAX_BYTES = 3000
@@ -156,6 +161,11 @@ export function countText(target: CountTarget, text: string): TextCount {
       if (count > limit) failed.push('characters')
       else if (wire > limit) failed.push('wire')
       return finish(target, { count, limit, unit: 'utf16', limit_source, url_count: 0, wire_count: wire }, failed)
+    }
+    case 'facebook':
+    case 'instagram': {
+      const count = normalizeNewlines(text).length
+      return finish(target, { count, limit, unit: 'utf16', limit_source, url_count: 0 }, count > limit ? ['characters'] : [])
     }
     default: {
       const never: never = target.network

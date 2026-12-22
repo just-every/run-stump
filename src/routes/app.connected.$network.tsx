@@ -3,13 +3,14 @@ import { useEffect, useState } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { shownHandle } from '../stump/accounts/handle.ts'
 import { explain, runAction } from '../stump/ui/api.ts'
+import { networkWord } from '../stump/ui/kit.tsx'
 
 export const Route = createFileRoute('/app/connected/$network')({ component: Connected })
 
-const NAMES: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', x: 'X', linkedin: 'LinkedIn' }
-
-interface Outcome { ok: boolean; account_id?: string; code?: string; message?: unknown; owner?: { name?: string } }
+interface Page { page_id: string; handle: string; name: string | null }
+interface Outcome { ok: boolean; account_id?: string; code?: string; message?: unknown; owner?: { name?: string }; pages?: Page[] }
 interface Listed { items: Array<{ id: string; network: string; handle: string }>; connection?: { outcome: Outcome | null } }
+type Result = { ok: true; handle: string } | { ok: false; text: string } | { ok: null } | { ok: 'choose'; connection: string; pages: Page[] }
 
 const WORDS: Record<string, string> = {
   consent_not_yours: 'Someone else started this connection. Start your own from Accounts.',
@@ -29,12 +30,14 @@ function reason(outcome: Outcome): string {
 
 /**
  * Where the server sends the person once it has finished a connection from the
- * network's consent screen (src/stump/accounts/callback.ts). This page only
- * shows what happened; it never finishes a connection itself.
+ * network's consent screen (src/stump/accounts/callback.ts). This page shows
+ * what happened, and asks which Page or account to connect when a Facebook
+ * sign-in opened several.
  */
 function Connected() {
   const { network } = Route.useParams()
-  const [result, setResult] = useState<{ ok: true; handle: string } | { ok: false; text: string } | { ok: null } | null>(null)
+  const [result, setResult] = useState<Result | null>(null)
+  const [busy, setBusy] = useState(false)
   useEffect(() => {
     const query = new URLSearchParams(window.location.search)
     const connection = query.get('connection'), refused = query.get('refused')
@@ -43,12 +46,33 @@ function Connected() {
     runAction<Listed>('stump.accounts.connect', { action: 'list', connection_id: connection })
       .then(listed => {
         const outcome = listed.connection?.outcome
+        if (outcome?.code === 'choose_page' && outcome.pages?.length) { setResult({ ok: 'choose', connection, pages: outcome.pages }); return }
         const account = outcome?.ok ? listed.items.find(item => item.id === outcome.account_id) : undefined
         setResult(account ? { ok: true, handle: shownHandle(account) } : { ok: false, text: outcome ? reason(outcome) : WORDS.not_found! })
       })
       .catch(error => setResult({ ok: false, text: explain(error) }))
   }, [])
-  const name = NAMES[network] ?? network
+  function choose(connection: string, page: Page) {
+    setBusy(true)
+    runAction<{ account: { network: string; handle: string } }>('stump.accounts.connect', { action: 'complete', connection_id: connection, page_id: page.page_id, idempotency_key: crypto.randomUUID() })
+      .then(done => setResult({ ok: true, handle: shownHandle(done.account) }))
+      .catch(error => setResult({ ok: false, text: explain(error) }))
+      .finally(() => setBusy(false))
+  }
+  const name = networkWord(network)
+  if (result?.ok === 'choose') return <HydrationUnit>
+    <section className="st-page" aria-labelledby="connected-title">
+      <h1 id="connected-title">Which {name} account?</h1>
+      <p className="st-lead">Your sign-in opened several. Stump connects the one you choose and keeps no access to the others.</p>
+      <ul className="st-list st-box">{result.pages.map(page => <li className="st-row" key={page.page_id}>
+        <div className="st-row-main">
+          <div className="st-name">{shownHandle({ network, handle: page.handle })}</div>
+          {page.name && page.name !== page.handle ? <div className="st-meta">{page.name}</div> : null}
+        </div>
+        <button className="st-button" type="button" disabled={busy} aria-label={`Connect ${page.name ?? page.handle}`} onClick={() => choose(result.connection, page)}>Connect</button>
+      </li>)}</ul>
+    </section>
+  </HydrationUnit>
   const title = !result ? `Connecting ${name}` : result.ok ? `${result.handle} is connected` : result.ok === null ? `Connect ${name}` : `${name} was not connected`
   const lead = !result ? 'Reading what the network answered.' : result.ok ? `Stump can now post to this ${name} account.`
     : result.ok === null ? 'Start a connection from Accounts.' : result.text

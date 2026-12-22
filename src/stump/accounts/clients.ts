@@ -4,8 +4,10 @@ import { createMastodonClient, type MastodonClient } from '../lib/mastodon/index
 import { ensureFreshXTokens, revokeXToken, type XContext } from '../lib/x/index.ts'
 import type { StumpEnv } from '../env.ts'
 import { stumpFetch } from '../net/fetch.ts'
+import type { MetaContext } from '../lib/meta/index.ts'
 import { appKeys, callbackUrl } from './apps.ts'
-import { needsReconnect, openCredentials, reconnectStep, saveCredentials, type AccountRow, type Credentials } from './store.ts'
+import { metaAppKeys } from './meta-app.ts'
+import { needsReconnect, openCredentials, reconnectStep, saveCredentials, type AccountRow, type Credentials, type MetaCredentials } from './store.ts'
 import { shownHandle } from './handle.ts'
 
 // A ready network client for one connected account: credentials opened,
@@ -100,6 +102,16 @@ export async function xFor(env: StumpEnv, db: D1Database, row: AccountRow, now: 
     return { ok: false, code: 'not_connected', message: `${shownHandle(row)} was disconnected or reconnected while its access refreshed.` }
   }
   return { ok: true, credentials: current, client: { fetch, accessToken: fresh.value.tokens.accessToken, username: creds.username } }
+}
+
+/** A Facebook Page or Instagram account opened with its Page token, which Stump cannot renew: its owner signs in again when it ends. */
+export async function metaFor(env: StumpEnv, db: D1Database, row: AccountRow): Promise<{ ok: true; client: MetaContext; credentials: MetaCredentials } | NotReady> {
+  const creds = await credentials(env, row)
+  if (notReady(creds)) return creds
+  if (creds.network !== 'facebook' && creds.network !== 'instagram') throw new Error('Not a Facebook or Instagram account')
+  const keys = await metaAppKeys(db, env)
+  if (!keys) return { ok: false, code: 'app_not_set', message: 'Enter the company\'s Meta app keys in Settings, Publishing.' }
+  return { ok: true, credentials: creds, client: { fetch: stumpFetch(env), accessToken: creds.page_token, appSecret: keys.clientSecret } }
 }
 
 export async function linkedInFor(env: StumpEnv, db: D1Database, row: AccountRow, now: () => number): Promise<Opened<LinkedInContext> | NotReady> {
