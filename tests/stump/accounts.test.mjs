@@ -386,6 +386,15 @@ test('removing a post the company\'s account made deletes it at the network and 
   const live = await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: corrected.id, account_id: account.id })
   assert.deepEqual([live.status, live.body.result.item.state], [200, 'posted'])
   assert.equal((await correct('Clinics can now book a whole week of rooms at once, in one step from the calendar page.')).hold?.reason, 'near_duplicate')
+  // A send nobody has settled may still be up: recording a removal for it does not free its words.
+  const lost = await correct('The front desk screen now prints the day list of visitors for every building.')
+  x.lose = x.down = true
+  assert.equal((await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: lost.id, account_id: account.id })).body.result.outcome, 'uncertain')
+  x.lose = x.down = false
+  const unsettled = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(row => row.item_id === lost.id)
+  assert.equal(unsettled.state, 'uncertain')
+  assert.equal((await app.action('owner', 'stump.ledger.correct', { action: 'mark_removed', entry_id: unsettled.id, reason: 'Not seen' })).body.result.state, 'removed')
+  assert.equal((await correct('The front desk screen now prints the day list of visitors for each building.')).hold?.reason, 'near_duplicate')
 })
 
 test('removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft', async () => {

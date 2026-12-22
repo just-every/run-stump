@@ -306,6 +306,22 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   await app.scheduled((next + 7200) * 1000)
   for (const id of item_ids) assert.equal((await get(id)).hold.kind, 'agent_revoked')
   await until('undo', planned.body, ['undone'])
+
+  // A later file that changes a draft takes back the removal recorded for its old words: it waits again, and says so.
+  const drafted = async text => {
+    const read = await plan(JSON.stringify({ format: 'buffer-graphql', answers: [{ data: { channels: [{ id: 'g-kite', service: 'bluesky', name: 'kite.example', displayName: 'Kite', timezone: 'UTC', postingSchedule: [] }] } },
+      { data: { posts: { edges: [{ node: { id: 'kite-1', status: 'draft', channelId: 'g-kite', text, dueAt: null, updatedAt: '2026-10-20T09:00:00.000Z', assets: [], notes: [], tags: [] } }], pageInfo: { hasNextPage: false, endCursor: null } } } }] }))
+    await until('apply', read.body, ['completed'])
+    return read.body
+  }
+  const early = await drafted('Kite drill: the first draft.')
+  const kite = (await act('stump.drafts.revise', { action: 'list', q: 'Kite drill' })).items[0].id
+  await record({ action: 'record_clearance', item_ids: [kite], confirm_source_cleared: true })
+  assert.ok((await get(kite)).hold.clearance.id)
+  const later = await drafted('Kite drill: Buffer changed it.')
+  const waits = await get(kite)
+  assert.deepEqual([waits.state, waits.hold.kind, waits.hold.clearance], ['draft', 'import', undefined])
+  for (const read of [later, early]) await until('undo', read, ['undone'])
 })
 
 test('a changed redirect invalidates Buffer release evidence and stops delivery without rewriting its history', async () => {

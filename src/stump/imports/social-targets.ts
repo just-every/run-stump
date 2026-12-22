@@ -11,6 +11,7 @@ import type { D1Database, D1Sql, D1TargetAdapter, D1UndoDependency, TargetRow } 
 import type { Json } from '../../modules/import-kit/src/types.ts'
 import { importedEntrySql, removeImportedEntrySql } from '../ledger/imported.ts'
 import { PICTURE_ID } from '../drafting/imported-pictures.ts'
+import { IMPORT_HOLD_SQL } from '../items/state.ts'
 
 export type BufferKind = 'account' | 'slots' | 'ledger_entry' | 'item'
 export type Value = Record<string, Json>
@@ -85,11 +86,12 @@ function writeItem(value: Value): D1Sql[] {
   return [
     // Each imported item waits for the draft check before anything schedules it (blocking until checked).
     // Whoever released a post or marked it ready did so for its old words, so one a later file changes waits for them again.
+    // A removal recorded for a draft covered the old words too: it goes, and any other hold stays.
     sql(`INSERT INTO stump_items(id,format,network,account_id,person_id,state,text,parts,campaign,flags,options,hold,scheduled_at,time_zone,queued,created_by,created_at,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,${NOW},${NOW})
       ON CONFLICT(id) DO UPDATE SET format=excluded.format,network=excluded.network,account_id=excluded.account_id,text=excluded.text,parts=excluded.parts,campaign=excluded.campaign,flags=excluded.flags,options=excluded.options,
         state=CASE WHEN stump_items.state IN ('scheduled','ready') THEN excluded.state ELSE stump_items.state END,
-        hold=CASE WHEN stump_items.state IN ('paused','scheduled','ready') THEN excluded.hold ELSE stump_items.hold END,scheduled_by=NULL,approved_by=NULL,scheduled_at=excluded.scheduled_at,
+        hold=CASE WHEN stump_items.state IN ('paused','scheduled','ready') THEN excluded.hold WHEN ${IMPORT_HOLD_SQL} THEN NULL ELSE json_remove(stump_items.hold,'$.clearance') END,scheduled_by=NULL,approved_by=NULL,scheduled_at=excluded.scheduled_at,
         time_zone=excluded.time_zone,queued=excluded.queued,revision=stump_items.revision+1,updated_at=excluded.updated_at`,
     id, parts ? 'thread' : 'post', value.network, value.account_id, value.person_id, value.state, text, parts, value.campaign ?? null,
     JSON.stringify([{ code: 'not_checked', blocking: true, reason: 'Imported; the draft check runs once the import is applied.' }]),

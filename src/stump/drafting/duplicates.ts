@@ -29,8 +29,8 @@ export function repeats(matches: readonly DuplicateMatch[], windowDays: unknown)
 }
 
 /** The way on when the earlier post was wrong and this one corrects it; nothing where the earlier one has not gone out. */
-export const takeDown = (matches: readonly DuplicateMatch[], then: string) => matches.some(match => match.posted_at || match.uncertain)
-  ? ` If the earlier post is wrong and this corrects it, take that one down first: find its entry with stump.ledger.search, call stump.ledger.correct mark_removed, then ${then}.` : ''
+export const takeDown = (matches: readonly DuplicateMatch[], then: string) => matches.some(match => match.posted_at)
+  ? ` If the earlier post is wrong and this corrects it, get that one down first: find its entry with stump.ledger.search and call stump.ledger.correct mark_removed. That deletes a post Stump published from a company account; anywhere else it only records the removal, so have its poster take it down before you record it. Then ${then}.` : ''
 
 /** The step that changes the window, as an agent calls it, and what to do `then`; nothing where the window does not matter. */
 export const changeWindow = (matches: readonly DuplicateMatch[], then: string) => windowMatters(matches)

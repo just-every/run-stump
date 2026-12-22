@@ -184,6 +184,7 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
     // First and only are claims where they rank something, not where they order steps or limit a request.
     ['To move a class: first, call us.', false], ['Bring a towel to your first visit.', false], ['We only ask that you bring water.', false],
     ['We were the first in town.', true], ['It is the only planner in town.', true], ['It is the best planner in town.', true],
+    ['We are the only day nursery with a forest school.', true], ['We are Leeds\' only climbing wall.', true], ['We got there first.', true],
     ['10,000 clinics use Brightwell.', 'flagged'], ['Trusted by 500 teams.', true], ['Guaranteed in 24 hours.', true], ['Your refund within 14 days.', true]]) {
     const person = ok(await app.action('owner', 'stump.drafts.write', write(text)))
     const byAgent = (await app.mcp(agent.token, 'stump.drafts.write', write(text))).result.structuredContent
@@ -203,6 +204,11 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
   assert.equal(stale.error.code, 'revision_conflict')
   const disclosed = ok(await app.action('sam', 'stump.drafts.revise', { action: 'save', item_id: reply.id, expected_revision: 1, text: 'We shipped recurring bookings in Brightwell for this.' }))
   assert.equal(disclosed.revision, 2)
+  assert.equal(ok(await app.action('sam', 'stump.drafts.revise', { action: 'mark_ready', item_id: reply.id })).state, 'ready')
+  // Marked ready and never scheduled: the way back is ready, not a time nobody chose.
+  const reopened = ok(await app.action('sam', 'stump.drafts.revise', { action: 'save', item_id: reply.id, text: 'We shipped recurring bookings in Brightwell for this.' }))
+  assert.deepEqual([reopened.after_save.from, reopened.after_save.to], ['ready', 'draft'])
+  assert.match(reopened.after_save.next, /^When its checks pass, mark it ready again/)
   assert.equal(ok(await app.action('sam', 'stump.drafts.revise', { action: 'mark_ready', item_id: reply.id })).state, 'ready')
 
   // A short link that leads to the product still names it.

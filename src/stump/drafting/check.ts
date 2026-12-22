@@ -106,10 +106,10 @@ export function namesCompany(brand: Brand, text: string) {
 
 const QUEUED = "('ready','scheduled','posting','posted','partly_posted','paused','uncertain')"
 
-/** An item that went out and came down again: its ledger entry is removed or deleted, and none for it is still up or may be. */
-const TAKEN_DOWN = `i.state IN ('ready','posted','partly_posted','uncertain')
-  AND EXISTS(SELECT 1 FROM stump_ledger l WHERE l.item_id=i.id AND l.state IN ('removed','deleted'))
-  AND NOT EXISTS(SELECT 1 FROM stump_ledger l WHERE l.item_id=i.id AND l.state IN ('posted','uncertain'))`
+/** An item that went out and came down again: its ledger entry is removed or deleted, and none for it is still up or may be. A send nobody has settled still counts. The set is read once, not once per item. */
+const TAKEN_DOWN = `i.state IN ('ready','posted','partly_posted')
+  AND i.id IN (SELECT item_id FROM stump_ledger WHERE item_id IS NOT NULL GROUP BY item_id
+    HAVING SUM(state IN ('removed','deleted'))>0 AND SUM(state IN ('posted','uncertain'))=0)`
 
 /** Items queued or posted, and ledger entries, inside the company's window: what a new item must not nearly repeat. A post that was taken down is no longer there to repeat. */
 async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDays: number) {
