@@ -5756,6 +5756,18 @@
       "sha256": "2e9e4d16d90fa1b14684a7af75468f3ddb6e41efe72024915947e7061228cfca",
       "executable": false
     },
+    "tests/stump/buffer-move/company.mjs": {
+      "sha256": "6620c37e94e385e5c9a2d8b39c5c62f7ddec2a2f373f1f184acaae78e6171be0",
+      "executable": false
+    },
+    "tests/stump/buffer-move/move.mjs": {
+      "sha256": "dafbfc46c363111d007be61455b58a52e948cf840ff20ee82d8c57f30aea9234",
+      "executable": false
+    },
+    "tests/stump/buffer-move/world.mjs": {
+      "sha256": "a4fb7080f09f8dbf014b0f3bdfd4a384b6e3da3260d8f68e513f603038357d53",
+      "executable": false
+    },
     "tests/stump/calendar.test.mjs": {
       "sha256": "696583fc877a25931b6baf51e225e1d17220288d4334452060d07cabde1cd562",
       "executable": false
