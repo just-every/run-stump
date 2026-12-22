@@ -603,7 +603,7 @@ Only `idempotency_key` and `expected_revision` ride along with every action. A k
 
 The company's policy decides which classes of action an agent runs at once and which wait for a person to approve. In **Settings, Agents**, the owner answers each kind of action: Allow, Allow then review, Ask first or Block. Each answer saves as it is given, and agents wait until every kind has one. When a policy holds an agent's post, Stump saves the exact revision, account, venue and time, and publishes only that revision once it is approved.
 
-Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 900 seconds. Stump never renews it automatically. Stop on expiration, revocation or Pause. For another request, obtain fresh authorization from Business within the current consent and scopes. A narrower bearer limits requests made with it. Retire the wider bearer separately if it must stop working.
+Routine reads such as listing accounts or reading the ledger use standard policy. Imported Hootsuite inbox history contains personal records and requires owner access and sensitive policy. Follow the decision returned for each call. A Business bearer lasts at most 24 hours, which the door advertises as `bearer_max_lifetime_seconds`. One longer than 15 minutes also ends when a newer policy is adopted, a Pause included; renewing the same policy does not end it. Stump never renews a bearer automatically. Stop on expiration, revocation or Pause. For another request, obtain fresh authorization from Business within the current consent and scopes. A narrower bearer limits requests made with it. Retire the wider bearer separately if it must stop working.
 
 The owner can also edit the whole policy document for reviewers, approvers and narrower rules. Owners, admins and editors see the answers, this week's agent calls by class and how the policy handled them, and recent agent activity. Everyone sees their own agents and what waits for them. **Today → Held** shows pending approvals from the newest page and links to older approvals and reviews in Settings.
 
@@ -611,12 +611,16 @@ If no AI provider is set, Stump immediately refuses agent calls that require one
 
 ### When authority changes during approval
 
-Only a signed-in person named by policy can decide a held call. Approval can start execution immediately. A Business hold ends by the original token expiry. Retirement, withdrawal, Pause or Stop can close it earlier. A fresh token or Resume cannot revive it.
+Only a signed-in person named by policy can decide a held call. Approval can start execution immediately.
+
+A held call waits as long as the policy rule's `wait` says, up to 30 days; Stump's own **Ask first** answer sets `P30D`, and a shorter wait that the company chose wins. It does not end with the token that asked. A No ends it, and so does its deadline (`approval_expired`). Revoking the local Stump credential that asked, or removing its member, closes it. For a Business call, Business Stop, Pause and a revoked token, consent or agent close it, and a missing pairing refuses the yes. A Pause does not close a local credential's request: a yes while paused refuses it for good, and one left alone can be approved after you resume. Nothing revives a closed request.
+
+At the yes, Stump decides the request again under the policy then in force. What is now blocked does not run (`policy_blocked`). If other people must now approve, or the target or facts changed, it answers `approval_evidence_changed` and the agent asks again. If the Business policy envelope is late or missing, the yes answers `policy_unavailable` and the request keeps waiting.
 
 For an approved read, repeat the exact tool and arguments with the returned `requestState` in MCP params. For a mutation keep its original `idempotency_key` and arguments. Check current access first. A successful retry includes the original approval and decision in `_meta["com.runeditrun/receipt"]`. The current decision and a fresh report can differ from that receipt. Pending and refused calls withhold report values and receipts. Authorized people can check the full evidence in approvals and audit. Keep report values out of policy rule names.
 
 - Reject a pending request to decline it. A refusal describes this attempt only. Reconcile earlier work against native records and receipts. Never switch keys or raise limits to recover a reply.
-- Revoking a local Stump credential prevents its held actions from executing. Create a new credential for new work.
+- Revoking a local Stump credential closes its waiting requests. Create a new credential for new work.
 - Business Stop ends Business access even after a restart. If the policy names the sponsor as approver, their attempt to approve a held Business call then returns `sponsor_unavailable`. A new bearer or settings update cannot restart a detached pairing. Resume Business work only after an authorized pairing is in place.
 
 ### Find an older decision

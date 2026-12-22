@@ -335,12 +335,16 @@ for (const scenario of ['completed', 'competing charge', 'uncertain']) test(`dai
   const before = await usage()
   const approving = app.json('owner', path + '/approve', { revision, summary_sha256 })
   if (scenario === 'uncertain') {
-    // The paid request reached the network but has no answer at the deadline.
+    // The paid request reached the network but has no answer at the request's deadline.
     try {
       await Promise.race([reached.promise, approving.then(() => assert.fail('expected a request in flight'))])
       now += 11000
+      assert.equal((await view()).state, 'executing', 'the end of the key that asked does not end the request')
+      now += 3600_000
       assert.equal((await view()).state, 'uncertain')
       // The selection is already consumed. A renewed bearer cannot reissue it.
+      context.now = () => now
+      await adopt(policy)
       const retry = await app.mcp(await token(scope), tool, args)
       assert.equal(retry.result._meta[receipt], undefined)
       assert.equal(retry.error.code, 'revision_conflict')
@@ -353,7 +357,7 @@ for (const scenario of ['completed', 'competing charge', 'uncertain']) test(`dai
   }
   const approved = (await approving).body.approval
   if (scenario === 'competing charge') {
-    assert.deepEqual([approved.state, approved.code], ['refused', 'approval_evidence_changed'])
+    assert.deepEqual([approved.state, approved.code], ['refused', 'policy_blocked'])
     const retry = await call()
     assert.equal(retry.error.code, 'policy_blocked')
     assert.equal(retry.result._meta[receipt], undefined)
@@ -407,14 +411,12 @@ for (const scenario of ['completed', 'competing charge', 'uncertain']) test(`dai
   assert.equal((await app.mcp(bearer, tool, { ...args, network_id: '42' })).error.code, 'idempotency_conflict')
   assert.equal((await app.json('owner', '/agents/api/audit?class=money')).body.differs_from_policy, 0)
   const other = await app.mcp(await token(scope, { consent: 'other' }), tool, args)
-  assert.equal(other.error.code, 'policy_blocked')
-  assert.equal(other.result._meta[receipt], undefined)
-  assert.equal(other.result.structuredContent, undefined)
+  // A later key of the same agent finds the same paid read and its one receipt.
+  assert.deepEqual(other.result._meta[receipt], done.receipt)
+  assert.equal(edge.reads.length, 1)
+  // A later policy revision does not take the receipt of what already ran away from the agent.
   await adopt(policy, { revision: 2 })
-  const changed = await call()
-  assert.equal(changed.error.code, 'policy_blocked')
-  assert.equal(changed.result._meta[receipt], undefined)
-  assert.deepEqual(money(changed.result._meta[decision].classes), {})
+  assert.deepEqual((await call()).result._meta[receipt], done.receipt)
   await adopt(policy, { revision: 2, revoked: { consents: [context.consent], agents: [] } })
   assert.equal((await call()).status, 401)
   assert.deepEqual(await usage(), ledger)

@@ -111,12 +111,12 @@ export function answerOf(document: PolicyDocument | null, cls: string): Disposit
 }
 export const narrower = (document: PolicyDocument | null) => (document?.rules ?? []).filter(rule => !unscoped(rule)).length
 
-/** The draft with one class's own answer set, keeping every other rule; Ask first goes to the owner with a day to answer, as Base's form sets it. */
+/** The draft with one class's own answer set, keeping every other rule; Ask first goes to the owner with 30 days to answer, as Base's form sets it. */
 export function withAnswer(document: PolicyDocument | null, answers: Record<string, Disposition>): PolicyDocument {
   const base: PolicyDocument = document ?? { schema: 'rer-agent-policy/1', catalogue: CATALOGUE, rules: [], reviewers: ['role:owner'], spend: { none: true } }
   let rules = [...base.rules]
   for (const [cls, value] of Object.entries(answers)) {
-    const rule: PolicyRule = { id: rules.find(item => item.class === cls && unscoped(item))?.id ?? cls, class: cls as ClassId | '*', do: value, ...(value === 'approval' ? { approver: ['role:owner'], wait: 'P1D' } : {}) }
+    const rule: PolicyRule = { id: rules.find(item => item.class === cls && unscoped(item))?.id ?? cls, class: cls as ClassId | '*', do: value, ...(value === 'approval' ? { approver: ['role:owner'], wait: 'P30D' } : {}) }
     rules = rules.some(item => item.class === cls && unscoped(item)) ? rules.map(item => item.class === cls && unscoped(item) ? rule : item) : [...rules, rule]
   }
   return { ...base, rules, reviewers: base.reviewers?.length ? base.reviewers : ['role:owner'], spend: base.spend ?? { none: true } }

@@ -145,7 +145,7 @@ function Policy({ owner, state, document, stored, refresh }: { owner: boolean; s
     </div>
     <div className="st-agents-sub">
       <p className="st-meta">{business ? 'Managed in Business.' : left ? `${classes.length - left} of ${classes.length} answered · agents start once every kind has an answer` : `All ${classes.length} answered · each change applies at once`}</p>
-      {owner && !business ? <p className="st-meta">Ask first goes to the owner, who has a day to answer. Drafting through the company's AI provider counts as Sending outside the company.</p> : null}
+      {owner && !business ? <p className="st-meta">A new Ask first answer goes to the owner, who has 30 days to answer. Drafting through the company's AI provider counts as Sending outside the company.</p> : null}
     </div>
     <ul className="st-list">{classes.map(cls => {
       const value = answer(cls)

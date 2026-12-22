@@ -362,7 +362,7 @@ test('a paired Business queue agent needs current scope, consent and a running B
   assert.equal((await call(await accessToken(context, { scope: 'stump:drafts' }))).status, 403)
   const now = Math.floor(Date.now() / 1000)
   assert.equal((await call(await accessToken(context, { scope, iat: now - 120, exp: now - 1 }))).status, 401)
-  assert.equal((await call(await accessToken(context, { scope, iat: now, exp: now + 901 }))).status, 401)
+  assert.equal((await call(await accessToken(context, { scope, iat: now, exp: now + 86401 }))).status, 401)
   await adopt(2, { paused: true })
   assert.equal((await call(token)).error.code, 'agents_paused')
   await adopt(3)

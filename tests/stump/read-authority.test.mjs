@@ -133,8 +133,10 @@ test('mixed reads lose authority across network waits, redirects, approval polls
   const allowed = await hold('original')
   assert.equal((await allowed.approve()).state, 'executed')
   const before = reads
-  withheld(await app.mcp(await token(scope, { consent: 'unrelated' }), brand, site, allowed.state), 'approval_authority_lost')
+  withheld(await app.mcp(await token(scope, { act: { sub: 'another-agent', name: 'Another' } }), brand, site, allowed.state), 'invalid_arguments')
   assert.equal(reads, before)
+  // Business gives every bearer a consent of its own, so a later one collects what the person approved.
+  visible(await app.mcp(await token(scope, { consent: 'later' }), brand, site, allowed.state))
   const done = await allowed.poll('current')
   assert.equal(done.error?.code ?? done.rpcError?.data.code, undefined)
   visible(done)

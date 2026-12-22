@@ -25,11 +25,21 @@ export async function listCredentials(db: D1Database, personId: string | null): 
   return (await rows.all<Credential>()).results
 }
 
+/**
+ * Ends the held calls of the credentials a person takes away: marked withdrawn, the door's own trigger closes each
+ * request and its claim. A key that only runs out leaves its request waiting.
+ */
+export const endHeldCalls = (db: D1Database, of: 'client_id' | 'person_id', id: string) => db.prepare(`UPDATE agent_door_approvals
+  SET saved=json_set(saved,'$.withdrawn','approval_authority_lost')
+  WHERE state='pending' AND json_type(saved,'$.tombstone') IS NULL
+    AND json_extract(saved,'$.principal.agent.id') IN (SELECT client_id FROM stump_agent_credentials WHERE ${of}=?)`).bind(id)
+
 /** Revokes it for good, here and in the door's agent register. */
 export async function revokeCredential(db: D1Database, clientId: string, now = Date.now()): Promise<boolean> {
   const [revoked] = await db.batch([
     db.prepare('UPDATE stump_agent_credentials SET revoked_at=? WHERE client_id=? AND revoked_at IS NULL').bind(now, clientId),
     db.prepare('UPDATE agent_door_agents SET revoked=1 WHERE id=?').bind(clientId),
+    endHeldCalls(db, 'client_id', clientId),
   ])
   return (revoked?.meta.changes ?? 0) > 0
 }

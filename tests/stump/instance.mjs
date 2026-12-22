@@ -58,7 +58,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   }
   let db
   const database = `stump-test-${randomUUID()}`
-  const optionsFor = async build => {
+  const optionsFor = async (build, changed = {}) => {
     const server = join(build, 'dist/server')
     return convertV4MiniflareOptions({
       ...(restartable ? { resourcePersistencePath: join(directory, 'storage') } : {}),
@@ -66,7 +66,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
       modules: [...(clock ? [clockModule(server)] : []), { type: 'ESModule', path: join(server, 'index.js') }, ...(await readdir(join(server, 'assets'))).filter(name => name.endsWith('.js')).map(name => ({ type: 'ESModule', path: join(server, 'assets', name) }))],
       modulesRoot: server, compatibilityDate: '2026-09-08', compatibilityFlags: ['nodejs_compat'], d1Databases: { DB: database },
       assets: { directory: join(build, 'dist/client'), binding: 'ASSETS', run_worker_first: true, routerConfig: { has_user_worker: true } },
-      bindings: Object.fromEntries(Object.entries(workerBindings).filter(([, value]) => value !== undefined)),
+      bindings: Object.fromEntries(Object.entries({ ...workerBindings, ...changed }).filter(([, value]) => value !== undefined)),
       log: new Log(LogLevel.ERROR),
       async outboundService(request) {
         const faked = edge ? await edge(request) : null
@@ -135,10 +135,11 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   const browserCookies = who => [...(sessions.get(who) ?? [])].map(([name, value]) => ({ name, value, url: origin, httpOnly: true, secure: true }))
   return { origin, get db() { return db }, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
-    async restart(build = checkout) {
+    /** Restarts on the same storage; `changed` replaces or (with undefined) drops bindings for this run only. */
+    async restart(build = checkout, changed) {
       if (!restartable) throw new Error('Restart requires disposable persistent storage')
       await worker.dispose()
-      worker = new Miniflare(build === checkout ? options : await optionsFor(build))
+      worker = new Miniflare(build === checkout && !changed ? options : await optionsFor(build, changed))
       db = await worker.getD1Database('DB')
       await worker.ready
     },

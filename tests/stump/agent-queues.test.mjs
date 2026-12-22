@@ -177,12 +177,12 @@ test('older agent decisions survive two invisible windows in Settings and the pe
 
   const pending = await evidence(newer)
   await blockDrafts()
-  assert.equal((await decide(changed, stale)).body.approval.code, 'approval_evidence_changed')
+  assert.equal((await decide(changed, stale)).body.approval.code, 'policy_blocked')
   const refused = await app.db.prepare(`SELECT event FROM agent_door_events
     WHERE uri=? AND json_extract(event,'$.type')='approval.decided'`).bind(app.origin + '/agents/approvals/' + changed).all()
   assert.equal(refused.results.length, 1)
   const event = JSON.parse(refused.results[0].event)
-  assert.deepEqual([event.state, event.code, event.classes], ['refused', 'approval_evidence_changed', [{ class: 'standard' }]])
+  assert.deepEqual([event.state, event.code, event.classes], ['refused', 'policy_blocked', [{ class: 'standard' }]])
   assert.doesNotMatch(JSON.stringify(event), /"facts"|"measure"|This draft must stay held/)
 
   // Changing the rule alone leaves the untouched hold bound. Business Stop closes it immediately.

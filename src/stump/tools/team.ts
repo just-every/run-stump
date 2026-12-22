@@ -9,6 +9,7 @@ import type { AccountRow } from '../accounts/store.ts'
 import { checkedSteps, companyAccount, sameSteps, savePath, signoffPath, type SignoffStep } from '../signoff/store.ts'
 import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
 import { releaseInboxAssignments } from '../inbox/triage.ts'
+import { endHeldCalls } from '../agent-door/credentials.ts'
 
 const email = { type: 'string', format: 'email', minLength: 3, maxLength: 254 }
 const personId = { type: 'string', minLength: 1, maxLength: 64 }
@@ -240,6 +241,7 @@ export const teamTools: StumpTool[] = [{
           ctx.db.prepare("UPDATE stump_people SET status='removed',removed_at=?,revision=revision+1 WHERE id=? AND status=? AND role<>'owner'").bind(now, target.id, target.status),
           releaseInboxAssignments(ctx.db, target.id),
           ctx.db.prepare('UPDATE stump_agent_credentials SET revoked_at=? WHERE person_id=? AND revoked_at IS NULL').bind(now, target.id),
+          endHeldCalls(ctx.db, 'person_id', target.id),
           ctx.db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL').bind(now, target.id),
           ...scheduled.flatMap(item => moveItem(mover, item, 'draft', 'person removed', { scheduled_at: null, queued: 0, hold: null })),
           await history(ctx, 'remove', target, { open_handoffs: handoffs.length, unscheduled_items: scheduled.length }),

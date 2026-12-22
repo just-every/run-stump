@@ -75,7 +75,7 @@ async function hold(app, bearer, title) {
 
 const titles = async app => (await app.action('owner', ideas, list)).body.result.items.map(item => item.title).sort()
 
-test('expiry, retirement, consent withdrawal and Business Stop close held ideas without executing', async t => {
+test('a short key that ends leaves its held idea to the person; retirement, consent withdrawal and Business Stop close theirs', async t => {
   const { app, context, token, adopt, sync, settings } = await paired(t)
   await adopt(ask)
   const scope = 'stump:ideas'
@@ -103,8 +103,9 @@ test('expiry, retirement, consent withdrawal and Business Stop close held ideas 
   await wait(Math.max(0, exp * 1000 - Date.now() + 100))
   assert.equal((await app.mcp(ending)).status, 401)
   assert.equal((await app.mcp(ending, ideas, list)).status, 401)
-  const timedOut = await afterExpiry()
-  assert.deepEqual([timedOut.status, timedOut.body.code], [409, 'approval_expired'])
+  assert.equal((await afterExpiry()).body.approval.state, 'executed')
+  assert.equal((await afterExpiry()).body.approval.state, 'executed')
+  assert.deepEqual(await titles(app), ['After expiry'])
 
   const live = await token(scope)
   const afterWithdrawal = await hold(app, live, 'Withdrawn')
@@ -122,7 +123,106 @@ test('expiry, retirement, consent withdrawal and Business Stop close held ideas 
   const stopped = (await afterStop()).body.approval
   assert.deepEqual([stopped.state, stopped.code], ['refused', 'sponsor_unavailable'])
   assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 3 }))).status, 404)
-  assert.deepEqual(await titles(app), [])
+  assert.deepEqual(await titles(app), ['After expiry'])
+})
+
+const DAY = 86400000
+const month = { ...autonomousPolicy(), rules: [{ id: 'ask', class: '*', do: 'approval', approver: ['sponsor'], wait: 'P30D' }] }
+
+test('a held call waits 30 days for its person and runs once; a No, lost access, a new block, Stop and unpairing end it', async t => {
+  let now = Date.now()
+  const start = now
+  const { app, context, token, adopt, sync, settings } = await paired(t, null, () => now)
+  context.now = () => now
+  // The clock moves; the person signs in again and Business sends the same policy afresh.
+  const at = async (later, policy = month, options) => {
+    now = start + later
+    await app.json('signing-in', '/auth/magic-link', { email: settings.email })
+    assert.equal(await app.signIn('owner', settings.email), 303)
+    await adopt(policy, options)
+  }
+  // Every bearer lasts five minutes and carries a consent of its own, as Business issues them.
+  const bearer = claims => token('stump:ideas stump:team', { consent: crypto.randomUUID(), ...claims })
+  const ask = async (label, claims, tool = ideas, args = { action: 'create', title: label }) => {
+    const request = { ...args, idempotency_key: label + '-' + start }
+    const poll = async () => (await app.mcp(await bearer(claims), tool, request))
+    const meta = (await poll()).result._meta['com.runeditrun/approval']
+    assert.equal(Date.parse(meta.expires_at), now + 30 * DAY, label)
+    const path = '/agents/api/approvals/' + meta.id
+    const decide = async action => {
+      const { revision, summary_sha256 } = (await app.json('owner', path)).body.approval
+      const { body } = await app.json('owner', `${path}/${action}`, { revision, summary_sha256 })
+      return body.approval ?? body
+    }
+    return { id: meta.id, poll, approve: () => decide('approve'), reject: () => decide('reject') }
+  }
+  const ranOnce = async (held, label) => {
+    assert.equal((await held.approve()).state, 'executed', label)
+    assert.equal((await held.approve()).state, 'executed', label)
+    const receipt = (await held.poll()).result._meta['com.runeditrun/receipt']
+    assert.equal(receipt.approval_id, held.id)
+    assert.deepEqual((await held.poll()).result._meta['com.runeditrun/receipt'], receipt)
+    assert.equal((await titles(app)).filter(title => title === label).length, 1, label)
+  }
+  const refused = async (held, code) => {
+    const answer = await held.approve()
+    assert.equal(answer.code, code, JSON.stringify(answer))
+  }
+
+  await adopt(month)
+  const consent = crypto.randomUUID(), jti = crypto.randomUUID(), iat = Math.floor(start / 1000)
+  const soon = await ask('Six minutes'), day = await ask('One day'), late = await ask('Late'), no = await ask('No')
+  const forbidden = await ask('Forbidden'), withdrawn = await ask('Withdrawn consent', { consent })
+  const retired = await ask('Retired key', { jti, iat, exp: iat + 300 })
+  const agent = await ask('Revoked agent', { act: { sub: 'other-agent', name: 'Other' } })
+  const last = await ask('Twenty-nine days')
+  const invitee = app.email('invitee')
+  const invite = await ask('Invitation', {}, 'stump.team.manage',
+    { action: 'invite', email: invitee, display_name: 'Synthetic Contractor', role: 'contributor', connection: 'contractor' })
+
+  await at(6 * 60_000)
+  assert.equal((await soon.poll()).result._meta['com.runeditrun/approval'].id, soon.id, 'the same key returns the same request')
+  await ranOnce(soon, 'Six minutes')
+  assert.equal((await no.reject()).state, 'rejected')
+  assert.equal((await no.approve()).state, 'rejected')
+  const { privateKey, kid, installationId } = context.signer, issued = Math.floor(now / 1000)
+  const revocation = await signJws(privateKey, kid, 'rer-agent-access-revocation+jwt', { iss: app.origin, aud: app.origin,
+    installation_id: installationId, business: context.business, token_id: jti, token_exp: iat + 300, iat: issued, exp: issued + 200 })
+  assert.equal((await app.json('business', '/api/rer/agent-access/revoke', { revocation })).status, 200)
+  await refused(retired, 'approval_authority_lost')
+  const revoked = { agents: ['other-agent'], consents: [consent] }
+  await adopt({ ...month, rules: [{ id: 'block', class: '*', do: 'blocked' }] }, { revision: 2, revoked })
+  await refused(forbidden, 'policy_blocked')
+  await adopt(month, { revision: 3, revoked })
+  await refused(withdrawn, 'approval_authority_lost')
+  await refused(agent, 'approval_authority_lost')
+
+  const again = { revision: 3, revoked }
+  await at(25 * 3600_000, month, again)
+  await ranOnce(day, 'One day')
+  await at(29 * DAY, month, again)
+  await ranOnce(last, 'Twenty-nine days')
+  assert.equal(app.sentTo(invitee).length, 0, 'nothing is mailed before the yes')
+  const [first, second] = await Promise.all([invite.approve(), invite.approve()])
+  assert.ok([first.state, second.state].includes('executed'), JSON.stringify([first, second]))
+  assert.equal((await invite.approve()).state, 'executed')
+  assert.equal((await invite.poll()).result._meta['com.runeditrun/receipt'].approval_id, invite.id)
+  assert.equal(app.sentTo(invitee).length, 1)
+
+  await at(31 * DAY, month, again)
+  await refused(late, 'approval_expired')
+  assert.equal((await late.poll()).error.code, 'approval_expired')
+  const unpaired = await ask('Unpaired'), stopped = await ask('Stopped')
+  await app.restart(undefined, Object.fromEntries(['RER_BUSINESS_TRUST', 'RER_OWNER_CLAIM_ISSUER', 'RER_OWNER_CLAIM_INSTALLATION_ID',
+    'RER_OWNER_CLAIM_PUBLIC_KEYS'].map(name => [name, undefined])))
+  await refused(unpaired, 'policy_unset')
+  assert.equal((await unpaired.poll()).status, 401)
+  await app.restart()
+  const stopAt = Math.floor(now / 1000)
+  assert.equal((await sync(testDocument({ owner_id: settings.owner_id, rev: 2, detached: true, iat: stopAt, exp: stopAt + 3600 }))).status, 200)
+  await refused(stopped, 'sponsor_unavailable')
+  await refused(unpaired, 'sponsor_unavailable')
+  assert.deepEqual(await titles(app), ['One day', 'Six minutes', 'Twenty-nine days'])
 })
 
 test('local revocation ends a held call and a fresh credential needs its own decision', async t => {
@@ -135,17 +235,33 @@ test('local revocation ends a held call and a fresh credential needs its own dec
   assert.equal((await app.json('owner', '/agents/api/policy', { document: ask }, 'PUT')).status, 200)
   assert.ok((await names(app, local.token)).includes(ideas))
   const approve = await hold(app, local.token, 'Original')
+  const listed = async () => (await app.json('owner', '/agents/api/approvals')).body.approvals.map(item => item.state)
+  assert.deepEqual(await listed(), ['pending'])
   assert.equal((await app.json('owner', '/app/api/agent-credentials/' + local.client_id + '/revoke', {})).body.revoked, true)
+  assert.deepEqual(await listed(), ['refused'])
   await app.restart()
   assert.equal((await app.mcp(local.token)).status, 401)
   assert.equal((await app.mcp(local.token, ideas, list)).status, 401)
   const refused = (await approve()).body.approval
-  assert.deepEqual([refused.state, refused.code], ['refused', 'sponsor_unavailable'])
+  assert.deepEqual([refused.state, refused.code], ['refused', 'approval_authority_lost'])
+  assert.deepEqual(await titles(app), [])
   const next = await issue()
   const decide = await hold(app, next.token, 'Replacement')
   assert.deepEqual(await titles(app), [])
   assert.equal((await decide()).body.approval.state, 'executed')
   assert.deepEqual(await titles(app), ['Replacement'])
+
+  // Removing a member takes their keys, and their held calls end with them.
+  const email = app.email('member')
+  const member = (await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Member', role: 'editor', connection: 'employee' })).body.result
+  assert.equal(await app.signIn('member', email), 303)
+  const theirs = (await app.json('member', '/app/api/agent-credentials', { name: 'Member planner' })).body
+  const held = (await app.mcp(theirs.token, ideas, { action: 'create', title: 'Theirs', idempotency_key: crypto.randomUUID() })).result._meta['com.runeditrun/approval']
+  // Only its sponsor may decide it, and they are about to leave, so the stored row is what can be read.
+  const state = async () => (await app.db.prepare('SELECT state FROM agent_door_approvals WHERE id=?').bind(held.id).first())?.state
+  assert.equal(await state(), 'pending')
+  assert.equal((await app.action('owner', 'stump.team.manage', { action: 'remove', person_id: member.id })).body.result.status, 'removed')
+  assert.equal(await state(), 'refused')
 })
 
 test('watch deliveries keep their originating consent through agent Pause, withdrawal and Business Stop', async t => {
