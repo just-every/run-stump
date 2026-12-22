@@ -157,6 +157,17 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.equal((await done('items.schedule', { action: 'publish', item_id: quiet.id, account_id: facebook })).outcome, 'posted')
   assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Book your')).length, 1)
 
+  // That evening an answer is lost and the Page does not list the post yet. Asked again at once, Stump sends nothing; a little later it finds the post.
+  const late = await plan(facebook, '2027-01-14T18:00:00Z', 'Three signs a boiler wants a visit.')
+  network.next.facebook = 'lost'; network.lists_late = true
+  await until('2027-01-14T18:00:00Z')
+  const again = async () => ok(await owner('items.schedule', { action: 'resolve', item_id: late.id, decision: 'retry' }))
+  assert.equal((await item(late.id)).state, 'uncertain')
+  now += 60_000; await again()
+  assert.deepEqual([(await item(late.id)).state, (await item(late.id)).error.code], ['uncertain', 'not_shown_yet'])
+  now += 300_000; await again()
+  assert.equal((await item(late.id)).state, 'posted'); assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Three signs')).length, 1)
+
   // Friday. The owner deleted Tuesday's post on Facebook. Its results are unknown, not zero; the others carry Meta's own counts.
   network.posts.get(found.network_id).deleted = true
   at('2027-01-15T12:00:00Z'); await app.scheduled(now)
@@ -169,9 +180,14 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   // Later the owner removes the app at Meta and asks for deletion. A request Meta did not sign changes nothing.
   const asks = signed_request => app.request('meta', '/meta/data-deletion', { method: 'POST', type: 'application/x-www-form-urlencoded', body: new URLSearchParams({ signed_request }).toString() })
   assert.equal((await asks(network.signedRequest(undefined, 'f'.repeat(32)))).status, 400)
-  const deletion = await asks(network.signedRequest()), answer = await deletion.json()
+  const request = network.signedRequest(), deletion = await asks(request), answer = await deletion.json()
   assert.equal(deletion.status, 200, JSON.stringify(answer))
   assert.match(await (await app.request('visitor', answer.url.replace(app.origin, ''))).text(), /2 connected accounts were disconnected/)
   assert.deepEqual((await app.db.prepare('SELECT state,credentials FROM stump_accounts ORDER BY id').all()).results, [{ state: 'disconnected', credentials: null }, { state: 'disconnected', credentials: null }])
   assert.equal((await agent('items.schedule', { action: 'publish', item_id: wide.id, account_id: facebook })).refused, 'account_not_connected')
+  // The owner signs in again later, and the old request sent once more ends nothing new.
+  now += 86_400_000
+  await consent(ok(await owner('accounts.connect', { action: 'start', network: 'instagram', owner: 'company' })))
+  assert.equal((await (await asks(request)).json()).confirmation_code, answer.confirmation_code)
+  assert.equal((await app.db.prepare("SELECT COUNT(*) AS n FROM stump_accounts WHERE state='connected'").first()).n, 1)
 })

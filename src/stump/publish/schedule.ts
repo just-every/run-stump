@@ -20,6 +20,7 @@ import { sharedLimitGuard, sharedLimitHold } from '../venues/limits.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { inspectBlueskyRecord, inspectBlueskyThread, canVerifyBluesky } from './bluesky.ts'
 import { itemView, readItem, type FullItemRow } from './items.ts'
+import { otherAnswer } from './meta-post.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
 import { partStatement, postedParts, textsOf } from './parts.ts'
@@ -98,8 +99,7 @@ async function engagedFirst(ctx: ActionContext, action: string, row: FullItemRow
   if (isMeta(account.network) && row.reply_to) {
     // Facebook and Instagram answers go to the comments the inbox holds, which the publisher checks; each is answered once.
     const { url } = JSON.parse(row.reply_to) as { url: string }
-    const earlier = await ctx.db.prepare(`SELECT id,url FROM stump_items WHERE account_id=? AND id<>? AND json_extract(reply_to,'$.url')=? AND state IN (SELECT value FROM json_each(?)) LIMIT 1`)
-      .bind(account.id, row.id, url, JSON.stringify(ANSWERED)).first<{ id: string; url: string | null }>()
+    const earlier = await otherAnswer(ctx.db, { id: row.id, account_id: account.id, url }, true)
     if (earlier) await refuseAct(ctx, TOOL, action, { rule: 'D-4', source: 'STUMP-INBOX-002' }, { act: `${account.network}_one_reply_per_interaction`, item_id: row.id, reply_item_id: earlier.id, reply_url: earlier.url })
     return
   }

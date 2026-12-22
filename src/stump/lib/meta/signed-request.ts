@@ -5,15 +5,18 @@
  */
 const bytes = (text: string) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), char => char.charCodeAt(0))
 
-/** The app-scoped user id the request names, or null when Meta did not sign it with this secret. */
-export async function openSignedRequest(signed: string, appSecret: string): Promise<string | null> {
+/** `issuedAt` is in ms, to the second Meta gives. */
+export interface SignedRequest { userId: string; issuedAt: number }
+
+/** The app-scoped user id the request names and when Meta made it, or null when Meta did not sign it with this secret. */
+export async function openSignedRequest(signed: string, appSecret: string): Promise<SignedRequest | null> {
   const [signature, payload, extra] = signed.split('.')
   if (!signature || !payload || extra !== undefined) return null
   try {
     const enc = new TextEncoder(), key = await crypto.subtle.importKey('raw', enc.encode(appSecret), { name: 'HMAC', hash: 'SHA-256' }, false, ['verify'])
     if (!await crypto.subtle.verify('HMAC', key, bytes(signature), enc.encode(payload))) return null
-    const data = JSON.parse(new TextDecoder().decode(bytes(payload))) as { algorithm?: unknown; user_id?: unknown }
-    if (String(data.algorithm).toUpperCase() !== 'HMAC-SHA256') return null
-    return typeof data.user_id === 'string' || typeof data.user_id === 'number' ? String(data.user_id) : null
+    const data = JSON.parse(new TextDecoder().decode(bytes(payload))) as { algorithm?: unknown; user_id?: unknown; issued_at?: unknown }
+    if (String(data.algorithm).toUpperCase() !== 'HMAC-SHA256' || typeof data.issued_at !== 'number') return null
+    return typeof data.user_id === 'string' || typeof data.user_id === 'number' ? { userId: String(data.user_id), issuedAt: data.issued_at * 1000 } : null
   } catch { return null }
 }

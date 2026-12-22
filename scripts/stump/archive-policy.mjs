@@ -67,9 +67,9 @@ const rows = {
 export default {
   product: 'runeditrun/foundation',
   includeTables: ['oa_operators', 'oa_bootstrap', 'oa_external_identities', 'oa_invitation_cancellations', 'oa_tokens', 'oa_auth_settings', 'oa_auth_audit', 'oa_domain_rules', 'oa_logout_events', 'oc_owner_claims', 'oc_idp_grants'],
-  // Consents, Business relay bindings and each Mastodon app registration stay with this installation.
+  // Consents, Business relay bindings, each Mastodon app registration and the Meta app's keys stay with this installation.
   excludeTables: [
-    'rer_dependency_keys', 'rer_dependency_pending', 'rer_dependency_codes', 'stump_connections', 'stump_mastodon_apps',
+    'rer_dependency_keys', 'rer_dependency_pending', 'rer_dependency_codes', 'stump_connections', 'stump_mastodon_apps', 'stump_meta_app', 'stump_meta_grants',
     'agent_door_relay', 'agent_door_replay_aliases', 'agent_door_retired_refs', 'agent_door_installer_grants', 'bs_retired', 'rer_first_run',
   ],
   secretColumns: { stump_accounts: ['credentials'], stump_network_apps: ['client_id', 'client_secret'] },

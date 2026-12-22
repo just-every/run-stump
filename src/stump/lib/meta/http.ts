@@ -1,5 +1,5 @@
 import { classifyMetaAnswer, metaUnanswered } from './errors.ts'
-import { GRAPH_ORIGIN, GRAPH_VERSION, type MetaContext, type MetaOutcome } from './types.ts'
+import { GRAPH_ORIGIN, GRAPH_VERSION, type MetaContext, type MetaList, type MetaOutcome } from './types.ts'
 
 const TIMEOUT_MS = 30_000
 
@@ -49,19 +49,30 @@ export async function graph<T>(ctx: MetaContext, request: GraphRequest): Promise
   return graphFetch<T>(ctx.fetch, { ...request, params: { ...request.params, access_token: ctx.accessToken, appsecret_proof: await appSecretProof(ctx.accessToken, ctx.appSecret) } })
 }
 
-/** Reads a paged list to its end, or to `pages` pages. A later page that fails fails the read: a part is never passed off as the whole. */
-export async function graphPages<T>(ctx: MetaContext, request: GraphRequest, pages: number): Promise<MetaOutcome<T[]>> {
+/**
+ * Reads a paged list to its end, to the page `enough` accepts, or to `pages` pages. `complete` says whether it got
+ * there. A later page that fails fails the read: a part is never passed off as the whole.
+ */
+export async function graphPages<T>(ctx: MetaContext, request: GraphRequest, pages: number, enough: (page: T[]) => boolean = () => false): Promise<MetaList<T>> {
   const items: T[] = []
   let after: string | undefined
   for (let page = 0; page < pages; page++) {
     const answer = await graph<{ data?: T[]; paging?: { cursors?: { after?: string }; next?: string } }>(ctx, { ...request, params: { ...request.params, after } })
     if (!answer.ok) return answer
-    items.push(...answer.value.data ?? [])
-    after = answer.value.paging?.next ? answer.value.paging.cursors?.after : undefined
+    const rows = answer.value.data ?? [], { paging } = answer.value
+    items.push(...rows)
+    if (!paging?.next || enough(rows)) return { ok: true, value: items, complete: true }
+    after = paging.cursors?.after
     if (!after) break
   }
-  return { ok: true, value: items }
+  return { ok: true, value: items, complete: false }
 }
+
+/** How far back a list of an account's posts is read when it has to reach a certain time. */
+const PAGES_BACK = 10
+/** An account's posts, newest first: the newest 100, or every one back to `since`. */
+export const graphPostsSince = <T>(ctx: MetaContext, request: GraphRequest, since: number | null, timeOf: (row: T) => number | null) =>
+  graphPages<T>(ctx, { ...request, params: { ...request.params, limit: '100' } }, since === null ? 1 : PAGES_BACK, since === null ? undefined : page => page.some(row => (timeOf(row) ?? since) < since))
 
 /** Meta writes times as 2026-12-22T08:00:00+0000. */
 export const metaTime = (value: unknown): number | null => {

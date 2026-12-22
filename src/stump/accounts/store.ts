@@ -27,8 +27,8 @@ export type Credentials =
   | { network: 'linkedin'; tokens: LinkedInTokenSet; urn: string }
   | MetaCredentials
 
-/** A Page's own token, and the consent it came from: the user token gives the grant back, the digest finds it again. */
-export interface MetaCredentials { network: 'facebook' | 'instagram'; page_id: string; page_token: string; ig_id: string | null; user_token: string; user_hash: string; scopes: string[] }
+/** A Page's own token, and whose consent it came from: Meta's id of the person gives the grant back, the digest finds it again. */
+export interface MetaCredentials { network: 'facebook' | 'instagram'; page_id: string; page_token: string; ig_id: string | null; user_id: string; user_hash: string; scopes: string[] }
 
 export const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 
@@ -116,12 +116,13 @@ export async function expireLapsedAccounts(env: StumpEnv, now: number): Promise<
   }
 }
 
-/** How the network refused an account's credentials: revoked by the person or the network, or expired. */
-export type RefusedBecause = 'revoked' | 'expired'
+/** Why an account's credentials no longer work: revoked by the person or the network, expired, or made for an app the company replaced. */
+export type RefusedBecause = 'revoked' | 'expired' | 'app_replaced'
+const ENDED: Record<RefusedBecause, string> = { revoked: 'Its access was revoked at the network.', expired: EXPIRED, app_replaced: 'Its access belonged to the app the company has replaced.' }
 
 /** What a person does to put an account back: the reconnect step, named for every hold it causes. */
 export const reconnectStep = (row: Pick<AccountRow, 'network' | 'handle' | 'display_name'>, because: RefusedBecause) =>
-  `Reconnect ${shownHandle(row)} in Settings, Accounts: its access ${because === 'expired' ? 'expired' : 'was revoked'} at the network. Then schedule this post again: it does not go out by itself.`
+  `Reconnect ${shownHandle(row)} in Settings, Accounts: ${ENDED[because].replace('Its', 'its')} Then schedule this post again: it does not go out by itself.`
 
 /** The account's follower count as the network last reported it; an unknown count stays as it was. */
 export async function saveFollowers(db: D1Database, accountId: string, followers: number | null | undefined, now: number) {
@@ -139,11 +140,10 @@ export async function saveFollowers(db: D1Database, accountId: string, followers
 export async function needsReconnect(db: D1Database, env: StumpEnv, row: AccountRow, because: RefusedBecause, now: number): Promise<string> {
   const owner = row.owner_person_id ?? row.connected_by
   const reason = reconnectStep(row, because)
-  const stateReason = because === 'expired' ? EXPIRED : 'Its access was revoked at the network.'
   const held = (await db.prepare("SELECT id FROM stump_items WHERE account_id=? AND state='scheduled'").bind(row.id).all<{ id: string }>()).results.map(item => item.id)
   await db.batch([
     // A disconnected account stays disconnected: a refusal that arrives after its owner disconnected it changes nothing.
-    markExpired(env, row, stateReason, now),
+    markExpired(env, row, ENDED[because], now),
     ...held.flatMap(id => [
       db.prepare("UPDATE stump_items SET state='held',hold=?,updated_at=? WHERE id=? AND state='scheduled'").bind(JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, kind: 'reconnect' }), now, id),
       db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) SELECT ?,?,'scheduled','held','account needs reconnecting',? WHERE changes()=1").bind(crypto.randomUUID(), id, now),

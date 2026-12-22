@@ -123,7 +123,7 @@ Back up first, also when Stump does not start: none of the backup commands needs
 
 Stump erases a person outside the company, such as a journalist or someone who engaged with a post, or a former team member. Their personal data leaves findings, the inbox and venue records; ledger entries keep the post with an anonymous reference.
 
-Name an engager by their handle on each network or source, such as their X handle and their Hacker News name. Each handle is matched only on its own network, so someone else with the same name elsewhere is left alone. A journalist who also wrote to you is erased twice: as a press contact, and by their handles.
+Name an engager by their handle on each network or source, such as their X handle and their Hacker News name. Each handle is matched only on its own network, so someone else with the same name elsewhere is left alone. On Facebook the handle is the person's name as it shows there, and a full name also finds the posts and answers that mention it without an `@`. Two people can share a name, so search the ledger for it before you erase. A journalist who also wrote to you is erased twice: as a press contact, and by their handles.
 
 Posts the company made that name the person are listed for deletion at each network, each with its outcome, because a post already read or copied cannot be recalled. Stump deletes a post at its network only when its own publishing recorded that post on a company account. A post on a member's own account, a hand-off the member posted, or a post whose address a correction set is listed for removal by hand. A post stays, named as kept, when any ledger entry for that post is under legal hold.
 
