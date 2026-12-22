@@ -8,7 +8,10 @@ import { recordOwnerMailbox } from './owner-mailbox.mjs';
 // RETURNING keys witness each write; D1 meta.changes also counts trigger writes.
 export const operatorColumns = 'id, email, display_name AS displayName, role, status, version, created_at AS createdAt';
 export class AuthStore {
-  constructor(db) { this.db = db; }
+  constructor(db, ownerMailRestoreGenerationSql) {
+    this.db = db;
+    this.ownerMailRestoreGenerationSql = ownerMailRestoreGenerationSql;
+  }
   statement(sql, args = []) { return this.db.prepare(sql).bind(...args); }
   async first(sql, args = []) { return this.statement(sql, args).first(); }
   async run(sql, args = []) { return this.statement(sql, args).run(); }
@@ -59,12 +62,14 @@ export class AuthStore {
       AND a.operator_version=ao.version AND ao.id=? AND ao.version=?
       AND (a.kind!='oidc' OR EXISTS(SELECT 1 FROM oa_provider_sessions p JOIN oa_auth_settings c ON c.singleton=1 AND c.idp_sign_in=1 AND c.generation=p.generation WHERE p.session_id=a.id)))`, args: [...pin.args, actor.hash, now, actor.operator.id, actor.operator.version] };
   }
-  async token(input, actor) {
+  async token(input, actor, ownerOnly = false) {
     let fence = { sql: '1', args: [] };
     if (actor) fence = this.actorFence(actor, input.now);
     // A link's destination was authorized from one read of the operator: bind the
     // insert to that exact address and version, so a link issued across an email
     // change (which revokes earlier links) is never created for the old mailbox.
+    if (ownerOnly) fence = {sql: `id=(SELECT o.id FROM oa_operators o LEFT JOIN oa_bootstrap b ON b.claim_id=o.id
+      WHERE o.role='owner' AND o.status='active' ORDER BY b.claim_id IS NULL,o.created_at,o.id LIMIT 1)`, args: []};
     const destination = input.email === undefined ? { sql: '', args: [] } : { sql: ' AND email=? AND version=?', args: [input.email, input.expectedVersion] };
     const result = await this.first(`INSERT INTO oa_tokens(id,token_hash,kind,operator_id,operator_version,return_to,created_at,expires_at)
       SELECT ?,?,?,id,version,?,?,? FROM oa_operators WHERE id=? AND status='active'${destination.sql} AND ${fence.sql} RETURNING id`,

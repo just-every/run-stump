@@ -1,7 +1,7 @@
 import { terminalHelp } from './terminal-guidance.mjs';
 import { rejectedResponse } from './rejected-response.mjs';
 import { identitySettingsPage } from './accounts/settings-page.mjs';
-import { settingsRefusalPage } from './page.mjs';
+import { pageResponse, settingsRefusalPage } from './page.mjs';
 import { representation } from './representation.mjs';
 import { confirmationResponse } from './identity/email-link/confirmation.mjs';
 import { createOidcHandler } from './identity/oidc/index.mjs';
@@ -10,6 +10,7 @@ import { securityHeaders, requireLoopback } from './http.mjs';
 import { safeReturnTo } from './policy.mjs';
 import { readInput, readParameters } from './input.mjs';
 import { OWNER_SIGNIN_PATH } from './owner-signin-grant.mjs';
+import { OWNER_KEY_PATH, OWNER_KEY_SIGNIN_PATH } from './owner-key.mjs';
 import { MAIL_PROOF_PATH } from './mail-proof.mjs';
 import { mailProofRoute } from './mail-proof-route.mjs';
 const ONE_CLICK_REFUSED = 'This sign-in link did not open here. Open the link from the app itself, or run ~/.local/bin/rer dev --as followed by the email address from the project folder.' + ' ' + terminalHelp;
@@ -31,16 +32,21 @@ export function createAuthHandler(auth) {
   const handleAuth = async function(request) {
     const url = new URL(request.url);
     const path = url.pathname;
-    let form = false;
+    let form = false, opening = false;
     try {
       const providerResponse = await oidc?.(request);
       if (providerResponse) return providerResponse;
       if (!path.startsWith('/auth/')) return null;
+      if (path === '/auth/business-open' && auth.businessOpen) {
+        opening = request.method === 'POST';
+        return await auth.businessOpen.begin(request);
+      }
       if (path === MAIL_PROOF_PATH) return await mailProofRoute(request, url, auth.ownerMailProof);
       if (path === '/auth/one-click' && auth.oneClick) {
         const value = await auth.oneClick.enter(request, readParameters(url.searchParams));
         return seeOther(value.returnTo, value.cookie);
       }
+      if (path === OWNER_KEY_PATH || path === OWNER_KEY_SIGNIN_PATH) return auth.ownerKey ? await auth.ownerKey(request) : json({ error: 'not_found' }, 404);
       if (path.startsWith('/auth/oidc/')) return json({ error: 'not_found' }, 404);
       if (path === '/auth/review-session') requireLoopback(request);
       if (path === '/auth/confirm' && ['GET', 'HEAD'].includes(request.method)) {
@@ -78,7 +84,7 @@ export function createAuthHandler(auth) {
           : request.method === 'HEAD' ? new Response(null, { headers: { ...securityHeaders(), 'content-type': 'application/json' } }) : json(value);
       }
       if (path === '/auth/providers' && request.method === 'GET') return json(await auth.listProviders(request));
-      const posts = new Set(['/auth/bootstrap', '/auth/magic-link', '/auth/confirm', '/auth/signout', '/auth/invite', '/auth/invite/cancel', '/auth/review-session',
+      const posts = new Set(['/auth/bootstrap', '/auth/owner-magic-link', '/auth/magic-link', '/auth/confirm', '/auth/signout', '/auth/invite', '/auth/invite/cancel', '/auth/review-session',
         '/auth/policy/approve', '/auth/policy/revoke', '/auth/operator/status', '/auth/operator/role', '/auth/session/revoke', '/auth/step-up', '/auth/domain-rules', '/auth/providers/unlink', '/auth/providers/relink', '/auth/settings/identity', '/auth/settings/business', '/auth/setup-complete', OWNER_SIGNIN_PATH, '/auth/email', '/auth/display-name']);
       if (!posts.has(path)) return json({ error: 'not_found' }, 404);
       if (request.method !== 'POST') return json({ error: 'method_not_allowed' }, 405);
@@ -103,6 +109,8 @@ export function createAuthHandler(auth) {
         }
         case '/auth/setup-complete': return json(await auth.completeLocalSetup(request));
         case '/auth/bootstrap': { const value = await auth.bootstrap(request, input); return seeOther(value.returnTo, value.cookie); }
+        case '/auth/owner-magic-link':
+          return auth.requestOwnerMagicLink ? json(await auth.requestOwnerMagicLink(request, input), 202) : json({ error: 'not_found' }, 404);
         case '/auth/magic-link': {
           const result = await auth.requestMagicLink(request, input);
           const people = await auth.oneClick?.people(request);
@@ -116,7 +124,12 @@ export function createAuthHandler(auth) {
           return form ? seeOther(notice(auth, 'sent', { returnTo: safeReturnTo(input.returnTo) === '/app' ? undefined : safeReturnTo(input.returnTo), provider: result.requiredProvider })) : json(result, 202);
         }
         case '/auth/confirm': { const value = await auth.confirmLink(request, input); return seeOther(value.returnTo, value.cookie); }
-        case OWNER_SIGNIN_PATH: { const value = await auth.confirmOwnerSignIn(request, input); return seeOther(value.returnTo, value.cookie); }
+        case OWNER_SIGNIN_PATH: {
+          opening = !!auth.businessOpen && Object.hasOwn(input, 'businessOpen');
+          const value = opening
+            ? await auth.businessOpen.complete(request, input) : await auth.confirmOwnerSignIn(request, input);
+          return seeOther(value.returnTo, value.cookie);
+        }
         case '/auth/email': return json(await auth.changeEmail(request, input));
         case '/auth/display-name': return json(await auth.changeDisplayName(request, input));
         case '/auth/review-session': { const value = await auth.issueReviewSession(request, input); return seeOther(value.returnTo, value.cookie); }
@@ -138,6 +151,14 @@ export function createAuthHandler(auth) {
         case '/auth/providers/relink': return json(await auth.relinkProvider(request, input));
       }
     } catch (error) {
+      if (opening && error instanceof AuthError && representation(request) === 'html') {
+        const mismatch = error.code === 'account_mismatch';
+        return pageResponse({ branding: auth.presentation, status: error.status,
+          heading: mismatch ? 'You’re signed in with a different account' : 'Couldn’t open this tool',
+          content: mismatch
+            ? '<p>Your account hasn’t changed. To open this tool as the owner, sign out here first, then open it again from the Business.</p><a class="action" href="/app">Go to your account</a>'
+            : '<p>Return to the Business and press Open again.</p>' });
+      }
       if (['/auth/settings/identity', '/auth/settings/business'].includes(path) && representation(request) === 'html') {
         const code = error instanceof AuthError ? error.code : 'auth_unavailable';
         const status = error instanceof AuthError ? error.status : 503;

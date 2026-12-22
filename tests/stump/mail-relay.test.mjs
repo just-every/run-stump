@@ -8,6 +8,7 @@ test('the managed sender requires a confirmed owner and records each authorized 
   const relay = 'https://relay.synthetic-stump.example/api/managed-mail/send'
   const sessionSecret = randomBytes(32).toString('hex'), fingerprint = randomUUID(), versionId = randomUUID()
   const sent = []
+  let older = false
   const app = await stump({
     signedOwner: true,
     bindings: {
@@ -16,7 +17,9 @@ test('the managed sender requires a confirmed owner and records each authorized 
     },
     async edge(request) {
       assert.equal(request.url, relay)
-      sent.push({ auth: request.headers.get('authorization'), body: await request.json() })
+      const body = await request.json()
+      if (older && body.kind !== undefined) return Response.json({ error: 'unknown_field' }, { status: 400 })
+      sent.push({ auth: request.headers.get('authorization'), body })
       return Response.json({ accepted: true, queued: true, messageId: `<stump-${sent.length}@recorder.invalid>` }, { status: 202 })
     },
   })
@@ -37,7 +40,7 @@ test('the managed sender requires a confirmed owner and records each authorized 
   assert.ok(asked.status < 400)
   assert.equal(sent.length, 1)
   assert.equal(sent[0].auth, 'Bearer synthetic-stump-relay-key')
-  assert.equal(sent[0].body.to, email)
+  assert.deepEqual([sent[0].body.to, sent[0].body.kind], [email, 'auth'])
   const token = new URL(sent[0].body.text.match(/https:\/\/[^\s]+\/auth\/confirm\?token=[A-Za-z0-9_-]+/)[0]).searchParams.get('token')
   assert.equal((await (await check(await signedRequest())).json()).status, 'unverified')
   assert.equal(sent.length, 1)
@@ -52,4 +55,10 @@ test('the managed sender requires a confirmed owner and records each authorized 
   assert.equal(sent[1].body.to, email)
   assert.equal((await check(proof)).status, 403)
   assert.equal(sent.length, 2)
+  // An invitation nobody asked for says no kind, and a relay that does not know kinds still carries the sign-in link.
+  assert.ok((await app.json('visitor', '/auth/invite', { email: 'synthetic-stump-member@example.com', displayName: 'Synthetic Member', role: 'member' })).status < 400)
+  assert.deepEqual([sent[2]?.body.to, sent[2]?.body.kind], ['synthetic-stump-member@example.com', undefined])
+  older = true
+  assert.ok((await app.json('another visitor', '/auth/magic-link', { email })).status < 400)
+  assert.deepEqual([sent[3]?.body.to, sent[3]?.body.kind, /\/auth\/confirm\?token=/.test(sent[3]?.body.text)], [email, undefined, true])
 })

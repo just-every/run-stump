@@ -5,7 +5,9 @@ export interface Operator<R extends string = Role> { id: string; email: string; 
 export interface OperatorListing<R extends string = Role> extends Operator<R> { needsInvite: boolean }
 export interface Session<R extends string = Role> { issuer?: string; subject?: string; sid?: string; id: string; kind: SessionKind; operatorId: string; operator: Operator<R>; createdAt: number; expiresAt: number }
 export interface CompletedSession<R extends string = Role> { session: Pick<Session<R>, 'id' | 'kind' | 'createdAt' | 'expiresAt'>; operator: Operator<R>; cookie: string; returnTo: string }
-export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string> }
+export interface MailMessage { deliveryId: string; from: string; to: string[]; subject: string; text: string; html: string; headers: Record<string, string>
+  kind?: 'auth' | 'transactional' | 'bulk';
+}
 export interface MailSender { send(message: MailMessage): Promise<{ status: 'accepted' | 'rejected' | 'rate_limited' | 'uncertain' | 'development'; provider: string; providerMessageId: string | null; code?: string }> }
 /** One line each, at most 280 characters: `signIn` sits under the sign-in heading, `mail` closes sign-in and invitation mail, `lobby` is the Lobby's line (read by the Lobby, ignored here). */
 export interface BrandWording { signIn?: string; mail?: string; lobby?: string }
@@ -45,6 +47,8 @@ export interface IdentityProviderConfig {
 }
 export interface AuthConfig {
   dependencies?: boolean;
+  /** Trusted edition SQL selecting one nonnegative INTEGER named generation on this D1. */
+  ownerMailRestoreGenerationSql?: string;
   /** Name: 1-80 characters; accent: #rrggbb; signInPath: same-origin absolute path. */
   branding?: AuthBranding;
   origin: string; OWNER_EMAIL: string; SESSION_SECRET: string; INSTALLATION_KEY?: string; INSTALLATION_KEY_PREVIOUS?: string; SETUP_TOKEN?: string; MAIL_FROM?: string;
@@ -152,7 +156,7 @@ export interface AuthOptions<R extends string = Role> {
   deferredEmailSignIn?: DeferredEmailSignIn;
   /** The runtime's fetch for provider discovery, JWKS and token calls (it must honour redirect: 'manual' and AbortSignal). */
   fetch?: typeof globalThis.fetch;
-  /** The Worker's waitUntil, so a hidden provider is re-checked after the page answers. */
+  /** The Worker's waitUntil for owner-only link delivery and background provider checks. */
   waitUntil?: (promise: Promise<unknown>) => void;
 }
 /** A person as the identity layer sees them through an accounts adapter. */
@@ -192,6 +196,7 @@ export interface IdentityProviders {
   readonly callbackPaths?: Readonly<Record<string, string>>;
   begin(request: Request, id: string, input?: { returnTo?: string }): Promise<Response>;
   callback(request: Request, id: string): Promise<Response>;
+  registrationEnabled?(issuer: string): Promise<boolean>;
   list(): Promise<ProviderEntry[]>;
   relink(id: string): Promise<ProviderLink | null>;
   unlink(id: string): Promise<void>;
@@ -224,12 +229,15 @@ export interface OperatorAuth<R extends string = Role> {
   readonly presentation: AuthPresentation;
   /** Whether this composition has a sender for email sign-in. */
   readonly emailSignInAvailable: boolean;
+  /** The owner key routes (/auth/owner-key, /auth/owner-key/signin); null for other paths. */
+  readonly ownerKey: (request: Request) => Promise<Response | null>;
   /** Linked identity providers; null when none is configured. */
   readonly providers: IdentityProviders | null;
   readonly admission: Admission<R>;
   readonly accounts: AccountsAdapter<R>;
   bootstrap(request: Request, input: { token: string; displayName: string; returnTo?: string }): Promise<CompletedSession<R>>;
   /** requiredProvider names the provider the address's domain must use, whoever asks. */
+  requestOwnerMagicLink?(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   requestMagicLink(request: Request, input: { email: string; returnTo?: string }): Promise<{ status: 'accepted'; requiredProvider?: string }>;
   previewLink(request: Request, token: string | null): Promise<LinkPreview | null>;
   confirmLink(request: Request, input: { token: string }): Promise<CompletedSession<R> | StepUpConfirmed>;
@@ -264,6 +272,11 @@ export interface OperatorAuth<R extends string = Role> {
   requestStepUp(request: Request, input: { action: StepUpAction; returnTo?: string }): Promise<{ status: 'accepted' }>;
   /** Refuse unless this session holds a fresh (10-minute) app-local email-link proof. Provider sessions never do by themselves. */
   requireStepUp(request: Request, action: StepUpAction): Promise<Session<R>>;
+  /** Installation-local Business Open. Absent with native accounts. */
+  businessOpen?: {
+    begin(request: Request): Promise<Response>;
+    complete(request: Request, input: { businessOpen: string }): Promise<CompletedSession<R>>;
+  };
   /** The `rer signin` owner link (GET /auth/owner-signin): its preview, or null when invalid, used, expired or not the active owner's. Absent with native accounts. */
   previewOwnerSignIn?(request: Request, token: string | null): Promise<LinkPreview | null>;
   /** Consume the owner link once; records 'owner:signin-link' in oa_auth_audit and counts as a fresh step-up. */
@@ -283,12 +296,28 @@ export type { NativeAccountsAdapter, NativeAuthOptions, NativePerson, NativeOper
 export type { NativeProofPersistence } from './identity/email-link/index.mjs';
 export function createOperatorAuth<R extends string>(options: import('./accounts/native.mjs').NativeAuthOptions<R>): import('./accounts/native.mjs').NativeOperatorAuth<R>;
 export function createOperatorAuth(options: AuthOptions): OperatorAuth;
-/** Append both local proof writes to an already verified, guarded native session transaction. */
-export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number | null)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string): S[];
+/** Append the local mailbox proof writes to an already verified, guarded native session transaction. */
+export function verifiedOwnerMailboxStatements<S>(db: { prepare(sql: string): { bind(...values: (string | number | null)[]): S } }, person: Pick<Operator, 'id' | 'version'>, verifiedOwnerEmail?: string, ownerMailRestoreGenerationSql?: string): S[];
 /** Mount the packaged owner-mail route ahead of an edition's own auth dispatcher. */
 export function createOwnerMailProofHandler<Env>(optionsFor: (env: Env) =>
   Pick<AuthOptions, 'db' | 'config' | 'mailSender'> & { mailProofDeployment: NonNullable<AuthOptions['mailProofDeployment']> }
 ): (request: Request, env: Env) => Promise<Response | null>;
+/** The owner key: the signed-in owner makes it once (shown once) at /auth/owner-key and pastes it at
+ * /auth/owner-key/signin to sign in without mail. It mints the one-time grant `rer signin` writes, so the
+ * seed's own /auth/owner-signin completes it. Mount ahead of the seed's auth dispatcher; null for other paths. */
+export function createOwnerKeyHandler(options: {
+  db: Database;
+  config: { origin: string; local?: boolean; branding: { productName: string; accentColor: string; signInPath: string } & Record<string, unknown> };
+  /** The signed-in active owner's operator id, or null. */
+  owner(request: Request): Promise<string | null>;
+  /** Completes a minted one-time grant through the seed's own owner sign-in; omitted, the owner presses Confirm. */
+  signIn?(request: Request, token: string): Promise<Response>;
+  clock?: () => number;
+}): (request: Request) => Promise<Response | null>;
+/** A POST to /auth/owner-signin carrying `token`, with the browser's own headers. */
+export function ownerSigninRequest(request: Request, token: string): Request;
+export const OWNER_KEY_PATH: '/auth/owner-key';
+export const OWNER_KEY_SIGNIN_PATH: '/auth/owner-key/signin';
 export function createAuthHandler<R extends string>(auth: OperatorAuth<R>): (request: Request) => Promise<Response | null>;
 export { createSignInHandler } from './signin/index.mjs';
 export type { SignInPageOptions } from './signin/index.mjs';

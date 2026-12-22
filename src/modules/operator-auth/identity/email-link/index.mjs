@@ -13,7 +13,7 @@ export const STEP_UP_SECONDS = 600;
 
 // Persistence owns the atomic authority check, proof consumption and session
 // issuance. It never receives a raw email token; only its keyed digest.
-export function createEmailLinkLifecycle({ config: input, clock = Date.now, mailSender, clientIp, hash, persistence, hooks = {}, afterConfirm, deferred }) {
+export function createEmailLinkLifecycle({ config: input, clock = Date.now, mailSender, clientIp, hash, persistence, hooks = {}, afterConfirm, deferred, waitUntil }) {
   const config = configure(input);
   const required = ['limits', 'token', 'revokeLink', 'authorizedLink', 'consumeLink', 'byEmail', 'authenticate', 'requiredProvider', 'stepUpPreview', 'stepUpChallenge', 'consumeStepUp', 'revokeStepUp', 'steppedUp'];
   if (!persistence || required.some(k => typeof persistence[k] !== 'function') || typeof hash !== 'function' || typeof clientIp !== 'function') throw new AuthError('invalid_proof_persistence', 503);
@@ -48,14 +48,26 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     console.error('Sign-in mail not sent', JSON.stringify({ deliveryId, ...cause }));
   }
   const missing = () => ({ reason: mailSender ? 'mail_from_missing' : 'mail_sender_missing' });
+  // `kind` says the person just asked for this mail. An app can pair this module with an older copy of modules/mail,
+  // which refuses the field before it contacts a provider, so nothing was sent: that link goes without the label.
+  async function sendAsked(message) {
+    const older = answer => answer?.code === 'unsupported_provider_setting';
+    try {
+      const result = await mailSender.send({ ...message, kind: 'auth' });
+      if (!(result?.status === 'rejected' && older(result))) return result;
+    } catch (error) { if (!older(error)) throw error; }
+    console.warn('Sign-in mail goes without its kind: refresh modules/mail, whose copy here refuses it', JSON.stringify({ deliveryId: message.deliveryId }));
+    return mailSender.send(message);
+  }
   // The email link: the app's own proof that a person holds an address.
   async function sendLink(email, token, revoke = () => store.revokeLink(token.id, clock())) {
     if (!mailSender || !config.MAIL_FROM) { unsent(missing(), token.id); await revoke(); deny('mail_unavailable', 503); }
     let result;
     try {
-      result = await mailSender.send({ deliveryId: token.id, from: config.MAIL_FROM, to: [email],
+      const message = { deliveryId: token.id, from: config.MAIL_FROM, to: [email],
         ...linkMessage(config, token, linkUrl(config.origin, token)),
-        headers: { 'Auto-Submitted': 'auto-generated' } });
+        headers: { 'Auto-Submitted': 'auto-generated' } };
+      result = await (token.kind === 'invite' ? mailSender.send(message) : sendAsked(message));
     } catch (error) {
       unsent({ reason: 'send_threw', error: error instanceof Error ? error.name : typeof error,
         code: typeof error?.code === 'string' ? error.code : null }, token.id);
@@ -91,34 +103,48 @@ export function createEmailLinkLifecycle({ config: input, clock = Date.now, mail
     if (proof && emailAllowed(proof.email, config.allowList) && !await store.requiredProvider(proof.email)) return proof;
     return null;
   }
+  async function issueMagicLink(request, { email: raw, returnTo }, ownerOnly) {
+    requirePost(request, config);
+    const email = normalizeEmail(raw);
+    await limit(request, email, 'magic');
+    // Configuration failure is uniform for all addresses; unknown addresses
+    // otherwise have the same successful public response as admitted ones.
+    if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
+    if (ownerOnly) {
+      if (!waitUntil || !store.ownerToken) deny('mail_unavailable', 503);
+      waitUntil((async () => {
+        const operator = await store.owner?.();
+        if (operator?.email === email && (operator.owner || operator.role === 'owner')) await issueForOperator(request, operator, email, returnTo, undefined, true);
+      })().catch(() => unsent({ reason: 'owner_delivery_failed' })));
+      return { status: 'accepted' };
+    }
+    // A domain rule is said for the whole domain, whoever asks.
+    const required = await store.requiredProvider(email);
+    const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
+    const operator = await store.byEmail(email);
+    if (!operator && deferred && !required && emailAllowed(email, config.allowList)) {
+      const token = await newToken('magic', safeReturnTo(returnTo));
+      if (await deferred.issue({ email, hash: token.hash, expiresAt: token.expiresAt, returnTo: token.returnTo, now: clock() })) {
+        await sendLink(email, token, () => deferred.revoke(token.hash));
+      }
+      return accepted;
+    }
+    await issueForOperator(request, operator, email, returnTo, required, false);
+    return accepted;
+  }
+  async function issueForOperator(request, operator, email, returnTo, required, ownerOnly) {
+    if (!isActiveOperator(operator, config.allowList)) return;
+    if (required && !operator.owner && operator.role !== 'owner') return;
+    if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return;
+    const token = await newToken('magic', safeReturnTo(returnTo));
+    const { token: _secret, ...record } = token;
+    const persist = ownerOnly ? store.ownerToken : store.token;
+    if (await persist.call(store, { ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
+  }
   return {
     limit, newToken, sendLink, requireFreshProof,
-    async requestMagicLink(request, { email: raw, returnTo }) {
-      requirePost(request, config);
-      const email = normalizeEmail(raw);
-      await limit(request, email, 'magic');
-      // Configuration failure is uniform for all addresses; unknown addresses
-      // otherwise have the same successful public response as admitted ones.
-      if (!mailSender || !config.MAIL_FROM) { unsent(missing()); deny('mail_unavailable', 503); }
-      // A domain rule is said for the whole domain, whoever asks.
-      const required = await store.requiredProvider(email);
-      const accepted = { status: 'accepted', ...(required ? { requiredProvider: required } : {}) };
-      const operator = await store.byEmail(email);
-      if (!operator && deferred && !required && emailAllowed(email, config.allowList)) {
-        const token = await newToken('magic', safeReturnTo(returnTo));
-        if (await deferred.issue({ email, hash: token.hash, expiresAt: token.expiresAt, returnTo: token.returnTo, now: clock() })) {
-          await sendLink(email, token, () => deferred.revoke(token.hash));
-        }
-        return accepted;
-      }
-      if (!isActiveOperator(operator, config.allowList)) return accepted;
-      if (required && !operator.owner && operator.role !== 'owner') return accepted;
-      if (hooks.beforeMagicLink && await hooks.beforeMagicLink({ request, email, operator }) === false) return accepted;
-      const token = await newToken('magic', safeReturnTo(returnTo));
-      const { token: _secret, ...record } = token;
-      if (await store.token({ ...record, operatorId: operator.id, email: operator.email, expectedVersion: operator.version, now: clock() })) await sendLink(operator.email, token);
-      return accepted;
-    },
+    requestMagicLink: (request, input) => issueMagicLink(request, input, false),
+    requestOwnerMagicLink: (request, input) => issueMagicLink(request, input, true),
     async previewLink(request, token) {
       requireOrigin(request, config);
       if (!['GET', 'HEAD'].includes(request.method)) deny('method_not_allowed', 405);
