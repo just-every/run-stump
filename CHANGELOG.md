@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.54 — 2026-12-22
+
+An agent can now get a corrected post out. Once the wrong post is marked removed, its correction no longer counts as a repeat of it: save a correction you already wrote again and the hold clears. A post that is still up, or a send nobody has settled, holds it as before. A save that takes a post off the schedule now says so, to an agent and on the Compose screen, with the time the post had and how to schedule it again. That covers new words, a picture, its alt text, a venue or a product.
+
+Drafts and posts waiting for approval brought in from Buffer now wait for the same confirmation as queued ones, because Buffer can still send them. That includes those imported before this update. A person empties Buffer and records it under Settings → Import, and until that is recorded and released Stump will not schedule, publish or hand off the post. An agent can then release them. A draft stays a draft, and nothing sends it until it is scheduled. A later file that changes a draft drops the earlier record.
+
+First and only now need proof only where they rank something, such as the only day nursery in town, and not in words such as first, call us or your first visit.
+
+Posts already scheduled from a Buffer draft keep their time, so remove them from Buffer if it still holds them. A request waiting for a yes to schedule or publish an unconfirmed Buffer draft is refused at the yes, and the agent asks again after the confirmation. If you go back to v0.1.53, it does not make a Buffer draft wait, so it can schedule one that Buffer will also send, and it holds a correction as a repeat of the removed post. Empty Buffer of unconfirmed drafts and settle waiting approvals first. There is no database migration.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ. Retry and resume on X measure the price of the posts against spending rules, but not the look at the account's timeline, at most 0.205 USD at default prices, which the approval names.
+
+See [after a save](docs/agents.md#after-a-save), [correct a wrong post](docs/agents.md#correct-a-wrong-post) and [taking over a Buffer queue](docs/agents.md#take-over-a-buffer-queue).
+
+Keep rer 0.2.273 and the frozen lock. No new migration, binding or setting. Follow OPERATIONS.md and docs/adapt-stump.md. Read docs/agents.md, docs/switch-from-buffer.md, docs/ledger.md, docs/compose.md and docs/brand.md for the changed steps. Block affected reads and writes externally even under Stop. Pause all, suspend jobs, drain, reconcile and back up. Buffer drafts imported earlier now wait for confirmation too: a person has to empty Buffer and record it. A release naming only drafts counts as standard rather than live. A request held on v0.1.53 for an unconfirmed Buffer draft answers execution_failed at the yes and sends nothing. For supported recovery keep signed v0.1.53 with rer 0.2.273 isolated and read-only on retained stores through return. It uses the same schema.
+
 ## 0.1.53 — 2026-12-22
 
 When an agent asks a person for a yes, the request now waits for that person. They have 30 days, or as long as the company's policy says, where before the request ended with the agent's key, usually after five minutes. The agent can come back with a new key and find the same request and, once it has run, its one receipt. A second yes does not run it again. At the yes Stump checks the policy in force then: what it now blocks does not run, and a changed target, price or approver needs a new request. A No, revoking the agent's Stump key or removing its member ends a waiting request at once. For a Business agent, so do a Pause, Business Stop and taking away its access. A Pause does not close a request made with a Stump key: a yes while paused refuses it for good, and one left alone can still be approved after you resume, so reject any you no longer want. A post whose scheduled time has passed is not sent, so the agent asks again with a new time. Ask first on the Agents screen now gives the owner 30 days. An answer saved before this update still says one day until you choose another answer and then Ask first again, and a shorter wait your company chose still applies. What a waiting request holds is kept until it is decided or its wait ends.
