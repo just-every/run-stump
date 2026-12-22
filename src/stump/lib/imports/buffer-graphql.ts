@@ -41,7 +41,7 @@ function networkIdOf(network: string, url: string | null): string | null {
   if (!url) return null;
   if (network === 'x') return /\/status\/(\d+)/.exec(url)?.[1] ?? null;
   if (network === 'mastodon') return /\/(\d+)\/?$/.exec(url)?.[1] ?? null;
-  if (network === 'linkedin') return /urn:li:(?:share|ugcPost|activity):\d+/.exec(decodeURIComponent(url))?.[0] ?? null;
+  if (network === 'linkedin') return /urn:li:(?:share|ugcPost|activity):\d+/.exec(url.replace(/%3A/gi, ':'))?.[0] ?? null;
   const at = network === 'bluesky' ? /\/profile\/(did:[^/]+)\/post\/([^/?#]+)/.exec(url) : null;
   return at ? `at://${at[1]}/app.bsky.feed.post/${at[2]}` : null;
 }

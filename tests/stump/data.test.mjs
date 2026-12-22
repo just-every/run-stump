@@ -10,11 +10,15 @@ import { stump } from './instance.mjs'
 // Hacker News search (Algolia's published shape) with stories by the engager and by someone else.
 const at = (day, hour) => Math.floor(Date.UTC(2026, 9, day, hour) / 1000)
 const next = Math.floor(Date.now() / 1000) + 30 * 86_400
-const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64'), reads = []
 async function outbound(request) {
   const url = new URL(request.url)
-  // Buffer's picture storage serves one file and refuses the other.
-  if (url.origin === 'https://buffer-media.example.test') return url.pathname === '/hall.png' ? new Response(PICTURE, { headers: { 'content-type': 'application/octet-stream' } }) : new Response('AccessDenied', { status: 403 })
+  // Buffer's picture storage serves one file, another at the second time of asking, a third by way of an http address, and refuses the rest.
+  if (url.host === 'buffer-media.example.test') reads.push(url.href)
+  if (url.pathname === '/slow.png' && reads.filter(href => href === url.href).length === 1) return new Response('Busy', { status: 503 })
+  if (url.pathname === '/slow.png') return new Response(PICTURE)
+  if (url.pathname === '/plain.png') return new Response(null, { status: 302, headers: { location: 'http://buffer-media.example.test/hall.png' } })
+  if (url.host === 'buffer-media.example.test') return url.pathname === '/hall.png' ? new Response(PICTURE, { headers: { 'content-type': 'application/octet-stream' } }) : new Response('AccessDenied', { status: 403 })
   if (url.origin !== 'https://hn.algolia.com') return null
   const hit = (id, author) => ({ objectID: String(id), author, title: `Synthwell recurring bookings ${id}`, url: `https://example.test/hn/${id}`, points: 3, num_comments: 0,
     story_text: '<p>synthwell recurring bookings</p>', comment_text: null, story_id: null, story_title: null, story_url: null, created_at_i: Math.floor(Date.now() / 1000) - 600, _tags: ['story'] })
@@ -132,7 +136,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const channels = { data: { channels: [channel('g-blue', 'bluesky', 'hall.example'), channel('g-masto', 'mastodon', 'hall', { metadata: { serverUrl: 'https://dance.example.test' } }), channel('g-insta', 'instagram', 'hallphotos')] } }
   const open = [post('g1', 'g-blue', 'scheduled', 'Hall drill: the big room is open. https://hall.example/?utm_campaign=big-room', { assets: [picture('hall.png')] }), post('g2', 'g-blue', 'scheduled', 'Hall drill: the lost picture.', { assets: [picture('gone.png')] }),
     post('g3', 'g-masto', 'scheduled', 'Hall drill: first part.', { metadata: { thread: [{ text: 'Hall drill: first part.', assets: [] }, { text: 'Hall drill: second part.', assets: [] }] } }),
-    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g5', 'g-insta', 'scheduled', 'Hall drill: a photo.')]
+    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g8', 'g-blue', 'draft', 'Hall drill: two pictures.', { assets: [picture('slow.png'), picture('hall.png')] }), post('g9', 'g-blue', 'draft', 'Hall drill: a picture that moved.', { assets: [picture('plain.png')] }), post('g5', 'g-insta', 'scheduled', 'Hall drill: a photo.')]
   const sent = [post('g6', 'g-blue', 'sent', 'Hall drill: last year.', { sentAt: '2026-01-14T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kaaa', metrics: [{ type: 'reactions', value: 12, unit: 'count' }, { type: 'comments', value: 0, unit: 'count' }] }),
     post('g7', 'g-insta', 'sent', 'Hall drill: last year in pictures.', { sentAt: '2026-01-15T09:00:00.000Z', externalLink: 'https://www.instagram.com/p/hall/' })]
   const file = (queue, history, more) => JSON.stringify({ format: 'buffer-graphql', answers: [channels, page(queue), page(history, more)] })
@@ -142,11 +146,12 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.match(refused.body.details.reason, /names no Buffer channels/, 'a file that cannot be read says what it should hold')
   assert.ok((await plan(file(open, sent, true))).body.rejected.some(row => /more posts after page 2/.test(row.reason)), 'a page that is missing is named')
   const first = (await plan(file(open, sent))).body
-  assert.deepEqual([first.summary.channels, first.summary.sent, first.summary.history_only, first.summary.queued, first.summary.drafts], [2, 2, 1, 3, 1])
+  assert.deepEqual([first.summary.channels, first.summary.sent, first.summary.history_only, first.summary.queued, first.summary.drafts], [2, 2, 1, 3, 3])
   assert.deepEqual(first.rejected.map(row => row.sourceId.split(':').at(-1)).sort(), ['g-insta', 'g5'])
   await until('apply', first, ['completed'])
   let settled; do settled = (await door('status', { planId: first.planId })).body; while (settled.pictures.waiting || settled.checks_waiting)
-  assert.deepEqual([settled.pictures.attached, settled.pictures.failed.length], [1, 1])
+  assert.deepEqual([settled.pictures.attached, settled.pictures.failed.length], [3, 2])
+  assert.ok(reads.every(href => href.startsWith('https:')), 'a picture is read over https only, wherever its address leads')
 
   const accounts = (await act('stump.accounts.connect', { action: 'list', include_unconnected: true })).items, blue = accounts.find(row => row.handle === 'hall.example')
   assert.ok(accounts.some(row => row.handle === 'hall@dance.example.test'), 'a Mastodon account keeps its server')
@@ -154,6 +159,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const items = (await act('stump.drafts.revise', { action: 'list', q: 'Hall drill' })).items, item = id => act('stump.drafts.revise', { action: 'get', item_id: items.find(row => row.options.buffer_update_id === id).id })
   const [open1, lost, thread, waiting] = await Promise.all(['g1', 'g2', 'g3', 'g4'].map(item))
   assert.deepEqual([open1.state, open1.scheduled_at, open1.campaign, open1.media.map(row => row.alt)], ['paused', due, 'big-room', ['A dance hall']])
+  assert.deepEqual((await item('g8')).media.map(row => row.name), ['slow.png', 'hall.png'], 'pictures keep their order when one arrives late')
   assert.match(lost.flags.find(flag => flag.code === 'media_missing').reason, /HTTP 403/)
   assert.deepEqual([thread.format, thread.parts], ['thread', ['Hall drill: first part.', 'Hall drill: second part.']])
   assert.deepEqual([waiting.state, waiting.options.buffer.status, waiting.options.buffer.due_at, waiting.options.buffer.notes], ['draft', 'needs_approval', due, ['Is the price final?']])
@@ -161,19 +167,37 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual(history.find(row => row.network === 'bluesky').results.values, { reactions: 12 }, 'a number the network never gave is not shown as 0')
   assert.equal(history.find(row => row.network === 'instagram').account_id, null)
 
-  // Someone presses "share now" in Buffer before its queue is emptied: the next file shows it.
-  const later = (await plan(file(open.slice(1), [...sent, { ...open[0], status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kbbb' }]))).body
+  // Someone presses "share now" in Buffer before its queue is emptied, and someone approves the waiting post there: the next file shows both.
+  const wentOut = (row, link) => ({ ...row, status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: link }), history1 = [...sent, wentOut(open[0], 'https://bsky.app/profile/hall.example/post/3kbbb')]
+  const queue1 = open.slice(1).map(row => row.id === 'g4' ? { ...row, status: 'scheduled' } : row)
+  const later = (await plan(file(queue1, history1))).body
+  assert.deepEqual(later.existing.map(row => [row.kind, row.id]), [['item', waiting.id]], 'an approved draft is the post Stump already has, not a second one')
   await until('apply', later, ['completed'])
+  assert.equal((await act('stump.drafts.revise', { action: 'list', q: 'may this go out' })).total, 1)
   const release = { item_ids: [open1.id, lost.id, thread.id], confirm_source_cleared: true }
   assert.deepEqual((await act('stump.calendar.plan', { action: 'record_clearance', ...release })).skipped.map(row => [row.item_id, row.reason]), [[open1.id, 'already_posted']])
   const done = await act('stump.calendar.plan', { action: 'release_import', ...release })
   assert.deepEqual([done.released, done.skipped.map(row => [row.item_id, row.reason])], [[thread.id], [[open1.id, 'already_posted'], [lost.id, 'item_flagged']]])
   for (const held of [open1, lost]) assert.equal((await act('stump.drafts.revise', { action: 'discard', item_id: held.id })).state, 'cancelled', 'an imported post nobody wants can be dropped')
-  const again = (await plan(file(open.slice(1), [...sent, { ...open[0], status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kbbb' }]))).body
+  const again = (await plan(file(queue1, history1))).body
   assert.deepEqual([again.summary.created, again.summary.updated, again.applied], [0, 0, true])
-  await until('undo', again, ['undone'])
-  await until('undo', first, ['undone'])
+
+  // Buffer sends one after its release here: the file that shows it holds the copy at its time.
+  const last = (await plan(file(queue1.filter(row => row.id !== 'g3'), [...history1, wentOut(open[2], 'https://dance.example.test/@hall/117')]))).body
+  await until('apply', last, ['completed'])
+  await app.scheduled(Date.parse(due) + 60_000)
+  const copy = await act('stump.drafts.revise', { action: 'get', item_id: thread.id })
+  assert.deepEqual([copy.state, copy.hold.code], ['held', 'already_posted'])
+  await act('stump.drafts.revise', { action: 'save', item_id: waiting.id, text: 'Hall drill: may this go out today?' })
+
+  // Undo keeps what was edited, and the same file can come in again beside it.
+  for (const planned of [last, again, first]) await until('undo', planned, ['undone'])
   assert.equal((await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total, 0)
+  const anew = (await plan(file(open, sent))).body
+  assert.ok(anew.existing.some(row => row.kind === 'item' && row.id === waiting.id))
+  await until('apply', anew, ['completed'])
+  assert.equal((await act('stump.drafts.revise', { action: 'list', q: 'may this go out' })).total, 1)
+  await until('undo', anew, ['undone'])
 })
 
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {

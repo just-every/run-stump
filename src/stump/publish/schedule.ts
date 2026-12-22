@@ -1,6 +1,5 @@
 import { usdFromMicros } from '../lib/x/index.ts'
 import { pictureFlag } from '../drafting/imported-pictures.ts'
-import { sentTargetId } from '../lib/imports/buffer.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
@@ -24,7 +23,7 @@ import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
 import { partStatement, postedParts, textsOf } from './parts.ts'
 import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } from './tick.ts'
 import { deliveryEvidence } from './evidence.ts'
-import { claimToSend } from './dispatch.ts'
+import { claimToSend, sentElsewhere } from './dispatch.ts'
 import { parseAt, validZone } from './time.ts'
 import type { BlueskyReplyTarget, DueItem } from './types.ts'
 
@@ -150,11 +149,8 @@ async function availableVenue(ctx: ActionContext, row: FullItemRow, account: Acc
 
 /** A later file from Buffer can show that it sent a post, or a draft someone approved there, after the first import: it is out, and never goes out again from here. */
 export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow, 'id' | 'options'>) {
-  const options = JSON.parse(row.options) as { imported_from?: string; buffer_update_id?: string }
-  if (options.imported_from !== 'buffer' || !options.buffer_update_id) return
-  const sent = await db.prepare("SELECT l.id,l.url,l.posted_at FROM stump_buffer_imports b JOIN stump_ledger l ON l.id=b.native_id WHERE b.kind='ledger_entry' AND b.target_id=?")
-    .bind(sentTargetId(options.buffer_update_id)).first<{ id: string; url: string | null; posted_at: number | null }>()
-  if (sent) refuse('already_posted', { item_id: row.id, entry_id: sent.id, url: sent.url, posted_at: sent.posted_at === null ? null : new Date(sent.posted_at).toISOString() })
+  const sent = await sentElsewhere(db, row)
+  if (sent) refuse('already_posted', { item_id: row.id, entry_id: sent.id, url: sent.url, posted_at: sent.posted_at })
 }
 
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */

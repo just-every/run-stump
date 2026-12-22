@@ -70,6 +70,8 @@ export interface FetchOptions {
    * is reached directly; nothing else is exempt from the public-address rule.
    */
   named?: Array<string | null | undefined>
+  /** Only https addresses, the first and each one a redirect names. */
+  httpsOnly?: boolean
 }
 
 const REDIRECTS = new Set([301, 302, 303, 307, 308]), MAX_HOPS = 5
@@ -139,6 +141,7 @@ export function stumpFetch(env: Pick<StumpEnv, 'STUMP_NETWORK_EDGE' | 'AUTH_LOCA
     const first = new Request(input, init), reads = ['GET', 'HEAD'].includes(first.method)
     let request = first, url = new URL(first.url)
     for (let hop = 0; ; hop++) {
+      if (options.httpsOnly && url.protocol !== 'https:') throw new NotPublicError(url)
       if (!local.has(url.origin)) await assertPublic(env, url, fetcher)
       const response = await sendOnce(env, fetcher, request, url)
       const location = response.headers.get('location')
@@ -161,8 +164,8 @@ export function stumpFetch(env: Pick<StumpEnv, 'STUMP_NETWORK_EDGE' | 'AUTH_LOCA
  * posted link. It only reads, and it exempts no address, not even a loopback
  * one in a local runtime.
  */
-export function publicFetch(env: Pick<StumpEnv, 'STUMP_NETWORK_EDGE' | 'AUTH_LOCAL'>, fetcher: typeof fetch = fetch, options: Pick<FetchOptions, 'maxBytes'> = {}): typeof fetch {
-  const send = stumpFetch(env, fetcher, { maxBytes: options.maxBytes })
+export function publicFetch(env: Pick<StumpEnv, 'STUMP_NETWORK_EDGE' | 'AUTH_LOCAL'>, fetcher: typeof fetch = fetch, options: Pick<FetchOptions, 'maxBytes' | 'httpsOnly'> = {}): typeof fetch {
+  const send = stumpFetch(env, fetcher, { maxBytes: options.maxBytes, httpsOnly: options.httpsOnly })
   return async (input, init) => {
     const request = new Request(input, init)
     if (!['GET', 'HEAD'].includes(request.method)) throw new TypeError('publicFetch only reads.')

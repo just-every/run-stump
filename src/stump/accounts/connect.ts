@@ -168,7 +168,8 @@ export async function startConnection(ctx: ActionContext, input: StartInput) {
   const state = randomToken(32), id = crypto.randomUUID()
   let pending: Pending, consentUrl: string | null = null
   if (network === 'mastodon') {
-    const origin = await mastodonInstance(ctx, input.instance ?? input.account?.instance ?? '')
+    // A full name (name@server) says where the account is now.
+    const origin = await mastodonInstance(ctx, input.instance ?? (input.account && bareName(input.handle ?? '').split('@')[1]) ?? input.account?.instance ?? '')
     const redirectUri = callbackUrl(ctx.env, 'mastodon'), app = await mastodonApp(ctx, origin, redirectUri), pkce = await createPkce()
     pending = { network, origin, redirect_uri: redirectUri, verifier: pkce.verifier }
     consentUrl = buildAuthorizeUrl(origin, { clientId: app.clientId, redirectUri, state, codeChallenge: pkce.challenge })
@@ -218,7 +219,7 @@ export async function startConnection(ctx: ActionContext, input: StartInput) {
 async function insert(ctx: ActionContext, id: string, stateHash: string, input: StartInput, method: 'oauth' | 'app_password', pending: Pending) {
   await ctx.db.prepare(`INSERT INTO stump_connections(id,state_hash,network,owner_kind,person_id,agent_id,account_id,method,pending,created_at,expires_at)
     VALUES(?,?,?,?,?,?,?,?,?,?,?)`).bind(id, stateHash, input.network, input.owner === 'company' ? 'company' : 'person', ctx.person.id, ctx.agent?.id ?? null,
-      input.account?.id ?? null, method, await seal(ctx.env, `connection:${id}`, pending), ctx.now(), ctx.now() + CONSENT_MINUTES * 60_000).run()
+      input.account?.id ?? null, method, await seal(ctx.env, `connection:${id}`, input.account && input.handle ? { ...pending, renamed: input.handle } : pending), ctx.now(), ctx.now() + CONSENT_MINUTES * 60_000).run()
 }
 
 export interface CompleteInput { state?: string; connection_id?: string; code?: string; iss?: string; error?: string; app_password?: string }
@@ -228,10 +229,11 @@ interface Connected { networkUserId: string; handle: string; displayName: string
   followers: number | null
   bot?: boolean; botRules?: Array<{ id: string; text: string }>; postLimit?: number | null; revoke(): Promise<void> }
 
+const bareName = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
 /** Whether a handle is the one an account without a network id carries. LinkedIn members have names, not handles, so none is compared; a Mastodon name without its server matches on any. */
 function sameName(row: Pick<AccountRow, 'network' | 'handle'>, handle: string): boolean {
   if (row.network === 'linkedin') return true
-  const [held, given] = [row.handle, handle].map(value => value.trim().replace(/^@/, '').toLowerCase()) as [string, string]
+  const held = bareName(row.handle), given = bareName(handle)
   return held === given || row.network === 'mastodon' && !held.includes('@') && held === given.split('@')[0]
 }
 
@@ -246,17 +248,20 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   if (connection.completed_at !== null) refuse('consent_used', { connection_id: connection.id })
   if (connection.expires_at < ctx.now()) refuse('consent_expired', { connection_id: connection.id })
   if (input.error) refuse('consent_declined', { network: connection.network, error: input.error })
-  const pending = await unseal<Pending>(ctx.env, `connection:${connection.id}`, connection.pending)
+  const pending = await unseal<Pending & { renamed?: string }>(ctx.env, `connection:${connection.id}`, connection.pending)
   const connected = await exchange(ctx, connection, pending, input)
   const reconnecting = connection.account_id ? await readAccount(ctx.db, connection.account_id) : null
   const ownerKind = connection.owner_kind, ownerId = ownerKind === 'person' ? connection.person_id : null
   // Mastodon, X and LinkedIn first name the account here, once the consent is done; Bluesky was checked at start too.
   const existing = await refuseOwnedElsewhere(ctx, connection.network, connected.networkUserId, { kind: ownerKind, person_id: ownerId }, () => connected.revoke())
-  // An imported account has only the name its old tool gave it: posts wait on it, so another account never takes its place.
+  // An imported account has only the name its old tool gave it: posts wait on it, so another account never takes its place,
+  // unless its owner named the handle it has now when they started.
   const wrong = reconnecting && !reconnecting.network_user_id && !sameName(reconnecting, connected.handle)
+    && !(pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected.handle))
   if (reconnecting && (wrong || existing && existing.id !== reconnecting.id)) {
     await connected.revoke()
-    refuse('different_account', { account_id: reconnecting.id, handle: connected.handle })
+    refuse('different_account', { account_id: reconnecting.id, expected: reconnecting.handle, handle: connected.handle,
+      ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : reconnecting.network_user_id ? {} : { may_name_handle: true }) })
   }
   // Connected as a new account, it is still the one an import holds under this name: its waiting posts go with it.
   const imported = existing || reconnecting ? null : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")

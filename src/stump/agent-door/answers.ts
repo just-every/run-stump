@@ -81,8 +81,9 @@ export const stumpAnswers = {
     next: 'Try again later; carry on with other work meanwhile.' }),
   credits_exhausted: f => ({ message: `The ${text(f.network)} API credits for this installation are used up.${because(f)}`,
     next: 'Adding credits is a person\'s step at the network; tell the person you work for and carry on with other networks.' }),
-  different_account: f => ({ message: `The account that signed in is ${text(f.handle)}, not account ${text(f.account_id)} being reconnected. Nothing changed.`,
-    next: 'The account\'s owner reconnects again, signed in as the original account.' }),
+  different_account: f => ({ message: `The account that signed in is ${text(f.handle)}, not account ${text(f.account_id)} being reconnected${f.expected ? ` (${text(f.expected)})` : ''}. Nothing changed.`,
+    next: f.connected_as ? `Stump already holds the account that signed in, as ${text(f.connected_as)}. If posts wait on ${text(f.account_id)} and that is where they belong, release them, then schedule each with account_id ${text(f.connected_as)}.`
+      : `The account's owner reconnects again, signed in as the original account.${f.may_name_handle ? ` If it is the same account under a new name, call reconnect again with handle set to the name it has now.` : ''}` }),
   consent_used: { message: 'This connection link was already completed.', next: newConnection },
   consent_not_yours: { message: 'This connection was started by another person.', next: newConnection },
   consent_expired: { message: 'This connection link expired before it was completed.', next: newConnection },

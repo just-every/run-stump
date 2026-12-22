@@ -41,9 +41,9 @@ Buffer writes 0 where a network reported no number. Stump leaves those out, so a
 1. **Review.** Under **Settings → Import**, choose the file. The dry run shows the counts, what is refused and why, and notes worth knowing. Nothing is written yet. Compare the counts with Buffer.
 2. **Apply.** Pictures and draft checks follow the records. Leave Buffer's posts in place until every picture has arrived, because Buffer keeps a picture only while a post uses it.
 3. **Fix what is held.** A post can wait for a picture, alt text, or proof of a number it states.
-4. **Connect each account.** Its owner signs in from the account's own **Reconnect** link. Signing in to X, Bluesky or Mastodon under another name is refused, so the queue does not go out under the wrong one. LinkedIn gives names and no handles: check the name shown.
+4. **Connect each account.** Its owner signs in from the account's own **Reconnect** link. Signing in to X, Bluesky or Mastodon under another name is refused, so the queue does not go out under the wrong one. If the account was renamed since Buffer recorded it, enter its new handle before you reconnect (an agent passes it as `handle`). LinkedIn gives names and no handles: check the name shown.
 5. **Empty Buffer's queue**, posts waiting for approval included, for the accounts that moved. Pausing Buffer is not enough: someone can resume it.
-6. **Save and import a second file.** A post that went out meanwhile is recorded as sent and will not go out again. A post missing from the new file is only named. That does not prove Buffer let it go.
+6. **Save and import a second file.** A post that went out meanwhile is recorded as sent and will not go out again, also when you had already released it here. A post Buffer moved between its drafts and its queue is listed as already in Stump, with Buffer's state and time; change it here if they matter. If the file still holds a post you released here, remove it from Buffer now: Stump cannot stop Buffer from sending it. A post missing from the new file is only named. That does not prove Buffer let it go.
 7. **Record the removal and release.** The posts go back to their times. Posts already past their time wait for you.
 
 Running the same file again changes nothing. **Undo last import** removes what the import created and keeps what you edited or sent since.
@@ -67,7 +67,7 @@ The import runs in the owner's signed-in session, like the screen. Everything af
 1. `uploads`: the file in 64 KiB parts, each `{name, bundleSha256, totalBytes, totalChunks, index, chunkSha256, base64}`. Send the `uploadId` from the first answer with every later part.
 2. `plan` with `{uploadId}` writes nothing. Read `summary` (with `warnings`), `rejected` and `changes`. A refusal gives its `reason`.
 3. `apply` with `{planId, reviewedFingerprint: fingerprint}`. One call writes up to 20 records. Repeat until `job.state` is `completed`; a year of posts takes around fifty calls.
-4. `status` with `{planId}` until `pictures.waiting` and `checks_waiting` are both 0. `pictures.failed` names each post and the reason.
+4. `status` with `{planId}`, which fetches up to 8 pictures a call from public https addresses, until `pictures.waiting` and `checks_waiting` are both 0. `pictures.failed` names each post and the reason.
 5. `undo` with `{planId}`, repeated until `job.state` is `undone`. `kept` names what stayed.
 
 Then follow [Take over a Buffer queue](/docs/agents#take-over-a-buffer-queue).

@@ -14,6 +14,7 @@ import { EVERYONE } from '../people/roles.ts'
 const CONNECTORS = ['owner', 'admin', 'editor', 'contributor', 'poster'] as const
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const network = { enum: [...NETWORKS] }
+const handle = { type: 'string', minLength: 1, maxLength: 300, description: 'start: the Bluesky account to connect. reconnect: the handle an imported account has now, when it was renamed.' }
 /** A value the network gave or the person typed, which Stump keeps only sealed and never answers. */
 const secret = { type: 'string', minLength: 1, maxLength: 2048, writeOnly: true }
 
@@ -65,7 +66,7 @@ export const accountTools: StumpTool[] = [{
     start: {
       roles: CONNECTORS,
       properties: { network, owner: { enum: ['me', 'company'] }, instance: { type: 'string', minLength: 1, maxLength: 300 }, service: { type: 'string', minLength: 1, maxLength: 300 },
-        handle: { type: 'string', minLength: 1, maxLength: 300 } },
+        handle },
       required: ['network', 'owner'],
       // A person's accounts are connected only by that person, once they have signed in: naming anyone else is D-1 (STUMP-TRUTH-001.5).
       async refuses(args, ctx) {
@@ -123,14 +124,15 @@ export const accountTools: StumpTool[] = [{
     },
     reconnect: {
       roles: CONNECTORS,
-      properties: { account_id: id }, required: ['account_id'],
+      properties: { account_id: id, handle }, required: ['account_id'],
       async classify(args, ctx) { const row = await managed(ctx, args); return [security('network_connection'), gated(row.network, 'consent'), accounts(row.network)] },
-      async summary(args, ctx) { const row = await account(ctx, args); return { target: { id: row.id, name: `Reconnect ${row.network} ${shownHandle(row)}` } } },
+      async summary(args, ctx) { const row = await account(ctx, args); return { target: { id: row.id, name: `Reconnect ${row.network} ${shownHandle(row)}${typeof args.handle === 'string' ? `, now named ${args.handle}` : ''}` } } },
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) {
         // Only its owner reconnects a personal account; a company account, its admins (STUMP-CONNECT-001.3).
         const row = await managed(ctx, args)
-        return withNextStep(ctx, await startConnection(ctx, { network: row.network, owner: row.owner_kind === 'company' ? 'company' : 'me', account: row }))
+        return withNextStep(ctx, await startConnection(ctx, { network: row.network, owner: row.owner_kind === 'company' ? 'company' : 'me', account: row,
+          ...(typeof args.handle === 'string' ? { handle: args.handle } : {}) }))
       },
     },
     record_label: {

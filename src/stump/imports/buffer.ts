@@ -14,7 +14,7 @@
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
-import { ImportInputError, mapRecord, parseBufferBundle, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
+import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
 import { onSlot, type Slot, type Weekday } from '../publish/time.ts'
 import { BUFFER_IMPORT_TABLE, bufferId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -27,7 +27,7 @@ const DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const scheduleTarget = (profileId: string) => `buffer-schedule:${profileId}`
 
 /** A row of the file that is already Stump's own record. */
-export interface Existing { kind: 'account' | 'slots'; source_id: string; id: string; name: string | null; reason: string }
+export interface Existing { kind: 'account' | 'slots' | 'ledger_entry' | 'item'; source_id: string; id: string; name: string | null; reason: string }
 
 /** What Stump holds now that the import could meet, read once per request. */
 async function known(db: D1Database) {
@@ -35,10 +35,16 @@ async function known(db: D1Database) {
   const oursAccounts = new Set([...ours.values()].filter(row => row.kind === 'account').map(row => row.native_id))
   const accounts = new Map<string, { id: string; handle: string }>()
   for (const row of (await db.prepare('SELECT id,network,handle FROM stump_accounts').all<{ id: string; network: string; handle: string }>()).results) {
-    if (!oursAccounts.has(row.id)) accounts.set(`${row.network}|${row.handle.toLowerCase()}`, { id: row.id, handle: row.handle })
+    if (oursAccounts.has(row.id)) continue
+    accounts.set(`${row.network}|${row.handle.toLowerCase()}`, { id: row.id, handle: row.handle })
+    // One an Undo kept is found by its id too: its owner may have connected it under a newer name.
+    accounts.set(row.id, { id: row.id, handle: row.handle })
   }
+  // Posts and entries a Buffer import wrote, with those an Undo kept because they were edited or sent since.
+  const items = new Map((await db.prepare("SELECT id,state FROM stump_items WHERE substr(id,1,4)='buf_'").all<{ id: string; state: string }>()).results.map(row => [row.id, row.state]))
+  const entries = new Set((await db.prepare("SELECT id FROM stump_ledger WHERE substr(id,1,4)='buf_'").all<{ id: string }>()).results.map(row => row.id))
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
-  return { ours, accounts, slotted }
+  return { ours, accounts, slotted, items, entries }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn keeps its own form). */
@@ -103,7 +109,7 @@ export async function bufferSource(db: D1Database, ownerId: string) {
 
   function mapChannel(record: SourceRecord): MappingResult {
     const p = record.payload as Record<string, Json>, network = String(p.network), handle = handleOf(network, String(p.handle))
-    const found = state.ours.has(record.sourceId) ? null : state.accounts.get(`${network}|${handle.toLowerCase()}`)
+    const found = state.ours.has(record.sourceId) ? null : state.accounts.get(`${network}|${handle.toLowerCase()}`) ?? state.accounts.get(bufferId(record.sourceId))
     if (found) {
       accountFor.set(record.sourceId, { id: found.id, target: null, slotted: state.slotted.has(found.id) })
       return keep('account', record.sourceId, found.id, handle, `Stump already has ${network} ${found.handle} (${found.id}); it is kept as it is and Buffer's posts attach to it.`)
@@ -124,6 +130,7 @@ export async function bufferSource(db: D1Database, ownerId: string) {
     // A post of a channel Stump cannot publish to has no account here: it is history, found by its network.
     const p = record.payload as Record<string, Json>, account = p.channel_key === null ? { id: null, target: null } : accountFor.get(String(p.channel_key))
     if (!account) return { effects: [], rejection: `sent ${record.sourceId}: its channel is not imported` }
+    if (!state.ours.has(record.sourceId) && state.entries.has(bufferId(record.sourceId))) return keep('ledger_entry', record.sourceId, bufferId(record.sourceId), String(p.text).slice(0, 80), 'This post is already on the ledger; the entry is kept as it is.')
     const values = (p.results ?? {}) as Record<string, number>
     return effect('ledger_entry', record, {
       id: bufferId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
@@ -136,10 +143,17 @@ export async function bufferSource(db: D1Database, ownerId: string) {
     const p = record.payload as Record<string, Json>, account = accountFor.get(String(p.channel_key))
     if (!account) return { effects: [], rejection: `${record.kind} ${record.sourceId}: its channel is not imported` }
     const draft = record.kind === 'buffer_draft', at = !draft && typeof p.scheduled_at === 'string' ? Date.parse(p.scheduled_at) : null
+    // One Buffer post is one post here, also once Buffer moved it between its drafts and its queue, or an Undo kept it: two copies could both go out.
+    const update = (p.import_ref as { update_id: string }).update_id, held = state.ours.has(record.sourceId) ? undefined
+      : [queuedTargetId(update), draftTargetId(update)].map(bufferId).find(id => state.items.has(id))
+    if (held) {
+      const buffer = p.buffer as { status?: string; due_at?: string | null } | undefined, due = p.scheduled_at ?? buffer?.due_at
+      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)}); it is kept as it is. Buffer now has it as ${String(buffer?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
+    }
     const schedule = scheduleFor.get(String(p.channel_key))
     return effect('item', record, {
       id: bufferId(record.sourceId), state: draft ? 'draft' : 'paused', network: p.network!, account_id: account.id, account_target: account.target, person_id: ownerId,
-      text: p.text!, scheduled_at: at, time_zone: schedule?.zone ?? null, media: p.media ?? null, update_id: (p.import_ref as { update_id: string }).update_id,
+      text: p.text!, scheduled_at: at, time_zone: schedule?.zone ?? null, media: p.media ?? null, update_id: update,
       // A queued post that falls on one of the channel's slots sits in that slot, as it did in Buffer.
       queued: at !== null && !!schedule?.zone && onSlot(at, schedule.slots, schedule.zone),
       ...Object.fromEntries(['parts', 'pictures', 'link', 'content_warning', 'campaign', 'buffer'].filter(key => p[key]).map(key => [key, p[key]!])),

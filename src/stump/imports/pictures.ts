@@ -19,6 +19,11 @@ function imageType(bytes: Uint8Array): string | null {
   const head = String.fromCharCode(...bytes.subarray(0, 12))
   return head.startsWith('\u0089PNG') ? 'image/png' : head.startsWith('\u00ff\u00d8\u00ff') ? 'image/jpeg' : head.startsWith('GIF8') ? 'image/gif' : head.startsWith('RIFF') && head.slice(8) === 'WEBP' ? 'image/webp' : null
 }
+/** The file name an address ends in, as written where its escapes are not valid ones. */
+function nameOf(url: string): string {
+  const name = new URL(url).pathname.split('/').at(-1) || 'picture'
+  try { return decodeURIComponent(name).slice(0, 200) } catch { return name.slice(0, 200) }
+}
 type Fetched = { bytes: Uint8Array; type: string } | { reason: string; again?: boolean }
 
 async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetched> {
@@ -26,7 +31,7 @@ async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetche
   if (!picture.url) return { reason: `Buffer gave no address for it. ${REPLACE}` }
   if (/^(video|document|application)/.test(picture.type ?? '')) return { reason: `It is a ${/^video/.test(picture.type!) ? 'video' : 'document'}, and Stump posts images only. Have a person post this one by hand, or discard it (stump.drafts.revise discard) and write it again without the ${/^video/.test(picture.type!) ? 'video' : 'document'}.` }
   try {
-    const response = await publicFetch(env, fetch, { maxBytes: IMAGE_MAX_BYTES })(picture.url, { headers: { accept: 'image/*' }, signal: AbortSignal.timeout(15_000) })
+    const response = await publicFetch(env, fetch, { maxBytes: IMAGE_MAX_BYTES, httpsOnly: true })(picture.url, { headers: { accept: 'image/*' }, signal: AbortSignal.timeout(15_000) })
     if (!response.ok) {
       await response.body?.cancel()
       return { reason: `Its address answered HTTP ${response.status}. ${REPLACE}`, again: response.status === 429 || response.status >= 500 }
@@ -35,7 +40,7 @@ async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetche
     return type ? { bytes, type } : { reason: `Its address did not answer with a PNG, JPEG, GIF or WebP image. ${REPLACE}` }
   } catch (error) {
     if (error instanceof AnswerTooLargeError) return { reason: `It is larger than Stump's ${IMAGE_MAX_BYTES} byte limit. Attach a smaller copy with stump.items.media attach: ${picture.url}` }
-    if (error instanceof NotPublicError) return { reason: `Its address is not on the public web. ${REPLACE}` }
+    if (error instanceof NotPublicError) return { reason: `Its address is not an https address on the public web. ${REPLACE}` }
     return { reason: `Its address did not answer. ${REPLACE}`, again: true }
   }
 }
@@ -43,18 +48,18 @@ async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetche
 /** Fetches the next few waiting pictures onto their posts, checks those posts again, and answers where every picture stands. */
 export async function fetchPictures(env: StumpEnv, now: number): Promise<PictureStatus> {
   const db = env.DB
-  const rows = (await db.prepare(`SELECT n.id,n.revision,n.person_id,n.options,(SELECT COUNT(*) FROM stump_media m WHERE m.item_id=n.id) AS held FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
-    WHERE n.state IN ('paused','draft','held') AND (json_type(n.options,'$.pictures')='array' OR json_type(n.options,'$.media.photo')='text') ORDER BY n.scheduled_at IS NULL,n.scheduled_at,n.id`)
-    .all<{ id: string; revision: number; person_id: string; options: string; held: number }>()).results
+  // A released post that a later file changed waits for its pictures again; one released before Stump fetched pictures is left as it was approved.
+  const rows = (await db.prepare(`SELECT n.id,n.revision,n.person_id,n.options,n.created_at,(SELECT COUNT(*) FROM stump_media m WHERE m.item_id=n.id) AS held FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
+    WHERE json_type(n.options,'$.pictures')='array' AND n.state IN ('paused','draft','held','ready','scheduled') OR json_type(n.options,'$.media.photo')='text' AND n.state IN ('paused','draft','held')
+    ORDER BY n.scheduled_at IS NULL,n.scheduled_at,n.id`)
+    .all<{ id: string; revision: number; person_id: string; options: string; created_at: number; held: number }>()).results
   const status: PictureStatus = { attached: 0, waiting: 0, failed: [] }, touched: string[] = []
   let budget = PER_CALL
   for (const row of rows) {
     const options = JSON.parse(row.options) as Record<string, unknown>
     let pictures = importedPictures(options)
-    const open = pictures.filter(picture => !picture.state)
-    if (open.length && budget > 0) {
-      budget -= open.length
-      const got = await Promise.all(pictures.map(picture => picture.state ? null : fetchOne(env, picture)))
+    if (budget > 0 && pictures.some(picture => !picture.state)) {
+      const got = await Promise.all(pictures.map(picture => picture.state || budget-- <= 0 ? null : fetchOne(env, picture)))
       const inserts: D1PreparedStatement[] = []
       const next: ImportedPicture[] = []
       for (const [index, picture] of pictures.entries()) {
@@ -66,11 +71,10 @@ export async function fetchPictures(env: StumpEnv, now: number): Promise<Picture
           continue
         }
         const sha256 = await hex(result.bytes), id = PICTURE_ID + (await hex(new TextEncoder().encode(`${row.id}|${index}|${picture.url}`))).slice(0, 32)
-        const name = decodeURIComponent(new URL(picture.url!).pathname.split('/').at(-1) || 'picture').slice(0, 200)
-        // Pictures keep the order they had: the send reads them by time, then id.
+        // Pictures keep the order they had, whichever call brought each: the send reads them by time, then id.
         inserts.push(db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
           SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND options=?) ON CONFLICT(id) DO NOTHING`)
-          .bind(id, row.id, name, result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, now + index, row.id, row.revision, row.options))
+          .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.options))
         next.push({ ...picture, state: 'attached' })
       }
       const saved = await db.batch([...inserts, db.prepare('UPDATE stump_items SET options=? WHERE id=? AND revision=? AND options=?').bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.options)])

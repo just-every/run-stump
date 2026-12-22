@@ -78,9 +78,12 @@ function status(account: Account, connectedBy: string) {
 function AccountRow({ account, owner, connectedBy, reviewers, open, mine, onToggle, onChange }: { account: Account; owner: string; connectedBy: string; reviewers: TeamPerson[] | null; open: boolean; mine: boolean; onToggle(): void; onChange(text: string): void }) {
   const { busy, message, run } = useRun()
   const [confirming, setConfirming] = useState(false)
+  // An imported account is known by the handle its old tool had; one renamed since is named here.
+  const [renamed, setRenamed] = useState('')
+  const imported = account.state === 'expired' && !account.connected_at && account.network !== 'linkedin'
   const state = status(account, connectedBy)
   async function reconnect() {
-    const started = await run(() => runAction<Started>('stump.accounts.connect', { action: 'reconnect', account_id: account.id, idempotency_key: key() }))
+    const started = await run(() => runAction<Started>('stump.accounts.connect', { action: 'reconnect', account_id: account.id, ...(renamed.trim() ? { handle: renamed.trim() } : {}), idempotency_key: key() }))
     if (started?.consent_url) window.location.assign(started.consent_url)
   }
   async function disconnect() {
@@ -109,6 +112,7 @@ function AccountRow({ account, owner, connectedBy, reviewers, open, mine, onTogg
       {account.state === 'expired' ? <p className="st-note">{account.state_reason ?? 'The network refused its access.'} Posts queued on it hold until it is reconnected.</p> : null}
       {account.instance ? <div className="st-meta">Server: {account.instance}</div> : null}
       {account.network === 'x' ? <div className="st-meta">{account.automated_label ? `Automated label recorded · ${account.operator_bio === true ? 'operator named in the bio' : `operator: ${account.operator_bio ?? ''}`}` : 'No Automated label recorded. Agents cannot publish here until it is.'}</div> : null}
+      {mine && imported ? <div className="st-form"><label className="st-field">New handle, if it was renamed<input value={renamed} maxLength={300} autoComplete="off" placeholder={account.handle} onChange={event => setRenamed(event.target.value)} /></label></div> : null}
       {mine ? <div className="st-actions st-spaced">
         {account.state !== 'connected' ? <button className="st-button primary" type="button" disabled={busy} onClick={() => void reconnect()}>Reconnect</button> : null}
         {account.state !== 'disconnected' ? confirming

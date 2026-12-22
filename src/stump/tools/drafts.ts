@@ -368,11 +368,11 @@ export const draftTools: StumpTool[] = [{
         }
         const now = ctx.now()
         const [update] = await commitEffect(ctx, [
-          ctx.db.prepare(`UPDATE stump_items SET state='cancelled',hold=NULL,scheduled_at=NULL,updated_at=? WHERE id=? AND state=? AND revision=?${rest ? `
+          ctx.db.prepare(`UPDATE stump_items SET state='cancelled',hold=NULL,scheduled_at=NULL,updated_at=? WHERE id=? AND state=? AND revision=? AND hold IS ?${rest ? `
             AND account_id=? AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?)
             AND (SELECT COUNT(*) FROM stump_item_parts WHERE item_id=stump_items.id)=?
             AND EXISTS(SELECT 1 FROM stump_item_parts WHERE item_id=stump_items.id AND part=? AND network_id=?) AND ${guard!.sql}` : ''}`)
-            .bind(now, row.id, row.state, row.revision, ...(rest ? [rest.account.id, rest.account.id, rest.account.revision, rest.posted.length, rest.last.part, rest.last.network_id, ...guard!.values] : [])),
+            .bind(now, row.id, row.state, row.revision, row.hold, ...(rest ? [rest.account.id, rest.account.id, rest.account.revision, rest.posted.length, rest.last.part, rest.last.network_id, ...guard!.values] : [])),
           ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,?,'cancelled',?,?,?,? WHERE changes()=1")
             .bind(crypto.randomUUID(), row.id, row.state, ctx.person.id, ctx.agent?.id ?? null, typeof args.reason === 'string' ? `discarded: ${args.reason}` : 'discarded', now),
         ])

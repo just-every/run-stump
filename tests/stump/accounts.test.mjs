@@ -344,6 +344,16 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   await app.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,state,created_at,updated_at) VALUES('buf_other','x','other_co','Other','company','expired',1,1)").run()
   const wrong = (await app.action('owner', 'stump.accounts.connect', { action: 'reconnect', account_id: 'buf_other' })).body.result
   assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'complete', connection_id: wrong.connection_id, code: 'synthetic-code' })).body.code, 'different_account')
+  // The same account renamed since is let in once its owner names the handle it has now, and only that one.
+  x.user = { ...USER, id: '1500000000000000009', username: 'new_other_co' }
+  const renamed = async handle => {
+    const started = (await app.action('owner', 'stump.accounts.connect', { action: 'reconnect', account_id: 'buf_other', ...(handle ? { handle } : {}) })).body.result
+    return (await app.action('owner', 'stump.accounts.connect', { action: 'complete', connection_id: started.connection_id, code: 'synthetic-code' })).body
+  }
+  assert.deepEqual([(await renamed()).may_name_handle, (await renamed('someone_else')).code], [true, 'different_account'])
+  const back2 = (await renamed('@New_Other_Co')).result.account
+  assert.deepEqual([back2.id, back2.handle, back2.state], ['buf_other', 'new_other_co', 'connected'])
+  x.user = USER
   await app.db.prepare("DELETE FROM stump_accounts WHERE id='buf_other'").run()
 })
 

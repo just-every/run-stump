@@ -241,6 +241,7 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
       const reason = entry.failure()
       const erased = entry.erased?.()
       const code = await errorOf(response)
+      if (!erased && code === 'import_attribution_missing') return refused(code, response.status, { reason: 'The Undo of a later import kept a record the earlier import also brought. Undo that earlier import too (it keeps what you edited or sent), then import this file.' })
       if (reason && (erased || code === 'source_raw_reader_failed')) {
         if (entry.destination === BRAND24_DESTINATION && typeof given.uploadId === 'string') {
           // A refused workbook may contain protected material. Forget it under the same owner fence.
