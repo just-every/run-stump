@@ -334,7 +334,8 @@ Migration `0775_stump_meta.sql` adds four tables and changes none: the Meta app
 keys, whose sign-in opened which account, the Instagram post in progress and
 the deletion requests Meta sent. Apply it before serving the new Worker. No
 binding, secret or scheduled job is added. Nothing goes to Meta until an owner
-saves the app keys and signs in.
+or admin saves the app keys and signs in. The app keys and the sign-in records
+stay out of an archive: after a restore, enter the keys and connect again.
 
 An older build does not know these accounts. Before returning to one:
 

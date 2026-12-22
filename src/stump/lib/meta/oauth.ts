@@ -79,7 +79,10 @@ export async function publishableMetaPages(user: MetaContext, network: MetaNetwo
   }) }
 }
 
-/** Ends the person's whole grant to the app: every token it gave stops working. */
-export async function revokeMetaGrant(user: MetaContext): Promise<boolean> {
-  return (await graph(user, { method: 'DELETE', path: 'me/permissions' })).ok
+/**
+ * Ends the person's whole grant to the app: every token it gave stops working. The app asks with its own token, so no
+ * token of the person is kept for it (https://developers.facebook.com/documentation/facebook-login/guides/permissions/request-revoke).
+ */
+export async function revokeMetaGrant(fetcher: typeof fetch, keys: MetaAppKeys, userId: string): Promise<boolean> {
+  return (await graphFetch(fetcher, { method: 'DELETE', path: `${encodeURIComponent(userId)}/permissions`, params: { access_token: `${keys.clientId}|${keys.clientSecret}` } })).ok
 }

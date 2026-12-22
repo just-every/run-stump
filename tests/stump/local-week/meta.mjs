@@ -21,6 +21,8 @@ export function meta({ now, picture }) {
     tokens, posts, photos, media, containers, comments, revoked: 0,
     /** What the next publishing call of a kind does: 'lost' takes the post and loses the answer, 'busy' answers a rate limit. */
     next: {}, expired: false,
+    /** While true the Page's own list does not show a post from the last few minutes yet. */
+    lists_late: false,
     granted: new Set(['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_read_user_content', 'pages_manage_engagement', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_contents']),
     /** Someone comments on a post, as they would in the network's own app. */
     comment(on, name, text) {
@@ -53,13 +55,12 @@ export function meta({ now, picture }) {
       const who = tokens.get(param('input_token')), seconds = days => Math.floor(now() / 1000) + days * 86400
       return J({ data: { app_id: APP.id, type: who === 'user' ? 'USER' : 'PAGE', application: 'Harbor posts', is_valid: !!who, user_id: PERSON, expires_at: who === 'user' ? seconds(60) : 0, data_access_expires_at: seconds(90), scopes: [...state.granted] } })
     }
+    // The app ends a person's whole grant with its own token.
+    if (path === `${PERSON}/permissions` && method === 'DELETE' && param('access_token') === `${APP.id}|${APP.secret}`) { state.revoked++; tokens.clear(); return J({ success: true }) }
     const token = param('access_token'), who = tokens.get(token)
     if (!who) return error(190, 'Error validating access token: The session has been invalidated.', 460)
     if (param('appsecret_proof') !== createHmac('sha256', APP.secret).update(token).digest('hex')) return error(100, 'Invalid appsecret_proof provided in the API argument')
-    if (path === 'me/permissions') {
-      if (method === 'DELETE') { state.revoked++; tokens.clear(); return J({ success: true }) }
-      return J({ data: [...state.granted].map(permission => ({ permission, status: 'granted' })) })
-    }
+    if (path === 'me/permissions') return J({ data: [...state.granted].map(permission => ({ permission, status: 'granted' })) })
     if (path === 'me/accounts') {
       return J({ data: [{ ...PAGE, instagram: INSTAGRAM }, OTHER_PAGE].map(({ instagram, ...page }) => ({ ...page, access_token: issue(page.id), tasks: ['CREATE_CONTENT', 'MODERATE', 'MANAGE'], followers_count: 312,
         ...(instagram && param('fields').includes('instagram_business_account') ? { instagram_business_account: { ...instagram, followers_count: 540 } } : {}) })), paging: { cursors: { before: 'a', after: 'b' } } })
@@ -80,7 +81,7 @@ export function meta({ now, picture }) {
       for (let index = 0; param(`attached_media[${index}]`); index++) attached.push(photos.get(JSON.parse(param(`attached_media[${index}]`)).media_fbid))
       return publish({ text: param('message') ?? '', link: param('link') ?? null, photos: attached }, post => ({ id: post.id }))
     }
-    if (id === PAGE.id && edgeName === 'published_posts') return J({ data: [...posts.values()].filter(post => !post.deleted).reverse().map(postAnswer), paging: { cursors: { before: 'a', after: 'b' } } })
+    if (id === PAGE.id && edgeName === 'published_posts') return J({ data: [...posts.values()].filter(post => !post.deleted && !(state.lists_late && post.at > now() - 240_000)).reverse().map(postAnswer), paging: { cursors: { before: 'a', after: 'b' } } })
     if (id === INSTAGRAM.id && edgeName === 'content_publishing_limit') return J({ data: [{ quota_usage: media.size, config: { quota_total: 100, quota_duration: 86400 } }] })
     if (id === INSTAGRAM.id && edgeName === 'media' && method === 'POST') return container(param)
     if (id === INSTAGRAM.id && edgeName === 'media') return J({ data: [...media.values()].filter(post => !post.deleted).reverse().map(mediaAnswer), paging: { cursors: { before: 'a', after: 'b' } } })
@@ -125,8 +126,10 @@ export function meta({ now, picture }) {
     containers.set(id, { caption: param('caption') ?? null, pictures: [{ url: param('image_url'), bytes: bytes.length, alt: param('alt_text') ?? null }] })
     return J({ id })
   }
-  function answer(on, text) {
-    const parent = comments.get(on), facebook = parent.network === 'facebook'
+  function answer(to, text) {
+    const parent = comments.get(to), facebook = parent.network === 'facebook'
+    // Instagram keeps an answer to an answer under the thread's first comment.
+    const on = !facebook && comments.has(parent.on) ? parent.on : to
     const id = facebook ? `${on.split('_')[0]}_${900 + comments.size}` : String(17900000000000000n + BigInt(comments.size))
     comments.set(id, { id, on, network: parent.network, text, at: now(), author: facebook ? { id: PAGE.id, name: PAGE.name } : { id: INSTAGRAM.id, name: INSTAGRAM.username } })
     return J({ id })

@@ -2,7 +2,8 @@ import { metaFor } from '../accounts/clients.ts'
 import {
   answerPageComment, facebookPostUrl, publishPagePhoto, publishPagePost, readPageComment, readPageComments, readPagePost, recentPagePosts, uploadPagePhoto, type MetaOutcome,
 } from '../lib/meta/index.ts'
-import { atAddress, findSent, firstSent, metaError, metaFault, sharedProblems, targetComment, type Found, type MetaAccount } from './meta-post.ts'
+import { answersOf, atAddress, findSent, sendsOf, type ReadSince } from './meta-find.ts'
+import { answerTo, metaError, metaFault, sharedProblems, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
 import { notReady } from './held.ts'
 import { claimPart, postedParts, recordCall, savePart } from './parts.ts'
@@ -15,11 +16,10 @@ import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types
 const call = (ctx: PublishContext, item_id: string | null, act: string) => recordCall(ctx, { network: 'facebook', item_id, act })
 const answerUrl = (item: DueItem, id: string) => { const url = new URL(item.reply_to!.url); url.searchParams.set('reply_comment_id', id.split('_').at(-1)!); return url.href }
 
-/** The answers the Page itself gave under a comment. */
-async function ownAnswers({ api, creds }: MetaAccount, item: DueItem, commentId: string) {
-  const read = await readPageComments(api, commentId)
-  return read.ok ? { ok: true as const, value: read.value.filter(row => row.authorId === creds.page_id).map(row => ({ id: row.id, url: answerUrl(item, row.id), text: row.text, createdAt: row.createdAt })) } : read
-}
+/** What the Page has published: its posts, or its answers under one comment. */
+const published = ({ api, creds }: MetaAccount, item: DueItem, commentId: string | null): ReadSince => async since => commentId
+  ? answersOf(await readPageComments(api, commentId), row => row.authorId === creds.page_id, id => answerUrl(item, id))
+  : recentPagePosts(api, creds.page_id, since)
 
 async function send({ ctx, api, creds }: MetaAccount, item: DueItem, commentId: string | null): Promise<MetaOutcome<string>> {
   const text = item.text ?? ''
@@ -48,32 +48,31 @@ export const facebookPublisher: Publisher = {
     const opened = await metaFor(ctx.env, ctx.db, ctx.account)
     if (!opened.ok) return notReady(opened)
     const page: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }
-    const commentId = await targetComment(ctx, item)
-    if (item.format === 'reply' && !commentId) return { state: 'failed', error: { code: 'reply_target', message: 'The comment this answers is no longer in the inbox.' } }
-    const published = () => commentId ? ownAnswers(page, item, commentId) : recentPagePosts(page.api, page.creds.page_id)
-    const saved = (await postedParts(ctx, item))[0]
-    let ref: Pick<Found, 'id'> | null = saved ? { id: saved.network_id } : null
-    if (!ref) {
-      // Sent before and not on record: look on the Page before sending anything again.
-      const before = await firstSent(ctx, item)
-      if (before !== null) {
-        const found = await findSent(ctx, item, published, before)
-        if (found.error) return metaFault(ctx, item, found.error)
-        ref = found.ref
-      }
+    const target = item.format === 'reply' ? await answerTo(ctx, item) : null
+    if (target && 'stop' in target) return target.stop
+    const commentId = target?.comment ?? null, read = published(page, item, commentId)
+    let id: string | null = (await postedParts(ctx, item))[0]?.network_id ?? null
+    // Sent before and not on record: look on the Page before sending anything again.
+    const before = id ? null : await sendsOf(ctx, item)
+    if (before) {
+      const look = await findSent(ctx, item, read, before)
+      if (look.error) return metaFault(ctx, item, look.error)
+      if (look.unsure) return { state: 'uncertain', error: look.unsure }
+      id = look.found?.id ?? null
     }
-    if (!ref) {
+    if (!id) {
       const at = ctx.now(), sent = await send(page, item, commentId)
       if (sent.ok) {
-        ref = { id: sent.value }
+        id = sent.value
         await savePart(ctx, item, { part: 0, network_id: sent.value, url: commentId ? answerUrl(item, sent.value) : facebookPostUrl(sent.value), ref: null, text: null })
       } else {
         // A lost answer, or Facebook calling it a repeat, may hide this very post.
-        if (sent.error.mayHaveApplied || sent.error.kind === 'duplicate_content') ref = (await findSent(ctx, item, published, at)).ref
-        if (!ref) return metaFault(ctx, item, sent.error)
+        const repeat = sent.error.kind === 'duplicate_content'
+        if (sent.error.mayHaveApplied || repeat) id = (await findSent(ctx, item, read, { first: before?.first ?? at, last: at, lost: true })).found?.id ?? null
+        if (!id) return repeat && before?.lost ? { state: 'uncertain', error: metaError(sent.error) } : metaFault(ctx, item, sent.error)
       }
     }
-    return confirm(page, item, ref.id, commentId)
+    return confirm(page, item, id, commentId)
   },
 
   async find(item, ctx) {
@@ -82,8 +81,8 @@ export const facebookPublisher: Publisher = {
     const page: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }, commentId = await targetComment(ctx, item)
     const saved = (await postedParts(ctx, item))[0]
     if (saved) return { ok: true, url: saved.url }
-    const found = await findSent(ctx, item, () => commentId ? ownAnswers(page, item, commentId) : recentPagePosts(page.api, page.creds.page_id), await firstSent(ctx, item) ?? item.scheduled_at)
-    return found.ref ? { ok: true, url: found.ref.url } : { ok: false, message: found.error?.message ?? 'The Page\'s recent posts do not show it. If you can see it there, give its address as url.' }
+    const look = await findSent(ctx, item, published(page, item, commentId), await sendsOf(ctx, item) ?? { first: item.scheduled_at, last: item.scheduled_at, lost: true })
+    return look.found ? { ok: true, url: look.found.url } : { ok: false, message: look.error?.message ?? look.unsure?.message ??'The Page\'s recent posts do not show it. If you can see it there, give its address as url.' }
   },
 
   async readBack(url, ctx, item) {

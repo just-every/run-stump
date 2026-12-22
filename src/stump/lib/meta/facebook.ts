@@ -9,8 +9,8 @@
  *   https://developers.facebook.com/documentation/pages-api/comments-mentions
  */
 import { metaRefusal } from './errors.ts'
-import { graph, graphPages, metaCount, metaTime } from './http.ts'
-import type { MetaComment, MetaContext, MetaCounts, MetaOutcome, MetaPost } from './types.ts'
+import { graph, graphPages, graphPostsSince, metaCount, metaTime } from './http.ts'
+import type { MetaComment, MetaContext, MetaCounts, MetaList, MetaOutcome, MetaPost } from './types.ts'
 
 const POST_FIELDS = 'id,message,created_time,permalink_url,is_published'
 interface PostAnswer { id: string; message?: string; created_time?: string; permalink_url?: string; is_published?: boolean }
@@ -49,10 +49,10 @@ export async function readPagePost(ctx: MetaContext, id: string): Promise<MetaOu
   return { ok: true, value: post(answer.value) }
 }
 
-/** The Page's newest published posts. */
-export async function recentPagePosts(ctx: MetaContext, pageId: string): Promise<MetaOutcome<MetaPost[]>> {
-  const answer = await graphPages<PostAnswer>(ctx, { path: `${pageId}/published_posts`, params: { fields: POST_FIELDS, limit: '100' } }, 1)
-  return answer.ok ? { ok: true, value: answer.value.map(post) } : answer
+/** The Page's published posts, newest first: the newest 100, or every one back to `since`. */
+export async function recentPagePosts(ctx: MetaContext, pageId: string, since: number | null = null): Promise<MetaList<MetaPost>> {
+  const answer = await graphPostsSince<PostAnswer>(ctx, { path: `${pageId}/published_posts`, params: { fields: POST_FIELDS } }, since, row => metaTime(row.created_time))
+  return answer.ok ? { ...answer, value: answer.value.map(post) } : answer
 }
 
 export async function readPageCounts(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaCounts>> {
@@ -70,9 +70,9 @@ const comment = (row: CommentAnswer): MetaComment => ({ id: row.id, parentId: ro
 const COMMENT_FIELDS = 'id,message,created_time,from,parent'
 
 /** Every comment on a post, answers to comments among them, or on a comment. */
-export async function readPageComments(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaComment[]>> {
+export async function readPageComments(ctx: MetaContext, id: string): Promise<MetaList<MetaComment>> {
   const answer = await graphPages<CommentAnswer>(ctx, { path: `${id}/comments`, params: { fields: COMMENT_FIELDS, filter: 'stream', limit: '100' } }, 5)
-  return answer.ok ? { ok: true, value: answer.value.map(comment) } : answer
+  return answer.ok ? { ...answer, value: answer.value.map(comment) } : answer
 }
 
 export async function answerPageComment(ctx: MetaContext, commentId: string, text: string): Promise<MetaOutcome<string>> {
