@@ -14,7 +14,6 @@ import { ownPostIds } from './store.ts'
 
 /** Reading comments needs a permission of its own, which the person may have declined. */
 const READS: Record<MetaNetwork, string> = { facebook: 'pages_read_user_content', instagram: 'instagram_manage_comments' }
-export const META_ANSWERS: Record<MetaNetwork, string> = { facebook: 'pages_manage_engagement', instagram: 'instagram_manage_comments' }
 
 const commentUrl = (network: MetaNetwork, postUrl: string, id: string) => {
   if (network === 'instagram') return `${postUrl.replace(/\/+$/, '')}/c/${id}/`

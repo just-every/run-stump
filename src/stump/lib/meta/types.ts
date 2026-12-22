@@ -27,6 +27,9 @@ export interface MetaError {
 
 export type MetaOutcome<T> = { ok: true; value: T } | { ok: false; error: MetaError }
 
+/** A list read from Meta; `complete` is false when more of it was left unread. */
+export type MetaList<T> = { ok: true; value: T[]; complete: boolean } | { ok: false; error: MetaError }
+
 /** A post, media object or comment as it reads back from Meta. */
 export interface MetaPost { id: string; url: string; text: string; createdAt: number | null }
 

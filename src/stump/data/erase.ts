@@ -54,29 +54,44 @@ export interface DeletionRequest {
 
 /**
  * Other records holding an engager's data, each found and removed by the
- * person's handle on its own network or source: one line per source.
+ * author as the record holds them on its own network: one line per source.
  */
 export interface EngagerData {
   name: string
-  count(db: D1Database, handles: Handles): Promise<number>
-  remove(handles: Handles): D1Sql[]
+  count(db: D1Database, authors: Handles): Promise<number>
+  remove(authors: Handles): D1Sql[]
 }
 
-/** The inbox rows an engager wrote, each matched on its own network by the author's handle without '@' or case. */
-const inboxMatch = (handles: Handles) => {
-  const pairs = Object.entries(handles).filter(([network]) => network !== 'hn' && network !== 'rss' && network !== 'discourse' && network !== 'brand24').flatMap(([network, list]) => (list ?? []).map(handle => [network, handle] as const))
-  return { where: pairs.length ? pairs.map(() => "(network=? AND lower(ltrim(trim(author_handle),'@'))=?)").join(' OR ') : '0', binds: pairs.flat() }
+/** The inbox's networks among an engager's handles. */
+const inboxHandles = (handles: Handles) => Object.entries(handles).filter(([network]) => network !== 'hn' && network !== 'rss' && network !== 'discourse' && network !== 'brand24')
+  .flatMap(([network, list]) => (list ?? []).map(handle => [network, handle] as const))
+/** The inbox rows an engager wrote, each matched on its own network by the author exactly as the inbox holds them. */
+const inboxMatch = (authors: Handles) => {
+  const pairs = inboxHandles(authors)
+  return { where: pairs.length ? pairs.map(() => '(network=? AND author_handle=?)').join(' OR ') : '0', binds: pairs.flat() }
+}
+/**
+ * The authors the inbox holds under these handles, without '@' or case. Compared here because SQLite folds only the
+ * letters of ASCII, and Facebook's authors are names.
+ */
+async function inboxAuthorsOf(db: D1Database, handles: Handles): Promise<Handles> {
+  const wanted = new Set(inboxHandles(handles).map(([network, handle]) => `${network}|${handle}`)), authors: Handles = {}
+  if (!wanted.size) return authors
+  for (const row of (await db.prepare('SELECT DISTINCT network,author_handle FROM stump_inbox_items WHERE author_handle IS NOT NULL').all<{ network: string; author_handle: string }>()).results) {
+    if (isKey(row.network) && wanted.has(`${row.network}|${folded(row.author_handle)}`)) (authors[row.network] ??= []).push(row.author_handle)
+  }
+  return authors
 }
 const ENGAGER_DATA: readonly EngagerData[] = [{
   // The inbox (STUMP-INBOX-001): their mentions, replies and quotes, with the offer that would take them to Orbit.
   // Removing the row takes its offer and reply links with it; the company's own reply stays an item and a ledger entry.
   name: 'inbox_items',
-  async count(db, handles) {
-    const { where, binds } = inboxMatch(handles)
+  async count(db, authors) {
+    const { where, binds } = inboxMatch(authors)
     return (await db.prepare(`SELECT COUNT(*) AS n FROM stump_inbox_items WHERE ${where}`).bind(...binds).first<{ n: number }>())?.n ?? 0
   },
-  remove(handles) {
-    const { where, binds } = inboxMatch(handles)
+  remove(authors) {
+    const { where, binds } = inboxMatch(authors)
     return [
       sql(`DELETE FROM stump_stack_offers WHERE id IN (SELECT offer_id FROM stump_inbox_items WHERE offer_id IS NOT NULL AND (${where}))`, ...binds),
       sql(`DELETE FROM stump_inbox_items WHERE ${where}`, ...binds),
@@ -136,6 +151,8 @@ function namesOnNetwork(network: string, handles: string[], post: { text: string
       continue
     }
     if (new RegExp(`${start}${escape(handle)}${end}`, 'i').test(text)) return true
+    // People go by their full name on Facebook, and an answer names them without an '@'. One word alone could be anyone.
+    if (network === 'facebook' && /\s/.test(handle) && namePattern(handle).test(text)) return true
     const address = network === 'x' ? `(?:www\\.)?(?:x|twitter)\\.com/${escape(handle)}` : network === 'bluesky' ? `bsky\\.app/profile/${escape(handle)}` : null
     if (address && new RegExp(`^https?://${address}(?:/|$)`, 'i').test(reply)) return true
   }
@@ -155,8 +172,8 @@ export interface Scope {
   findings: string[]
   deliveries: number
   offers: string[]
-  /** The inbox items they wrote and the offers linked from them, which leave with them. */
-  inbox: { items: string[]; offers: string[] }
+  /** Their name as the inbox holds it, the items they wrote and the offers linked from them, which leave with them. */
+  inbox: { authors: Handles; items: string[]; offers: string[] }
   sent: SentOffer[]
   /** Records in the other engager sources, by source name. */
   other: Record<string, number>
@@ -167,7 +184,7 @@ const namePattern = (name: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(na
 
 export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Scope> {
   const db = ctx.db
-  const scope: Scope = { subject, contact: null, pitches: [], venues: [], findings: [], deliveries: 0, offers: [], inbox: { items: [], offers: [] }, sent: [], other: {}, entries: [] }
+  const scope: Scope = { subject, contact: null, pitches: [], venues: [], findings: [], deliveries: 0, offers: [], inbox: { authors: {}, items: [], offers: [] }, sent: [], other: {}, entries: [] }
   // The company's posts on the ledger that could name the person: what went out, published or handed off, and is not yet gone.
   const entries = (await db.prepare(`SELECT l.id,l.network,l.account_id,l.network_id,l.route,l.person_id,l.legal_hold,l.text,l.url,i.reply_to,i.recipient FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id
     WHERE l.route IN ('published','handed_off') AND l.state IN ('posted','uncertain') ORDER BY l.posted_at,l.id`)
@@ -214,10 +231,11 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
       const marks = list.map(() => '?').join(',')
       scope.offers.push(...(await db.prepare(`SELECT id FROM stump_stack_offers WHERE kind='engager' AND network=? AND lower(ltrim(trim(handle),'@')) IN (${marks}) ORDER BY id`).bind(network, ...list).all<{ id: string }>()).results.map(row => row.id))
     }
-    for (const source of ENGAGER_DATA) scope.other[source.name] = await source.count(db, handles)
-    const { where, binds } = inboxMatch(handles)
+    scope.inbox.authors = await inboxAuthorsOf(db, handles)
+    for (const source of ENGAGER_DATA) scope.other[source.name] = await source.count(db, scope.inbox.authors)
+    const { where, binds } = inboxMatch(scope.inbox.authors)
     const inbox = (await db.prepare(`SELECT id,offer_id FROM stump_inbox_items WHERE ${where}`).bind(...binds).all<{ id: string; offer_id: string | null }>()).results
-    scope.inbox = { items: inbox.map(row => row.id), offers: inbox.map(row => row.offer_id).filter((id): id is string => id !== null) }
+    scope.inbox = { ...scope.inbox, items: inbox.map(row => row.id), offers: inbox.map(row => row.offer_id).filter((id): id is string => id !== null) }
     // What already went to a seed: the seed keeps the contact, so the operator erases it there too.
     const offered = [...new Set([...scope.offers, ...scope.inbox.offers])]
     if (offered.length) {
@@ -333,7 +351,7 @@ export async function erase(ctx: ActionContext, scope: Scope) {
       sql(`DELETE FROM stump_findings WHERE id IN (${list(scope.findings)})`, ...scope.findings))
   }
   if (scope.offers.length) statements.push(sql(`DELETE FROM stump_stack_offers WHERE id IN (${list(scope.offers)})`, ...scope.offers))
-  if (scope.subject.kind === 'engager') for (const source of ENGAGER_DATA) statements.push(...source.remove(scope.subject.handles))
+  if (scope.subject.kind === 'engager') for (const source of ENGAGER_DATA) statements.push(...source.remove(scope.inbox.authors))
   const trace = traceOf(scope)
   const residue = await residueStatements(db, trace, id)
   statements.push(...residue.statements)

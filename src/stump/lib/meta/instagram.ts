@@ -7,8 +7,8 @@
  *   https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit
  *   https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments
  */
-import { graph, graphPages, metaCount, metaTime } from './http.ts'
-import type { MetaComment, MetaContext, MetaCounts, MetaOutcome, MetaPost } from './types.ts'
+import { graph, graphPages, graphPostsSince, metaCount, metaTime } from './http.ts'
+import type { MetaComment, MetaContext, MetaCounts, MetaList, MetaOutcome, MetaPost } from './types.ts'
 
 export type ContainerStatus = 'EXPIRED' | 'ERROR' | 'FINISHED' | 'IN_PROGRESS' | 'PUBLISHED'
 
@@ -52,10 +52,10 @@ export async function readMedia(ctx: MetaContext, id: string): Promise<MetaOutco
   return answer.ok ? { ok: true, value: media(answer.value) } : answer
 }
 
-/** The account's newest posts. */
-export async function recentMedia(ctx: MetaContext, igId: string): Promise<MetaOutcome<MetaPost[]>> {
-  const answer = await graphPages<MediaAnswer>(ctx, { path: `${igId}/media`, params: { fields: MEDIA_FIELDS, limit: '100' } }, 1)
-  return answer.ok ? { ok: true, value: answer.value.map(media) } : answer
+/** The account's posts, newest first: the newest 100, or every one back to `since`. */
+export async function recentMedia(ctx: MetaContext, igId: string, since: number | null = null): Promise<MetaList<MetaPost>> {
+  const answer = await graphPostsSince<MediaAnswer>(ctx, { path: `${igId}/media`, params: { fields: MEDIA_FIELDS } }, since, row => metaTime(row.timestamp))
+  return answer.ok ? { ...answer, value: answer.value.map(media) } : answer
 }
 
 export async function readMediaCounts(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaCounts>> {
@@ -74,9 +74,9 @@ export async function readMediaComments(ctx: MetaContext, id: string): Promise<M
   return answer.ok ? { ok: true, value: answer.value.flatMap(row => [comment(row, null), ...(row.replies?.data ?? []).map(reply => comment(reply, row.id))]) } : answer
 }
 
-export async function readCommentReplies(ctx: MetaContext, commentId: string): Promise<MetaOutcome<MetaComment[]>> {
+export async function readCommentReplies(ctx: MetaContext, commentId: string): Promise<MetaList<MetaComment>> {
   const answer = await graphPages<CommentAnswer>(ctx, { path: `${commentId}/replies`, params: { fields: COMMENT_FIELDS, limit: '50' } }, 5)
-  return answer.ok ? { ok: true, value: answer.value.map(row => comment(row, commentId)) } : answer
+  return answer.ok ? { ...answer, value: answer.value.map(row => comment(row, commentId)) } : answer
 }
 
 export async function answerMediaComment(ctx: MetaContext, commentId: string, text: string): Promise<MetaOutcome<string>> {

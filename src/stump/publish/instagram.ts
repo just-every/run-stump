@@ -1,11 +1,12 @@
 import { metaFor } from '../accounts/clients.ts'
 import {
-  answerMediaComment, captionProblems, INSTAGRAM_ALT_MAX, INSTAGRAM_PICTURES_MAX, publishContainer, readCommentReplies, readMedia, readMediaComment, readPublishingLimit, recentMedia, type MetaError,
+  answerMediaComment, captionProblems, INSTAGRAM_ALT_MAX, INSTAGRAM_PICTURES_MAX, publishContainer, readCommentReplies, readMedia, readMediaComment, readPublishingLimit, recentMedia, type MetaError, type MetaOutcome,
 } from '../lib/meta/index.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { notReady } from './held.ts'
 import { keptContainer, prepareContainer } from './instagram-container.ts'
-import { atAddress, findSent, firstSent, metaError, metaFault, sharedProblems, targetComment, type Found, type MetaAccount } from './meta-post.ts'
+import { answersOf, atAddress, findSent, sendsOf, type ReadSince } from './meta-find.ts'
+import { answerTo, metaError, metaFault, sharedProblems, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
 import { claimPart, postedParts, recordCall, savePart } from './parts.ts'
 import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
@@ -45,9 +46,11 @@ export const instagramPublisher: Publisher = {
     if (!opened.ok) return { ok: false, message: opened.message }
     const saved = (await postedParts(ctx, item))[0]
     if (saved?.url) return { ok: true, url: saved.url }
-    const account: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }, commentId = await targetComment(ctx, item)
-    const found = await findSent(ctx, item, () => commentId ? ownAnswers(account, item, commentId) : recentMedia(account.api, account.creds.ig_id!), await firstSent(ctx, item) ?? item.scheduled_at)
-    return found.ref ? { ok: true, url: found.ref.url } : { ok: false, message: found.error?.message ?? 'The account\'s recent posts do not show it. If you can see it there, give its address as url.' }
+    const account: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }, comment = await targetComment(ctx, item), thread = comment ? await threadOf(account, comment) : null
+    if (thread && !thread.ok) return { ok: false, message: thread.error.message }
+    const read = thread ? ownAnswers(account, item, thread.value) : ownPosts(account)
+    const look = await findSent(ctx, item, read, await sendsOf(ctx, item) ?? { first: item.scheduled_at, last: item.scheduled_at, lost: true })
+    return look.found ? { ok: true, url: look.found.url } : { ok: false, message: look.error?.message ?? look.unsure?.message ??'The account\'s recent posts do not show it. If you can see it there, give its address as url.' }
   },
 
   async readBack(url, ctx, item) {
@@ -73,15 +76,15 @@ async function publishPost(account: MetaAccount, item: DueItem): Promise<Publish
   const { ctx, api, creds } = account, igId = creds.ig_id!
   const saved = (await postedParts(ctx, item))[0]
   if (saved) return confirmPost(account, item, saved.network_id)
-  const recent = () => recentMedia(api, igId)
   const kept = await keptContainer(account, item)
   if (!kept.ok) return metaFault(ctx, item, kept.error)
-  const before = await firstSent(ctx, item)
-  if (before !== null && kept.value?.status !== 'FINISHED') {
+  const before = await sendsOf(ctx, item)
+  if (before && kept.value?.status !== 'FINISHED') {
     // Its container was published, or is gone and cannot say: the account's own posts decide.
-    const found = await findSent(ctx, item, recent, before)
-    if (found.error) return metaFault(ctx, item, found.error)
-    if (found.ref) return confirmPost(account, item, found.ref.id)
+    const look = await findSent(ctx, item, ownPosts(account), before)
+    if (look.error) return metaFault(ctx, item, look.error)
+    if (look.found) return confirmPost(account, item, look.found.id)
+    if (look.unsure) return { state: 'uncertain', error: look.unsure }
     if (kept.value?.status === 'PUBLISHED') return { state: 'uncertain', error: { code: 'published_not_listed', message: 'Instagram says the post was published and does not list it yet.' } }
   }
   const quota = await readPublishingLimit(api, igId)
@@ -100,8 +103,8 @@ async function publishPost(account: MetaAccount, item: DueItem): Promise<Publish
     return confirmPost(account, item, sent.value)
   }
   if (!sent.error.mayHaveApplied) return metaFault(ctx, item, sent.error)
-  const found: { ref: Found | null } = await findSent(ctx, item, recent, at)
-  if (found.ref) return confirmPost(account, item, found.ref.id)
+  const { found } = await findSent(ctx, item, ownPosts(account), { first: before?.first ?? at, last: at, lost: true })
+  if (found) return confirmPost(account, item, found.id)
   // The container itself says it has not been published: the same one is asked again at the next look, and publishes at most once.
   const now = await keptContainer(account, item)
   if (now.ok && now.value?.status === 'FINISHED') return { state: 'held', kind: 'rate_limit', next_attempt_at: ctx.now() + 5 * 60_000, error: { code: 'not_published_yet', message: 'Instagram\'s answer was lost, and it says the post is not published. Stump looks again before it asks once more.' } }
@@ -118,29 +121,39 @@ async function confirmPost({ ctx, api }: MetaAccount, item: DueItem, id: string)
   return { state: 'posted', url: back.value.url, network_id: id, posted_at: ctx.now(), text: back.value.text }
 }
 
-/** The answers this account itself gave under a comment. */
-async function ownAnswers({ ctx, api }: MetaAccount, item: DueItem, commentId: string) {
-  const read = await readCommentReplies(api, commentId), own = ctx.account.handle.toLowerCase()
-  return read.ok ? { ok: true as const, value: read.value.filter(row => row.authorName?.toLowerCase() === own).map(row => ({ id: row.id, url: answerUrl(item, row.id), text: row.text, createdAt: row.createdAt })) } : read
+/** What the account has published. */
+const ownPosts = ({ api, creds }: MetaAccount): ReadSince => since => recentMedia(api, creds.ig_id!, since)
+/** The answers this account itself gave in a thread of comments. */
+const ownAnswers = ({ ctx, api, creds }: MetaAccount, item: DueItem, threadId: string): ReadSince => async () =>
+  answersOf(await readCommentReplies(api, threadId), row => row.authorId === creds.ig_id || row.authorName?.toLowerCase() === ctx.account.handle.toLowerCase(), id => answerUrl(item, id))
+/** The top comment of a thread: Instagram keeps every answer there, also one given to an answer. */
+async function threadOf({ api }: MetaAccount, commentId: string): Promise<MetaOutcome<string>> {
+  const comment = await readMediaComment(api, commentId)
+  return comment.ok ? { ok: true, value: comment.value.parentId ?? commentId } : comment
 }
 
 async function answerComment(account: MetaAccount, item: DueItem): Promise<PublishOutcome> {
-  const { ctx, api } = account, commentId = await targetComment(ctx, item)
-  if (!commentId) return { state: 'failed', error: { code: 'reply_target', message: 'The comment this answers is no longer in the inbox.' } }
+  const { ctx, api } = account, target = await answerTo(ctx, item)
+  if ('stop' in target) return target.stop
   let id: string | null = (await postedParts(ctx, item))[0]?.network_id ?? null
-  const answers = () => ownAnswers(account, item, commentId), before = id ? null : await firstSent(ctx, item)
-  if (before !== null) {
-    const found = await findSent(ctx, item, answers, before)
-    if (found.error) return metaFault(ctx, item, found.error)
-    id = found.ref?.id ?? null
-  }
   if (!id) {
-    const at = ctx.now()
-    await call(ctx, item.id, 'post')
-    const sent = await answerMediaComment(api, commentId, item.text ?? '')
-    if (sent.ok) await savePart(ctx, item, { part: 0, network_id: sent.value, url: answerUrl(item, sent.value), ref: null, text: null })
-    id = sent.ok ? sent.value : sent.error.mayHaveApplied ? (await findSent(ctx, item, answers, at)).ref?.id ?? null : null
-    if (!id) return sent.ok ? { state: 'uncertain', error: { code: 'no_id', message: 'Instagram gave no id for the answer.' } } : metaFault(ctx, item, sent.error)
+    const thread = await threadOf(account, target.comment)
+    if (!thread.ok) return metaFault(ctx, item, thread.error)
+    const answers = ownAnswers(account, item, thread.value), before = await sendsOf(ctx, item)
+    if (before) {
+      const look = await findSent(ctx, item, answers, before)
+      if (look.error) return metaFault(ctx, item, look.error)
+      if (look.unsure) return { state: 'uncertain', error: look.unsure }
+      id = look.found?.id ?? null
+    }
+    if (!id) {
+      const at = ctx.now()
+      await call(ctx, item.id, 'post')
+      const sent = await answerMediaComment(api, thread.value, item.text ?? '')
+      if (sent.ok) await savePart(ctx, item, { part: 0, network_id: sent.value, url: answerUrl(item, sent.value), ref: null, text: null })
+      id = sent.ok ? sent.value : sent.error.mayHaveApplied ? (await findSent(ctx, item, answers, { first: before?.first ?? at, last: at, lost: true })).found?.id ?? null : null
+      if (!id) return sent.ok ? { state: 'uncertain', error: { code: 'no_id', message: 'Instagram gave no id for the answer.' } } : metaFault(ctx, item, sent.error)
+    }
   }
   await call(ctx, item.id, 'read')
   const back = await readMediaComment(api, id)

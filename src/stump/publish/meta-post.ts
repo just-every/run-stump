@@ -1,22 +1,19 @@
 import type { MetaCredentials } from '../accounts/store.ts'
-import { pictureProblems, type MetaContext, type MetaError, type MetaNetwork, type MetaOutcome, type PostProblem } from '../lib/meta/index.ts'
+import { metaFor } from '../accounts/clients.ts'
+import { pictureProblems, type MetaContext, type MetaError, type MetaNetwork, type PostProblem } from '../lib/meta/index.ts'
 import { countText } from '../lib/text/index.ts'
 import { credentialsRefused } from './held.ts'
-import { claimPart } from './parts.ts'
 import type { DueItem, NetworkError, Problem, PublishContext, PublishOutcome } from './types.ts'
 
 // What the Facebook and Instagram publishers share: what stops a post before
-// its day, what each refusal means for the item, and how a post whose answer
-// was lost is found again instead of being sent twice (D-5).
+// its day, what each refusal means for the item, and which comment is answered.
 
 export interface MetaAccount { ctx: PublishContext; api: MetaContext; creds: MetaCredentials }
-export interface Found { id: string; url: string; text: string }
-interface Seen extends Found { createdAt: number | null }
 
 const HOUR = 3_600_000, DAY = 24 * HOUR
-/** Meta's clock and this one may differ by a little. */
-const CLOCKS_MS = 5 * 60_000
 const RETRY_MS = 5 * 60_000
+/** Answering a comment needs a permission of its own, which the person may have declined. */
+const ANSWERS: Record<MetaNetwork, string> = { facebook: 'pages_manage_engagement', instagram: 'instagram_manage_comments' }
 
 export const metaError = (error: MetaError): NetworkError =>
   ({ code: error.code === null ? error.kind : `meta_${error.code}${error.subcode === null ? '' : `_${error.subcode}`}`, message: error.message })
@@ -25,6 +22,24 @@ export const metaError = (error: MetaError): NetworkError =>
 export const targetComment = (ctx: Pick<PublishContext, 'db' | 'account'>, item: Pick<DueItem, 'reply_to'>) => item.reply_to
   ? ctx.db.prepare("SELECT network_id FROM stump_inbox_items WHERE account_id=? AND url=? AND kind='reply'").bind(ctx.account.id, item.reply_to.url).first<{ network_id: string }>().then(row => row?.network_id ?? null)
   : Promise.resolve(null)
+
+const SENT = ['posting', 'posted', 'partly_posted', 'uncertain']
+/**
+ * Another answer from this account to the same comment. `planned` also counts one that is still to go out: scheduled,
+ * waiting out a Pause, or held until a limit lifts, which Stump sends by itself (D-4).
+ */
+export const otherAnswer = (db: D1Database, item: { id: string; account_id: string; url: string }, planned: boolean) =>
+  db.prepare(`SELECT id,url FROM stump_items WHERE account_id=? AND id<>? AND json_extract(reply_to,'$.url')=?
+    AND (state IN (SELECT value FROM json_each(?)) OR ? AND state='held' AND json_extract(hold,'$.kind') IN ('rate_limit','day_limit')) LIMIT 1`)
+    .bind(item.account_id, item.id, item.url, JSON.stringify(planned ? [...SENT, 'scheduled', 'paused'] : SENT), planned ? 1 : 0).first<{ id: string; url: string | null }>()
+
+/** The comment an answer goes to, or why it cannot go out now. */
+export async function answerTo(ctx: PublishContext, item: DueItem): Promise<{ comment: string } | { stop: PublishOutcome }> {
+  const comment = await targetComment(ctx, item)
+  if (!comment) return { stop: { state: 'failed', error: { code: 'reply_target', message: 'The comment this answers is no longer in the inbox.' } } }
+  const other = await otherAnswer(ctx.db, { id: item.id, account_id: ctx.account.id, url: item.reply_to!.url }, false)
+  return other ? { stop: { state: 'failed', error: { code: 'already_answered', message: `This comment already has the account's answer (item ${other.id}). A comment is answered once.` } } } : { comment }
+}
 
 /** What either network refuses in an item, known before it is scheduled. */
 export async function sharedProblems(network: MetaNetwork, name: string, item: DueItem, ctx: PublishContext): Promise<Problem[]> {
@@ -37,33 +52,19 @@ export async function sharedProblems(network: MetaNetwork, name: string, item: D
     if (!await targetComment(ctx, item)) problems.push({ code: 'reply_target', message: `Stump answers ${name} comments its inbox holds. Read them with stump.inbox.read poll, then answer with stump.inbox.reply.` })
     if (item.media.length) problems.push({ code: 'reply_media', message: `An answer to a ${name} comment is text only.` })
     if (!item.text?.trim()) problems.push({ code: 'empty', message: 'Write the answer.' })
+    const opened = await metaFor(ctx.env, ctx.db, ctx.account)
+    if (opened.ok && !opened.credentials.scopes.includes(ANSWERS[network])) problems.push({ code: 'permissions_missing', message: `The sign-in did not allow ${ANSWERS[network]}, so Stump cannot answer comments. The account's owner reconnects it and leaves that permission on, or a person answers on ${name}.` })
     return problems
   }
   return [...problems, ...pictureProblems(network, item.media).map(({ code, message, media_id }: PostProblem) => ({ code, message, ...(media_id ? { path: `media.${media_id}` } : {}) }))]
-}
-
-/** When Stump first sent this item's post to the network, or null when it never did. */
-export async function firstSent(ctx: PublishContext, item: DueItem): Promise<number | null> {
-  return (await ctx.db.prepare("SELECT MIN(at) AS at FROM stump_network_calls WHERE item_id=? AND account_id=? AND act='post'").bind(item.id, ctx.account.id).first<{ at: number | null }>())?.at ?? null
-}
-
-const same = (a: string, b: string) => a.normalize('NFC').replace(/\s+/g, ' ').trim() === b.normalize('NFC').replace(/\s+/g, ' ').trim()
-
-/** Looks for this item's own post among what the account has published since it was first sent, and takes it once. */
-export async function findSent(ctx: PublishContext, item: DueItem, read: () => Promise<MetaOutcome<Seen[]>>, since: number): Promise<{ ref: Found | null; error: MetaError | null }> {
-  const seen = await read()
-  if (!seen.ok) return { ref: null, error: seen.error }
-  for (const post of seen.value) {
-    if (!same(post.text, item.text ?? '') || post.createdAt !== null && post.createdAt < since - CLOCKS_MS) continue
-    if (await claimPart(ctx, item, { part: 0, network_id: post.id, url: post.url, ref: null, text: null }, [post.id], { network: item.network, act: 'found', units: 1, usd_micro: 0 })) return { ref: post, error: null }
-  }
-  return { ref: null, error: null }
 }
 
 /** What a refusal does to the item. Nothing is public after any of these but an open outcome, which is uncertain. */
 export async function metaFault(ctx: PublishContext, item: DueItem, error: MetaError): Promise<PublishOutcome> {
   const said = metaError(error)
   if (error.mayHaveApplied) return { state: 'uncertain', error: said }
+  // Answering comments is a permission of its own: without it the account still posts, so only this answer stops.
+  if (error.kind === 'permission_denied' && item.format === 'reply') return { state: 'failed', error: said }
   if (error.kind === 'auth_expired' || error.kind === 'auth_revoked' || error.kind === 'permission_denied') return credentialsRefused(ctx, error.kind === 'auth_expired' ? 'expired' : 'revoked', said)
   if (error.kind === 'rate_limited') return { state: 'held', kind: 'rate_limit', next_attempt_at: error.retryAt ?? ctx.now() + HOUR, error: said }
   // The day limit is counted over the last 24 hours, so room comes back through the day.
@@ -74,10 +75,4 @@ export async function metaFault(ctx: PublishContext, item: DueItem, error: MetaE
     if (first == null || first > ctx.now() - DAY) return { state: 'held', kind: 'rate_limit', next_attempt_at: ctx.now() + RETRY_MS, error: said }
   }
   return { state: 'failed', error: said }
-}
-
-/** The post in the list whose address a person gave. */
-export function atAddress(posts: Seen[], address: string): Seen | null {
-  const key = (value: string) => { const url = URL.parse(value); return url ? `${url.hostname.replace(/^(?:www|m|web)\./, '')}${url.pathname.replace(/\/+$/, '')}${url.search.replace(/[?&](?:utm_\w+|igsh|igshid|mibextid|rdid)=[^&]*/g, '')}` : value }
-  return posts.find(post => key(post.url) === key(address)) ?? null
 }

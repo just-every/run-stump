@@ -60,17 +60,19 @@ async function openedBy(ctx: ActionContext, network: MetaNetwork, code: string, 
       ? 'This sign-in opened no Facebook Page. The person needs a role on the Page that lets them create content, and chooses that Page on Meta\'s screen.'
       : 'This sign-in opened no Instagram professional account. The account is a business or creator one, linked to a Facebook Page the person may create content on, and both are chosen on Meta\'s screen.' })
   }
-  const userHash = await digest(`meta-user:${facts.value.userId ?? ''}`)
+  const { userId } = facts.value
+  if (!userId) refuse('network_refused', { network, code: 'no_person', message: 'Meta did not say whose sign-in this is. Connect again.' })
+  const userHash = await digest(`meta-user:${userId}`)
   return Promise.all(offered.map(async page => {
     const page_facts = await inspectMetaToken(fetcher, keys, page.token)
     if (!page_facts.ok) return failed(network, page_facts.error)
     // Meta lists the Page permissions among those the 90 days of data access do not end; no Instagram permission is on that list.
     const ends = [page_facts.value.expiresAt, network === 'instagram' ? page_facts.value.dataAccessEndsAt : null].filter((at): at is number => at !== null)
-    return choiceOf(network, page, { user_token: token.value, user_hash: userHash, scopes: scopes.value }, ends.length ? Math.min(...ends) : null)
+    return choiceOf(network, page, { user_id: userId, user_hash: userHash, scopes: scopes.value }, ends.length ? Math.min(...ends) : null)
   }))
 }
 
-function choiceOf(network: MetaNetwork, page: MetaPage, grant: Pick<MetaCredentials, 'user_token' | 'user_hash' | 'scopes'>, expiresAt: number | null): MetaChoice {
+function choiceOf(network: MetaNetwork, page: MetaPage, grant: Pick<MetaCredentials, 'user_id' | 'user_hash' | 'scopes'>, expiresAt: number | null): MetaChoice {
   const ig = network === 'instagram' ? page.instagram : null
   return { id: ig?.id ?? page.id, handle: ig?.username ?? page.username ?? page.name, name: ig ? ig.name : page.name, followers: ig ? ig.followers : page.followers, expires_at: expiresAt,
     credentials: { network, page_id: page.id, page_token: page.token, ig_id: ig?.id ?? null, ...grant } }
@@ -84,13 +86,21 @@ function choiceOf(network: MetaNetwork, page: MetaPage, grant: Pick<MetaCredenti
 export async function chooseMeta(ctx: ActionContext, connectionId: string, pending: MetaPending, input: { code?: string; page_id?: string }): Promise<MetaChoice> {
   const { network } = pending
   if ('choices' in pending) {
-    const chosen = pending.choices.find(choice => choice.id === input.page_id)
-    return chosen ?? askWhich(connectionId, network, pending.choices)
+    const chosen = pending.choices.find(choice => choice.id === input.page_id) ?? askWhich(connectionId, network, pending.choices)
+    // One sign-in connects one account: of two choices made at once, the first takes it.
+    const [claim] = await ctx.db.batch([
+      ctx.db.prepare("UPDATE stump_connections SET completed_at=?,pending='' WHERE id=? AND completed_at IS NULL").bind(ctx.now(), connectionId),
+      ctx.db.prepare('DELETE FROM stump_meta_grants WHERE account_id=?').bind(`connection:${connectionId}`),
+    ])
+    if (claim!.meta.changes !== 1) refuse('consent_used', { connection_id: connectionId })
+    return chosen
   }
   if (!input.code) refuse('invalid_arguments', { field: 'code' })
   const choices = await openedBy(ctx, network, input.code, pending.redirect_uri), wanted = pending.wanted?.toLowerCase()
-  const named = wanted ? choices.find(choice => [choice.id, choice.handle, choice.name].some(value => value?.toLowerCase() === wanted)) : undefined
-  if (named) return named
+  // An id names one account. Two Pages can share a name, and then the person chooses.
+  const byId = choices.find(choice => choice.id === wanted), byName = wanted ? choices.filter(choice => [choice.handle, choice.name].some(value => value?.toLowerCase() === wanted)) : []
+  if (byId) return byId
+  if (byName.length === 1) return byName[0]!
   if (choices.length === 1) return choices[0]!
   const until = ctx.now() + CHOICE_MINUTES * 60_000
   await ctx.db.batch([
@@ -124,7 +134,7 @@ export async function revokeMeta(ctx: Pick<ActionContext, 'db' | 'env'>, creds: 
     .bind(creds.user_hash, accountId).first()
   if (other) return 'still_in_use'
   const keys = await metaAppKeys(ctx.db, ctx.env)
-  return keys && await revokeMetaGrant(userContext(ctx.env, keys, creds.user_token)) ? 'revoked' : 'failed'
+  return keys && await revokeMetaGrant(stumpFetch(ctx.env), keys, creds.user_id) ? 'revoked' : 'failed'
 }
 
 /** Drops what an unanswered choice of Page still holds once its time is up. */
