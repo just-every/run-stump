@@ -26,3 +26,20 @@ The draft check an agent runs says beforehand whether a post's links can be coun
 New drafts receive a random lowercase label independent of the author, copy and item ID. It stays with the item through edits and retries. Earlier items retain their original tag. A URL that already has a content tag keeps it. Create a fresh tagged destination and short code for each creative you want to measure separately.
 
 The [ledger](/docs/ledger) and CSV show the assigned label. Follow the [agent guide](/docs/agents) to verify the labels actually published and check for reuse before joining analytics. Short links keep their history even after the destination changes.
+
+## Count signups without connecting
+
+The label is enough to join Stump to your site's analytics. Nothing has to be connected, and an agent with access to both tools can do it.
+
+1. List what went out with `stump.ledger.search` and `campaign`. Each entry gives its `utm_content`, venue, route and link.
+2. Read visits and signups by `utm_content` in the site's analytics. In Vane, call `vane.stats.query` with `dimension: "utm_content"`, `metrics: ["visits"]` and `imported: "off"`, then again with `filters: ["goal:is:signup"]` and your own goal name in place of `signup`.
+3. Match the labels exactly. A label with no row there is unknown until you have checked that the live link carries it.
+
+Clicks and visits differ for ordinary reasons:
+
+- A blocked tracker or refused consent leaves a click with no visit. Several clicks in one visit count as one visit.
+- Previews are counted apart from clicks. Direct links have no click count in Stump.
+- Someone who comes back later without the link starts an untagged visit, so that signup has no post.
+- Stump's posting weeks are in UTC. Analytics dates usually follow the site's time zone.
+
+Leave dates and long numbers out of campaign names. Vane drops a tag value with seven or more digits and dashes in a row, such as `week-2026-12-07`, because it could be a phone number. The content label still joins.

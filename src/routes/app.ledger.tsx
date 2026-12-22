@@ -205,7 +205,7 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
     {removal ? <p className="st-error">Removed by the venue: {removal.reason}</p> : null}
     {hold ? <p className="st-note">Legal hold: {hold.reason}</p> : null}
     {'traffic' in entry ? <PostResults entry={entry as FullEntry} /> :
-      hasPublicPerformance(entry) || (entry.route === 'published' && entry.confirmation === 'network' && entry.utm_content) ? <LoadResults id={entry.id} /> : null}
+      hasPublicPerformance(entry) || (entry.route === 'published' && entry.confirmation === 'network' && entry.utm_content) || (handedOff(entry) && entry.utm_content) ? <LoadResults id={entry.id} /> : null}
     <div>
       <h3>Versions</h3>
       <ul className="st-versions">{[...entry.versions].reverse().map((version, index) => <li key={version.version}>
@@ -249,7 +249,7 @@ function PostResults({ entry }: { entry: FullEntry }) {
   return <>
     {traffic ? <section className="st-traffic" aria-label="Link traffic">
       <h3>Link traffic</h3>
-      {traffic.utm_content ? <p className="st-meta">Published utm_content={traffic.utm_content}{traffic.shared ? ' · Shared' : ''}</p> : null}
+      {traffic.utm_content ? <p className="st-meta">{handedOff(entry) ? 'Prepared' : 'Published'} utm_content={traffic.utm_content}{traffic.shared ? ' · Shared' : ''}</p> : null}
       <dl>{([
         ['Short link clicks', traffic.clicks], ['Previews', traffic.preview_hits],
         ['Vane visits', traffic.visits], ['Visits with signup', traffic.signups],

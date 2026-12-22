@@ -1910,8 +1910,8 @@ Core · target · **partial** · From new
 2. A venue's total equals the sum of its posts.
 3. Without Vane, the post shows short-link clicks and says signups need Vane.
 
-**Evidence.** `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16. `tests/stump/ledger-attribution.test.mjs` covers opening a published post with and without Stats access, edited destinations and disconnect.
-**Gap.** The ledger shows clicks and previews by post (point 3), Vane visits and visits reaching a configured signup goal (point 1). Venue totals (point 2), person and campaign rollups, hand-off traffic and revenue remain open.
+**Evidence.** `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16. `tests/stump/ledger-attribution.test.mjs` covers opening a published post with and without Stats access, edited destinations and disconnect. `tests/stump/reports.test.mjs` covers hand-offs with and without a visit.
+**Gap.** The ledger shows clicks and previews by post (point 3), Vane visits and visits reaching a configured signup goal (point 1). Hand-offs count by the tag prepared for them, and campaign results name each source's venue. Venue totals (point 2), person and campaign rollups and revenue remain open.
 
 #### STUMP-LEDGER-004 — Reports and scheduled reports
 
