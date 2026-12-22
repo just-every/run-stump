@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { after, before, test } from 'node:test'
+import { gzipSync } from 'node:zlib'
 import { installation } from './paired.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
@@ -166,6 +167,12 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const history = (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).items
   assert.deepEqual(history.find(row => row.network === 'bluesky').results.values, { reactions: 12 }, 'a number the network never gave is not shown as 0')
   assert.equal(history.find(row => row.network === 'instagram').account_id, null)
+  // Last year's posts in order of a result: only measured ones are ranked, and the others are counted, not shown as zero.
+  const best = rank_by => act('stump.ledger.search', { action: 'search', q: 'Hall drill', from: '2026-01-01', to: '2026-01-31', rank_by })
+  const liked = await best('reactions'), answered = await best('comments')
+  assert.deepEqual([liked.items.map(row => [row.imported, row.ranked.value, row.ranked.source]), liked.total, liked.unmeasured], [[['buffer', 12, 'buffer']], 1, 1])
+  assert.deepEqual([answered.items, answered.total, answered.unmeasured], [[], 0, 2])
+  assert.deepEqual(history.map(row => row.imported), ['buffer', 'buffer'], 'an imported post without results is marked too')
 
   // Someone presses "share now" in Buffer before its queue is emptied, and someone approves the waiting post there: the next file shows both.
   const wentOut = (row, link) => ({ ...row, status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: link }), history1 = [...sent, wentOut(open[0], 'https://bsky.app/profile/hall.example/post/3kbbb')]
@@ -198,6 +205,33 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   await until('apply', anew, ['completed'])
   assert.equal((await act('stump.drafts.revise', { action: 'list', q: 'may this go out' })).total, 1)
   await until('undo', anew, ['undone'])
+
+  // The same move by an agent with its own credential, once the owner allows it to import.
+  const policy = rules => app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }, ...rules] } }, 'PUT')
+  await policy([])
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Mover' })).body, move = args => app.mcp(agent.token, 'stump.data.import', args), body = answer => { assert.ok(answer.result?.structuredContent, JSON.stringify(answer)); return answer.result.structuredContent }
+  const allow = (allowed, who = 'owner') => app.json(who, `/app/api/agent-credentials/${agent.client_id}/import`, { allowed })
+  const preview = { action: 'import_plan', source: 'buffer', file: { name: 'buffer.json', gzip: gzipSync(file(open, sent)).toString('base64') } }
+  assert.equal((await move(preview)).rpcError.data.code, 'insufficient_scope', 'no agent may import until the owner says so')
+  assert.deepEqual((await allow(true)).body, { client_id: agent.client_id, may_import: true })
+  const planned = body(await move(preview)), apply = { action: 'import_apply', plan_id: planned.plan_id }
+  assert.deepEqual([planned.counts.sent, planned.counts.queued, planned.counts.drafts, planned.rejected.items.map(row => row.source_id).sort()], [2, 3, 3, ['g-insta', 'g5']])
+  assert.equal((await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total, 0, 'a preview writes nothing')
+  await policy([{ id: 'ask', class: 'sensitive', do: 'blocked' }])
+  assert.equal((await move(apply)).error.code, 'policy_blocked', 'company policy decides the import with its records counted')
+  await policy([])
+  await allow(false)
+  assert.equal((await move(apply)).rpcError.data.code, 'insufficient_scope', 'the owner can take the permission back')
+  await allow(true)
+  let moved; do moved = body(await move(apply)); while (!moved.done)
+  assert.equal(moved.records.done, planned.counts.source_records)
+  assert.deepEqual(planned.existing.items.filter(row => row.kind === 'item').map(row => row.id).sort(), [open1.id, lost.id, waiting.id].sort(), 'the three posts the Undo kept stay as they are, and the rest arrives again')
+  assert.equal(body(await move(apply)).records.done, moved.records.done, 'applying again writes nothing')
+  assert.deepEqual((await act('stump.drafts.revise', { action: 'list', state: 'paused', q: 'Hall drill' })).items.map(row => [row.id, row.hold.kind]), [[thread.id, 'import']], 'nothing goes out before the owner confirms the old queue is empty')
+  const stands = body(await move({ action: 'import_status', source: 'buffer' })).applied
+  assert.deepEqual([stands.plan_id, stands.records.as_imported, stands.changed_since.total], [planned.plan_id, planned.counts.created, 0])
+  let taken; do taken = body(await move({ ...apply, undo: true })); while (!taken.done)
+  assert.deepEqual([taken.state, taken.kept.total, (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total], ['undone', 0, 0])
 })
 
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {

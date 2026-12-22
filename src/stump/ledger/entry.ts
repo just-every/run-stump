@@ -153,6 +153,8 @@ export interface LedgerEntry {
   charge_usd: number | null
   /** Results the entry arrived with from the tool it was imported from (Buffer's statistics): {source, values, read_at}. */
   results: { source: string; values: Record<string, number>; read_at: string | null } | null
+  /** The tool the entry was imported from ('buffer', 'hootsuite', 'sprout-social'); null for a post recorded in Stump. */
+  imported: string | null
   approved_by: unknown
   hold: unknown
   removal: { reason: string; person_id: string; agent_id: string | null; at: string; network_delete?: { outcome: 'deleted' | 'not_found'; at: string } } | null
@@ -190,7 +192,7 @@ function utmContent(row: LedgerRow): string | null {
 export function toEntry(row: LedgerRow, versions: LedgerVersion[]): LedgerEntry {
   return {
     id: row.id as string, item_id: (row.item_id as string | null | undefined) ?? null, media: json(row.media) as LedgerEntry['media'], url: row.url as string | null, network: row.network as string | null, network_id: row.network_id as string | null, venue_id: row.venue_id as string | null,
-    results: importedResults(row.results),
+    results: importedResults(row.results), imported: (row.imported as string | null | undefined) ?? null,
     venue_name: (row.venue_name as string | null | undefined) ?? null, account_id: row.account_id as string | null, person_id: row.person_id as string | null,
     agent: json(row.agent) as LedgerEntry['agent'], by: row.by_label as string, text: row.text as string | null, handoff_proof: handoffProof(row, versions), disclosure_line: row.disclosure_line as string | null,
     claims: json(row.claims) as unknown[], product_id: row.product_id as string | null, campaign: row.campaign as string | null, utm_content: utmContent(row), route: row.route as LedgerEntry['route'],

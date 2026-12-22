@@ -1,5 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
+import { SPROUT_SOURCE } from '../imports/sprout-targets.ts'
 import { toEntry, toVersion, withCurrent, type LedgerRow, type LedgerVersion } from './entry.ts'
 
 export const FILTERS = ['venue_id', 'account_id', 'network', 'person_id', 'product_id', 'campaign', 'route', 'state'] as const
@@ -45,7 +46,12 @@ export function select(args: Args, ctx: ActionContext, extra: Partial<Record<typ
   return { where: filters.length ? `WHERE ${filters.join(' AND ')}` : '', args: values }
 }
 
-const COLUMNS = '*,(SELECT utm_content FROM stump_items WHERE id=stump_ledger.item_id) AS utm_content,(SELECT name FROM stump_venues WHERE id=stump_ledger.venue_id) AS venue_name'
+/** The tool an imported entry came from, under the name its results carry, also when it came without results. */
+const IMPORTED = `COALESCE(results->>'$.source',
+  (SELECT 'buffer' FROM stump_buffer_imports WHERE kind='ledger_entry' AND native_id=stump_ledger.id),
+  (SELECT 'hootsuite' FROM stump_hootsuite_imports WHERE native_id=stump_ledger.id),
+  (SELECT '${SPROUT_SOURCE}' FROM stump_sprout_imports WHERE entry_id=stump_ledger.id)) AS imported`
+const COLUMNS = `*,(SELECT utm_content FROM stump_items WHERE id=stump_ledger.item_id) AS utm_content,(SELECT name FROM stump_venues WHERE id=stump_ledger.venue_id) AS venue_name,${IMPORTED}`
 /** The images on the revision that went out, for posts Stump sent itself. */
 const MEDIA = `(SELECT (SELECT json_group_array(json_object('id',m.id,'name',m.name,'type',m.type,'size',m.size,'alt',m.alt,'sha256',m.sha256) ORDER BY m.created_at,m.id)
     FROM stump_media m WHERE m.item_id=i.id)
@@ -67,12 +73,20 @@ export async function versionsFor(ctx: ActionContext, selection: Selection, limi
 export async function page(args: Args, ctx: ActionContext, extra: Partial<Record<typeof FILTERS[number], string>> = {}) {
   const selection = select(args, ctx, extra)
   const limit = Math.min(typeof args.limit === 'number' ? args.limit : MAX_PAGE, MAX_PAGE), offset = typeof args.offset === 'number' ? args.offset : 0
-  const [rows, total, versions] = await Promise.all([
-    ctx.db.prepare(`SELECT ${COLUMNS},${MEDIA} FROM stump_ledger ${selection.where} ${ORDER} LIMIT ? OFFSET ?`).bind(...selection.args, limit, offset).all<LedgerRow>(),
+  const [items, total] = await Promise.all([
+    pageOf(ctx, selection, limit, offset),
     ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_ledger ${selection.where}`).bind(...selection.args).first<{ n: number }>(),
+  ])
+  return { items, total: total?.n ?? 0 }
+}
+
+/** The entries of one page of a selection, newest first, with their versions. */
+export async function pageOf(ctx: ActionContext, selection: Selection, limit: number, offset: number) {
+  const [rows, versions] = await Promise.all([
+    ctx.db.prepare(`SELECT ${COLUMNS},${MEDIA} FROM stump_ledger ${selection.where} ${ORDER} LIMIT ? OFFSET ?`).bind(...selection.args, limit, offset).all<LedgerRow>(),
     versionsFor(ctx, selection, limit, offset),
   ])
-  return { items: rows.results.map(row => toEntry(row, versions.get(String(row.id)) ?? [])), total: total?.n ?? 0 }
+  return rows.results.map(row => toEntry(row, versions.get(String(row.id)) ?? []))
 }
 
 /** How many entries match; this is what a read measures. */

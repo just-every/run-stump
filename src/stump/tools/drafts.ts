@@ -7,6 +7,7 @@ import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
 import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
+import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
 import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
@@ -402,7 +403,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.check', title: 'Check drafts',
-  description: 'Inspect an outside-thread reply with answer_review. An independent agent with editor authority can use decide_answer under company policy. Explain the exact decision or withdrawal. Only the member posts. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item (link_results says whether the clicks or visits from the post can be counted, and how to fix that before it goes out), count a text the way each network counts, back an unmatched claim with a claim on record, and set the near-duplicate window.',
+  description: 'Inspect an outside-thread reply with answer_review. An independent agent with editor authority can use decide_answer under company policy. Explain the exact decision or withdrawal. Only the member posts. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item (link_results says whether the clicks or visits from the post can be counted, and how to fix that before it goes out), count a text the way each network counts, back an unmatched claim with a claim on record, and change how many days a near-duplicate is held against earlier posts, for the whole company, with set_duplicate_window (days 1 to 365, 30 until changed; owner, admin or editor).',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-VENUE-002', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
   actions: {
     answer_review: {
@@ -473,7 +474,7 @@ export const draftTools: StumpTool[] = [{
       },
     },
     set_duplicate_window: {
-      roles: EDITORS, properties: { days: { type: 'integer', minimum: 1, maximum: 365 } }, required: ['days'],
+      roles: EDITORS, properties: { days: { type: 'integer', ...WINDOW_DAYS } }, required: ['days'],
       classify: () => standard(),
       async run(args, ctx) {
         await ctx.db.prepare('UPDATE stump_drafting_settings SET duplicate_window_days=?,updated_by=?,updated_at=? WHERE id=1').bind(Number(args.days), ctx.person.id, ctx.now()).run()

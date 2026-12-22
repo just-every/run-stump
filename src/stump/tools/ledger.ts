@@ -5,6 +5,7 @@ import { toCsv } from '../ledger/csv.ts'
 import { postTraffic } from '../ledger/traffic.ts'
 import { readPerformance } from '../ledger/performance.ts'
 import { count, everything, one, page } from '../ledger/query.ts'
+import { METRICS, rankedPage } from '../ledger/rank.ts'
 import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
 
 // Reading, searching, correcting and exporting the ledger (STUMP-LEDGER-001, -002).
@@ -20,9 +21,10 @@ const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measur
 
 const searchAction: StumpAction = {
   roles: EVERYONE, read: true,
-  properties: { ...filters, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, maximum: 1000000 } },
+  properties: { ...filters, limit: { type: 'integer', minimum: 1, maximum: 200 }, offset: { type: 'integer', minimum: 0, maximum: 1000000 },
+    rank_by: { enum: Object.keys(METRICS), description: 'Order past posts by this result, highest first, over the account_id, from, to and other filters. reactions covers likes, comments covers replies, reposts covers shares. Posts without that number are left out and counted in unmeasured, never ranked as zero.' } },
   async classify(args, ctx) { return standard(await count(args, ctx)) },
-  run: (args, ctx) => page(args, ctx),
+  run: (args, ctx) => args.rank_by ? rankedPage(args, ctx) : page(args, ctx),
 }
 
 /** The venue or the person a history is of; exactly one. */
@@ -40,7 +42,7 @@ async function history(args: Args, ctx: ActionContext) {
 
 export const ledgerTools: StumpTool[] = [{
   name: 'stump.ledger.search', title: 'Search the ledger',
-  description: 'Search published and handed-off posts, read an entry with its versions, tagged link clicks, Vane visits and signup visits, and first-week Bluesky or Mastodon performance, read venue or person history, and export a filtered view as CSV.',
+  description: 'Search published, handed-off and imported posts, find the best past posts of an account and period with search rank_by, read an entry with its versions, tagged link clicks, Vane visits and signup visits, and first-week Bluesky or Mastodon performance, read venue or person history, and export a filtered view as CSV.',
   scope: 'stump:ledger', classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002', 'STUMP-LEDGER-003', 'STUMP-LINK-003'],
   actions: {
     search: searchAction,

@@ -48,7 +48,7 @@ export interface ClaimFinding {
   review_on?: string
   /** banned: the claim's reason. */
   reason?: string
-  /** unmatched: why the sentence reads as a claim. */
+  /** unmatched: why the sentence reads as a claim. number_mismatch: 'figure' when only prices in pounds or euros differ. */
   because?: string[]
   competitor?: string
 }

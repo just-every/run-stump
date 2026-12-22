@@ -51,7 +51,7 @@ export interface ParsedImport<S extends ImportSource, Summary> {
 }
 
 export interface VenueListSummary { venues: number; entries: number; excluded: number }
-export interface BufferSummary { channels: number; sent: number; queued: number; drafts?: number; /** Sent posts of channels Stump does not publish to, kept as history. */ history_only?: number }
+export interface BufferSummary { channels: number; sent: number; queued: number; drafts?: number; /** Channels whose posting times come along. */ posting_schedules?: number; /** Sent posts of channels Stump does not publish to, kept as history. */ history_only?: number }
 
 export type ParsedVenueList = ParsedImport<'outreach-md' | 'venues-csv', VenueListSummary>;
 export type ParsedBuffer = ParsedImport<'buffer', BufferSummary>;

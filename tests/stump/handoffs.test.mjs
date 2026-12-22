@@ -174,6 +174,7 @@ test('a member gets a brief and a draft for a venue that keeps posting for its m
   const root = 'https://bsky.app/profile/synthetic-builders.bsky.social/post/thread'
   const repeat = ok(await prepare('owner', { venue_id: bluesky.id, person_id: maya.id, due_at: new Date(week(1)).toISOString(), generate: true, thread_url: root }))
   assert.deepEqual([repeat.state, repeat.hold.rule, repeat.hold.matches.map(match => [match.id, match.url, match.handoff_id])], ['held', 'STUMP-TRUTH-004', [[posted.ledger_id, posted.url, handoff.id]]])
+  assert.deepEqual([repeat.hold.window_days, repeat.hold.change_window.action, typeof repeat.hold.matches[0].posted_at], [30, 'set_duplicate_window', 'string'])
   const sky = ok(await app.action('maya', 'stump.handoffs.manage', { action: 'edit', handoff_id: repeat.id, draft_text: `${repeat.disclosure_line} We moved our standing appointments over this week and nothing double-booked.` }))
   assert.deepEqual([sky.state, sky.hold], ['open', null])
 

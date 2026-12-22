@@ -1,4 +1,5 @@
 import { doorAnswers, type AnswerEntry, type DoorAnswer } from '../../modules/agent-door/answers.ts'
+import { changeWindow, repeats, type DuplicateMatch } from '../drafting/duplicates.ts'
 
 /**
  * Stump's refusal codes -> what happened and what the agent does next, added to
@@ -38,8 +39,11 @@ const clearFlags = (f: Fields) => {
   if (flags.some(flag => flag.code === 'venue_rule' && flag.unrecorded === true)) return readRules
   // An imported post that lost a picture says itself what to do; its words are fine.
   if (flags.length && flags.every(flag => flag.code === 'media_missing')) return flags.map(flag => text(flag.reason)).join(' ')
-  return recheck
+  return flags.some(flag => flag.code === 'near_duplicate') ? `${recheck} ${changeWindow}, then run stump.drafts.check again and resend.` : recheck
 }
+/** What a near-duplicate repeats and when, from its flag or its hold. */
+const repeated = (found: Fields | undefined) => found && Array.isArray(found.matches) && found.window_days ? ` It nearly repeats ${repeats(found.matches as DuplicateMatch[], found.window_days)}.` : ''
+const repeatFlag = (f: Fields) => repeated(Array.isArray(f.flags) ? (f.flags as Fields[]).find(flag => flag.code === 'near_duplicate') : undefined)
 const newConnection = 'Start a new connection with stump.accounts.connect (action start); the person who owns the account signs in at the link it returns.'
 
 export const stumpAnswers = {
@@ -101,16 +105,17 @@ export const stumpAnswers = {
   source_unreadable: f => ({ message: `Stump could not read ${text(f.source_url)}.${because(f)}`,
     next: 'Use a public page with text, or pass the facts yourself and draft with stump.drafts.write.' }),
   checks_failed: f => ({ message: `${subject(f, 'The draft')} failed its checks: ${list(f.codes)}${Array.isArray(f.words) && f.words.length ? ` (words: ${list(f.words)})` : ''}. Nothing changed.`, next: recheck }),
-  item_flagged: f => ({ message: `${subject(f, 'The post')} has an unresolved check: ${list(f.flags ?? f.flag)}. Nothing was sent.`, next: clearFlags(f) }),
-  variant_flagged: f => ({ message: `${subject(f, 'The variant')} has unresolved checks${Array.isArray(f.flags) && f.flags.length ? `: ${list(f.flags)}` : ''}.${because(f)}`, next: recheck }),
+  item_flagged: f => ({ message: `${subject(f, 'The post')} has an unresolved check: ${list(f.flags ?? f.flag)}.${repeatFlag(f)} Nothing was sent.`, next: clearFlags(f) }),
+  variant_flagged: f => ({ message: `${subject(f, 'The variant')} has unresolved checks${Array.isArray(f.flags) && f.flags.length ? `: ${list(f.flags)}` : ''}.${repeatFlag(f)}${because(f)}`, next: clearFlags(f) }),
   variant_mismatch: f => ({ message: `This is not the checked variant for this hand-off.${because(f)}`,
     next: 'Use the variant stump.drafts.check checked for this venue and target, and resend.' }),
   variant_unavailable: f => ({ message: `${subject(f, 'The variant')} cannot be handed off${state(f)}.${because(f)}`,
     next: 'Read the item and resolve its delivery or hold first, or hand off another variant.' }),
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
     next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
-  held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${because(f)}`,
-    next: f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and request decide_answer from an independent authorized reviewer or escalate to an editor in Compose.'
+  held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${f.rule === 'near_duplicate' ? repeated(f.hold as Fields) : ''}${because(f)}`,
+    next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats. ${changeWindow}, then save the same words again.`
+      : f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and request decide_answer from an independent authorized reviewer or escalate to an editor in Compose.'
       : f.release ? `Read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) once removal is recorded.`
       : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),
   claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
@@ -201,6 +206,16 @@ export const stumpAnswers = {
     next: `Read it on the ledger (stump.ledger.search get, entry_id ${text(f.entry_id)}) and drop this copy with stump.drafts.revise discard.` }),
   confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
     next: 'Read hold.clearance.id with stump.drafts.revise get. If missing or stale, have an editor verify removal and choose Record removal only in Settings → Import. Retry release_import with the current clearance_id.' }),
+  insufficient_scope: f => f.scope === 'stump:import' ? { message: 'The owner has not allowed this agent to import (scope stump:import).',
+    next: 'Ask the owner to press Allow imports beside this agent in Settings → Agents. The same token then works. An agent connected through Business needs a token that includes the scope.' } : door('insufficient_scope', f),
+  import_refused: f => ({ message: `The import was refused (${text(f.cause)}).${because(f)}`,
+    next: f.cause === 'plan_not_found' ? 'A later import_plan of the same source replaces a plan nobody applied. Read import_status, or plan the file again and use the new plan_id.'
+      : f.cause === 'namespace_has_pending_import' ? 'An earlier import of this source is only partly written. Read its plan_id with import_status, then finish it with import_apply, or take it back with undo true.'
+      : f.cause === 'import_taken_back' ? 'This import was taken back, or is being taken back. Finish that with undo true if import_status shows it, then plan the file again and apply the new plan_id.'
+      : f.cause === 'import_superseded' ? `Take back the newer import first${f.plan_id ? ` (plan_id ${text(f.plan_id)})` : ''}, then this one.`
+      : f.cause === 'owner_required' ? 'Access changed while this ran, and nothing of this call was written. Check that agents are on and that the owner still allows imports, then call again with a new idempotency_key.'
+      : f.requiresNewPlan ? 'Nothing of this call was written. Take the import back with undo true, then plan the file again.'
+      : 'Nothing of this call was written. Correct what the reason names, or read import_status, then call again with a new idempotency_key.' }),
   act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
     next: f.route === 'handoff' ? 'Software may not send this reply. If the thread is worth answering, a named person can post it themselves: stump.handoffs.prepare with format reply and the post as thread_url. Otherwise skip it.'
       : 'Skip it and do not try it another way; carry on with permitted work.' }),

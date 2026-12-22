@@ -14,6 +14,7 @@ import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
+import { changeWindow, repeats } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
 import { itemRecord, parse, type Row } from './records.ts'
 import { reviewEvents, reviewEventViews } from './review-links.ts'
@@ -84,7 +85,9 @@ function nextState(current: ItemState, check: CheckResult, saved: boolean): Item
 }
 /** The hold a check puts on an item, naming what holds it: the near-duplicate match, or the venue rule with its source (D-3). */
 export function holdOf(check: CheckResult, ownerId: string) {
-  if (check.duplicates.length) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${check.duplicates.map(match => `${match.kind} ${match.id}`).join(', ')}. Rewrite it to clear the hold.`, matches: check.duplicates, next_attempt_at: null })
+  const repeat = check.flags.find(flag => flag.code === 'near_duplicate')
+  if (repeat) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${repeats(check.duplicates, repeat.window_days)}. Rewrite it to clear the hold. ${changeWindow}, then save the draft again.`,
+    window_days: repeat.window_days, change_window: repeat.change_window, matches: check.duplicates, next_attempt_at: null })
   const venue = check.venue_hold
   return venue ? JSON.stringify({ owner_id: ownerId, reason: venue.rule, rule: venue.rule, detail: venue.reason, source_url: venue.source_url, venue_id: venue.venue_id, next_attempt_at: null }) : null
 }

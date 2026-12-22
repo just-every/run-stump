@@ -2,6 +2,7 @@
 // Hand-off), with its history. States: open join_first held posted skipped expired.
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
+import type { CHANGE_WINDOW, DuplicateMatch } from '../drafting/duplicates.ts'
 import { limitOf, rulesOf, type VenueRow } from '../venues/model.ts'
 
 import type { ShowHn } from './show-hn.ts'
@@ -21,7 +22,9 @@ export interface Hold {
   /** A shared-limit hold: when the venue next has room. */
   next_open_at?: string | null
   /** A near-duplicate hold (STUMP-TRUTH-004): the ledger entries and queued items the draft nearly repeats. */
-  matches?: Array<{ id: string; kind: 'item' | 'ledger'; score: number; url: string | null; handoff_id?: string }>
+  matches?: DuplicateMatch[]
+  /** The company's near-duplicate window, and the setting that changes it. */
+  window_days?: number; change_window?: typeof CHANGE_WINDOW
 }
 
 export interface HandoffRow {

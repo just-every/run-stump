@@ -75,7 +75,7 @@ export async function record(args: Args, ctx: ActionContext) {
   const late = row!.state !== 'open' && args.late_evidence === true && ['expired', 'skipped', 'held'].includes(row!.state)
   if (row!.state !== 'open' && !late) {
     const hold = row!.hold ? JSON.parse(row!.hold) as Hold : null
-    refuse('handoff_not_open', { handoff_id: row!.id, state: row!.state, ...(hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.matches ? { matches: hold.matches } : {}) } : {}), ...(row!.state === 'join_first' ? { join_steps: JSON.parse(row!.join_steps) } : {}) })
+    refuse('handoff_not_open', { handoff_id: row!.id, state: row!.state, ...(hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.matches ? { matches: hold.matches, window_days: hold.window_days, change_window: hold.change_window } : {}) } : {}), ...(row!.state === 'join_first' ? { join_steps: JSON.parse(row!.join_steps) } : {}) })
   }
   const thread = row!.thread_url ? parseLink(row!.thread_url) : null
   if (!onDestination(venue, link, thread)) {

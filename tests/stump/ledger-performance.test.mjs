@@ -125,9 +125,29 @@ test('scheduled public reads keep first-week performance in order, with unavaila
   assert.equal(agent.error, null)
   assert.deepEqual(agent.result.structuredContent.performance, bluesky)
 
+  // The best posts of a period use each post's newest reading that holds the number. A measured zero ranks; a post nobody measured is only counted.
+  const snapshotX = (sequence, at, likes) => app.db.prepare(`INSERT INTO stump_post_engagement(entry_id,sequence,operation_id,account_id,account_revision,network,network_id,posted_at,started_at,read_at,status,metrics)
+    VALUES('x',?,?,'x-account',1,'x','123',?,?,?,'partial',?)`).bind(sequence, `read-${sequence}`, posted, at, at, JSON.stringify({ likes, impressions: 40 })).run()
+  await snapshotX(1, second, 0); await snapshotX(2, third, null)
+  const rank = async more => (await app.mcp(token, tool, { action: 'search', from: '2026-12-01', to: '2026-12-01', rank_by: 'reactions', ...more })).result.structuredContent
+  const ranked = await rank()
+  assert.deepEqual(ranked.items.map(({ id, ranked }) => [id, ranked.value, ranked.recorded_as, ranked.source, ranked.read_at]),
+    [['masto', 9, 'likes', 'stump', new Date(seventh).toISOString()], ['bsky', 7, 'likes', 'stump', new Date(seventh).toISOString()], ['x', 0, 'likes', 'stump', new Date(second).toISOString()]])
+  assert.deepEqual([ranked.total, ranked.unmeasured, ranked.rank_by, ranked.items[0].imported], [3, 2, 'reactions', null])
+  const next = await rank({ limit: 1, offset: 1 })
+  assert.deepEqual([next.items.map(row => row.id), next.total, next.unmeasured], [['bsky'], 3, 2])
+  assert.deepEqual((await rank({ account_id: 'mastodon-account' })).items.map(row => row.id), ['masto'])
+  // Collected snapshots stay with whom stump.engagement.read shows them, and an agent without its scope reads why X is unmeasured.
+  await app.db.prepare('UPDATE stump_agent_credentials SET engagement=0').run()
+  const without = await rank()
+  assert.deepEqual([without.items.map(row => row.id), without.unmeasured], [['masto', 'bsky'], 3])
+  assert.match(without.left_out, /stump:engagement/); assert.equal(ranked.left_out, undefined)
+
   const email = app.email('poster')
   assert.equal((await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Another poster', role: 'poster', connection: 'friend' })).status, 200)
   assert.equal(await app.signIn('poster', email), 303)
   const outOfScope = await app.action('poster', tool, args('masto'))
   assert.equal(outOfScope.body.code, 'not_found')
+  const own = (await app.action('poster', tool, { action: 'search', rank_by: 'reactions' })).body.result
+  assert.deepEqual([own.items, own.total, own.unmeasured], [[], 0, 0], 'a poster ranks only their own posts')
 })

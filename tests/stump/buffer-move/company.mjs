@@ -180,17 +180,6 @@ export function api({ query, variables = {} }, state) {
 }
 export const file = list => JSON.stringify({ format: 'buffer-graphql', answers: list })
 
-/** The same account in the shape of Buffer's retired v1 API, which an ordinary customer can no longer ask for. */
-export function v1(open = [...queued, ...waiting], history = sent) {
-  const seconds = value => value ? Math.floor(Date.parse(value) / 1000) : undefined
-  const media = row => { const [first] = row.assets, card = row.metadata?.linkAttachment; return card ? { link: card.url, title: card.title, description: card.text } : first ? { photo: first.source, picture: first.source, thumbnail: first.thumbnail } : undefined }
-  const update = row => ({ id: row.id, text: row.text, profile_id: row.channelId, status: row.status === 'sent' ? 'sent' : 'buffer', ...(['draft', 'needs_approval', 'error'].includes(row.status) ? { draft: true } : {}), due_at: seconds(row.dueAt), sent_at: seconds(row.sentAt), media: media(row),
-    service_link: row.externalLink ?? undefined, statistics: row.metrics ? Object.fromEntries(row.metrics.map(item => [item.type, item.value])) : undefined })
-  return JSON.stringify({ format: 'buffer-api-v1',
-    profiles: channels.map(row => ({ id: row.id, service: row.service, service_type: row.type, service_username: row.name, formatted_username: row.displayName, timezone: row.timezone, schedules: row.postingSchedule.filter(slot => slot.times.length).map(slot => ({ days: [slot.day], times: slot.times })) })),
-    updates: Object.fromEntries(channels.map(row => [row.id, { pending: open.filter(item => item.channelId === row.id).map(update), sent: history.filter(item => item.channelId === row.id).map(update) }])) })
-}
-
 /** What Buffer itself shows on move day: the numbers the move is checked against. */
 export const counts = Object.fromEntries(channels.map(row => [row.name + ' (' + row.service + ')', {
   queued: queued.filter(item => item.channelId === row.id).length, waiting: waiting.filter(item => item.channelId === row.id).length, sent: sent.filter(item => item.channelId === row.id).length,

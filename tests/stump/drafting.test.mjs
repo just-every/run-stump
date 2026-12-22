@@ -174,6 +174,22 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
   assert.equal(own.check.passed, false)
   assert.ok(own.check.claims.some(claim => claim.status === 'unmatched' && /weekly summary email/.test(claim.text)), JSON.stringify(own.check.claims))
 
+  // An everyday number (a length, a time, a date, a count of things) needs no proof, for the person and the agent alike; a price, a result, a comparison or a promise does.
+  const write = text => ({ action: 'create', format: 'post', person_id: owner.id, network: 'mastodon', product_id: product.id, text })
+  for (const [text, needsProof, code = 'claim_unmatched'] of [
+    ['Two minutes of running, eight of floor work, a story, and one dance they chose.', false], ['Doors open at 18:30 on 12 March for a 45-minute class.', false],
+    ['Moving a term of classes takes four steps.', false], ['We are closed for two weeks in August.', false],
+    ['Brightwell for one clinic is £29 a month.', 'flagged'], ['Recurring bookings in Brightwell for £29 a month.', 'flagged', 'claim_number_mismatch'], ['Brightwell for one clinic is $29 a month.', true], ['The labels are now 40% bigger.', true], ['Set up a front desk in 10 minutes.', true], ['Saves two hours a week.', true],
+    ['10,000 clinics use Brightwell.', 'flagged'], ['Trusted by 500 teams.', true], ['Guaranteed in 24 hours.', true], ['Your refund within 14 days.', true]]) {
+    const person = ok(await app.action('owner', 'stump.drafts.write', write(text)))
+    const byAgent = (await app.mcp(agent.token, 'stump.drafts.write', write(text))).result.structuredContent
+    for (const made of [person, byAgent]) {
+      assert.deepEqual(made.check.flags.filter(flag => flag.code.startsWith('claim_')).map(flag => [flag.code, flag.blocking]), needsProof ? [[code, needsProof !== 'flagged']] : [], text)
+      assert.equal(made.check.passed, needsProof !== true, text)
+      ok(await app.action('owner', 'stump.drafts.revise', { action: 'discard', item_id: made.id }))
+    }
+  }
+
   // An employee naming the product outside the company's accounts discloses first (D-2), through both doors.
   const reply = ok(await app.action('sam', 'stump.drafts.write', { action: 'create', format: 'reply', person_id: sam.id, network: 'x', reply_to: { url: 'https://x.com/someone/status/1' }, text: 'Brightwell has recurring bookings for this.' }))
   const refused = await app.action('sam', 'stump.drafts.revise', { action: 'mark_ready', item_id: reply.id })
@@ -198,6 +214,10 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
   // Nearly repeating what is queued holds the item, naming the match, until it is rewritten.
   const repeat = ok(await app.action('sam', 'stump.drafts.write', { action: 'create', format: 'reply', person_id: sam.id, network: 'x', reply_to: { url: 'https://x.com/other/status/2' }, text: 'We shipped recurring bookings in Brightwell for exactly this.' }))
   assert.equal(repeat.state, 'held'); assert.equal(repeat.hold.matches[0].id, reply.id)
+  // The agent reads what it repeats, the window it falls in and the setting that changes the window.
+  const told = JSON.parse((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'mark_ready', item_id: repeat.id })).result.content[0].text)
+  assert.equal(told.code, 'held'); assert.ok(told.message.includes(`item ${reply.id} (not sent yet), inside the company's 30-day window`), told.message)
+  assert.match(told.next, /stump\.drafts\.check set_duplicate_window \(days, 1 to 365\)/)
   const rewritten = ok(await app.action('sam', 'stump.drafts.revise', { action: 'save', item_id: repeat.id, text: 'We added weekly patterns to Brightwell after clinics asked; glad to show your desk.' }))
   assert.equal(rewritten.state, 'draft')
   // Restoring revision 1 makes a new revision with its text, which is held again.
