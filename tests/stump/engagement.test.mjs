@@ -46,7 +46,7 @@ test('a delegated X observation is priced, bound to the original post and replay
   assert.equal(await refusal({ ...collect, network_id: '42' }), 'revision_conflict')
   assert.equal(await refusal({ ...collect, account_id: 'other' }), 'not_found')
   assert.equal(await refusal({ ...collect, expected_revision: 42 }), 'revision_conflict')
-  assert.equal(await refusal({ ...collect, metrics: { likes: 50 } }), 'invalid_arguments')
+  assert.equal(await refusal({ ...collect, metrics: { likes: 50 } }), 'undeclared_arguments')
   assert.equal((await app.mcp(ledger, tool, collect)).status, 403)
   assert.equal(edge.reads.length, 0)
   const args = { ...collect, idempotency_key: crypto.randomUUID() }

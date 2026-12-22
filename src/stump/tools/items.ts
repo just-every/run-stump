@@ -61,6 +61,8 @@ async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const due = account && await sendable(ctx.db, row, account)
   const delivery = account && due && await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
   const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links] : [row.id]
+  // The amount is what sending costs. X also charges for each look that keeps a post from going out twice.
+  if (row.network === 'x' && left.posts) evidence.push(`Looks for it among the account's posts on X first, at up to $${usdFromMicros(lookUpCeiling(await xPrices(ctx.db)))} a look`)
   return { left, summary: { target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: evidence, ...money(left.charge_micro) } }
 }
 

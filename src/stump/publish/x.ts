@@ -63,19 +63,19 @@ async function lookFor(client: XContext, userId: string, item: DueItem, part: { 
     if (!found.ok) return unknown('x_not_read', `X could not be read, so nothing was sent again: ${found.error.message}`)
     await charged(found.value.charge)
     for (const match of found.value.matches) {
-      if (await claimPart(ctx, item, { part: part.index, network_id: match.id, url: match.url, ref: null, text: match.text }, { network: 'x', ...quoteXPost(part.text, ctx.prices) })) return { post: { id: match.id, url: match.url } }
+      if (await claimPart(ctx, item, { part: part.index, network_id: match.id, url: match.url, ref: null, text: match.text }, match.versions, { network: 'x', ...quoteXPost(part.text, ctx.prices) })) return { post: { id: match.id, url: match.url } }
       elsewhere = true
     }
     // An edited post shows its new text; the one it went out with is its first version's.
-    const held = new Set((await ctx.db.prepare(`SELECT j.value AS id FROM json_each(?1) j WHERE ${HELD_ELSEWHERE('j.value', '?2', '?3', '?4')}`)
-      .bind(JSON.stringify(found.value.edited.map(post => post.id)), ctx.account.id, item.id, part.index).all<{ id: string }>()).results.map(row => row.id))
-    const edited = found.value.edited.filter(post => !held.has(post.id))
+    const held = new Set((await ctx.db.prepare(`SELECT j.key AS n FROM json_each(?1) j WHERE ${HELD_ELSEWHERE('j.value', '?2', '?3', '?4')}`)
+      .bind(JSON.stringify(found.value.edited.map(post => post.versions)), ctx.account.id, item.id, part.index).all<{ n: number }>()).results.map(row => row.n))
+    const edited = found.value.edited.filter((_post, index) => !held.has(index))
     for (const post of edited.slice(0, EDITED_READS)) {
-      const first = await getXPost(client, post.firstVersionId, ctx.prices, { owned: true })
+      const first = await getXPost(client, post.versions[0]!, ctx.prices, { owned: true })
       if (!first.ok) return unknown('x_not_read', `X could not show how ${post.url} read before it was edited, so nothing was sent again: ${first.error.message}`)
       await charged(first.value.charge)
       if (sameXText(part.text, first.value.text, part.under !== null)
-        && await claimPart(ctx, item, { part: part.index, network_id: post.id, url: post.url, ref: null, text: post.text }, { network: 'x', ...quoteXPost(part.text, ctx.prices) })) return { post: { id: post.id, url: post.url } }
+        && await claimPart(ctx, item, { part: part.index, network_id: post.id, url: post.url, ref: null, text: post.text }, post.versions, { network: 'x', ...quoteXPost(part.text, ctx.prices) })) return { post: { id: post.id, url: post.url } }
     }
     if (edited.length > EDITED_READS) return unknown('x_not_shown', 'The account has edited many posts since this one was sent, so X cannot show whether it is up. Look at the account on X, then settle it with its address, or as not posted and draft it again.')
     if (found.value.complete) {
@@ -181,7 +181,7 @@ export const xPublisher: Publisher = {
     await recordCall(ctx, { network: 'x', item_id: item?.id ?? null, act: back.value.charge.act, units: back.value.charge.units, usd_micro: back.value.charge.usd_micro })
     if (opened.credentials.network === 'x' && back.value.authorId && back.value.authorId !== opened.credentials.user_id) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
     // Settled by its address, it is this item's post, with the charge X made for it when its answer was lost.
-    if (item && !await claimPart(ctx, item, { part: 0, network_id: back.value.id, url: back.value.url, ref: null, text: back.value.text }, { network: 'x', ...quoteXPost(textsOf(item)[0]!, ctx.prices) })) {
+    if (item && !await claimPart(ctx, item, { part: 0, network_id: back.value.id, url: back.value.url, ref: null, text: back.value.text }, back.value.versions, { network: 'x', ...quoteXPost(textsOf(item)[0]!, ctx.prices) })) {
       return { ok: false, message: `${url} is already recorded for another item.` }
     }
     return { ok: true, url: back.value.url, network_id: back.value.id, text: back.value.text, followers: back.value.authorFollowers }

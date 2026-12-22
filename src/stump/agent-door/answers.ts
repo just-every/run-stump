@@ -44,7 +44,9 @@ export const stumpAnswers = {
     next: 'Read the record again to see its current state, then send a call that fits it.' }),
   forbidden: f => ({ message: `The person this agent acts for${f.role ? ` (role ${text(f.role)})` : ''} lacks the access${f.action ? ` to ${text(f.action)}` : ''}${Object.keys(f).some(key => key.endsWith('_id')) ? ` on ${record(f)}` : ''} here.${because(f)}`,
     next: 'Carry on with other work; an owner or editor does this step in Stump, or gives your sponsor the role it needs.' }),
-  invalid_arguments: f => typeof f.reason === 'string' && /\s/.test(f.reason)
+  invalid_arguments: f => Array.isArray(f.problems) && f.action
+    ? { ...door('invalid_arguments', f), message: `The arguments for action ${text(f.action)} do not fit. ${door('invalid_arguments', f).message}` }
+    : typeof f.reason === 'string' && /\s/.test(f.reason)
     ? { message: `Argument ${text(f.field ?? 'value')}${f.action ? ` of ${text(f.action)}` : ''} was refused:${because(f)}`, next: door('invalid_arguments', f).next }
     : door('invalid_arguments', f),
   invalid_state: f => ({ message: `The ${record(f)} is ${text(f.state)}, and this action does not apply in that state.${because(f)} This call was refused. Check any earlier attempt separately.`,

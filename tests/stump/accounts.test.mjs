@@ -5,7 +5,7 @@ import { stump } from './instance.mjs'
 
 // X's OAuth 2.0 token, users and posts endpoints and Vane's annotation door at the network edge, in their published shapes.
 const USER = { id: '1500000000000000001', username: 'synthetic_co', name: 'Synthetic Co', public_metrics: { followers_count: 2400, following_count: 3, tweet_count: 9, listed_count: 0 } }
-const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, lose: false, down: false, behind: null, renews: true, next: 1900000000000000001n, user: USER, users: new Map() }
+const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, lose: false, down: false, behind: null, renews: true, opened: [], next: 1900000000000000001n, user: USER, users: new Map() }
 const VANE = 'https://vane.synthetic-stump.example', annotations = []
 async function network(request) {
   const url = new URL(request.url)
@@ -38,6 +38,7 @@ async function network(request) {
   }
   const read = /^\/2\/tweets\/(\d+)$/.exec(url.pathname)
   if (read && request.method === 'DELETE' && x.posts.delete(read[1])) { x.deleted.push(read[1]); return Response.json({ data: { deleted: true } }) }
+  if (read) x.opened.push(read[1])
   if (read && x.posts.has(read[1])) return Response.json({ data: x.posts.get(read[1]), includes: { users: [USER] } })
   return Response.json({ title: 'Not Found Error', status: 404 }, { status: 404 })
 }
@@ -177,6 +178,38 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   x.behind = null
   const settled = (await settle('retry')).result.structuredContent.item
   assert.deepEqual([settled.state, settled.network_id, x.posts.size], ['posted', up, size + 1])
+
+  // The owner fixes the wording of the posts Stump sent, by hand on X, and X gives each a new id. They are still those items' posts:
+  // however many there are, looking for a lost one opens none of them, and none stands in the way of settling it.
+  for (const words of ['Invoices now carry your logo.', 'Reminders now go out by text.', 'Tutors can share one calendar.']) {
+    const more = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: account.id, network: 'x', text: words })).result.structuredContent
+    assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: more.id, account_id: account.id })).result.structuredContent.outcome, 'posted')
+  }
+  const sentByStump = [...x.posts.values()].filter(post => post.id !== byHand)
+  assert.ok(sentByStump.length > 5)
+  const versions = new Map(sentByStump.map(post => {
+    const next = String(x.next++)
+    x.posts.delete(post.id); x.posts.set(next, { ...post, id: next, text: `${post.text} (corrected)`, edit_history_tweet_ids: [post.id, next] })
+    return [post.id, next]
+  }))
+  const last = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: account.id, network: 'x', text: 'Clinics can now set opening hours by season.' })).result.structuredContent
+  x.lose = x.down = true; x.behind = String(x.next)
+  assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: last.id, account_id: account.id })).result.structuredContent.outcome, 'uncertain')
+  x.lose = x.down = false; x.opened = []
+  assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: last.id, decision: 'posted' })).error.code, 'outcome_unconfirmed')
+  assert.deepEqual(x.opened, [])
+  x.behind = null
+  const found = (await app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: last.id, decision: 'posted' })).result?.structuredContent.item
+  assert.equal(found?.state, 'posted')
+  assert.deepEqual(x.opened, [found.network_id])
+  // A post edited since cannot be settled as another item's either, whichever of its addresses is given.
+  const other = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: account.id, network: 'x', text: 'Studios can now block out holidays.' })).result.structuredContent
+  x.lose = x.down = true
+  await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: other.id, account_id: account.id })
+  x.lose = x.down = false
+  const taken = await app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: other.id, decision: 'posted', url: `https://x.com/synthetic_co/status/${versions.get(up)}` })
+  assert.equal(taken.error?.code, 'not_found_at_network')
+  assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: other.id, decision: 'retry' })).result.structuredContent.item.state, 'posted')
 })
 
 /** The pending approval an agent's held call answers with, and the owner's decision on it. */

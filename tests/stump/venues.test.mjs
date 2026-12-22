@@ -46,10 +46,18 @@ test('the register keeps one venue per place, and its rules decide the routes an
   // What a person gives is kept or refused by name, never dropped: an exclusion's reason belongs to exclude.
   const unknown = await app.mcp(token, 'stump.venues.manage', { action: 'create', kind: 'podcast', name: 'Synthetic Show', url: 'https://synthetic-stump-show.example/', reason: 'Not ours.' })
   assert.deepEqual([unknown.error?.code, unknown.error?.field], ['invalid_arguments', 'reason'])
+  // Every place to correct is named at once, with what fits there.
+  const several = await app.mcp(token, 'stump.venues.manage', { action: 'create', kind: 'forums', status: 'open', reason: 'Not ours.' })
+  assert.deepEqual([several.error?.code, several.error?.field], ['invalid_arguments', 'reason'])
+  for (const word of ['name', 'kind', 'forum', 'status', 'candidate', 'reason']) assert.ok(several.result.content[0].text.includes(word), `${word}: ${several.result.content[0].text}`)
   // An argument no venue action takes is refused by name at both doors, and nothing is created.
   const stray = { action: 'create', kind: 'forum', name: 'Synthetic Stray', url: 'https://synthetic-stump-stray.example/', colour: 'red' }
-  assert.deepEqual([(await app.mcp(token, 'stump.venues.manage', stray)).error?.field, (await manage('owner', stray)).body.field], ['colour', 'colour'])
+  const undeclared = (await app.mcp(token, 'stump.venues.manage', stray)).error
+  assert.deepEqual([undeclared?.code, undeclared?.arguments, (await manage('owner', stray)).body.field], ['undeclared_arguments', ['colour'], 'colour'])
   assert.equal((await manage('owner', { action: 'list', q: 'synthetic-stump-stray.example/' })).body.result.total, 0)
+  // A read still answers, and says which filter it did not apply.
+  const unfiltered = (await app.mcp(token, 'stump.venues.manage', { action: 'list', state: 'editorial' })).result.structuredContent
+  assert.match(unfiltered._notice, /does not take state/); assert.ok(unfiltered.items.length)
   const listed = (await manage('owner', { action: 'list', status: 'editorial' })).body.result
   assert.deepEqual(listed.items.map(venue => venue.name).sort(), ['Synthetic Reporter', 'Synthetic Weekly'])
   assert.equal(listed.total, listed.items.length)

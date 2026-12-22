@@ -1,5 +1,5 @@
 import type { JsonSchema, JsonSchemaObject, ToolContext, ToolDefinition } from '../../modules/agent-door/index.ts'
-import { validateSchema } from '../../modules/agent-door/json-schema.ts'
+import { schemaProblems, validateSchema } from '../../modules/agent-door/json-schema.ts'
 import { BANNED_ACTS, refuse, refuseAct } from './refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from './types.ts'
 
@@ -38,19 +38,20 @@ export function toolSchema(tool: StumpTool): JsonSchemaObject {
 }
 
 /**
- * The action's own arguments, or invalid_arguments naming the first field it
- * does not take, a required field that is missing, or a field whose value its
- * schema refuses. Nothing a caller sends is dropped silently.
+ * The action's own arguments, or invalid_arguments naming every place to correct in
+ * `problems`, with what fits there. `field` is the first the action does not take, else
+ * the first it needs, else the first wrong value. Nothing a caller sends is dropped silently.
  */
 function checkArguments(name: string, action: StumpAction, args: Args) {
-  const properties = action.properties ?? {}
-  for (const key of Object.keys(args)) if (key !== 'action' && !Object.hasOwn(properties, key)) refuse('invalid_arguments', { action: name, field: key, reason: `${name} does not take ${key}.` })
-  const missing = (action.required ?? []).find(key => args[key] === undefined)
-  if (missing) refuse('invalid_arguments', { action: name, field: missing, reason: `${name} needs ${missing}.` })
-  const wrong = Object.keys(args).find(key => key !== 'action' && !validateSchema(properties[key]!, args[key]))
-  if (wrong) refuse('invalid_arguments', { action: name, field: wrong })
-  const schema: JsonSchemaObject = { type: 'object', properties: { action: ACTION, ...properties }, required: ['action', ...action.required ?? []] }
-  if (!validateSchema(schema, args)) refuse('invalid_arguments', { action: name })
+  const properties = action.properties ?? {}, required = action.required ?? []
+  const schema: JsonSchemaObject = { type: 'object', properties: { action: ACTION, ...properties }, required: ['action', ...required], additionalProperties: false }
+  if (validateSchema(schema, args)) return
+  const { problems, more } = schemaProblems(schema, args)
+  const stray = Object.keys(args).find(key => key !== 'action' && !Object.hasOwn(properties, key))
+  const missing = required.find(key => args[key] === undefined)
+  const wrong = Object.keys(args).find(key => key !== 'action' && Object.hasOwn(properties, key) && !validateSchema(properties[key]!, args[key]))
+  refuse('invalid_arguments', { action: name, ...(stray ? { field: stray, reason: `${name} does not take ${stray}.` }
+    : missing ? { field: missing, reason: `${name} needs ${missing}.` } : wrong ? { field: wrong } : {}), problems, ...(more ? { more_problems: true } : {}) })
 }
 
 const widensOwn = (authority: { subject: string; widens: boolean } | null, ctx: ActionContext) =>

@@ -207,7 +207,7 @@ export async function findOwnXPosts(ctx: XContext, input: XFindInput, prices: XP
       const matches = beside.filter((p) => sameXText(input.text, p.text, input.inReplyToId !== null))
       return {
         matches,
-        edited: beside.filter((p) => p.firstVersionId !== p.id && !matches.includes(p)),
+        edited: beside.filter((p) => p.versions[0] !== p.id && !matches.includes(p)),
         complete: !body?.meta?.next_token,
         charge: quoteXRead(posts.length, prices, true),
       }

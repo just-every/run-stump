@@ -17,6 +17,7 @@ import { policyRefusal, policyState } from './policy-store.ts'
 import { savedTool } from './resource-tool.ts'
 import { nativeTarget } from './target.ts'
 import { narrowPrincipal, savedPrincipal } from './principal.ts'
+import { fixedRead, readResult } from './fixed-read.ts'
 
 /** This person request executes once and has an audit separate from the held call. */
 export async function executeApproval(rt: Runtime, id: string, saved: SavedApproval, approvals: ApprovalMark[]) {
@@ -106,6 +107,10 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
             canonical(fresh.classes) !== canonical(saved.evidence.rules) ||
             canonical(company ?? null) !== canonical(saved.evidence.company_policy ?? null) || fresh.result !== 'approval')
           throw new Error('approval_evidence_changed')
+        if (tool.fixedRead || saved.evidence.fixedRead) {
+          evidence.fixedRead = await fixedRead(tool, args, ctx, target)
+          if (evidence.fixedRead !== saved.evidence.fixedRead) throw refused('approval_evidence_changed')
+        }
         row.approval = { id, by }
         if (rt.now() >= Date.parse(saved.expires_at)) throw refused('approval_expired')
         execution.seq = state.seq
@@ -153,6 +158,7 @@ export async function executeApproval(rt: Runtime, id: string, saved: SavedAppro
   ])
   if (row.outcome === 'running') row.outcome = result.outcome
   outcomeRow(row, result); row.approval = { id, by }
+  if (evidence.fixedRead && result.outcome === 'done') evidence.readResult = await readResult(saved, approvals, result, row, evidence)
   await audit(rt, row, evidence)
   await appendEvents(rt, effects.map(effect => ({ ...effect, actor: { kind: 'agent', ...preparedBy(saved.principal) } })), row.id)
   return { state, code: result.code }

@@ -32,8 +32,8 @@ export interface XPollReadback {
 
 export interface XPostReadback {
   id: string
-  /** The id this post had when it went out; another one than `id` once it was edited. */
-  firstVersionId: string
+  /** Every id this post has had, oldest first: an edit adds one, and `id` is the newest. */
+  versions: string[]
   url: string
   /** Plain text: unescaped, long posts in full, t.co links expanded. */
   text: string
@@ -139,10 +139,10 @@ export function parsePost(p: any, includes: any, ctx: XContext): XPostReadback {
     : null
   const referenced: { id: string; type: string }[] = (p.referenced_posts ?? p.referenced_tweets ?? []).map((r: any) => ({ id: String(r.id), type: String(r.type) }))
   const username = typeof author?.username === 'string' ? author.username : ctx.username ?? null
-  const versions = p.edit_history_post_ids ?? p.edit_history_tweet_ids
+  const history = p.edit_history_post_ids ?? p.edit_history_tweet_ids
   return {
     id,
-    firstVersionId: Array.isArray(versions) && versions.length ? String(versions[0]) : id,
+    versions: Array.isArray(history) && history.length ? history.map(String) : [id],
     url: xPostUrl(id, username),
     text: plainPostText(p),
     authorId: typeof p.author_id === 'string' ? p.author_id : null,
