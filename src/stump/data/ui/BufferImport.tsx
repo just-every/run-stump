@@ -5,8 +5,8 @@ import { FilePick, Outcome, PanelTitle, useLoaded, useRun, when } from '../../ui
 import { applyPlan, ImportError, planFile, settlePlan, undoPlan, type Kept, type Plan, type Settling } from '../../venues/ui/importer.ts'
 
 // Switching from Buffer (STUMP-IMPORT-001): the answers of Buffer's API, their
-// dry run, apply and Undo through the import door, and the queued posts that
-// wait, paused, until the person confirms Buffer's queue is cleared.
+// dry run, apply and Undo through the import door, and the queued posts and
+// drafts that wait until the person confirms Buffer no longer holds them.
 const SOURCE = 'buffer'
 const NETWORKS: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn' }
 const key = () => crypto.randomUUID()
@@ -54,14 +54,16 @@ export function BufferImport() {
   const [file, setFile] = useState<string | null>(null)
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(null); try { await work() } catch (cause) { setError(explain(cause)) } finally { setBusy(false) } }
   const { data, refresh } = useLoaded(async () => {
-    const [items, accounts, status] = await Promise.all([
-      runAction<{ items: Item[]; total: number }>('stump.drafts.revise', { action: 'list', state: 'paused', offset }),
+    const [lists, accounts, status] = await Promise.all([
+      Promise.all(['paused', 'draft', 'ready'].map(state => runAction<{ items: Item[]; total: number }>('stump.drafts.revise', { action: 'list', state, offset }))),
       runAction<{ items: Account[] }>('stump.accounts.connect', { action: 'list', include_unconnected: true }),
       fetch(`/api/operator/import/status?source=${SOURCE}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' })
         .then(response => response.ok ? response.json() as Promise<Status> : { head: null }),
     ])
     const applied = status.head?.job?.state === 'completed' ? status.head.planId ?? null : null
-    return { offset, more: offset + items.items.length < items.total, waiting: items.items.filter(item => item.options.imported_from === 'buffer' && item.hold?.kind === 'import'), accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
+    // One confirmation takes at most this many posts; the rest show once these are done.
+    const waiting = lists.flatMap(list => list.items).filter(item => item.options.imported_from === 'buffer' && item.hold?.kind === 'import').slice(0, 500)
+    return { offset, more: lists.some(list => offset + list.items.length < list.total), waiting, accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
   }, String(offset))
 
   async function review(event: FormEvent<HTMLFormElement>) {
@@ -86,7 +88,7 @@ export function BufferImport() {
       <p className="st-name">{nothing ? 'Nothing new in this file. It matches what Stump already holds.'
         : `${plural(plan.summary.channels ?? 0, 'channel')} · ${plural(plan.summary.sent ?? 0, 'sent post')} · ${plural(plan.summary.queued ?? 0, 'queued post')}${plan.summary.drafts ? ` · ${plural(plan.summary.drafts, 'draft')}` : ''}`}</p>
       {plan.summary.history_only ? <p className="st-meta">{plural(plan.summary.history_only, 'sent post')} from accounts Stump does not publish to come as history only.</p> : null}
-      {!nothing ? <p className="st-meta">Channels arrive as accounts that wait for their owners to connect. Queued posts arrive paused until you confirm Buffer's queue is cleared.</p> : null}
+      {!nothing ? <p className="st-meta">Channels arrive as accounts that wait for their owners to connect. Queued posts arrive paused, and drafts stay drafts. None of them can go out here until you confirm Buffer no longer holds them.</p> : null}
       {!nothing && plan.summary.warnings?.length ? <><h3>Worth knowing</h3><ul className="st-list">{plan.summary.warnings.map(note => <li className="st-row" key={note}>
         <span className="st-row-main" style={{ overflowWrap: 'anywhere' }}><span className="st-meta">{note}</span></span></li>)}</ul></> : null}
       {plan.existing?.length ? <><h3>Already in {branding.name}</h3><ul className="st-list">{plan.existing.map(row => <li className="st-row" key={row.source_id}>
@@ -105,14 +107,14 @@ export function BufferImport() {
     {error ? <p className="st-error" role="alert">{error}</p> : null}
     {released ? <p className="st-note" role="status">{released}</p> : null}
     {data && (data.offset || data.more) ? <div className="st-actions st-spaced">
-      <button className="st-button" type="button" disabled={!data.offset} onClick={() => setOffset(Math.max(0, data.offset - 200))}>Previous paused posts</button>
-      <button className="st-button" type="button" disabled={!data.more} onClick={() => setOffset(data.offset + 200)}>Next paused posts</button>
+      <button className="st-button" type="button" disabled={!data.offset} onClick={() => setOffset(Math.max(0, data.offset - 200))}>Previous posts</button>
+      <button className="st-button" type="button" disabled={!data.more} onClick={() => setOffset(data.offset + 200)}>Next posts</button>
     </div> : null}
     {data?.waiting.length ? <Waiting key={data.offset} items={data.waiting} accounts={data.accounts} onReleased={async text => { setReleased(text); await refresh() }} /> : null}
   </section>
 }
 
-/** Queued posts from Buffer, paused until the person confirms Buffer no longer holds them. */
+/** Queued posts and drafts from Buffer that wait until the person confirms Buffer no longer holds them. */
 function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map<string, Account>; onReleased(text: string): Promise<void> }) {
   const { busy, message, run } = useRun()
   const [cleared, setCleared] = useState(false)
@@ -125,25 +127,25 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
     }
   }
   async function release() {
-    const done = await run(() => runAction<{ released: string[]; held_overdue: string[]; still_paused: string[]; skipped: unknown[] }>('stump.calendar.plan',
+    const done = await run(() => runAction<{ released: string[]; drafts: string[]; held_overdue: string[]; still_paused: string[]; skipped: unknown[] }>('stump.calendar.plan',
       { action: 'release_import', item_ids: items.map(item => item.id), confirm_source_cleared: cleared, idempotency_key: key() }))
     if (done) {
       setCleared(false)
-      await onReleased(`${plural(done.released.length, 'post')} back on the schedule${done.held_overdue.length ? `; ${done.held_overdue.length} past their time wait for you to reschedule` : ''}${done.still_paused.length ? `; ${done.still_paused.length} stay paused while publishing is paused` : ''}${done.skipped.length ? `; ${done.skipped.length} not released` : ''}.`)
+      await onReleased(`${plural(done.released.length, 'post')} back on the schedule${done.drafts.length ? `; ${plural(done.drafts.length, 'draft')} ready to edit and schedule in Compose` : ''}${done.held_overdue.length ? `; ${done.held_overdue.length} past their time wait for you to reschedule` : ''}${done.still_paused.length ? `; ${done.still_paused.length} stay paused while publishing is paused` : ''}${done.skipped.length ? `; ${done.skipped.length} not released` : ''}.`)
     }
   }
   return <div className="st-spaced">
-    <h3>Waiting for Buffer's queue to clear</h3>
+    <h3>Waiting until Buffer no longer holds them</h3>
     <ul className="st-list st-box">{items.map(item => {
       const account = item.account_id ? accounts.get(item.account_id) : undefined
       return <li className="st-row" key={item.id}><span className="st-row-main">
         <div className="st-name" style={{ overflowWrap: 'anywhere' }}>{item.text ?? item.parts?.[0]}</div>
-        <div className="st-meta">{account ? `${NETWORKS[account.network] ?? account.network} · ${account.handle}` : ''}{item.scheduled_at ? ` · ${when(item.scheduled_at)}` : ''}{item.hold?.clearance ? ' · Removal recorded' : ''}</div>
+        <div className="st-meta">{account ? `${NETWORKS[account.network] ?? account.network} · ${account.handle}` : ''}{item.scheduled_at ? ` · ${when(item.scheduled_at)}` : ''}{item.state === 'paused' ? '' : ' · Draft'}{item.hold?.clearance ? ' · Removal recorded' : ''}</div>
         {item.flags.filter(flag => flag.blocking).map((flag, index) => <div className="st-meta" style={{ overflowWrap: 'anywhere' }} key={index}>{flag.code === 'media_missing' ? flag.reason : `Fix in Compose before it goes out: ${flag.code.replace(/_/g, ' ')}${flag.text ? ` (${flag.text})` : ''}.`}</div>)}
       </span></li>
     })}</ul>
-    <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from Buffer's queue</label>
-    <p className="st-meta">Record removal to keep these posts paused for release under your agent policy. Withdraw clearance before release to keep them on hold.</p>
+    <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from Buffer, drafts and posts waiting for approval included</label>
+    <p className="st-meta">Releasing puts queued posts back at their times. Drafts stay drafts, and you can schedule them after. Record removal to keep these posts waiting for release under your agent policy. Withdraw clearance before release to keep them on hold.</p>
     <Outcome message={message} />
     <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>Release {plural(items.length, 'post')}</button>
       <button className="st-button" type="button" disabled={busy || !cleared} onClick={() => void record(true)}>Record removal only</button>

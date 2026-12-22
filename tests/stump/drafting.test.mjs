@@ -181,6 +181,9 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
     ['Moving a term of classes takes four steps.', false], ['We are closed for two weeks in August.', false],
     ['Doors open 30 minutes earlier on Saturday.', false], ['Get your evenings back: 3 hours a week.', true], ['Fill your classes 2 weeks earlier.', true], ['The first 30 days are free.', true], ['Setup: 5 minutes.', true],
     ['Brightwell for one clinic is £29 a month.', 'flagged'], ['Recurring bookings in Brightwell for £29 a month.', 'flagged', 'claim_number_mismatch'], ['Brightwell for one clinic is $29 a month.', true], ['The labels are now 40% bigger.', true], ['Set up a front desk in 10 minutes.', true], ['Saves two hours a week.', true],
+    // First and only are claims where they rank something, not where they order steps or limit a request.
+    ['To move a class: first, call us.', false], ['Bring a towel to your first visit.', false], ['We only ask that you bring water.', false],
+    ['We were the first in town.', true], ['It is the only planner in town.', true], ['It is the best planner in town.', true],
     ['10,000 clinics use Brightwell.', 'flagged'], ['Trusted by 500 teams.', true], ['Guaranteed in 24 hours.', true], ['Your refund within 14 days.', true]]) {
     const person = ok(await app.action('owner', 'stump.drafts.write', write(text)))
     const byAgent = (await app.mcp(agent.token, 'stump.drafts.write', write(text))).result.structuredContent

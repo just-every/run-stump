@@ -150,9 +150,9 @@ async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: Mas
  * revision of the item's words land together, so an item that was ready, scheduled or
  * paused returns to draft with its approval cleared, and what it waited on is asked
  * for again. The item's stored check then reads the media as it is now
- * (STUMP-PUBLISH-002.5). Answers the item as saved.
+ * (STUMP-PUBLISH-002.5). Answers the item as saved, and what the save did to its schedule.
  */
-async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unknown[]) => D1PreparedStatement, reason: string): Promise<FullItemRow> {
+async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unknown[]) => D1PreparedStatement, reason: string) {
   const row = await readDraft(ctx, itemId)
   if (row.person_id !== ctx.person.id && !EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: itemId })
   const saved = await prepareSave(ctx, await loadBrand(ctx.db), row, { text: (row.text as string | null) ?? null, parts: parse<string[] | null>(row.parts, null) }, reason)
@@ -164,7 +164,7 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
   const next = (await readItem(ctx.db, itemId))!
   await storeCheck(ctx, { ...next })
   ctx.emit('item.saved', `stump://items/${itemId}`, { revision: saved.revision })
-  return (await readItem(ctx.db, itemId))!
+  return { item: await itemView(ctx.db, (await readItem(ctx.db, itemId))!), ...(saved.after_save ? { after_save: saved.after_save } : {}) }
 }
 
 export const itemTools: StumpTool[] = [{
@@ -307,7 +307,7 @@ export const itemTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.items.media', title: 'Attach media with alt text',
-  description: 'Attach an image to an item with its alt text, or change an image\'s alt text. An image without alt text keeps its item from being scheduled.',
+  description: 'Attach an image to an item with its alt text, or change an image\'s alt text. Either is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
   scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005'],
   actions: {
     attach: {
@@ -319,10 +319,10 @@ export const itemTools: StumpTool[] = [{
       async run(args, ctx) {
         const { name, type, size, bytes, sha256, alt } = await readImage(args.file, args.alt)
         const mediaId = crypto.randomUUID()
-        const row = await mediaEdit(ctx, String(args.item_id), guard => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
+        const saved = await mediaEdit(ctx, String(args.item_id), guard => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
           SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)`)
           .bind(mediaId, String(args.item_id), name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), ...guard), 'image attached')
-        return { media: { id: mediaId, item_id: row.id, name, type, size, sha256, alt }, item: await itemView(ctx.db, row) }
+        return { media: { id: mediaId, item_id: saved.item.id, name, type, size, sha256, alt }, ...saved }
       },
     },
     set_alt: {
@@ -340,9 +340,9 @@ export const itemTools: StumpTool[] = [{
           await ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=?').bind(alt, media.id).run()
           return { media: { id: media.id, item_id: null, name: media.name, type: media.type, size: media.size, alt } }
         }
-        const row = await mediaEdit(ctx, media.item_id, guard => ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)')
+        const saved = await mediaEdit(ctx, media.item_id, guard => ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)')
           .bind(alt, media.id, ...guard), 'alt text changed')
-        return { media: { id: media.id, item_id: media.item_id, name: media.name, type: media.type, size: media.size, alt }, item: await itemView(ctx.db, row) }
+        return { media: { id: media.id, item_id: media.item_id, name: media.name, type: media.type, size: media.size, alt }, ...saved }
       },
     },
   },

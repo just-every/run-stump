@@ -23,7 +23,7 @@ Without the helper, save the raw answers yourself as `{"format":"buffer-graphql"
 | Posting schedule, in the channel's time zone | The account's queue slots. A paused day is left out |
 | Scheduled posts, threads included | Paused posts with the same time, text, links and campaign tag. Times stay fixed moments, so a clock change does not move them |
 | Pictures | Fetched from Buffer onto their posts, with their alt text |
-| Posts waiting for approval, drafts, failed posts | Drafts. `options.buffer` keeps the state, time, author's name, tags, notes and error |
+| Posts waiting for approval, drafts, failed posts | Drafts that cannot be scheduled until you confirm Buffer no longer holds them. `options.buffer` keeps the state, time, author's name, tags, notes and error |
 | Sent posts with results | [Ledger](/docs/ledger) history marked as imported, with the campaign of their links or their Buffer tags |
 
 These do not come across. The dry run names what the file shows; a picture's size is known only when Apply fetches it:
@@ -42,9 +42,9 @@ Buffer writes 0 where a network reported no number. Stump leaves those out, so a
 2. **Apply.** Pictures and draft checks follow the records. Leave Buffer's posts in place until every picture has arrived, because Buffer keeps a picture only while a post uses it.
 3. **Fix what is held.** A post can wait for a picture, alt text, or proof of a number it states.
 4. **Connect each account.** Its owner signs in from the account's own **Reconnect** link. Signing in to X, Bluesky or Mastodon under another name is refused, so the queue does not go out under the wrong one. If the account was renamed since Buffer recorded it, enter its new handle before you reconnect (an agent passes it as `handle`). LinkedIn gives names and no handles: check the name shown.
-5. **Empty Buffer's queue**, posts waiting for approval included, for the accounts that moved. Pausing Buffer is not enough: someone can resume it.
+5. **Empty Buffer's queue**, drafts and posts waiting for approval included, for the accounts that moved. Pausing Buffer is not enough: someone can resume it.
 6. **Save and import a second file.** A post that went out meanwhile is recorded as sent and will not go out again, also when you had already released it here. A post Buffer moved between its drafts and its queue is listed as already in Stump, with Buffer's state and time; change it here if they matter. If the file still holds a post you released here, remove it from Buffer now: Stump cannot stop Buffer from sending it. A post missing from the new file is only named. That does not prove Buffer let it go.
-7. **Record the removal and release.** The posts go back to their times. Posts already past their time wait for you.
+7. **Record the removal and release.** Queued posts go back to their times. Posts already past their time wait for you. Drafts, and posts that waited for approval, stay drafts: once confirmed you can schedule each one, and it does not ask again when you edit it.
 
 Running the same file again changes nothing. A later file with other words, pictures or another time for a post nobody edited here names the change in its preview. Applying it puts the post back on hold, also when you had released it, so nobody's release covers words they have not seen. **Undo last import** removes what the import created and keeps what you edited or sent since, and a post a reviewer has signed off or commented on.
 
@@ -59,7 +59,7 @@ Running the same file again changes nothing. A later file with other words, pict
 
 ## When Buffer can go
 
-Switch Buffer off when all of these are true: every account you moved is connected, no post is still paused with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
+Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
 
 ## Run the move as the company's agent
 

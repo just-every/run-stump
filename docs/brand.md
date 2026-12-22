@@ -31,7 +31,7 @@ A sentence can make several claims, so the check reads it clause by clause: "New
 In a post about a product, these are claims to back, whether or not the sentence names the product:
 
 - a number that states a result, a price or a promise: a percent, a multiple, an amount in dollars, pounds or euros, or a count that says what the product does, how fast, or how many people use it ("cuts triage time by 30%", "set up in 5 minutes", "£29 a month", "trusted by 500 teams"). An everyday number is not a claim: how long a class lasts, when the doors open, a date, or how many tips are in the post ("two minutes of running", "a 45-minute class on 12 March");
-- a comparison, a superlative, a guarantee or a compliance statement ("faster than Deputy", "the fastest", "zero downtime", "SOC 2");
+- a comparison, a superlative, a guarantee or a compliance statement ("faster than Deputy", "the fastest", "zero downtime", "SOC 2"). "First" and "only" count where they rank something ("the first in town", "the only planner for studios"), not in "first, call us", "your first visit" or "we only ask that you bring water";
 - what the product does: "adds a weekly summary", "It also syncs with Stripe now", "Now you can edit each reminder", and what a person does with it, "the manager approves in one tap".
 
 ### Numbers against their proof

@@ -28,6 +28,10 @@ export function repeats(matches: readonly DuplicateMatch[], windowDays: unknown)
   return `${named.join(', ') || 'an earlier post'}${windowMatters(matches) ? `, inside the company's ${String(windowDays)}-day window` : ''}`
 }
 
+/** The way on when the earlier post was wrong and this one corrects it; nothing where the earlier one has not gone out. */
+export const takeDown = (matches: readonly DuplicateMatch[], then: string) => matches.some(match => match.posted_at || match.uncertain)
+  ? ` If the earlier post is wrong and this corrects it, take that one down first: find its entry with stump.ledger.search, call stump.ledger.correct mark_removed, then ${then}.` : ''
+
 /** The step that changes the window, as an agent calls it, and what to do `then`; nothing where the window does not matter. */
 export const changeWindow = (matches: readonly DuplicateMatch[], then: string) => windowMatters(matches)
   ? ` An owner, admin or editor can change the window for the whole company with ${CHANGE_WINDOW.tool} ${CHANGE_WINDOW.action} (days, ${WINDOW_DAYS.minimum} to ${WINDOW_DAYS.maximum}), then ${then}.` : ''

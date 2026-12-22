@@ -6,7 +6,8 @@ import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { accessEndsAt, readAccount, reconnectUrl, type AccountRow } from '../accounts/store.ts'
-import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover } from '../items/state.ts'
+import { refuseWaiting } from '../imports/old-queue.ts'
+import { moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
 import { checkDraft, loadBrand } from '../drafting/check.ts'
 import { recordOutcome } from '../ledger/record.ts'
@@ -162,9 +163,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
     refuse('conflict', { item_id: row.id, reason: 'This item’s schedule changed. Reload the calendar and try again.' })
   if (!SCHEDULABLE.includes(row.state)) refuse('not_schedulable', { item_id: row.id, state: row.state })
   // An imported post goes on the schedule only through release_import, confirming the tool it came from no longer queues it.
-  if (heldForImport(row) && action !== 'release_import') {
-    refuse('held', { item_id: row.id, reason: 'import', release: { tool: 'stump.calendar.plan', action: 'release_import' }, detail: (JSON.parse(row.hold!) as { reason?: string }).reason ?? null })
-  }
+  if (action !== 'release_import') refuseWaiting(row)
   await refuseSentElsewhere(ctx.db, row)
   const accountId = typeof input.account_id === 'string' ? input.account_id : row.account_id
   if (!accountId) refuse('invalid_arguments', { field: 'account_id' })

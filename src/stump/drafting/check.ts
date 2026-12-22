@@ -106,13 +106,18 @@ export function namesCompany(brand: Brand, text: string) {
 
 const QUEUED = "('ready','scheduled','posting','posted','partly_posted','paused','uncertain')"
 
-/** Items queued or posted, and ledger entries, inside the company's window: what a new item must not nearly repeat. */
+/** An item that went out and came down again: its ledger entry is removed or deleted, and none for it is still up or may be. */
+const TAKEN_DOWN = `i.state IN ('ready','posted','partly_posted','uncertain')
+  AND EXISTS(SELECT 1 FROM stump_ledger l WHERE l.item_id=i.id AND l.state IN ('removed','deleted'))
+  AND NOT EXISTS(SELECT 1 FROM stump_ledger l WHERE l.item_id=i.id AND l.state IN ('posted','uncertain'))`
+
+/** Items queued or posted, and ledger entries, inside the company's window: what a new item must not nearly repeat. A post that was taken down is no longer there to repeat. */
 async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDays: number) {
   const since = now - windowDays * 86_400_000
   const [items, ledger] = await db.batch([
     db.prepare(`SELECT i.id,i.state,i.url,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.posted_at,i.scheduled_at,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
       FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
-      WHERE i.state IN ${QUEUED} AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
+      WHERE i.state IN ${QUEUED} AND NOT (${TAKEN_DOWN}) AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
     db.prepare(`SELECT l.id,l.state,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
       WHERE l.state IN ('posted','uncertain') AND l.text IS NOT NULL AND COALESCE(l.item_id,'')<>? AND COALESCE(l.posted_at,l.created_at)>=?`).bind(draft.id ?? '', since),
   ])

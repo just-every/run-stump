@@ -97,7 +97,7 @@ async function applied(run: ActionRun, planId: string) {
   const done = written && !after?.pictures?.waiting && !after?.checks_waiting
   return { plan_id: planId, state: job.state, records: { done: job.checkpoint, total: job.total }, ...after, done,
     next: !done ? 'Call import_apply again with the same plan_id and a new idempotency_key.'
-      : run.name === 'buffer' ? 'Read it back with import_status. The queued posts stay held until each account is connected and the owner records that the old queue is empty.' : 'Read it back with import_status.' }
+      : run.name === 'buffer' ? 'Read it back with import_status. The queued posts, and the drafts and posts that waited for approval, stay held until each account is connected and the owner records that Buffer no longer holds them.' : 'Read it back with import_status.' }
 }
 
 async function takenBack(run: ActionRun, planId: string, before: boolean) {
@@ -129,7 +129,7 @@ async function standing(run: ActionRun) {
 
 export const importTools: StumpTool[] = [{
   name: 'stump.data.import', title: 'Move in from another tool',
-  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. Queued posts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
+  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. Queued posts and Buffer drafts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
   scope: 'stump:import', classes: ['standard', 'sensitive', 'destructive'], clauses: ['STUMP-IMPORT-001', 'STUMP-IMPORT-003', 'STUMP-IMPORT-005', 'STUMP-VENUE-004'],
   // Names and reasons in the answers are the file's own words.
   untrusted: true,

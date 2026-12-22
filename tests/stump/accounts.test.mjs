@@ -244,6 +244,11 @@ test('an agent\'s held post goes out only as its approver saw it: words changed 
   assert.deepEqual([scheduled.state, scheduled.revision], ['scheduled', 2])
   const attached = (await app.mcp(agent.token, 'stump.items.media', { action: 'attach', item_id: draft.id, file: { name: 'groups.png', type: 'image/png', base64: png }, alt: 'The group booking form.' })).result.structuredContent
   assert.deepEqual([attached.item.state, attached.item.revision, attached.item.scheduled_at], ['draft', 3, null])
+  // The answer says the post left the schedule, the time it had and the step that puts it back.
+  const { message, next, ...left } = attached.after_save
+  assert.deepEqual(left, { item_id: draft.id, from: 'scheduled', to: 'draft', was_scheduled_at: scheduled.scheduled_at, time_zone: scheduled.time_zone })
+  assert.match(message, /draft/)
+  assert.match(next, /stump\.items\.schedule/)
 })
 
 test('a schedule approval shows the resolved time and refuses a changed account time zone', async () => {
@@ -368,12 +373,19 @@ test('removing a post the company\'s account made deletes it at the network and 
   const refused = await app.action('owner', 'stump.ledger.correct', { action: 'mark_removed', entry_id: held.id, reason: 'Posted too early' })
   assert.deepEqual([refused.status, refused.body.legal_hold], [409, 'Dispute on file'])
   assert.ok(!x.deleted.includes(out.network_id)); assert.equal((await app.action('owner', 'stump.ledger.search', { action: 'get', entry_id: held.id })).body.result.state, 'posted')
-  const item = (await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text: 'Clinics can now book a whole term at once.' })).body.result
+  const item = (await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text: 'Clinics can now book a whole term of rooms at once, in one step from the calendar page.' })).body.result
   const posted = (await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: item.id, account_id: account.id })).body.result.item
   const entry = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(row => row.network_id === posted.network_id)
   const removed = (await app.action('owner', 'stump.ledger.correct', { action: 'mark_removed', entry_id: entry.id, reason: 'Posted before the feature shipped' })).body.result
   assert.deepEqual([removed.state, removed.removal.reason, removed.removal.network_delete.outcome], ['removed', 'Posted before the feature shipped', 'deleted'])
   assert.ok(x.deleted.includes(posted.network_id)); assert.ok(!x.posts.has(posted.network_id))
+  // The corrected version of the removed post goes out; one of a post that is still up is held as a near repeat of it.
+  const correct = async text => (await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text })).body.result
+  const corrected = await correct('Clinics can now book a whole month of rooms at once, in one step from the calendar page.')
+  assert.deepEqual([corrected.state, corrected.hold], ['draft', null])
+  const live = await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: corrected.id, account_id: account.id })
+  assert.deepEqual([live.status, live.body.result.item.state], [200, 'posted'])
+  assert.equal((await correct('Clinics can now book a whole week of rooms at once, in one step from the calendar page.')).hold?.reason, 'near_duplicate')
 })
 
 test('removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft', async () => {
