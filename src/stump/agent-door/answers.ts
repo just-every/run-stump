@@ -1,5 +1,5 @@
 import { doorAnswers, type AnswerEntry, type DoorAnswer } from '../../modules/agent-door/answers.ts'
-import { changeWindow, repeats, type DuplicateMatch } from '../drafting/duplicates.ts'
+import { changeWindow, repeats, takeDown, type DuplicateMatch } from '../drafting/duplicates.ts'
 
 /**
  * Stump's refusal codes -> what happened and what the agent does next, added to
@@ -40,7 +40,7 @@ const clearFlags = (f: Fields) => {
   // An imported post that lost a picture says itself what to do; its words are fine.
   if (flags.length && flags.every(flag => flag.code === 'media_missing')) return flags.map(flag => text(flag.reason)).join(' ')
   const repeat = flags.find(flag => flag.code === 'near_duplicate')
-  return repeat ? `${recheck}${changeWindow(matchesOf(repeat), 'run stump.drafts.check again and resend')}` : recheck
+  return repeat ? `${recheck}${takeDown(matchesOf(repeat), 'save this one again with stump.drafts.revise and resend')}${changeWindow(matchesOf(repeat), 'run stump.drafts.check again and resend')}` : recheck
 }
 const matchesOf = (found: Fields | undefined) => (Array.isArray(found?.matches) ? found.matches : []) as DuplicateMatch[]
 /** What a near-duplicate repeats and when, from its flag or its hold. */
@@ -116,9 +116,9 @@ export const stumpAnswers = {
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
     next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
   held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${f.rule === 'near_duplicate' ? repeated(f.hold as Fields) : ''}${because(f)}`,
-    next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats.${changeWindow(matchesOf(f.hold as Fields | undefined), 'save the same words again')}`
+    next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats.${takeDown(matchesOf(f.hold as Fields | undefined), 'save this one again')}${changeWindow(matchesOf(f.hold as Fields | undefined), 'save the same words again')}`
       : f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and request decide_answer from an independent authorized reviewer or escalate to an editor in Compose.'
-      : f.release ? `Read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) once removal is recorded.`
+      : f.release ? `${f.clearance_id ? 'An editor recorded its removal from Buffer.' : 'Ask an editor to remove it from Buffer and choose Record removal only in Settings → Import. You cannot make that statement for them.'} Then read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}). A draft stays a draft after that: schedule it as you meant to.`
       : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),
   claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
     next: 'Use a current claim (stump.brand.manage, action claim_list) or leave the claim out.' }),

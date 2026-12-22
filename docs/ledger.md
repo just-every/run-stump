@@ -19,6 +19,8 @@ A post reads as posted only with the network's own id and URL read back, or, for
 
 Entries are never overwritten. A correction adds a version, and the original stays readable. A post a venue's moderators removed is marked removed, with the reason, and stays on the record. Removing a post the company's own account made deletes it at the network first; for an agent that counts as destructive and external, so the company's agent policy decides. An entry under legal hold keeps its post at the network while the hold stands, and so does every other entry for the same post. Stump deletes only a post its own publisher recorded: an entry whose network id was corrected is marked removed without a delete at the network.
 
+To correct a wrong post, mark its entry removed, then post the corrected version. A removed post no longer counts as an earlier copy, so the correction is not held as a near-duplicate of it. A correction you wrote while the wrong post was still up stays held until you save it again. A near copy of a post that is still up is held as before.
+
 ## Search and history
 
 Search every entry by text or by its assigned `utm_content`, and filter by venue, network, person, product, campaign, route and state. Each venue and each person has a history, newest first. Any filtered view exports as CSV, with each venue, account and product named beside its id. In the CSV, a field that begins with = + - or @ carries a leading apostrophe, so a spreadsheet opens it as the words that were posted, never as a formula.

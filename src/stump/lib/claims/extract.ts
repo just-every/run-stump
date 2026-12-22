@@ -9,6 +9,7 @@ import { extractUrls, maskUrlTerminators } from '../text/urls'
 import { countsAreClaim, hasListedUnit } from './counts'
 import { extractNumbers } from './numbers'
 import type { FoundNumber } from './numbers'
+import { RANKING } from './ranking'
 import { foldText, sentenceSpans } from './sentences'
 import type { Span } from './sentences'
 
@@ -47,8 +48,9 @@ function isQuestion(text: string, ownHosts: readonly string[] = []): boolean {
 
 const COMPLIANCE =
   /\b(soc\s?[123]|iso\s?\d{3,5}|hipaa|gdpr|ccpa|pci(?:[- ]dss)?|fedramp|hitrust|certified|certification|compliant|compliance|audited|accredited|approved by)\b/
-const SUPERLATIVE =
-  /\b(best|fastest|cheapest|easiest|simplest|smartest|safest|most (?:secure|reliable|powerful|accurate|popular|trusted|advanced|flexible|affordable)|only|first|leading|unmatched|unrivaled|unrivalled|world[- ]class|industry[- ]leading|number one|no\.? ?1|#1|top[- ]rated|award[- ]winning)\b/
+/** "First" and "only" count where they rank something ("the first in town"), not in "first, call us" (see ./ranking). */
+const SUPERLATIVE = new RegExp(
+  String.raw`\b(best|fastest|cheapest|easiest|simplest|smartest|safest|most (?:secure|reliable|powerful|accurate|popular|trusted|advanced|flexible|affordable)|${RANKING}|leading|unmatched|unrivaled|unrivalled|world[- ]class|industry[- ]leading|number one|no\.? ?1|#1|top[- ]rated|award[- ]winning)\b`)
 const GUARANTEE =
   /\b(guarantee[sd]?|never (?:down|fails?|loses?|misses?|breaks?)|always (?:on|up|available|works?|free)|zero (?:downtime|config|setup|bugs?|lock-?in|fees?)|no (?:downtime|limits?|lock-?in|setup|fees?|hidden|credit card|code)|unlimited|100 ?%|risk[- ]free|instantly|in real[- ]time)\b/
 const COMPARISON = /\b(?:\w+er|more \w+|less \w+|fewer \w+|better|worse) than\b|\b(?:vs\.?|versus|beats?|outperforms?|alternative to|instead of|unlike|replaces?|switch(?:ed)? from|cheaper|faster|easier|simpler|smarter)\b/

@@ -11,7 +11,7 @@ import type { ActionContext, Args } from '../actions/types.ts'
 import { checkDraft, loadBrand, type Brand } from '../drafting/check.ts'
 import { draftOf, prepareInsert } from '../drafting/items.ts'
 import { draftingClasses, prepareItem, screen } from '../drafting/write.ts'
-import { heldForImport } from '../items/state.ts'
+import { refuseWaiting } from '../imports/old-queue.ts'
 import { hnItemId, hnItemUrl } from '../lib/discovery/hn.ts'
 import { normalizeVenueUrl } from '../lib/imports/index.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
@@ -90,7 +90,9 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
   if (item) {
     const reserved = await ctx.db.prepare(`${variantReservation} LIMIT 1`).bind(item.id, item.id).first<{ id: string }>()
     if (reserved) refuse('delivery_reserved', { item_id: item.id, handoff_id: reserved.id })
-    if (heldForImport(item) || !['draft', 'ready', 'held'].includes(item.state) || item.state === 'held' && !reusableHold(item)) {
+    // Buffer may still post it: whoever posts it by hand would post it twice.
+    refuseWaiting(item)
+    if (!['draft', 'ready', 'held'].includes(item.state) || item.state === 'held' && !reusableHold(item)) {
       refuse('variant_unavailable', { item_id: item.id, state: item.state, reason: 'This variant has an existing delivery or hold to resolve.' })
     }
   }

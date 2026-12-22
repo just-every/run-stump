@@ -7,6 +7,7 @@ import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
 import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
+import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
 import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
@@ -121,6 +122,8 @@ async function visibleMaster(ctx: ActionContext, masterId: unknown) {
 const heldFields = (itemId: unknown, hold: Record<string, unknown> | null) => ({
   item_id: itemId, rule: hold?.rule ?? hold?.reason ?? null, ...(hold?.source_url !== undefined ? { source_url: hold.source_url } : {}), ...(hold?.venue_id ? { venue_id: hold.venue_id } : {}), hold,
 })
+/** What the save did besides the words, in its answer only when it did something. */
+const told = (after_save: AfterSave | null) => after_save ? { after_save } : {}
 const nextText = (args: Args) => {
   if (Array.isArray(args.parts)) return { text: null, parts: args.parts as string[] }
   if (typeof args.text === 'string') return { text: args.text, parts: null }
@@ -173,7 +176,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post.',
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post. A save, aim, restore or save_master is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step.',
   scope: 'stump:drafts', classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {
@@ -211,7 +214,7 @@ export const draftTools: StumpTool[] = [{
         const next = nextText(args)
         const owner = row.master_id ? await master(ctx, row.master_id) : null
         const saved = await saveItem(ctx, row, { ...next, ...(owner ? { differs_from_master: itemText(next) === owner.text ? 0 as const : 1 as const } : {}) }, 'edited')
-        return { ...saved.item, check: checkView(saved.check) }
+        return { ...saved.item, check: checkView(saved.check), ...told(saved.after_save) }
       },
     },
     aim: {
@@ -236,7 +239,7 @@ export const draftTools: StumpTool[] = [{
           aim: { venue_id: venueId, product_id: productId, routes: venue ? routesFor(venue).routes : [] } }, 'aimed')
         // A master post is for one product: its product follows the variants'.
         if (row.master_id && productId !== row.product_id) await ctx.db.prepare('UPDATE stump_masters SET product_id=?,updated_at=? WHERE id=?').bind(productId, ctx.now(), row.master_id).run()
-        return { ...saved.item, check: checkView(saved.check) }
+        return { ...saved.item, check: checkView(saved.check), ...told(saved.after_save) }
       },
     },
     diff: {
@@ -260,7 +263,7 @@ export const draftTools: StumpTool[] = [{
         const earlier = await readRevision(ctx.db, String(row.id), Number(args.revision))
         const owner = row.master_id ? await master(ctx, row.master_id) : null
         const saved = await saveItem(ctx, row, { ...earlier, ...(owner ? { differs_from_master: itemText(earlier) === owner.text ? 0 as const : 1 as const } : {}) }, `restored revision ${Number(args.revision)}`)
-        return { ...saved.item, restored_from: Number(args.revision), check: checkView(saved.check) }
+        return { ...saved.item, restored_from: Number(args.revision), check: checkView(saved.check), ...told(saved.after_save) }
       },
     },
     review: {
@@ -394,10 +397,16 @@ export const draftTools: StumpTool[] = [{
         statements.push(ctx.db.prepare('UPDATE stump_masters SET text=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?').bind(text, ctx.now(), current.id, current.revision))
         // Variants nobody edited follow the master; edited ones keep their text and stay marked as differing (STUMP-DRAFT-010.4).
         const following = rows.filter(row => Number(row.differs_from_master) === 0 && !['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled'].includes(String(row.state)))
-        for (const row of following) statements.push(...(await prepareSave(ctx, brand, row, { text, parts: null, differs_from_master: 0 }, 'master changed')).statements)
+        const afterSaves: AfterSave[] = []
+        for (const row of following) {
+          const saved = await prepareSave(ctx, brand, row, { text, parts: null, differs_from_master: 0 }, 'master changed')
+          statements.push(...saved.statements)
+          if (saved.after_save) afterSaves.push(saved.after_save)
+        }
         const [update] = await commitEffect(ctx, statements)
         if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await master(ctx, current.id)).revision })
-        return { master: await master(ctx, current.id), variants: await Promise.all(rows.map(row => itemView(ctx.db, String(row.id)))), followed: following.map(row => row.id) }
+        return { master: await master(ctx, current.id), variants: await Promise.all(rows.map(row => itemView(ctx.db, String(row.id)))), followed: following.map(row => row.id),
+          ...(afterSaves.length ? { after_save: afterSaves } : {}) }
       },
     },
   },

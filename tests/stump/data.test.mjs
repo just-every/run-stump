@@ -192,10 +192,18 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual(later.existing.map(row => [row.kind, row.id]), [['item', waiting.id]], 'an approved draft is the post Stump already has, not a second one')
   await until('apply', later, ['completed'])
   assert.equal((await act('stump.drafts.revise', { action: 'list', q: 'may this go out' })).total, 1)
-  const release = { item_ids: [open1.id, lost.id, thread.id], confirm_source_cleared: true }
+  // Buffer can still send a draft or a post waiting for approval, so it waits for the same confirmation as the queued ones.
+  assert.equal(waiting.hold.kind, 'import')
+  const plannedFor = { action: 'schedule', item_id: waiting.id, account_id: waiting.account_id, at: due }
+  const early = await app.action('owner', 'stump.items.schedule', plannedFor)
+  assert.deepEqual([early.status, early.body.code, early.body.reason, early.body.release], [400, 'held', 'import', { tool: 'stump.calendar.plan', action: 'release_import' }])
+  const release = { item_ids: [open1.id, lost.id, thread.id, waiting.id], confirm_source_cleared: true }
   assert.deepEqual((await act('stump.calendar.plan', { action: 'record_clearance', ...release })).skipped.map(row => [row.item_id, row.reason]), [[open1.id, 'already_posted']])
   const done = await act('stump.calendar.plan', { action: 'release_import', ...release })
   assert.deepEqual([done.released, done.skipped.map(row => [row.item_id, row.reason])], [[thread.id], [[open1.id, 'already_posted'], [lost.id, 'item_flagged']]])
+  const confirmed = await act('stump.drafts.revise', { action: 'get', item_id: waiting.id })
+  assert.deepEqual([done.drafts, confirmed.state, confirmed.hold], [[waiting.id], 'draft', null], 'a confirmed draft stays a draft')
+  assert.notEqual((await app.action('owner', 'stump.items.schedule', plannedFor)).body.reason, 'import')
   for (const held of [open1, lost]) assert.equal((await act('stump.drafts.revise', { action: 'discard', item_id: held.id })).state, 'cancelled', 'an imported post nobody wants can be dropped')
   const again = (await plan(file(queue1, history1))).body
   assert.deepEqual([again.summary.created, again.summary.updated, again.applied], [0, 0, true])

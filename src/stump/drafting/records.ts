@@ -1,4 +1,5 @@
 // Rows of the drafting tables and the records both doors return for them.
+import { shownHold } from '../imports/old-queue.ts'
 import { itemContent } from '../links/content.ts'
 import type { Claim, ClaimProof, ProductProfile } from '../lib/claims/index.ts'
 
@@ -71,7 +72,7 @@ export const itemRecord = (row: Row) => ({
   ...(typeof row.signoff_state === 'string' ? { signoff_state: row.signoff_state } : {}),
   text: row.text ?? null, parts: parse(row.parts, null), flags: parse<Flag[]>(row.flags, []), routes: parse(row.routes, []),
   claims_used: parse<string[]>(row.claims_used, []), sources: parse<SourceRef[]>(row.sources, []), source_changed: Number(row.source_changed) === 1, ai: parse(row.ai, null), url: row.url ?? null,
-  network_id: row.network_id ?? null, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone ?? null, hold: parse(row.hold, null),
+  network_id: row.network_id ?? null, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone ?? null, hold: shownHold(row),
   error: parse(row.error, null), recipient: parse(row.recipient, null), subject: row.subject ?? null, reply_to: parse(row.reply_to, null),
   differs_from_master: Number(row.differs_from_master ?? 0) === 1, campaign: row.campaign ?? null, options: parse(row.options, {}),
   agent: parse(row.agent, null), approved_by: parse(row.approved_by, null), created_by: row.created_by, created_at: iso(row.created_at), updated_at: iso(row.updated_at),

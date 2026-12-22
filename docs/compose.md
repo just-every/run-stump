@@ -37,8 +37,10 @@ An owner or admin can add a public RSS or Atom feed in **Settings › Connection
 
 - **Claims.** Every factual product claim must match a current claim with its proof. See [Brand and claims](/docs/brand).
 - **Disclosure.** Where a connection to the company needs saying, it is said. See [Disclosure](/docs/disclosure).
-- **Near-duplicates.** A post that nearly repeats one posted or queued elsewhere is held with links to its matches until it is rewritten. Posts from the last 30 days count. An owner, admin or editor can set another window through the agent door with `stump.drafts.check` `set_duplicate_window`.
+- **Near-duplicates.** A post that nearly repeats one posted or queued elsewhere is held with links to its matches until it is rewritten. A post that was [taken down](/docs/ledger#corrections) no longer counts: save its correction again and the hold clears. Posts from the last 30 days count. An owner, admin or editor can set another window through the agent door with `stump.drafts.check` `set_duplicate_window`.
 
 ## Revisions
 
 Every save makes a revision. What publishes is always one exact revision.
+
+So any change to a scheduled post, its text, a picture, an alt text, its venue or its product, takes it off the schedule and back to draft. It will not go out until you schedule it again. Compose says so when it saves, with the time the post had. A post that needed sign-off needs it again.

@@ -3,6 +3,8 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import type { ReleaseSummary } from '../stump/changelogs/feeds.ts'
+import type { AfterSave } from '../stump/drafting/after-save.ts'
+import { savedNote } from '../stump/drafting/saved-note.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
 import { RevisionHistory } from '../stump/drafting/RevisionHistory.tsx'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
@@ -30,6 +32,8 @@ export const Route = createFileRoute('/app/compose')({
   }),
   component: ComposePage,
 })
+
+interface Saved { after_save?: AfterSave }
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
 async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { format: string; revisions: number[]; review_account_id: string | null }> {
@@ -190,25 +194,29 @@ function ComposePage() {
   }
   async function saveMaster() {
     if (!preview || sent || text === preview.master.text || !text.trim()) return
-    await run(() => runAction('stump.drafts.revise', { action: 'save_master', master_id: preview.master.id, text, expected_revision: preview.master.revision, idempotency_key: key() }), () => 'Saved')
+    await run(() => runAction<{ after_save?: AfterSave[] }>('stump.drafts.revise', { action: 'save_master', master_id: preview.master.id, text, expected_revision: preview.master.revision, idempotency_key: key() }), saved => savedNote(saved.after_save ?? []))
     await refresh()
   }
   async function saveVariant(variant: Variant, next: string) {
     if (GONE[variant.state] || next === variant.text || !next.trim()) return
-    await run(() => runAction('stump.drafts.revise', { action: 'save', item_id: variant.item_id, text: next, expected_revision: variant.revision, idempotency_key: key() }), () => 'Saved')
+    await run(() => runAction<Saved>('stump.drafts.revise', { action: 'save', item_id: variant.item_id, text: next, expected_revision: variant.revision, idempotency_key: key() }), saved => savedNote([saved.after_save]))
     await refresh()
   }
   async function restoreRevision(draft: Variant, revision: number) {
     await run(async () => {
-      const saved = await runAction<{ revision: number }>('stump.drafts.revise', { action: 'restore', item_id: draft.item_id,
+      const saved = await runAction<Saved & { revision: number }>('stump.drafts.revise', { action: 'restore', item_id: draft.item_id,
         revision, expected_revision: draft.revision, idempotency_key: key() })
       await refresh()
       return saved
-    }, saved => `Restored revision ${revision} as revision ${saved.revision}.`)
+    }, saved => `Restored revision ${revision} as revision ${saved.revision}.${saved.after_save ? ` ${savedNote([saved.after_save])}` : ''}`)
   }
   // An open draft's venue and product change as a new revision of each variant, checked again where it now goes.
   async function aim(list: Variant[], change: { venue_id?: string; product_id?: string; clear?: Array<'venue' | 'product'> }) {
-    await run(async () => { for (const variant of list) await runAction('stump.drafts.revise', { action: 'aim', item_id: variant.item_id, ...change, expected_revision: variant.revision, idempotency_key: key() }) }, () => 'Saved')
+    await run(async () => {
+      const changes: Array<AfterSave | undefined> = []
+      for (const variant of list) changes.push((await runAction<Saved>('stump.drafts.revise', { action: 'aim', item_id: variant.item_id, ...change, expected_revision: variant.revision, idempotency_key: key() })).after_save)
+      return changes
+    }, savedNote)
     await refresh()
   }
   // An open draft nobody wants ends as cancelled, with its history kept; Compose then shows the list of drafts again.
@@ -531,7 +539,7 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
             event.preventDefault()
             const alt = String(new FormData(event.currentTarget).get('alt')).trim()
             if (!alt) return
-            const saved = await mediaEdit.run(() => runAction('stump.items.media', { action: 'set_alt', media_id: image.id, alt, idempotency_key: key() }))
+            const saved = await mediaEdit.run(() => runAction<Saved>('stump.items.media', { action: 'set_alt', media_id: image.id, alt, idempotency_key: key() }), done => savedNote([done.after_save]))
             if (saved) await onMediaSaved()
           }}>
             <label className="st-field">Alt text for {image.name}<input name="alt" required maxLength={2000} /></label>

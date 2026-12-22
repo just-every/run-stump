@@ -126,8 +126,8 @@ try {
   }
 
   // --- The owner empties Buffer's queue and says so; the agent releases.
-  ask('Is the queue for X, Bluesky and Mastodon gone from Buffer, posts waiting for approval included?', 'yes, removed and looked')
-  const waitingNow = (await pageAll({ state: 'paused' })).filter(row => row.hold?.kind === 'import')
+  ask('Is the queue for X, Bluesky and Mastodon gone from Buffer, drafts and posts waiting for approval included?', 'yes, removed and looked')
+  const waitingNow = [...await pageAll({ state: 'paused' }), ...await pageAll({ state: 'draft' })].filter(row => row.hold?.kind === 'import')
   const cleared = await human('owner', 'only a person can say Buffer no longer holds the posts', 'calendar.plan', 'record_clearance', { item_ids: waitingNow.map(row => row.id), confirm_source_cleared: true })
   const released = []
   for (let from = 0; from < waitingNow.length; from += 20) {
@@ -135,7 +135,7 @@ try {
     if (got.refused) { say('release', why(got)); continue }
     released.push(...got.released)
     for (const row of got.skipped.filter(row => row.reason === 'already_posted')) { const gone = await agent('drafts.revise', 'discard', { item_id: row.item_id }); say('the copy of a post Buffer already sent', why(gone) ?? 'discarded') }
-    say('released', `${got.released.length}, overdue ${got.held_overdue.length}, skipped ${got.skipped.map(row => `${row.reason}${row.fields?.flag ? ' ' + row.fields.flag : ''} "${updateOf(waitingNow.find(item => item.id === row.item_id)).text.slice(0, 34)}"`).join('; ') || 'none'}`)
+    say('released', `${got.released.length}, drafts confirmed ${got.drafts.length}, overdue ${got.held_overdue.length}, skipped ${got.skipped.map(row => `${row.reason}${row.fields?.flag ? ' ' + row.fields.flag : ''} "${updateOf(waitingNow.find(item => item.id === row.item_id)).text.slice(0, 34)}"`).join('; ') || 'none'}`)
   }
   // A post whose video or picture cannot come across is written again without it, once the owner says so.
   const stuck = (await pageAll({ state: 'paused' })).filter(row => row.hold?.kind === 'import' && row.flags?.some(flag => flag.code === 'media_missing'))

@@ -789,12 +789,12 @@ Core · published · **partial** · From new · Rules D-2, D-4 · Register R-1
 
 Core · published · **done** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports from Buffer through its API with the company's key or from its CSV exports: channels, queued and draft posts, sent posts with their results, and posting schedules. Every import is a dry run first, then an apply, and can be undone. Queued posts arrive paused until the person confirms Buffer no longer holds them, so nothing posts twice. The owner can allow an agent to preview, apply, read back and undo the import, and no agent can until then.
+**Requirement.** Stump imports from Buffer through its API with the company's key or from its CSV exports: channels, queued and draft posts, sent posts with their results, and posting schedules. Every import is a dry run first, then an apply, and can be undone. Queued posts arrive paused, and drafts and posts waiting for approval arrive as drafts. None of them can go out until the person confirms Buffer no longer holds them, so nothing posts twice. The owner can allow an agent to preview, apply, read back and undo the import, and no agent can until then.
 
 **Acceptance.** Through the import screen, against a Buffer fixture:
 1. A dry run reports what will arrive and writes nothing.
 2. Apply brings sent posts into the ledger with their results, and schedules into queue slots.
-3. Queued posts arrive paused. A person confirms removal from Buffer and can release them immediately or record that confirmation for an authorized agent to release under company policy.
+3. Queued posts arrive paused. A person confirms removal from Buffer and can release them immediately or record that confirmation for an authorized agent to release under company policy. A draft needs the same confirmation before it is scheduled or handed off, and stays a draft until then and after.
 4. Running the import again changes nothing.
 5. Undo removes what it created.
 
@@ -890,7 +890,7 @@ Core · published · **partial** · From new · Cites BASE-DOCS-001 · Rules D-4
 
 Core · published · **partial** · From new
 
-**Requirement.** Before an item can be marked ready, scheduled or handed off, Stump compares it with the ledger and the queue. An item that nearly repeats one posted or queued in another community, or on the same account, within the window the company sets, is held with links to its matches, because platforms treat near-identical posts as spam. The company's own announcement adapted for each of its own accounts on different networks is not a near-duplicate. Rewriting clears the hold; nothing posts the duplicate unchanged.
+**Requirement.** Before an item can be marked ready, scheduled or handed off, Stump compares it with the ledger and the queue. An item that nearly repeats one posted or queued in another community, or on the same account, within the window the company sets, is held with links to its matches, because platforms treat near-identical posts as spam. The company's own announcement adapted for each of its own accounts on different networks is not a near-duplicate. A post that was taken down, its ledger entry marked removed, no longer counts, so its correction can go out. Rewriting clears the hold; nothing posts the duplicate unchanged while the earlier post is up.
 
 **Acceptance.** Through the app, the API and MCP:
 1. A reply that repeats an earlier reply in another subreddit with only names changed is held, linking the earlier one.
@@ -898,7 +898,7 @@ Core · published · **partial** · From new
 3. One announcement scheduled to the company's own Bluesky and Mastodon accounts passes.
 4. Two near-identical posts to one X account in the company's window are held.
 5. A person and an agent submitting the same item get the same result.
-6. The hold names its matches, and only a rewrite clears it.
+6. The hold names its matches, and only a rewrite, or taking the earlier post down, clears it.
 7. On the labelled near-duplicate fixture, at least 95% of near-duplicate pairs are held and at most 5% of distinct pairs, and the measured rates are published in `docs/measures.md`.
 
 **Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A18
@@ -2825,7 +2825,7 @@ Agent surface · target · **done** · From new · Cites BASE-AGENT-006, BASE-AG
 
 **Acceptance.**
 1. Under the held company policy, an agent schedules a post; the named approver approves the saved revision, and it publishes once at its time.
-2. Editing the text after approval needs a new approval, and the old revision never posts.
+2. Editing the text after approval needs a new approval, and the old revision never posts. The answer to the save says the post left the schedule, the time it had and how to schedule it again.
 3. Under the all-autonomous company policy, the same publication runs without a person's approval, and its ledger entry reads "<agent> for <person>".
 4. After a person approves an agent's prepared post, the ledger shows the person as approver and the agent as preparer.
 5. An agent's edit to an approved item that carries a stale expected revision returns `revision_conflict`, and the approved revision stays the one that publishes.

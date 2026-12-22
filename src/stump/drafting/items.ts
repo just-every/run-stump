@@ -14,7 +14,8 @@ import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
-import { changeWindow, repeats } from './duplicates.ts'
+import { afterSave } from './after-save.ts'
+import { changeWindow, repeats, takeDown } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
 import { itemRecord, parse, type Row } from './records.ts'
 import { reviewEvents, reviewEventViews } from './review-links.ts'
@@ -86,7 +87,7 @@ function nextState(current: ItemState, check: CheckResult, saved: boolean): Item
 /** The hold a check puts on an item, naming what holds it: the near-duplicate match, or the venue rule with its source (D-3). */
 export function holdOf(check: CheckResult, ownerId: string) {
   const repeat = check.flags.find(flag => flag.code === 'near_duplicate')
-  if (repeat) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${repeats(check.duplicates, repeat.window_days)}. Rewrite it to clear the hold.${changeWindow(check.duplicates, 'save the draft again')}`,
+  if (repeat) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${repeats(check.duplicates, repeat.window_days)}. Rewrite it to clear the hold.${takeDown(check.duplicates, 'save this one again')}${changeWindow(check.duplicates, 'save the draft again')}`,
     window_days: repeat.window_days, change_window: repeat.change_window, matches: check.duplicates, next_attempt_at: null })
   const venue = check.venue_hold
   return venue ? JSON.stringify({ owner_id: ownerId, reason: venue.rule, rule: venue.rule, detail: venue.reason, source_url: venue.source_url, venue_id: venue.venue_id, next_attempt_at: null }) : null
@@ -153,8 +154,8 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const draft: Draft = draftOf(aimed, next)
   const person = await readPerson(ctx.db, draft.person_id), now = ctx.now()
   const check = await checkDraft(ctx.db, brand, draft, person, now)
-  // Keep the import hold through a rewrite. Clearance only covers the earlier revision.
-  const importing = heldForImport(row)
+  // Keep a queued import's hold through a rewrite. Clearance only covers the earlier revision.
+  const importing = current === 'paused' && heldForImport(row)
   const importHold = importing ? JSON.parse(String(row.hold)) : null
   if (importHold) delete importHold.clearance
   const state = importing ? current : nextState(current, check, true)
@@ -173,7 +174,7 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
       SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_item_revisions WHERE item_id=? AND revision=? AND at=?)`)
       .bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : reason, now, row.id, revision, now)] : []),
   ]
-  return { statements, check, state, revision }
+  return { statements, check, state, revision, after_save: afterSave(row, state, now) }
 }
 
 /** Saves one item and answers its record, or revision_conflict when it changed since it was read. */
@@ -186,7 +187,7 @@ export async function saveItem(ctx: ActionContext, row: Row, next: SaveNext, rea
     refuse('revision_conflict', { current_revision: now?.revision ?? null })
   }
   ctx.emit('item.saved', `stump://items/${String(row.id)}`, { revision: saved.revision })
-  return { item: await itemView(ctx.db, String(row.id)), check: saved.check }
+  return { item: await itemView(ctx.db, String(row.id)), check: saved.check, after_save: saved.after_save }
 }
 
 /** An item with its history and media, as get answers it. */

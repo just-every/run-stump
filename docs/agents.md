@@ -85,7 +85,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.data.erase` | `erase` (subject) |
 | `stump.data.import` | `import_plan` (source, file as text or gzip), `import_apply` (plan_id, optional undo), `import_status` (source). Owner only, and only for an agent the owner allows under **Settings → Agents**. Sources: `buffer`, `hootsuite`, `sprout-social`, `venues-csv`, `outreach-md` |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
-| `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
+| `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text). A save takes a scheduled or ready post back to draft: see [After a save](#after-a-save) |
 | `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days 1 to 365, 30 until changed, for the whole company; owner, admin or editor). A `near_duplicate` flag gives the earlier posts, their dates and `window_days` |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
@@ -97,7 +97,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
-| `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
+| `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt). Both are a save: see [After a save](#after-a-save) |
 | `stump.ledger.search` | `search` (optional account_id, from, to and other filters, `rank_by` for the best past posts first), `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
@@ -128,6 +128,24 @@ This takes an empty Stump to one published post with a result you can read. Give
 7. **Publish and read back.** Call `stump.items.schedule` `publish` with the checked revision. Find the entry with `stump.ledger.search` `search`, then `get` it: `confirmation: "network"` means the network returned the post, and `traffic` holds its clicks and visits.
 
 To rehearse all of this without a real account, use the [test network](/docs/test-network).
+
+## After a save
+
+What goes out is always the exact revision someone scheduled or approved. So any change to a scheduled post, a picture or its alt text included, takes it off the schedule and back to draft. It will not go out until you schedule it again. The answer then carries `after_save`: `from`, `to`, `was_scheduled_at`, `time_zone`, a `message` and the `next` step. An answer without `after_save` left the post where it stood.
+
+1. Read `check` or `flags`, and fix what they name.
+2. If the account needs sign-off, send the new revision with `stump.drafts.revise` `submit`.
+3. Call `stump.items.schedule` `schedule` with the `item_id`, its `account_id` and `at`: the time in `was_scheduled_at`, or a later one if that has passed. Company policy decides this as it decides any schedule.
+4. Check that the item reads `scheduled`.
+
+For a master post, `after_save` lists each variant the save moved.
+
+## Correct a wrong post
+
+1. Find its entry with `stump.ledger.search` `search`.
+2. Call `stump.ledger.correct` `mark_removed` with the `entry_id` and the reason. On an account the company owns this deletes the post at its network, so it counts as destructive and external and company policy decides it. Read `state: removed` before you go on.
+3. Write the corrected post with `stump.drafts.write`, or save the correction you already wrote again with `stump.drafts.revise` `save`. The removed post no longer counts as a near-duplicate. One that is still up does.
+4. Check and publish it as a new post.
 
 ## Page through a watch
 
@@ -195,12 +213,12 @@ Read `delivery_counts` on `get` for totals by channel and latest state. `deliver
 
 Start with [Switch from Buffer](/docs/switch-from-buffer#run-the-move-as-the-companys-agent): how to get the file, the import with `stump.data.import`, and the owner's part.
 
-1. Read `stump.drafts.revise` with `{"action":"list","state":"paused","offset":0}`. Keep rows with `hold.kind` equal to `import`. Draft and inbox lists return up to 200 rows. Advance the offset by the number returned until you reach `total`. Collect IDs before changing states, then refresh each with `get`.
-2. Check the Buffer update ID in `options.buffer_update_id`, account, text, links and scheduled time. Stump cannot inspect the live Buffer queue. The owner verifies removal in Buffer and uses **Settings → Import → Record removal only**. This screen is owner-only. A signed-in editor with account access can also verify removal and use the native `record_clearance` action on `stump.calendar.plan` with `item_ids` and `confirm_source_cleared: true`. This leaves the posts paused. The agent cannot make that attestation. Use the saved `hold.clearance.id` until withdrawn or invalidated. Never infer clearance from a missing export row. Do this after the pictures have arrived: a picture attached later needs a new clearance.
+1. Read `stump.drafts.revise` with `{"action":"list","state":"paused","offset":0}`, then the same with `"state":"draft"`: drafts and posts that waited for approval in Buffer arrive there, and Buffer can still send those too. Keep rows with `hold.kind` equal to `import`. Draft and inbox lists return up to 200 rows. Advance the offset by the number returned until you reach `total`. Collect IDs before changing states, then refresh each with `get`.
+2. Check the Buffer update ID in `options.buffer_update_id`, account, text, links and scheduled time. Stump cannot inspect the live Buffer queue. The owner verifies removal in Buffer and uses **Settings → Import → Record removal only**. This screen is owner-only. A signed-in editor with account access can also verify removal and use the native `record_clearance` action on `stump.calendar.plan` with `item_ids` and `confirm_source_cleared: true`. This leaves the posts waiting. The agent cannot make that attestation. Use the saved `hold.clearance.id` until withdrawn or invalidated. Never infer clearance from a missing export row. Do this after the pictures have arrived: a picture attached later, or any other save before the release, needs a new clearance.
 3. Check `stump.team.signoff` with `{"action":"get","account_id":"…"}`. If the company requires sign-off, use `stump.drafts.revise` with `review` and `submit` for the exact revision. Only the assigned reviewers can act in order. An agent cannot sign off a revision it prepared.
-4. Group items by clearance ID and call `stump.calendar.plan` with small batches. For example, send `{"action":"release_import","item_ids":["…"],"confirm_source_cleared":true,"clearance_id":"…","idempotency_key":"buffer-release-1"}`. Release uses live and external policy and any applicable money policy. Wait for any required approval and replay the identical call with the original key.
-5. Check `released`, `still_paused`, `held_overdue` and each `skipped` reason. A released item may still need reconnection. `already_posted` means a later file showed Buffer sent it: discard this copy. A post released before that file came is held with the same code at its time. `item_flagged` with `media_missing` says which picture is absent and why. Attach a copy with `stump.items.media`, or `discard` the post and write it again without. For `claim_unmatched`, get the proof, record it with `stump.brand.manage` `claim_create` and link it with `stump.drafts.check` `back`. Resolve any hold and get a fresh decision for a new attempt. Verify the scheduled state and later read the posted record. Never publish a second copy to clear a hold.
-6. Posts that waited for approval in Buffer are drafts. `options.buffer` has their `status`, `due_at`, `author` and `notes`. Get the named person's approval, then use `stump.items.schedule` with `due_at`.
+4. Group items by clearance ID and call `stump.calendar.plan` with small batches. For example, send `{"action":"release_import","item_ids":["…"],"confirm_source_cleared":true,"clearance_id":"…","idempotency_key":"buffer-release-1"}`. Release uses live and external policy and any applicable money policy. A call that names only drafts puts nothing on the schedule, so it counts as standard. Wait for any required approval and replay the identical call with the original key.
+5. Check `released`, `drafts`, `still_paused`, `held_overdue` and each `skipped` reason. A released item may still need reconnection. `already_posted` means a later file showed Buffer sent it: discard this copy. A post released before that file came is held with the same code at its time. `item_flagged` with `media_missing` says which picture is absent and why. Attach a copy with `stump.items.media`, or `discard` the post and write it again without. For `claim_unmatched`, get the proof, record it with `stump.brand.manage` `claim_create` and link it with `stump.drafts.check` `back`. Resolve any hold and get a fresh decision for a new attempt. Verify the scheduled state and later read the posted record. Never publish a second copy to clear a hold.
+6. The posts in `drafts` are confirmed and are still drafts: nothing sends them yet. `options.buffer` has their `status`, `due_at`, `author` and `notes`. Get the named person's approval, then use `stump.items.schedule` with `due_at`. Before the release that call, a publish or a hand-off is refused with `held` and `reason: import`. After it, edits do not ask again; only a later Buffer file that changes the post does.
 
 Before release the owner can choose **Withdraw clearance**. An authorized editor can withdraw through the same native action with `confirm_source_cleared: false`. After release, pause publishing before correcting the queue. Import Undo keeps edited or used records. A changed destination calls for fresh review. Leave historical labels and redirect revisions intact.
 
