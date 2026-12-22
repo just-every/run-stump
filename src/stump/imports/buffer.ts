@@ -60,7 +60,7 @@ function slotsOf(rows: ImportRow[]): Slot[] {
   return DAYS.flatMap(day => [...byDay.get(day) ?? []].sort().map(time => ({ days: [day], times: [time] })))
 }
 
-/** The reader's result with every channel on a network Stump does not publish to refused, with its posts and slots. */
+/** The reader's result with every channel on a network the import does not take refused, with its posts and slots. */
 function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: RejectedRow[]; summary: BufferSummary } {
   const refused = new Map<string, string>()
   for (const row of parsed.rows) if (row.kind === 'channel' && !NETWORKS.includes(String(row.payload.network))) refused.set(row.sourceId, String(row.payload.network))
@@ -70,8 +70,8 @@ function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: Rej
     const channel = row.kind === 'channel' ? row.sourceId : String(row.payload.channel_key ?? '')
     const network = refused.get(channel)
     if (!network) { rows.push(row); continue }
-    if (row.kind === 'channel') refuse(row.sourceId.slice('buffer-channel:'.length), 'channel', `Stump does not publish to ${network}; this channel and its posts are not imported`)
-    else if (row.kind !== 'slot') refuse(row.sourceId.slice(row.sourceId.indexOf(':') + 1), row.kind, `its channel is on ${network}, which Stump does not publish to`)
+    if (row.kind === 'channel') refuse(row.sourceId.slice('buffer-channel:'.length), 'channel', `The Buffer import does not take ${network} channels; this channel and its posts are not imported`)
+    else if (row.kind !== 'slot') refuse(row.sourceId.slice(row.sourceId.indexOf(':') + 1), row.kind, `its channel is on ${network}, which the Buffer import does not take`)
   }
   const count = (kind: string) => rows.filter(row => row.kind === kind).length
   return { rows, rejected, summary: { ...parsed.summary, channels: count('channel'), sent: count('sent'), queued: count('queued'), drafts: count('buffer_draft'),

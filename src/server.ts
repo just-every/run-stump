@@ -26,7 +26,10 @@ import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueRulePages } from './stump/venues/review.ts'
 import { pollDueChangelogs } from './stump/changelogs/feeds.ts'
+import { dropLapsedChoices } from './stump/accounts/meta.ts'
+import { isMetaRequest, metaRequestResponse } from './stump/accounts/meta-requests.ts'
 import { expireLapsedAccounts } from './stump/accounts/store.ts'
+import { PICTURE_PATH, pictureResponse } from './stump/publish/post-pictures.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
 import { snapshotDuePosts } from './stump/ledger/performance.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
@@ -63,6 +66,7 @@ const worker: ExportedHandler<Bindings> = {
     const bindings = runtimeBindings(env), now = controller.scheduledTime
     try {
       await expireLapsedAccounts(bindings, now)
+      await dropLapsedChoices(bindings.DB, now)
       await publishDue(bindings, now)
     }
     finally {
@@ -87,6 +91,9 @@ const worker: ExportedHandler<Bindings> = {
     const url = new URL(request.url), path = url.pathname
     if (path === '/review' || path.startsWith(REVIEW_PATH)) return rejectedResponse(request, await reviewPage(request, runtimeBindings(env), url))
     if (path === '/s' || path.startsWith('/s/')) return rejectedResponse(request, await shortLinkResponse(request, path, env.DB))
+    // Meta's own signed requests, and the pictures Instagram fetches for a post being made: both carry their proof in the request.
+    if (isMetaRequest(path)) return rejectedResponse(request, await metaRequestResponse(request, env, url))
+    if (path.startsWith(PICTURE_PATH)) return rejectedResponse(request, await pictureResponse(request, path, runtimeBindings(env)))
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
     // The one MCP door and the Agents pages, before app sign-in redirects (Base modules/agent-door/ADOPTING.md).

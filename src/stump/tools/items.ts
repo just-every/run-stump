@@ -185,7 +185,7 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
 export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
   description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
-  scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
+  scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
   standing: SEND_WORDS,
   actions: {
     schedule: {
@@ -337,21 +337,26 @@ export const itemTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.items.media', title: 'Attach media with alt text',
-  description: 'Attach an image to an item with its alt text, or change an image\'s alt text. Either is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
-  scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005'],
+  description: 'Attach an image to an item with its alt text, put one in the place of another, or change an image\'s alt text. Each is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
+  scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016'],
   actions: {
     attach: {
       roles: CONTRIBUTORS,
-      properties: { item_id: id, file: imageFile, alt: imageAlt },
+      properties: { item_id: id, file: imageFile, alt: imageAlt, replaces: { ...id, description: 'media_id of the item\'s image this one takes the place of.' } },
       required: ['item_id', 'file'],
       classify: () => [{ class: 'standard', facts: { measure: 1 } }],
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const { name, type, size, bytes, sha256, alt } = await readImage(args.file, args.alt)
-        const mediaId = crypto.randomUUID()
-        const saved = await mediaEdit(ctx, String(args.item_id), guard => ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
-          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)`)
-          .bind(mediaId, String(args.item_id), name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), ...guard), 'image attached')
+        const mediaId = crypto.randomUUID(), itemId = String(args.item_id), replaces = args.replaces === undefined ? null : String(args.replaces)
+        if (replaces && !await ctx.db.prepare('SELECT 1 FROM stump_media WHERE id=? AND item_id=?').bind(replaces, itemId).first()) refuse('not_found', { media_id: replaces, item_id: itemId })
+        const unchanged = 'EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)'
+        const saved = await mediaEdit(ctx, itemId, guard => replaces
+          // The new image keeps the old one's place in the post.
+          ? ctx.db.prepare(`UPDATE stump_media SET id=?,name=?,type=?,size=?,sha256=?,bytes=?,alt=?,created_by=? WHERE id=? AND item_id=? AND ${unchanged}`)
+            .bind(mediaId, name, type, size, sha256, bytes, alt, ctx.person.id, replaces, itemId, ...guard)
+          : ctx.db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at) SELECT ?,?,?,?,?,?,?,?,?,? WHERE ${unchanged}`)
+            .bind(mediaId, itemId, name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), ...guard), replaces ? 'image replaced' : 'image attached')
         return { media: { id: mediaId, item_id: saved.item.id, name, type, size, sha256, alt }, ...saved }
       },
     },

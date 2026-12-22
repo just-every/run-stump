@@ -122,11 +122,11 @@ export const monthYear = (value: string | null) => value ? new Intl.DateTimeForm
 export const words = (value: string) => value.replace(/_/g, ' ')
 
 /** Network names are text, written the way each network writes its own. */
-const NETWORKS: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', threads: 'Threads', reddit: 'Reddit', hn: 'Hacker News', rss: 'RSS' }
+const NETWORKS: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram', threads: 'Threads', reddit: 'Reddit', hn: 'Hacker News', rss: 'RSS' }
 export const networkWord = (network: string | null | undefined) => network ? NETWORKS[network.toLowerCase()] ?? network : ''
-/** A handle as people write it: "@name", or the person's name on LinkedIn. */
+/** A handle as people write it: "@name", or the name on LinkedIn and Facebook. */
 export const handleWord = (handle: string, network?: string | null, name?: string | null) =>
-  network === 'linkedin' ? name ?? handle : handle.startsWith('@') ? handle : `@${handle}`
+  network === 'linkedin' || network === 'facebook' ? name ?? handle : handle.startsWith('@') ? handle : `@${handle}`
 /** The one way an account reads on every screen: "@brightwell · X". */
 export const accountWord = (account: { handle: string; network: string; display_name?: string | null }) =>
   `${handleWord(account.handle, account.network, account.display_name)} · ${networkWord(account.network)}`

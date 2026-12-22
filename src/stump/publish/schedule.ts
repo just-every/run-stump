@@ -5,6 +5,7 @@ import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
+import { isMeta } from '../accounts/meta.ts'
 import { accessEndsAt, readAccount, reconnectUrl, type AccountRow } from '../accounts/store.ts'
 import { refuseWaiting } from '../imports/old-queue.ts'
 import { moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover } from '../items/state.ts'
@@ -90,9 +91,18 @@ export async function earlierReply(db: D1Database, accountId: string, statusId: 
 
 /**
  * D-4 on every publishing door: a reply on X goes only to the account's own post or to
- * a post whose author engaged with the account first, and only once per interaction.
+ * a post whose author engaged with the account first, and only once per interaction,
+ * as an answer to a Facebook or Instagram comment does.
  */
 async function engagedFirst(ctx: ActionContext, action: string, row: FullItemRow, account: AccountRow) {
+  if (isMeta(account.network) && row.reply_to) {
+    // Facebook and Instagram answers go to the comments the inbox holds, which the publisher checks; each is answered once.
+    const { url } = JSON.parse(row.reply_to) as { url: string }
+    const earlier = await ctx.db.prepare(`SELECT id,url FROM stump_items WHERE account_id=? AND id<>? AND json_extract(reply_to,'$.url')=? AND state IN (SELECT value FROM json_each(?)) LIMIT 1`)
+      .bind(account.id, row.id, url, JSON.stringify(ANSWERED)).first<{ id: string; url: string | null }>()
+    if (earlier) await refuseAct(ctx, TOOL, action, { rule: 'D-4', source: 'STUMP-INBOX-002' }, { act: `${account.network}_one_reply_per_interaction`, item_id: row.id, reply_item_id: earlier.id, reply_url: earlier.url })
+    return
+  }
   if (account.network !== 'x' || !row.reply_to) return
   const url = (JSON.parse(row.reply_to) as { url: string }).url, id = xStatusId(url)
   // An address that names no X post is the publisher's check to refuse.

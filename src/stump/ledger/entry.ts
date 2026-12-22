@@ -174,7 +174,7 @@ export interface PerformanceSnapshot {
 
 export function hasPublicPerformance(entry: LedgerEntry): entry is LedgerEntry & { network_id: string; posted_at: string } {
   return entry.route === 'published' && entry.confirmation === 'network' && !!entry.network_id && !!entry.posted_at
-    && (entry.network === 'bluesky' || entry.network === 'mastodon')
+    && ['bluesky', 'mastodon', 'facebook', 'instagram'].includes(entry.network ?? '')
 }
 
 function importedResults(value: unknown): LedgerEntry['results'] {

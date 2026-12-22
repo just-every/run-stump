@@ -9,7 +9,7 @@ Connect at least one before you write a post: [Compose](/docs/compose) opens a v
 
 Disconnecting an account takes every post queued on it off the schedule and lists them for whoever can reschedule them.
 
-Some networks end an account's access on a date that only its owner can move, such as LinkedIn for most apps. The account shows that date and reads as expired once it passes. A post scheduled for later than that is accepted with a warning. It goes out at its time if the owner has reconnected by then, and is held if not.
+Some networks end an account's access on a date that only its owner can move, such as LinkedIn for most apps and Instagram after 90 days. The account shows that date and reads as expired once it passes. A post scheduled for later than that is accepted with a warning. It goes out at its time if the owner has reconnected by then, and is held if not.
 
 ## Your own network apps
 
@@ -21,12 +21,35 @@ Stump runs with your company's own developer apps and keys, so nothing depends o
 | Mastodon | Nothing: Stump registers itself on each instance |
 | X | A developer app on pay-per-use pricing |
 | LinkedIn | An app with Share on LinkedIn, and Community Management API access for a company page |
+| Facebook Page and Instagram | One Meta app of the company's own for both, with a role on it for each person who connects |
 
 The setup screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
 
 ## X
 
 Each X post's charge from your price table is kept on its ledger entry, and an agent's X post shows its charge on the approval before it goes out. An agent publishes to an X account only when the account carries X's Automated label with its operator named in the bio. Prices and limits are in [Networks](/docs/networks).
+
+## Facebook Pages and Instagram
+
+The owner does this once. Stump cannot do it for them, and neither can an agent.
+
+1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps), connected to the company's business portfolio, with the use cases for managing a Page and for Instagram.
+2. Copy the two redirect URLs, the Deauthorize callback URL and the Data deletion request URL from **Settings › Publishing** in Stump into the app.
+3. Paste the App ID and App Secret into Stump. One app serves both networks.
+4. Give each person who will connect an account a role on the app. They also need a role on the Page that lets them create content.
+5. Publish the app. Until then only people with a role on it see what it posts.
+6. In **Settings › Accounts**, connect the Facebook Page and then the Instagram account. The Instagram account is a professional one, linked to the Page. If the sign-in opens several Pages, Stump lists them and you choose one within 15 minutes.
+7. After the first post, open it while signed out of Facebook.
+
+Meta asks for no App Review while only people with a role on the app connect accounts the company owns or manages. That is Meta's rule and not Stump's promise: [Meta access](/docs/networks#meta-access) has the sources, and what Meta leaves open.
+
+**What goes out.** Text, a link, one picture or several on a Page. One picture or several with a caption on Instagram, which takes no post without one. A link in the text carries its [tags](/docs/links). Videos, Reels, Stories and first comments are not built.
+
+**How a post counts as published.** Stump reads it back from Meta first. If Meta's answer is lost, Stump looks for the post on the account and does not send it again. A busy or used-up limit holds the post and tries again later.
+
+**Until it is connected**, a post for either network is a [hand-off](/docs/handoffs#facebook-instagram-and-google).
+
+**Disconnecting** drops the access Stump holds. It asks Meta to withdraw the sign-in too, once no other connected account uses it. When a person removes the app at Meta or asks Meta to delete their data, Meta tells Stump: every account their sign-in opened is disconnected and its access dropped. A deletion request also gets a page that says what was done. Posts stay on the network and on the ledger.
 
 ## Bluesky
 

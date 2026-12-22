@@ -5,6 +5,7 @@ import type { Venue } from './types.ts'
 const PLATFORMS: Record<string, string> = {
   hn: 'Hacker News', hackernews: 'Hacker News', reddit: 'Reddit', x: 'X', twitter: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', discord: 'Discord', slack: 'Slack',
   producthunt: 'Product Hunt', linkedin: 'LinkedIn', indiehackers: 'Indie Hackers', lobsters: 'Lobsters', github: 'GitHub', discourse: 'Discourse', youtube: 'YouTube',
+  facebook: 'Facebook', instagram: 'Instagram', google: 'Google', googlebusiness: 'Google Business Profile',
 }
 /**
  * A venue's kind in words, with the platform it runs on where neither the kind nor the venue's own name already says it: a
