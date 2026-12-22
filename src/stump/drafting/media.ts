@@ -8,7 +8,7 @@ export const imageFile = {
 }
 export const imageAlt = { type: 'string', maxLength: 2000 }
 
-export interface ImageSummary { id: string; name: string; type: string; size: number; alt: string | null }
+export interface ImageSummary { id: string; name: string; type: string; size: number; alt: string | null; sha256: string }
 
 export async function readImage(upload: unknown, altText: unknown) {
   const file = upload as { name: string; type: string; base64: string }

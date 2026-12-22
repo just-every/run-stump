@@ -16,7 +16,7 @@ type IdeaRow = Omit<Idea, 'links' | 'tags' | 'finding' | 'media' | 'draft'> & {
 const SELECT = `SELECT i.id,i.title,i.notes,i.links,i.tags,i.product_id,p.name AS product_name,i.campaign,
   i.owner_id,o.display_name AS owner_name,i.state,i.drop_reason,i.draft_kind,i.draft_id,i.revision,
   f.id AS finding_id,f.watch_id,f.url AS finding_url,
-  (SELECT json_group_array(json_object('id',m.id,'name',m.name,'type',m.type,'size',m.size,'alt',m.alt) ORDER BY m.created_at,m.id)
+  (SELECT json_group_array(json_object('id',m.id,'name',m.name,'type',m.type,'size',m.size,'alt',m.alt,'sha256',m.sha256) ORDER BY m.created_at,m.id)
     FROM stump_idea_media m WHERE m.idea_id=i.id) AS media
   FROM stump_ideas i LEFT JOIN stump_products p ON p.id=i.product_id
   LEFT JOIN stump_people o ON o.id=i.owner_id LEFT JOIN stump_findings f ON f.id=i.finding_id`

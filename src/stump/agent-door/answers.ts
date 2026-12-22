@@ -48,7 +48,7 @@ export const stumpAnswers = {
     ? { message: `Argument ${text(f.field ?? 'value')}${f.action ? ` of ${text(f.action)}` : ''} was refused:${because(f)}`, next: door('invalid_arguments', f).next }
     : door('invalid_arguments', f),
   invalid_state: f => ({ message: `The ${record(f)} is ${text(f.state)}, and this action does not apply in that state.${because(f)} This call was refused. Check any earlier attempt separately.`,
-    next: 'Read it again with the matching get or list action and choose an action that fits its current state.' }),
+    next: typeof f.next === 'string' ? f.next : 'Read it again with the matching get or list action and choose an action that fits its current state.' }),
   invalid_claim: f => ({ message: `The claim is invalid: ${Array.isArray(f.errors) ? f.errors.map(error => `${text((error as Fields).field)} ${text((error as Fields).code)}`).join(', ') : 'see errors'}.`,
     next: 'Check earlier attempts before correcting the fields. Use a new key only for a new authorized operation.' }),
   rate_limited: f => f.network ? {

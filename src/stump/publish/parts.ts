@@ -27,6 +27,30 @@ export async function savePart(ctx: Pick<PublishContext, 'db' | 'account' | 'now
   await partStatement(ctx, item, part).run()
 }
 
+/**
+ * SQL that is true while another item, or another part of this one, holds a network's post on this account. The arguments
+ * are SQL expressions for the post's id, the account, the item and the part.
+ */
+export const HELD_ELSEWHERE = (post: string, account: string, item: string, part: string) => `(
+  EXISTS(SELECT 1 FROM stump_item_parts h WHERE h.network_id=${post} AND h.account_id=${account} AND NOT (h.item_id=${item} AND h.part=${part}))
+  OR EXISTS(SELECT 1 FROM stump_ledger l WHERE l.network_id=${post} AND l.account_id=${account} AND l.item_id<>${item}))`
+
+/**
+ * Takes a post found at the network as this part of the item, with the charge its lost answer left unrecorded, once.
+ * False when another item holds that post.
+ */
+export async function claimPart(ctx: Pick<PublishContext, 'db' | 'account' | 'now'>, item: Pick<DueItem, 'id'>, part: PostedPart, charge: { network: string; act: string; units: number; usd_micro: number }): Promise<boolean> {
+  const [, , held] = await ctx.db.batch([
+    ctx.db.prepare(`INSERT INTO stump_item_parts(item_id,account_id,part,network_id,url,ref,text,posted_at) SELECT ?1,?2,?3,?4,?5,?6,?7,?8
+      WHERE NOT ${HELD_ELSEWHERE('?4', '?2', '?1', '?3')} ON CONFLICT(item_id,account_id,part) DO NOTHING`)
+      .bind(item.id, ctx.account.id, part.part, part.network_id, part.url, part.ref ? JSON.stringify(part.ref) : null, part.text, ctx.now()),
+    ctx.db.prepare(`INSERT INTO stump_network_calls(id,network,account_id,item_id,act,units,usd_micro,at) SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`)
+      .bind(crypto.randomUUID(), charge.network, ctx.account.id, item.id, charge.act, charge.units, charge.usd_micro, ctx.now()),
+    ctx.db.prepare(`SELECT ${HELD_ELSEWHERE('?1', '?2', '?3', '?4')} AS held`).bind(part.network_id, ctx.account.id, item.id, part.part),
+  ])
+  return (held!.results[0] as { held: number }).held === 0
+}
+
 /** Records one call to a network with its charge from the company's price table. */
 export async function recordCall(ctx: Pick<PublishContext, 'db' | 'account' | 'now'>, call: { network: string; item_id: string | null; act: string; units?: number; usd_micro?: number }) {
   await ctx.db.prepare('INSERT INTO stump_network_calls(id,network,account_id,item_id,act,units,usd_micro,at) VALUES(?,?,?,?,?,?,?,?)')

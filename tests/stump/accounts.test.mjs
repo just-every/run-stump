@@ -5,7 +5,7 @@ import { stump } from './instance.mjs'
 
 // X's OAuth 2.0 token, users and posts endpoints and Vane's annotation door at the network edge, in their published shapes.
 const USER = { id: '1500000000000000001', username: 'synthetic_co', name: 'Synthetic Co', public_metrics: { followers_count: 2400, following_count: 3, tweet_count: 9, listed_count: 0 } }
-const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, lose: false, down: false, next: 1900000000000000001n, user: USER, users: new Map() }
+const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, lose: false, down: false, behind: null, renews: true, next: 1900000000000000001n, user: USER, users: new Map() }
 const VANE = 'https://vane.synthetic-stump.example', annotations = []
 async function network(request) {
   const url = new URL(request.url)
@@ -16,7 +16,7 @@ async function network(request) {
     if (!request.headers.get('authorization')?.startsWith('Basic ') || !form.get('code_verifier')) return Response.json({ error: 'invalid_request' }, { status: 400 })
     // Each token belongs to the X user who consented when it was issued.
     const token = randomBytes(16).toString('hex'); x.issued.add(token); x.users.set(token, x.user)
-    return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: token, refresh_token: randomBytes(16).toString('hex'), scope: 'tweet.read tweet.write users.read offline.access media.write' })
+    return Response.json({ token_type: 'bearer', expires_in: 7200, access_token: token, ...(x.renews ? { refresh_token: randomBytes(16).toString('hex') } : {}), scope: 'tweet.read tweet.write users.read offline.access media.write' })
   }
   if (url.pathname === '/2/oauth2/revoke') { x.revoked.add(new URLSearchParams(await request.text()).get('token')); return Response.json({ revoked: true }) }
   if (!x.issued.has(request.headers.get('authorization')?.slice(7))) return Response.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
@@ -33,7 +33,7 @@ async function network(request) {
   }
   if (url.pathname === `/2/users/${USER.id}/tweets`) {
     if (x.down) return Response.json({ title: 'Service Unavailable', status: 503 }, { status: 503 })
-    const data = [...x.posts.values()].filter(post => post.created_at >= url.searchParams.get('start_time'))
+    const data = [...x.posts.values()].filter(post => post.created_at >= url.searchParams.get('start_time') && post.id !== x.behind).reverse()
     return Response.json({ ...(data.length ? { data, includes: { users: [USER] } } : {}), meta: { result_count: data.length } })
   }
   const read = /^\/2\/tweets\/(\d+)$/.exec(url.pathname)
@@ -162,6 +162,21 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
     const record = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(row => row.network_id === last)
     assert.deepEqual([record.state, record.charge_usd], ['posted', 0.2])
   }
+
+  // Nothing is sent again while X may still be behind, and the same words by hand under somebody's post do not settle a post that is missing.
+  const lost = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: account.id, network: 'x', text: 'Rooms now show who booked them.' })).result.structuredContent
+  x.lose = true; x.behind = String(x.next)
+  assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: lost.id, account_id: account.id })).result.structuredContent.outcome, 'uncertain')
+  x.lose = false
+  const up = x.behind, size = x.posts.size, byHand = String(x.next++)
+  x.posts.set(byHand, { ...x.posts.get(up), id: byHand, edit_history_tweet_ids: [byHand], referenced_tweets: [{ type: 'replied_to', id }] })
+  const settle = decision => app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: lost.id, decision })
+  assert.equal((await settle('posted')).error.code, 'outcome_unconfirmed')
+  const waiting = (await settle('retry')).result.structuredContent
+  assert.deepEqual([waiting.outcome, waiting.item.error.code, x.posts.size], ['uncertain', 'x_not_shown', size + 1])
+  x.behind = null
+  const settled = (await settle('retry')).result.structuredContent.item
+  assert.deepEqual([settled.state, settled.network_id, x.posts.size], ['posted', up, size + 1])
 })
 
 /** The pending approval an agent's held call answers with, and the owner's decision on it. */
@@ -281,6 +296,16 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   assert.deepEqual([back.id, back.state, back.state_reason], [account.id, 'connected', null])
   // Reconnecting restores nothing by itself: the owner re-queues what they choose.
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: later.id })).body.result.state, 'held')
+
+  // Access that nothing renews: a post for after its end says so, and once it ends the account stops reading as connected.
+  x.renews = false; await connectX(); x.renews = true
+  const after = (await app.action('owner', 'stump.items.schedule', { action: 'schedule', item_id: later.id, account_id: account.id, at: new Date(Date.now() + 86_400_000).toISOString() })).body.result.item
+  assert.deepEqual([after.state, after.warnings?.[0].code], ['scheduled', 'access_ends_first'])
+  await app.db.prepare('UPDATE stump_accounts SET token_expires_at=? WHERE id=?').bind(Date.now() - 1000, account.id).run()
+  await app.scheduled(Date.now())
+  assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'list' })).body.result.items.find(item => item.id === account.id).state, 'expired')
+  assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: later.id })).body.result.state, 'scheduled')
+  await connectX()
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {

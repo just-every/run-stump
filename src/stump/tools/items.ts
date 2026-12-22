@@ -1,6 +1,7 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
+import { xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
 import { loadBrand } from '../drafting/check.ts'
@@ -8,6 +9,7 @@ import { prepareSave, readItem as readDraft, storeCheck } from '../drafting/item
 import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
 import { parse } from '../drafting/records.ts'
 import { moveItem, pauseFor } from '../items/state.ts'
+import { usdFromMicros } from '../lib/x/index.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
 import { canVerifyBluesky } from '../publish/bluesky.ts'
 import { sendable } from '../publish/tick.ts'
@@ -15,6 +17,7 @@ import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
+import { lookUpCeiling } from '../publish/x.ts'
 
 // stump.items.schedule and stump.items.media: schedule, publish, resume and
 // settle items on connected accounts, one master's variants at once, and the
@@ -63,6 +66,10 @@ async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
 
 const verifiable = (row: FullItemRow) => row.state === 'uncertain' || (row.state === 'posting' && row.network === 'bluesky'
   && row.format === 'thread' && parse<{ kind?: string } | null>(row.hold, null)?.kind === 'bluesky_thread')
+
+/** What confirming a post on X without its address may cost at most: X charges for each of the account's posts it returns. */
+const lookCost = async (ctx: ActionContext, row: FullItemRow, args: Args) =>
+  row.network === 'x' && args.decision === 'posted' && !args.url && !(await itemView(ctx.db, row)).posted_parts.length ? lookUpCeiling(await xPrices(ctx.db)) : 0
 
 /** May this person settle an uncertain item: whoever holds it, the account's owner, or an admin. */
 async function maySettle(ctx: ActionContext, row: FullItemRow) {
@@ -239,7 +246,8 @@ export const itemTools: StumpTool[] = [{
           return [{ class: 'standard', facts: { measure: 1 } }]
         }
         const gated = { class: 'gated' as const, facts: { measure: 1, provider: row.network ?? 'network', step: 'uncertain_outcome' } }
-        if (args.decision !== 'retry') return [gated]
+        const look = await lookCost(ctx, row, args)
+        if (args.decision !== 'retry') return [gated, ...(look > 0 ? [{ class: 'money' as const, facts: { measure: usdFromMicros(look), currency: 'usd', counterparty: 'x' } }] : [])]
         // Sending it again posts what the network has not confirmed, and X charges for it.
         const { left } = await rest(ctx, row, 'Send again')
         return [gated, ...publishClasses(left.followers, left.charge_micro)]
@@ -251,7 +259,7 @@ export const itemTools: StumpTool[] = [{
             items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`] }
         }
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary
-        return { target: { id: row.id, name: args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' }, items: [row.id] }
+        return { target: { id: row.id, name: args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' }, items: [row.id], ...money(await lookCost(ctx, row, args)) }
       },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {

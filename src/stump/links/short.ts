@@ -51,6 +51,14 @@ async function checkedDestination(ctx: ActionContext, input: string): Promise<st
   return url.href
 }
 
+/** Where the short links in a text lead now, so a check reads what a reader reaches. */
+export async function shortDestinations(db: D1Database, text: string): Promise<string[]> {
+  const codes = [...new Set([...text.matchAll(new RegExp(`${SHORT_PATH}(${SHORT_CODE})(?![0-9a-z])`, 'g'))].map(match => match[1]))]
+  if (!codes.length) return []
+  return (await db.prepare(`SELECT ${latestDestination} AS destination FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(codes)).all<{ destination: string }>()).results.map(row => row.destination)
+}
+
 export async function createShortLink(ctx: ActionContext, input: string) {
   const destination = await checkedDestination(ctx, input)
   const code = crypto.randomUUID().replaceAll('-', '').slice(0, 12)

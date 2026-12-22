@@ -193,6 +193,11 @@ test('a Bluesky finding survives a handle change and matches only the actual inb
   // Someone who did engage is still answered by the account, with no person's step.
   const own = await app.mcp(token, 'stump.handoffs.prepare', { action: 'prepare', ...hand, format: 'reply', thread_url: question.url, text: 'Pricing is on the page.' })
   assert.equal(own.error.code, 'route_publish')
+  // The account's access running out does not turn them into a stranger.
+  await app.db.prepare("UPDATE stump_accounts SET state='expired' WHERE id=?").bind(account_id).run()
+  const waiting = await app.mcp(token, 'stump.handoffs.prepare', { action: 'prepare', ...hand, format: 'reply', thread_url: question.url, text: 'Pricing is on the page.' })
+  assert.deepEqual([waiting.error.code, waiting.error.account_id], ['account_not_connected', account_id])
+  await app.db.prepare("UPDATE stump_accounts SET state='connected' WHERE id=?").bind(account_id).run()
   const byHand = await (await net.handle(new Request('http://127.0.0.1/_test/posts', { method: 'POST',
     body: JSON.stringify({ author: 'member.stump-test.example', text: handoff.draft_text, reply_to: standalone.uri }) }))).json()
   const proof = await act('handoffs.check_link', 'record', { handoff_id: handoff.id, url: byHand.url })

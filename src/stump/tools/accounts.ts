@@ -4,7 +4,7 @@ import { NETWORKS, appStates, type Network } from '../accounts/apps.ts'
 import { completeConnection, disconnectAccount, mayManage, startConnection } from '../accounts/connect.ts'
 import { digest } from '../accounts/seal.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { accountView, readAccount, type AccountRow } from '../accounts/store.ts'
+import { accessEndsAt, accountView, iso, readAccount, type AccountRow } from '../accounts/store.ts'
 import { EVERYONE } from '../people/roles.ts'
 
 // stump.accounts.connect: connect, list, disconnect and reconnect the network
@@ -101,7 +101,8 @@ export const accountTools: StumpTool[] = [{
         const where = [...args.include_unconnected === true ? [] : ["state<>'disconnected'"], ...ctx.person.role === 'poster' ? ["owner_kind='person' AND owner_person_id=?"] : []]
         const rows = (await ctx.db.prepare(`SELECT * FROM stump_accounts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY owner_kind='person',network,handle`)
           .bind(...ctx.person.role === 'poster' ? [ctx.person.id] : []).all<AccountRow>()).results
-        const items = rows.map(accountView)
+        // reconnect_by: when its access ends, or ended, unless its owner reconnects it; null while Stump renews the access itself.
+        const items = await Promise.all(rows.map(async row => ({ ...accountView(row), reconnect_by: iso(await accessEndsAt(ctx.env, row)) })))
         // What one of the caller's own consents answered when the network sent them back.
         const connection = typeof args.connection_id === 'string'
           ? await ctx.db.prepare('SELECT id,network,account_id,completed_at,outcome FROM stump_connections WHERE id=? AND person_id=?').bind(args.connection_id, ctx.person.id)

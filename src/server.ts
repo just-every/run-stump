@@ -25,6 +25,7 @@ import { publishDue } from './stump/publish/tick.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueRulePages } from './stump/venues/review.ts'
 import { pollDueChangelogs } from './stump/changelogs/feeds.ts'
+import { expireLapsedAccounts } from './stump/accounts/store.ts'
 import { pollDueWatches } from './stump/watches/scheduled.ts'
 import { snapshotDuePosts } from './stump/ledger/performance.ts'
 import { seedStumpDemo } from './stump/demo/seed.ts'
@@ -59,7 +60,10 @@ const worker: ExportedHandler<Bindings> = {
   // The scheduler tick: due items go out unless a Pause covers them (src/stump/publish/tick.ts).
   async scheduled(controller, env) {
     const bindings = runtimeBindings(env), now = controller.scheduledTime
-    try { await publishDue(bindings, now) }
+    try {
+      await expireLapsedAccounts(bindings, now)
+      await publishDue(bindings, now)
+    }
     finally {
       // Hand-offs never wait in silence: review dates, rule changes and lapses (src/stump/handoffs/lapse.ts).
       try { await tickHandoffs(bindings, now) }

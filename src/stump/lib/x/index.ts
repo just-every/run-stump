@@ -29,10 +29,10 @@ export type { XUser } from './users'
 export { X_ALT_TEXT_MAX, checkXAltText, uploadXMedia, xMediaCategoryFor } from './media'
 export type { XMediaCategory, XMediaUploadInput, XMediaUploaded } from './media'
 
-export { X_POLL_LIMITS, createXPost, deleteXPost, findOwnXPostByText, getXPost, publishXThread, validateXPost } from './posts'
-export type { XFindInput, XPollInput, XPostInput, XPosted, XReadOptions, XThreadInput, XThreadPosted, XThreadResult } from './posts'
+export { X_POLL_LIMITS, createXPost, deleteXPost, findOwnXPosts, getXPost, publishXThread, validateXPost, X_FIND_POSTS } from './posts'
+export type { XFindInput, XFound, XPollInput, XPostInput, XPosted, XReadOptions, XThreadInput, XThreadPosted, XThreadResult } from './posts'
 
-export { normalizeXText, unescapeXText, xPostUrl } from './readback'
+export { sameXText, unescapeXText, xPostUrl } from './readback'
 export type { XMediaReadback, XPollReadback, XPostReadback } from './readback'
 
 export { compareXIds, dedupeXPosts, fetchXMentions } from './mentions'

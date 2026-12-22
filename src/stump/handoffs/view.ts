@@ -105,7 +105,7 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now'>, id: string) {
       checkedRevision = current?.revision ?? null
     }
   }
-  const media = checkedRevision === null ? [] : (await ctx.db.prepare(`SELECT m.id,m.name,m.type,m.size,m.alt
+  const media = checkedRevision === null ? [] : (await ctx.db.prepare(`SELECT m.id,m.name,m.type,m.size,m.alt,m.sha256
     FROM stump_media m JOIN stump_items i ON i.id=m.item_id WHERE i.id=? AND i.revision=? ORDER BY m.created_at,m.rowid`)
     .bind(row.item_id, checkedRevision).all<ImageSummary>()).results
   return { ...handoff, media, delivery: prepared ?? null, step: { requirement, target, account_handle: member?.handle ?? null, may_post: mayPost && (!row.answer_review_id || checkedRevision !== null) }, checked_revision: checkedRevision }

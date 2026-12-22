@@ -11,13 +11,13 @@
  *  - https://docs.x.com/x-api/getting-started/pricing  per-request post price, owned reads per resource
  *
  * X has no idempotency key. A write that times out or answers 5xx is an unknown outcome:
- * look the post up with findOwnXPostByText before anything is sent again.
+ * look the post up with findOwnXPosts before anything is sent again.
  */
 import { quoteXPost, quoteXRead, quoteXThread, sumCharges } from './charge'
 import { localXError } from './errors'
 import { checkXLength, X_DEFAULT_POST_LIMIT } from './length'
 import { fieldsParam, resourceError, xCall } from './http'
-import { normalizeXText, parsePost, postFieldList, type XPostReadback } from './readback'
+import { parsePost, postFieldList, sameXText, type XPostReadback } from './readback'
 import type { XChargeQuote, XContext, XError, XPriceTable, XResult } from './types'
 
 export interface XPollInput {
@@ -159,31 +159,42 @@ export interface XFindInput {
   userId: string
   /** The text that was sent. */
   text: string
+  /** The post it answers, or null for a post that answers none. */
+  inReplyToId: string | null
   /** Only posts at or after this ISO time are looked at. */
   since?: string
-  /** Posts to read from the account's recent timeline, 5 to 100. Defaults to 20. */
-  maxResults?: number
+  /** Only posts before this ISO time are looked at. */
+  until?: string
 }
 
+export interface XFound {
+  /** The account's own posts with this text under the same post, oldest first. */
+  matches: XPostReadback[]
+  /** Posts there whose text was edited since they went out: the text that was sent is their first version's. */
+  edited: XPostReadback[]
+  /** False when the account has more posts in this time than X returned. */
+  complete: boolean
+  charge: XChargeQuote
+}
+
+/** The most posts one look at a timeline reads, and X charges for each post it returns. */
+export const X_FIND_POSTS = 100
+
 /**
- * Looks for the account's own post with this exact text on its recent timeline
+ * Looks for the account's own posts with this text on its recent timeline
  * (GET /2/users/{id}/tweets), for the read-back after a lost answer. Each post read is an
- * owned read. Returns null when nothing matches, which with a lost answer means the
- * outcome is still unknown only if the timeline window may have missed it.
+ * owned read. No match means "not there" only when the look was complete and the timeline
+ * has had time to catch up with the send.
  */
-export async function findOwnXPostByText(
-  ctx: XContext,
-  input: XFindInput,
-  prices: XPriceTable,
-): Promise<XResult<{ match: XPostReadback | null; scanned: number; charge: XChargeQuote }>> {
-  const want = normalizeXText(input.text)
+export async function findOwnXPosts(ctx: XContext, input: XFindInput, prices: XPriceTable): Promise<XResult<XFound>> {
   return xCall(ctx, {
     method: 'GET',
     visible: false,
     path: `/2/users/${encodeURIComponent(input.userId)}/tweets`,
     query: {
-      max_results: Math.min(100, Math.max(5, input.maxResults ?? 20)),
+      max_results: X_FIND_POSTS,
       start_time: input.since,
+      end_time: input.until,
       [fieldsParam(ctx, 'post')]: postFieldList(ctx),
       expansions: 'author_id',
       [fieldsParam(ctx, 'user')]: 'username,name',
@@ -191,8 +202,15 @@ export async function findOwnXPostByText(
     parse: (body) => {
       const rows: any[] = Array.isArray(body?.data) ? body.data : []
       const posts = rows.map((r) => parsePost(r, body?.includes, ctx))
-      const match = posts.find((p) => normalizeXText(p.text) === want) ?? null
-      return { match, scanned: posts.length, charge: quoteXRead(posts.length, prices, true) }
+        .sort((a, b) => a.id.length - b.id.length || (a.id < b.id ? -1 : 1))
+      const beside = posts.filter((p) => p.inReplyToPostId === input.inReplyToId)
+      const matches = beside.filter((p) => sameXText(input.text, p.text, input.inReplyToId !== null))
+      return {
+        matches,
+        edited: beside.filter((p) => p.firstVersionId !== p.id && !matches.includes(p)),
+        complete: !body?.meta?.next_token,
+        charge: quoteXRead(posts.length, prices, true),
+      }
     },
   })
 }

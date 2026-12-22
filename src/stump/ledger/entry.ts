@@ -5,6 +5,7 @@
 // a correction. The entry itself is always the current state, so the versions answered end
 // with it: when the last stored row does not hold the entry's current state, the current
 // state is the last version.
+import type { ImageSummary } from '../drafting/media.ts'
 import { shortContent } from '../handoffs/link-content.ts'
 import { itemContent } from '../links/content.ts'
 
@@ -122,6 +123,10 @@ function handoffProof(row: LedgerRow, versions: LedgerVersion[]): HandoffProof |
 /** A ledger entry (V1 "Records": Ledger entry), with the venue's name and the removal and hold facts. */
 export interface LedgerEntry {
   id: string
+  /** The item it was posted from or prepared as; null for work that never was one. */
+  item_id: string | null
+  /** The images that went out with the item's recorded revision; null when Stump cannot say, as for a post made by hand. */
+  media: ImageSummary[] | null
   url: string | null
   network: string | null
   network_id: string | null
@@ -184,7 +189,7 @@ function utmContent(row: LedgerRow): string | null {
 
 export function toEntry(row: LedgerRow, versions: LedgerVersion[]): LedgerEntry {
   return {
-    id: row.id as string, url: row.url as string | null, network: row.network as string | null, network_id: row.network_id as string | null, venue_id: row.venue_id as string | null,
+    id: row.id as string, item_id: (row.item_id as string | null | undefined) ?? null, media: json(row.media) as LedgerEntry['media'], url: row.url as string | null, network: row.network as string | null, network_id: row.network_id as string | null, venue_id: row.venue_id as string | null,
     results: importedResults(row.results),
     venue_name: (row.venue_name as string | null | undefined) ?? null, account_id: row.account_id as string | null, person_id: row.person_id as string | null,
     agent: json(row.agent) as LedgerEntry['agent'], by: row.by_label as string, text: row.text as string | null, handoff_proof: handoffProof(row, versions), disclosure_line: row.disclosure_line as string | null,

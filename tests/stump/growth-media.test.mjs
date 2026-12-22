@@ -93,7 +93,7 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
   const attached = await act('items.media', attach)
   assert.deepEqual(await act('items.media', attach), attached)
   assert.equal(attached.media.sha256, createHash('sha256').update(bytes).digest('hex'))
-  assert.equal(attached.item.media.length, 1)
+  assert.deepEqual(attached.item.media.map(image => image.sha256), [attached.media.sha256])
   const target = { action: 'publish', account_id, item_id }
   const stale = await ask({ ...target, idempotency_key: 'old' })
   const alt = 'A solid blue square'

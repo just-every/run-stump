@@ -11,6 +11,7 @@ import type { AnswerReview } from './answer.ts'
 import type { ImageSummary } from './media.ts'
 import { ruleWarnings } from '../venues/review.ts'
 import { tagOwnLinks } from '../links/index.ts'
+import { shortDestinations } from '../links/short.ts'
 import { campaignLinkTags } from '../links/tag.ts'
 import { claimRecord, itemText, libClaim, parse, productProfile, productRecord, today, type ClaimRecord, type Flag, type ProductRecord, type Row } from './records.ts'
 
@@ -186,7 +187,11 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   // Disclosure (D-2, STUMP-TRUTH-002): a connected person, anywhere but the company's own accounts.
   const lines = [venueDisclosureLine(venue), ...(person?.disclosure_lines ?? [])].filter((line): line is string => !!line)
   const cut = network ? SEE_MORE_CUT[network] : undefined
-  const disclosure = checkDisclosure({ text, mentions: claimCheck.mentions, connection: person?.connection ?? null, company_account: account?.owner_kind === 'company',
+  // A short link to the product is still a link to the product.
+  const linked = extractMentions((await shortDestinations(db, text)).join('\n'), { products: brand.products.map(productProfile), company_names: brand.company_names })
+  const mentions = { ...claimCheck.mentions, products: [...claimCheck.mentions.products, ...linked.products], company: [...claimCheck.mentions.company, ...linked.company],
+    competitors: [...claimCheck.mentions.competitors, ...linked.competitors] }
+  const disclosure = checkDisclosure({ text, mentions, connection: person?.connection ?? null, company_account: account?.owner_kind === 'company',
     lines, terms: brandTerms(brand), ...(cut ? { cut } : {}) })
   if (disclosure.status === 'missing') flags.push({ code: 'disclosure_missing', blocking: true, rule: 'D-2', because: disclosure.because, connection: person?.connection ?? null, ...(venueDisclosureLine(venue) ? { venue_line: venueDisclosureLine(venue) } : {}) })
   if (disclosure.status === 'below_cut') flags.push({ code: 'disclosure_below_cut', blocking: true, rule: 'D-2', cut, network })

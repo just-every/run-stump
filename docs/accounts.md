@@ -9,6 +9,8 @@ Connect at least one before you write a post: [Compose](/docs/compose) opens a v
 
 Disconnecting an account takes every post queued on it off the schedule and lists them for whoever can reschedule them.
 
+Some networks end an account's access on a date that only its owner can move, such as LinkedIn for most apps. The account shows that date and reads as expired once it passes. A post scheduled for later than that is accepted with a warning. It goes out at its time if the owner has reconnected by then, and is held if not.
+
 ## Your own network apps
 
 Stump runs with your company's own developer apps and keys, so nothing depends on anyone else's accounts.

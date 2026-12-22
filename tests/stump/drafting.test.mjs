@@ -185,6 +185,16 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
   assert.equal(disclosed.revision, 2)
   assert.equal(ok(await app.action('sam', 'stump.drafts.revise', { action: 'mark_ready', item_id: reply.id })).state, 'ready')
 
+  // A short link that leads to the product still names it.
+  ok(await app.action('owner', 'stump.brand.manage', { action: 'product_update', product_id: product.id, urls: ['https://brightwell.example/'] }))
+  ok(await app.action('owner', 'stump.links.manage', { action: 'set_rules', own_domains: ['brightwell.example'], mediums: { published: 'social', handoff: 'community' } }))
+  const short = ok(await app.action('owner', 'stump.links.manage', { action: 'shorten', destination: 'https://brightwell.example/desk?utm_source=x&utm_medium=social&utm_content=desk' }))
+  for (const link of ['https://brightwell.example/desk', short.short_url]) {
+    const linked = ok(await app.action('sam', 'stump.drafts.write', { action: 'create', format: 'reply', person_id: sam.id, network: 'x', reply_to: { url: 'https://x.com/someone/status/3' }, text: `Have a look here: ${link}` }))
+    assert.ok(linked.flags.some(flag => flag.code === 'disclosure_missing'), link)
+    ok(await app.action('sam', 'stump.drafts.revise', { action: 'discard', item_id: linked.id }))
+  }
+
   // Nearly repeating what is queued holds the item, naming the match, until it is rewritten.
   const repeat = ok(await app.action('sam', 'stump.drafts.write', { action: 'create', format: 'reply', person_id: sam.id, network: 'x', reply_to: { url: 'https://x.com/other/status/2' }, text: 'We shipped recurring bookings in Brightwell for exactly this.' }))
   assert.equal(repeat.state, 'held'); assert.equal(repeat.hold.matches[0].id, reply.id)
@@ -273,6 +283,13 @@ test('a draft is discarded by a person or their agent and leaves the list of dra
   const gone = ok(await app.action('owner', 'stump.drafts.revise', { action: 'discard', item_id: mine.id, expected_revision: 1 }))
   assert.equal(gone.state, 'cancelled')
   assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'discard', item_id: theirs.id })).result.structuredContent.state, 'cancelled')
+  // On the schedule it is refused with the step that works, and that step does.
+  const queued = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'mastodon', text: 'A queued post nobody wants.' }))
+  await app.db.prepare("UPDATE stump_items SET state='scheduled',scheduled_at=? WHERE id=?").bind(Date.now() + 86_400_000, queued.id).run()
+  const refused = await app.mcp(agent.token, 'stump.drafts.revise', { action: 'discard', item_id: queued.id })
+  assert.equal(refused.error.code, 'invalid_state'); assert.match(refused.error.next, /action save.*Then discard/)
+  assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'save', item_id: queued.id, text: queued.text })).result.structuredContent.state, 'draft')
+  assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'discard', item_id: queued.id })).result.structuredContent.state, 'cancelled')
   const open = ok(await app.action('owner', 'stump.drafts.revise', { action: 'list', state: 'draft' })).items.map(item => item.id)
   assert.ok(!open.includes(mine.id) && !open.includes(theirs.id))
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: mine.id, text: 'Back again.' })).status >= 400, true)

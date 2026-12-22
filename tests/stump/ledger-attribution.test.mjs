@@ -47,6 +47,7 @@ test('reopening a published post counts its tagged redirects by revision and rea
   await act('drafts.revise', 'save', { item_id, text: 'Export your calendar with event notes. ' + short_url })
   assert.equal((await act('items.schedule', 'publish', { item_id, account_id })).outcome, 'posted')
   const { items: [entry] } = await act('ledger.search', 'search', { account_id })
+  assert.equal(entry.item_id, item_id)
   const reopen = async () => (await act('ledger.search', 'get', { entry_id: entry.id })).traffic
   const click = async agent => assert.equal((await app.request('visitor', '/s/' + code, { headers: { 'user-agent': agent } })).status, 302)
   await click('Mozilla/5.0')

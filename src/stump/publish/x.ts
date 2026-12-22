@@ -1,9 +1,9 @@
 import { xFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { deleteXPost, findOwnXPostByText, getXPost, publishXThread, quoteXPost, quoteXThread, uploadXMedia, validateXPost, type XContext, type XError, type XPostInput } from '../lib/x/index.ts'
+import { deleteXPost, findOwnXPosts, getXPost, publishXThread, quoteXPost, quoteXRead, quoteXThread, sameXText, uploadXMedia, validateXPost, X_FIND_POSTS, type XContext, type XError, type XPostInput, type XPriceTable } from '../lib/x/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { postedParts, recordCall, savePart, textsOf } from './parts.ts'
-import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
+import { claimPart, HELD_ELSEWHERE, postedParts, recordCall, savePart, textsOf } from './parts.ts'
+import type { DueItem, NetworkError, PublishContext, PublishOutcome, Publisher } from './types.ts'
 
 // X: posts, threads as reply chains, replies, polls and media with alt text
 // through the company's own X app, each call charged from the company's price
@@ -23,30 +23,70 @@ function inputs(item: DueItem, limit: number, mediaIds: string[] = []): XPostInp
 
 const error = (e: XError) => ({ code: e.code ?? e.kind, message: e.message })
 
-/**
- * One part of this item that landed although its answer was lost, read from the account's own timeline (D-5). It is
- * saved with the charge X made for it, which the lost answer left unrecorded.
- */
-async function landed(client: XContext, userId: string, item: Pick<DueItem, 'id'>, part: number, sent: string, since: number, ctx: PublishContext) {
-  const found = await findOwnXPostByText(client, { userId, text: sent, since: new Date(since - 60_000).toISOString() }, ctx.prices)
-  if (!found.ok) return found
-  await recordCall(ctx, { network: 'x', item_id: item.id, act: found.value.charge.act, units: found.value.charge.units, usd_micro: found.value.charge.usd_micro })
-  if (!found.value.match) return { ok: true as const, post: null }
-  const { id, url, text } = found.value.match
-  const holder = await ctx.db.prepare('SELECT item_id FROM stump_item_parts WHERE network_id=? ORDER BY item_id=? LIMIT 1').bind(id, item.id).first<string>('item_id')
-  // A post another item already holds is not this one: X refused this one as its duplicate.
-  if (holder && holder !== item.id) return { ok: true as const, post: null }
-  if (!holder) {
-    const charge = quoteXPost(sent, ctx.prices)
-    await recordCall(ctx, { network: 'x', item_id: item.id, act: charge.act, units: charge.units, usd_micro: charge.usd_micro })
-    await savePart(ctx, item, { part, network_id: id, url, ref: null, text })
-  }
-  return { ok: true as const, post: { id, url } }
+/** How long after a lost answer an empty timeline still proves nothing: X may not list the post yet. */
+const SETTLES_MS = 5 * 60_000
+/** How many edited posts one look opens to compare the text they went out with. */
+const EDITED_READS = 5
+
+/** What looking for a post whose answer was lost may cost at most: two looks at the timeline and the edited posts it opens. */
+export const lookUpCeiling = (prices: XPriceTable) => quoteXRead(2 * X_FIND_POSTS + EDITED_READS, prices, true).usd_micro
+
+interface Sends { first: number; lost: number | null; unsettled: boolean }
+
+/** When this item was first sent, and when X last left a send of it unanswered. */
+async function sendsOf(item: Pick<DueItem, 'id' | 'scheduled_at'>, ctx: PublishContext): Promise<Sends> {
+  const row = await ctx.db.prepare(`SELECT MIN(CASE WHEN to_state='posting' THEN at END) AS first,
+    MAX(CASE WHEN to_state IN ('uncertain','partly_posted') AND reason IN ('unknown_outcome','no_id','publisher_error') THEN at END) AS lost,
+    COALESCE(MAX(to_state='uncertain'),0) AS unsettled FROM stump_item_history WHERE item_id=?`)
+    .bind(item.id).first<{ first: number | null; lost: number | null; unsettled: number }>()
+  return { first: row?.first ?? item.scheduled_at, lost: row?.lost ?? null, unsettled: row?.unsettled === 1 }
 }
 
-/** When this item was first sent, if X ever left one of its sends unanswered. */
-const unansweredSince = (item: Pick<DueItem, 'id'>, ctx: PublishContext) => ctx.db.prepare(`SELECT MIN(at) AS at FROM stump_item_history WHERE item_id=?1 AND to_state='posting'
-  AND EXISTS(SELECT 1 FROM stump_item_history WHERE item_id=?1 AND to_state='uncertain')`).bind(item.id).first<number>('at')
+type Post = { id: string; url: string }
+/** post: it is up, and saved as this item's. unknown: X could not say. elsewhere: only posts another item holds show this text. */
+type Look = { post: Post } | { post: null; elsewhere: boolean; unknown: NetworkError | null }
+
+/**
+ * Looks for one part of this item among the account's own posts, when X never answered its send (D-5): the oldest
+ * post with its text, under the post it answers, that no other item holds. A look that could not see everything says so.
+ */
+async function lookFor(client: XContext, userId: string, item: DueItem, part: { index: number; text: string; under: string | null }, sends: Sends, ctx: PublishContext): Promise<Look> {
+  const unknown = (code: string, message: string): Look => ({ post: null, elsewhere: false, unknown: { code, message } })
+  const charged = (charge: { act: string; units: number; usd_micro: number }) => recordCall(ctx, { network: 'x', item_id: item.id, act: charge.act, units: charge.units, usd_micro: charge.usd_micro })
+  const since = sends.first - 60_000
+  let elsewhere = false
+  // The second look, only when the account has posted more than one look returns, reads the time its sends went out in.
+  for (const until of [undefined, sends.lost === null ? null : sends.lost + 60_000]) {
+    if (until === null) break
+    const found = await findOwnXPosts(client, { userId, text: part.text, inReplyToId: part.under, since: new Date(since).toISOString(),
+      ...(until === undefined ? {} : { until: new Date(until).toISOString() }) }, ctx.prices)
+    if (!found.ok) return unknown('x_not_read', `X could not be read, so nothing was sent again: ${found.error.message}`)
+    await charged(found.value.charge)
+    for (const match of found.value.matches) {
+      if (await claimPart(ctx, item, { part: part.index, network_id: match.id, url: match.url, ref: null, text: match.text }, { network: 'x', ...quoteXPost(part.text, ctx.prices) })) return { post: { id: match.id, url: match.url } }
+      elsewhere = true
+    }
+    // An edited post shows its new text; the one it went out with is its first version's.
+    const held = new Set((await ctx.db.prepare(`SELECT j.value AS id FROM json_each(?1) j WHERE ${HELD_ELSEWHERE('j.value', '?2', '?3', '?4')}`)
+      .bind(JSON.stringify(found.value.edited.map(post => post.id)), ctx.account.id, item.id, part.index).all<{ id: string }>()).results.map(row => row.id))
+    const edited = found.value.edited.filter(post => !held.has(post.id))
+    for (const post of edited.slice(0, EDITED_READS)) {
+      const first = await getXPost(client, post.firstVersionId, ctx.prices, { owned: true })
+      if (!first.ok) return unknown('x_not_read', `X could not show how ${post.url} read before it was edited, so nothing was sent again: ${first.error.message}`)
+      await charged(first.value.charge)
+      if (sameXText(part.text, first.value.text, part.under !== null)
+        && await claimPart(ctx, item, { part: part.index, network_id: post.id, url: post.url, ref: null, text: post.text }, { network: 'x', ...quoteXPost(part.text, ctx.prices) })) return { post: { id: post.id, url: post.url } }
+    }
+    if (edited.length > EDITED_READS) return unknown('x_not_shown', 'The account has edited many posts since this one was sent, so X cannot show whether it is up. Look at the account on X, then settle it with its address, or as not posted and draft it again.')
+    if (found.value.complete) {
+      const again = sends.lost === null ? 0 : sends.lost + SETTLES_MS
+      return ctx.now() < again
+        ? unknown('x_not_shown', `X does not show it yet, and may still list it. Nothing was sent again. Ask again after ${new Date(again).toISOString()}, or give its address if you can see it on X.`)
+        : { post: null, elsewhere, unknown: null }
+    }
+  }
+  return unknown('x_not_shown', `The account has posted more than ${X_FIND_POSTS} times since this one was sent, so X cannot show whether it is up. Look at the account on X, then settle it with its address, or as not posted and draft it again.`)
+}
 
 export const xPublisher: Publisher = {
   async check(item, ctx) {
@@ -73,25 +113,18 @@ export const xPublisher: Publisher = {
       mediaIds.push(uploaded.value.mediaId)
     }
     const parts = inputs(item, ctx.account.post_limit ?? 280, mediaIds)
-    const replyTo = item.reply_to ? replyId(item.reply_to.url) ?? undefined : undefined
-    let posted = (await postedParts(ctx, item)).map(part => ({ id: part.network_id, url: part.url }))
-    // An earlier send X never answered may be up: X's timeline says so before anything is sent again.
-    const first = posted.length ? null : await unansweredSince(item, ctx)
-    if (first !== null) {
-      const earlier = await landed(x, userId, item, 0, parts[0]!.text, first, ctx)
-      if (!earlier.ok) return { state: 'uncertain', error: error(earlier.error) }
-      if (earlier.post) posted = [earlier.post]
-    }
-    /** The account's own post holding part index's text. */
-    const lookUp = async (index: number) => {
-      const found = await landed(x, userId, item, index, parts[index]!.text, first ?? item.scheduled_at, ctx)
-      return found.ok ? found.post : null
-    }
-    // Resuming: the part that stopped may have landed after all, so X is read before it is sent again.
-    while (posted.length && posted.length < parts.length) {
-      const found = await lookUp(posted.length)
-      if (!found) break
-      posted = [...posted, found]
+    const replyTo = item.reply_to ? replyId(item.reply_to.url) : null
+    let posted: Post[] = (await postedParts(ctx, item)).map(part => ({ id: part.network_id, url: part.url }))
+    const sends = await sendsOf(item, ctx)
+    const look = () => lookFor(x, userId, item, { index: posted.length, text: parts[posted.length]!.text, under: posted.at(-1)?.id ?? replyTo }, sends, ctx)
+    const stop = (error: NetworkError): PublishOutcome => posted[0]
+      ? { state: 'partly_posted', url: posted[0].url, network_id: posted[0].id, posted_parts: posted.length, error } : { state: 'uncertain', error }
+    // An earlier send X never answered may be up, and so may the part a thread stopped at: X's timeline says so before anything is sent again.
+    while ((posted.length || sends.unsettled) && posted.length < parts.length) {
+      const seen = await look()
+      if (seen.post) { posted = [...posted, seen.post]; continue }
+      if (seen.unknown) return stop(seen.unknown)
+      break
     }
     while (posted.length < parts.length) {
       const result = await publishXThread(x, {
@@ -103,14 +136,14 @@ export const xPublisher: Publisher = {
       }, ctx.prices)
       posted = result.posts.map(part => ({ id: part.id, url: part.url }))
       if (result.status === 'complete') break
-      const e = result.error!, index = result.failedIndex ?? posted.length
+      const e = result.error!
       if (e.kind === 'unknown_outcome' || e.kind === 'duplicate_content') {
         // A lost answer, or X calling it a duplicate, may hide this very post: read the timeline first (D-5).
-        const found = await lookUp(index)
-        if (found) { posted = [...posted, found]; continue }
-        // A lost first post is uncertain; a lost later part leaves the earlier ones up, partly posted,
-        // and resuming reads X again before it sends that part (STUMP-PUBLISH-004.4).
-        if (e.kind === 'unknown_outcome' && !posted.length) return { state: 'uncertain', error: error(e) }
+        const seen = await look()
+        if (seen.post) { posted = [...posted, seen.post]; continue }
+        // A lost first post is uncertain, and so is one X calls a duplicate after losing its answer; a lost later part leaves
+        // the earlier ones up, partly posted, and resuming reads X again before it sends that part (STUMP-PUBLISH-004.4).
+        if (e.kind === 'unknown_outcome' || (sends.unsettled && !seen.elsewhere)) return stop(error(e))
       }
       return fault(ctx, e, posted.length, posted[0] ? { url: posted[0].url, network_id: posted[0].id } : null)
     }
@@ -128,23 +161,29 @@ export const xPublisher: Publisher = {
   },
 
   async find(item, ctx) {
+    const [saved] = await postedParts(ctx, item)
+    if (saved) return { ok: true, url: saved.url }
     const opened = await xFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return { ok: false, message: opened.message }
-    const since = await unansweredSince(item, ctx)
-    const found = await landed(opened.client, opened.credentials.network === 'x' ? opened.credentials.user_id : '', item, 0, item.text, since ?? ctx.now(), ctx)
-    if (!found.ok) return { ok: false, message: `X could not be read: ${found.error.message}.` }
-    return found.post ? { ok: true, url: found.post.url } : { ok: false, message: 'The account’s recent posts on X do not show it. If you can see it there, give its address as url.' }
+    const seen = await lookFor(opened.client, opened.credentials.network === 'x' ? opened.credentials.user_id : '', item,
+      { index: 0, text: textsOf(item)[0]!, under: item.reply_to ? replyId(item.reply_to.url) : null }, await sendsOf(item, ctx), ctx)
+    if (seen.post) return { ok: true, url: seen.post.url }
+    return { ok: false, message: seen.unknown?.message ?? 'The account’s recent posts on X do not show it. If you can see it there, give its address as url.' }
   },
 
-  async readBack(url, ctx) {
+  async readBack(url, ctx, item) {
     const id = replyId(url)
     if (!id) return { ok: false, message: `${url} is not an X post address.` }
     const opened = await xFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return { ok: false, message: opened.message }
     const back = await getXPost(opened.client, id, ctx.prices, { owned: true })
     if (!back.ok) return { ok: false, message: back.error.message }
-    await recordCall(ctx, { network: 'x', item_id: null, act: back.value.charge.act, units: back.value.charge.units, usd_micro: back.value.charge.usd_micro })
+    await recordCall(ctx, { network: 'x', item_id: item?.id ?? null, act: back.value.charge.act, units: back.value.charge.units, usd_micro: back.value.charge.usd_micro })
     if (opened.credentials.network === 'x' && back.value.authorId && back.value.authorId !== opened.credentials.user_id) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
+    // Settled by its address, it is this item's post, with the charge X made for it when its answer was lost.
+    if (item && !await claimPart(ctx, item, { part: 0, network_id: back.value.id, url: back.value.url, ref: null, text: back.value.text }, { network: 'x', ...quoteXPost(textsOf(item)[0]!, ctx.prices) })) {
+      return { ok: false, message: `${url} is already recorded for another item.` }
+    }
     return { ok: true, url: back.value.url, network_id: back.value.id, text: back.value.text, followers: back.value.authorFollowers }
   },
 
@@ -167,7 +206,6 @@ async function fault(ctx: PublishContext, e: XError, postedCount: number, first:
   // Exhausted credits wait for a person to add them; a rate limit waits for its window, never a blind retry.
   if (e.kind === 'credits_exhausted') return { state: 'held', kind: 'credits', next_attempt_at: null, error: { code: 'credits_exhausted', message: e.message } }
   if (e.kind === 'rate_limited') return { state: 'held', kind: 'rate_limit', next_attempt_at: e.resetAt ? Date.parse(e.resetAt) : null, error: error(e) }
-  if (e.kind === 'duplicate_content') return { state: 'failed', error: { code: 'duplicate_content', message: e.message } }
   if (postedCount > 0 && first) return { state: 'partly_posted', ...first, posted_parts: postedCount, error: error(e) }
   return { state: 'failed', error: error(e) }
 }

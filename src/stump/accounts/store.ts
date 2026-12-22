@@ -26,7 +26,7 @@ export type Credentials =
   | { network: 'x'; tokens: XTokenSet; user_id: string; username: string }
   | { network: 'linkedin'; tokens: LinkedInTokenSet; urn: string }
 
-const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
+export const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 
 /** The account as every door answers it: never a token, a password or a key. */
 export function accountView(row: AccountRow) {
@@ -65,6 +65,40 @@ export async function saveCredentials(db: D1Database, env: StumpEnv, accountId: 
   return kept ? sealed : null
 }
 
+/** Where a person puts this account back. */
+export const reconnectUrl = (env: Pick<StumpEnv, 'AUTH_ORIGIN'>, accountId: string) => `${env.AUTH_ORIGIN}/app/settings/accounts?reconnect=${encodeURIComponent(accountId)}`
+
+/**
+ * When an account's access ends, or ended, unless its owner reconnects it: LinkedIn gives most apps no way to renew it.
+ * Null when Stump renews the access itself or the network gave no end.
+ */
+export async function accessEndsAt(env: StumpEnv, row: AccountRow): Promise<number | null> {
+  if (row.state === 'disconnected' || row.token_expires_at === null || !['linkedin', 'x'].includes(row.network)) return null
+  const held = await openCredentials(env, row)
+  if (held?.network === 'linkedin' && held.tokens.refreshToken) return held.tokens.refreshTokenExpiresAt ? Date.parse(held.tokens.refreshTokenExpiresAt) : null
+  if (held?.network === 'x' && held.tokens.refreshToken) return null
+  return held ? row.token_expires_at : null
+}
+
+/** Marks an account as waiting for its owner to reconnect. A disconnected account stays disconnected. */
+const markExpired = (env: StumpEnv, row: AccountRow, stateReason: string, now: number, only = { sql: "state<>'disconnected'", values: [] as unknown[] }) =>
+  env.DB.prepare(`UPDATE stump_accounts SET state='expired',state_reason=?,reconnect_url=?,updated_at=?,revision=revision+1 WHERE id=? AND ${only.sql}`)
+    .bind(stateReason, reconnectUrl(env, row.id), now, row.id, ...only.values)
+
+const EXPIRED = 'Its access expired at the network.'
+
+/**
+ * Accounts whose access has ended by its own date read expired from that minute, not from the first post that fails.
+ * Their scheduled posts keep their times: a reconnect before then lets them go out, and otherwise each holds with the reconnect step.
+ */
+export async function expireLapsedAccounts(env: StumpEnv, now: number): Promise<void> {
+  const rows = (await env.DB.prepare("SELECT * FROM stump_accounts WHERE state='connected' AND network IN ('linkedin','x') AND token_expires_at<=?").bind(now).all<AccountRow>()).results
+  for (const row of rows) {
+    const ends = await accessEndsAt(env, row)
+    if (ends !== null && ends <= now) await markExpired(env, row, EXPIRED, now, { sql: "state='connected' AND credentials IS ?", values: [row.credentials] }).run()
+  }
+}
+
 /** How the network refused an account's credentials: revoked by the person or the network, or expired. */
 export type RefusedBecause = 'revoked' | 'expired'
 
@@ -86,14 +120,13 @@ export async function saveFollowers(db: D1Database, accountId: string, followers
  * reason (STUMP-CONNECT-001.4, STUMP-PUBLISH-005.4). Answers that reason.
  */
 export async function needsReconnect(db: D1Database, env: StumpEnv, row: AccountRow, because: RefusedBecause, now: number): Promise<string> {
-  const reconnect = `${env.AUTH_ORIGIN}/app/settings/accounts?reconnect=${encodeURIComponent(row.id)}`
   const owner = row.owner_person_id ?? row.connected_by
   const reason = reconnectStep(row, because)
-  const stateReason = because === 'expired' ? 'Its access expired at the network.' : 'Its access was revoked at the network.'
+  const stateReason = because === 'expired' ? EXPIRED : 'Its access was revoked at the network.'
   const held = (await db.prepare("SELECT id FROM stump_items WHERE account_id=? AND state='scheduled'").bind(row.id).all<{ id: string }>()).results.map(item => item.id)
   await db.batch([
     // A disconnected account stays disconnected: a refusal that arrives after its owner disconnected it changes nothing.
-    db.prepare("UPDATE stump_accounts SET state='expired',state_reason=?,reconnect_url=?,updated_at=?,revision=revision+1 WHERE id=? AND state<>'disconnected'").bind(stateReason, reconnect, now, row.id),
+    markExpired(env, row, stateReason, now),
     ...held.flatMap(id => [
       db.prepare("UPDATE stump_items SET state='held',hold=?,updated_at=? WHERE id=? AND state='scheduled'").bind(JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, kind: 'reconnect' }), now, id),
       db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) SELECT ?,?,'scheduled','held','account needs reconnecting',? WHERE changes()=1").bind(crypto.randomUUID(), id, now),

@@ -80,6 +80,16 @@ async function remainder(ctx: ActionContext, row: Row, args: Args) {
   return { account, posted, last, unsent: parts.slice(posted.length) }
 }
 
+/** Why an item in this state cannot be discarded as it stands, and the call that comes first. */
+function discardStep(state: string): { reason?: string; next?: string } {
+  if (state === 'scheduled' || state === 'paused') return { reason: 'It is on the schedule.',
+    next: 'Save it with stump.drafts.revise (action save, with its current text), which takes it off the schedule and back to draft. Then discard it.' }
+  if (state === 'failed') return { reason: 'It did not go out.', next: 'Save it with stump.drafts.revise (action save, with its current text), which returns it to draft. Then discard it.' }
+  if (state === 'uncertain') return { reason: 'It may be out already.', next: 'Settle it first with stump.items.schedule, action resolve.' }
+  if (state === 'posted') return { reason: 'It is out.', next: 'It stays on the ledger. To take the post down, use stump.ledger.correct, action mark_removed.' }
+  return {}
+}
+
 async function itemRevision(args: Args, ctx: ActionContext) { return Number((await readItem(ctx, args.item_id)).revision) }
 async function master(ctx: ActionContext, masterId: unknown) {
   const row = await ctx.db.prepare('SELECT * FROM stump_masters WHERE id=?').bind(String(masterId)).first<Row>()
@@ -350,7 +360,7 @@ export const draftTools: StumpTool[] = [{
         if (row.state === 'cancelled') return itemView(ctx.db, String(row.id))
         const guard = row.state === 'partly_posted' ? await queueGuard(ctx) : null
         const rest = await remainder(ctx, row, args)
-        if (!rest && (args.after_post !== undefined || !['draft', 'ready', 'held'].includes(String(row.state)))) refuse('invalid_state', { item_id: row.id, state: row.state })
+        if (!rest && (args.after_post !== undefined || !['draft', 'ready', 'held'].includes(String(row.state)))) refuse('invalid_state', { item_id: row.id, state: row.state, ...discardStep(String(row.state)) })
         if (await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE item_id=? AND state IN ('open','join_first','held')").bind(row.id).first()) {
           refuse('invalid_state', { item_id: row.id, state: row.state, reason: 'A hand-off holds this draft; skip the hand-off instead.' })
         }
@@ -484,7 +494,7 @@ export const draftTools: StumpTool[] = [{
           const item = itemRecord(row), text = itemText(row)
           const [sent, media] = await Promise.all([
             previewText(ctx.db, { id: item.id, utm_content: item.utm_content, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text }),
-            ctx.db.prepare('SELECT id,name,type,size,alt FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(item.id).all<ImageSummary>(),
+            ctx.db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(item.id).all<ImageSummary>(),
           ])
           return { item_id: item.id, person_id: item.person_id, network: item.network, account_id: item.account_id, venue_id: item.venue_id, product_id: item.product_id, handle: row.handle ?? null, account_name: row.account_name ?? null, text,
             utm_content: item.utm_content, ...sent, media: media.results,

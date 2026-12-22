@@ -5,13 +5,15 @@
  *  - https://docs.x.com/x-api/posts/get-post-by-id (fields, expansions, includes.media with
  *    alt_text, includes.polls, referenced posts as `referenced_posts`; older docs say
  *    `referenced_tweets`, so both are read)
- *  - https://docs.x.com/x-api/posts/creation-of-a-post (`edit_history_post_ids`)
+ *  - https://docs.x.com/x-api/posts/creation-of-a-post (`edit_history_post_ids`; older docs say
+ *    `edit_history_tweet_ids`; an edit makes a new post id, and each older id keeps its own text)
  *
  * X returns `&amp;`, `&lt;` and `&gt;` HTML-escaped inside post text. Stump keeps plain
  * text and escapes only when it draws, so the three entities are undone here and
  * t.co links are replaced by the address they stand for.
  */
 import type { XContext } from './types'
+import { extractUrls } from './urls'
 
 export interface XMediaReadback {
   mediaKey: string
@@ -30,6 +32,8 @@ export interface XPollReadback {
 
 export interface XPostReadback {
   id: string
+  /** The id this post had when it went out; another one than `id` once it was edited. */
+  firstVersionId: string
   url: string
   /** Plain text: unescaped, long posts in full, t.co links expanded. */
   text: string
@@ -51,9 +55,40 @@ export function unescapeXText(text: string): string {
   return text.replace(/&(amp|lt|gt);/g, (_, n: string) => (n === 'amp' ? '&' : n === 'lt' ? '<' : '>'))
 }
 
-/** Comparison form of a post's text: NFC, LF line ends, trimmed. */
-export function normalizeXText(text: string): string {
-  return text.normalize('NFC').replace(/\r\n?/g, '\n').trim()
+/** An address as both sides of a comparison write it: no scheme, lower-case host, no final slash and no utm tags. */
+function plainAddress(address: string): string {
+  try {
+    const url = new URL(/^https?:\/\//i.test(address) ? address : `https://${address}`)
+    for (const key of [...url.searchParams.keys()]) if (key.startsWith('utm_')) url.searchParams.delete(key)
+    url.search = url.searchParams.toString()
+    return `${url.host}${url.pathname.replace(/\/+$/, '')}${url.search}${url.hash}`
+  } catch {
+    return address
+  }
+}
+
+/** A post's text for comparison, with the utm_content labels its links carry. */
+function comparable(text: string, reply: boolean): { text: string; labels: string[] } {
+  // X shows the names a reply answers at the start of its text, whether or not they were sent.
+  let plain = text.normalize('NFC').replace(/\s+/g, ' ').trim()
+  if (reply) plain = plain.replace(/^(?:@\w{1,15} )+/, '')
+  const labels: string[] = []
+  for (const { start, end, url } of extractUrls(plain).reverse()) {
+    const label = /[?&]utm_content=([^&#]+)/.exec(url)?.[1]
+    if (label) labels.push(label)
+    plain = plain.slice(0, start) + plainAddress(url) + plain.slice(end)
+  }
+  return { text: plain, labels }
+}
+
+/**
+ * Whether X shows this text for a post that was sent with that one. X writes links out in its own
+ * way, and the company's link tags may have changed since the send, so links compare by where they
+ * lead. Two links that each carry a different utm_content label are two different posts.
+ */
+export function sameXText(sent: string, shown: string, reply = false): boolean {
+  const a = comparable(sent, reply), b = comparable(shown, reply)
+  return a.text === b.text && (!a.labels.length || !b.labels.length || a.labels.some((label) => b.labels.includes(label)))
 }
 
 export function xPostUrl(id: string, username?: string | null): string {
@@ -104,8 +139,10 @@ export function parsePost(p: any, includes: any, ctx: XContext): XPostReadback {
     : null
   const referenced: { id: string; type: string }[] = (p.referenced_posts ?? p.referenced_tweets ?? []).map((r: any) => ({ id: String(r.id), type: String(r.type) }))
   const username = typeof author?.username === 'string' ? author.username : ctx.username ?? null
+  const versions = p.edit_history_post_ids ?? p.edit_history_tweet_ids
   return {
     id,
+    firstVersionId: Array.isArray(versions) && versions.length ? String(versions[0]) : id,
     url: xPostUrl(id, username),
     text: plainPostText(p),
     authorId: typeof p.author_id === 'string' ? p.author_id : null,

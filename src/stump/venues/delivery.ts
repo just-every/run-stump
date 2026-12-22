@@ -131,10 +131,16 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   const accountId = delivery.account_id
   const wanted = accountId ? await readAccount(ctx.db, accountId) : null
   if (accountId && !wanted) refuse('not_found', { account_id: accountId })
-  const accounts = wanted ? [wanted] : network ? (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='connected' ORDER BY id")
-    .bind(network).all<AccountRow>()).results : []
-  const stranger = isReply && delivery.target ? await strangerRule(ctx.db, network, accounts, delivery.target) : null
-  if (stranger) return manual('Post the reply by hand', stranger.reason, 'posting', stranger.source.source, stranger.source.read_at ?? null)
+  // An account whose access has run out still shows who engaged with it; someone else's own account says nothing about this one's reply.
+  let accounts = wanted ? [wanted] : network ? (await ctx.db.prepare(`SELECT * FROM stump_accounts WHERE network=?1 AND state<>'disconnected'
+    AND (owner_kind='company' OR (owner_person_id=?2 AND owner_person_id=?3)) ORDER BY id`)
+    .bind(network, ctx.person.id, delivery.person.id).all<AccountRow>()).results : []
+  if (isReply && delivery.target) {
+    const answers = await Promise.all(accounts.map(account => strangerRule(ctx.db, network, [account], delivery.target!)))
+    const stranger = answers.length ? answers.every(Boolean) && answers[0] : await strangerRule(ctx.db, network, [], delivery.target)
+    if (stranger) return manual('Post the reply by hand', stranger.reason, 'posting', stranger.source.source, stranger.source.read_at ?? null)
+    accounts = accounts.filter((_account, index) => !answers[index])
+  }
   const candidates = accounts.filter(candidate => candidate.state === 'connected' && candidate.credentials && (!delivery.item?.network || delivery.item.network === candidate.network) && matches(venue, delivery, candidate)
     && EDITORS.includes(ctx.person.role)
     && (candidate.owner_kind === 'company' || candidate.owner_person_id === ctx.person.id && candidate.owner_person_id === delivery.person.id))
@@ -142,6 +148,8 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   if (!account) {
     const broken = candidates[0] && agentRuleBroken(candidates[0])
     if (broken) refuse('route_unavailable', { venue_id: venue.id, account_id: candidates[0]!.id, reason: broken.message, source: broken.source })
+    const lapsed = accounts.find(candidate => candidate.state === 'expired' && matches(venue, delivery, candidate))
+    if (lapsed) refuse('account_not_connected', { account_id: lapsed.id, state: lapsed.state, reconnect_url: lapsed.reconnect_url, reason: 'Software may post this here, from that account.' })
     refuse('route_unavailable', { venue_id: venue.id, account_id: accountId, format: delivery.format,
       reason: 'Choose a connected account with access to publish this format to the exact destination.' })
   }

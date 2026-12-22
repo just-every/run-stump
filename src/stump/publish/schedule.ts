@@ -3,7 +3,8 @@ import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
-import { readAccount, type AccountRow } from '../accounts/store.ts'
+import { shownHandle } from '../accounts/handle.ts'
+import { accessEndsAt, readAccount, reconnectUrl, type AccountRow } from '../accounts/store.ts'
 import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
 import { checkDraft, loadBrand } from '../drafting/check.ts'
@@ -18,7 +19,7 @@ import { inspectBlueskyRecord, inspectBlueskyThread, canVerifyBluesky } from './
 import { itemView, readItem, type FullItemRow } from './items.ts'
 import { publishers } from './publishers.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from './rules.ts'
-import { partStatement, textsOf } from './parts.ts'
+import { partStatement, postedParts, textsOf } from './parts.ts'
 import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } from './tick.ts'
 import { deliveryEvidence } from './evidence.ts'
 import { claimToSend } from './dispatch.ts'
@@ -161,8 +162,9 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (!accountId) refuse('invalid_arguments', { field: 'account_id' })
   const account = await readAccount(ctx.db, accountId)
   if (!account) refuse('not_found', { account_id: accountId })
-  // A released import may wait for its account's owner to reconnect it: at its time it holds with the reconnect step, and a reschedule runs every check again.
-  const waiting = options.accountMayWait === true && account.state === 'expired'
+  // A released import, or a post for an account whose access ended by its own date, may wait for the owner to reconnect it: at its time it holds with the reconnect step.
+  const ends = account.state === 'expired' && !options.accountMayWait ? await accessEndsAt(ctx.env, account) : null
+  const waiting = account.state === 'expired' && (options.accountMayWait === true || ends !== null && ends <= ctx.now())
   if (account.state !== 'connected' && !waiting) refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   if (row.network && row.network !== account.network) refuse('network_mismatch', { item_network: row.network, account_network: account.network })
   mayPublishTo(ctx, account, row)
@@ -192,8 +194,8 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (at < ctx.now() - 60_000) refuse('in_the_past', { at: new Date(at).toISOString() })
   const venue = await availableVenue(ctx, row, account, at)
   const env = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now }
-  // The network's own check needs the account open; an account that waits for its owner is checked when it is scheduled again.
-  const problems = waiting ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
+  // A network's own check may need the account open; a released import that waits for its owner is checked when it is scheduled again.
+  const problems = waiting && ends === null ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
   if (problems.length) refuse(problems.some(problem => /too_long|over/.test(problem.code)) ? 'over_limit' : 'not_publishable', { network: account.network, account_id: account.id, problems })
   return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, signoff, checked, venue }
 }
@@ -295,7 +297,12 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })
   }
   ctx.emit('item.scheduled', `stump://items/${row.id}`, { account_id: account.id })
-  return itemView(ctx.db, (await readItem(ctx.db, row.id))!)
+  const ends = await accessEndsAt(ctx.env, account)
+  return {
+    ...await itemView(ctx.db, (await readItem(ctx.db, row.id))!),
+    ...(ends !== null && plan.at >= ends ? { warnings: [{ code: 'access_ends_first', access_ends_at: new Date(ends).toISOString(), reconnect_url: reconnectUrl(ctx.env, account.id),
+      message: `Stump's access to ${shownHandle(account)} on ${account.network} ${ends <= ctx.now() ? 'ended' : 'ends'} ${new Date(ends).toISOString()}, before this post goes out. Its owner reconnects it at reconnect_url first; otherwise the post is held at its time.` }] } : {}),
+  }
 }
 
 /** Sends a scheduled or partly posted item now and answers what the network said. */
@@ -402,13 +409,24 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
     if (!url && (!publisher?.find || !row.text || row.format === 'thread')) refuse('invalid_arguments', { field: 'url', reason: 'Give the post\'s address so Stump can read it back.' })
     if (!account || !publisher?.readBack) refuse('account_not_connected', { account_id: row.account_id })
     const reader = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now }
+    const due = await sendable(ctx.db, row, account)
     if (!url) {
-      const found = await publisher.find!({ id: row.id, text: textsOf(await sendable(ctx.db, row, account))[0]! }, reader)
+      const found = await publisher.find!(due, reader)
       if (!found.ok) refuse('outcome_unconfirmed', { item_id: row.id, reason: found.message })
       url = found.url
     }
-    const back = await publisher.readBack(url, reader)
+    const back = await publisher.readBack(url, reader, due)
     if (!back.ok) refuse('not_found_at_network', { url, network: account.network, message: back.message })
+    // Confirming the first post of an X thread says nothing about the parts after it: those not on record wait for a resume.
+    const posts = textsOf(due).length, up = account.network === 'x' && posts > 1 ? (await postedParts(reader, row)).length : posts
+    if (up < posts) {
+      const error = { code: 'thread_incomplete', message: `${up} of ${posts} posts are confirmed on X. Resume looks for the rest there and sends only what is missing.` }
+      await ctx.db.batch([
+        ...moveItem(mover(ctx), row, 'partly_posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, hold: null, error: JSON.stringify(error) }),
+        ...await recordOutcome(ctx.db, row, { state: 'failed', url: back.url, network_id: back.network_id, error }, now),
+      ])
+      return itemView(ctx.db, (await readItem(ctx.db, row.id))!)
+    }
     await ctx.db.batch([
       ...moveItem(mover(ctx), row, 'posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null }),
       ...await recordOutcome(ctx.db, row, { state: 'posted', origin: ctx.env.AUTH_ORIGIN, url: back.url, network_id: back.network_id,

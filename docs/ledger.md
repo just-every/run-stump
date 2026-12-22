@@ -5,6 +5,7 @@ The ledger is the company's record of everything that went out in its name: post
 Each entry holds:
 
 - the URL and the network's own id;
+- the item it was drafted as (`item_id`) and, for a post Stump published, the images that went out with it, each with its `sha256`;
 - the venue, the account and the person;
 - the agent that drafted or published it, shown as "agent for person";
 - the exact text as posted, the disclosure line and the claims it used;
