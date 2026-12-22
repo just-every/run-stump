@@ -1,5 +1,6 @@
 import { doorAnswers, type AnswerEntry, type DoorAnswer } from '../../modules/agent-door/answers.ts'
 import { changeWindow, repeats, takeDown, type DuplicateMatch } from '../drafting/duplicates.ts'
+import { IMAGE_MAX_BYTES } from '../drafting/image-limits.ts'
 
 /**
  * Stump's refusal codes -> what happened and what the agent does next, added to
@@ -32,6 +33,7 @@ const reconnect = (f: Fields) => f.reconnect_url
   ? `Reconnecting is a person's step at ${text(f.reconnect_url)}; tell the person who owns the account. Carry on with other work or another connected account.`
   : 'A person reconnects it in Stump (stump.accounts.connect, action reconnect, starts it); tell them and carry on with other work or another connected account.'
 const recheck = 'Revise the text with stump.drafts.revise, run stump.drafts.check until it passes, then resend.'
+const pictureFix = 'Attach pictures with stump.items.media, where replaces names the media_id a new one takes the place of, and change words with stump.drafts.revise; then resend.'
 const readRules = 'Read the venue\'s rules page with stump.venues.rules (action check_page), record what it says with set, giving its source_url and read date, then run stump.drafts.check again. If the rules keep posting for members, use stump.handoffs.prepare.'
 /** What clears a flagged item: a venue nobody has read needs its rules, not new words. */
 const clearFlags = (f: Fields) => {
@@ -39,6 +41,9 @@ const clearFlags = (f: Fields) => {
   if (flags.some(flag => flag.code === 'venue_rule' && flag.unrecorded === true)) return readRules
   // An imported post that lost a picture says itself what to do; its words are fine.
   if (flags.length && flags.every(flag => flag.code === 'media_missing')) return flags.map(flag => text(flag.reason)).join(' ')
+  // What the network itself would turn down names its own way out: another picture, not other words.
+  const refused = flags.filter(flag => flag.network_rule === true).map(flag => text(flag.reason))
+  if (refused.length) return `${refused.join(' ')} ${pictureFix}`
   const repeat = flags.find(flag => flag.code === 'near_duplicate')
   return repeat ? `${recheck}${takeDown(matchesOf(repeat), 'save this one again with stump.drafts.revise and resend')}${changeWindow(matchesOf(repeat), 'run stump.drafts.check again and resend')}` : recheck
 }
@@ -69,6 +74,9 @@ export const stumpAnswers = {
     message: `${text(f.network)} limited Stump's requests for now${f.reset_at ? ` until ${text(f.reset_at)}` : ''}.${because(f)}`,
     next: `Try again ${f.reset_at ? `after ${text(f.reset_at)}` : 'later'}; carry on with other work meanwhile.` } : door('rate_limited', f),
 
+  body_too_large: f => ({ message: `The request is over this door's ${text(f.max_bytes)} byte limit, so nothing was done.`,
+    next: `A picture holds at most ${IMAGE_MAX_BYTES} bytes before base64. Save it smaller, such as a JPEG 1080 pixels wide, and attach it again. Split other work across calls.` }),
+
   // Accounts and networks
   account_not_connected: f => ({ message: `Account ${text(f.account_id)} is not connected${f.state ? ` (state ${text(f.state)})` : ''}, so Stump cannot use it.${because(f)}`, next: reconnect(f) }),
   account_owned: f => ({ message: `The ${text(f.network)} account ${text(f.handle)} is already connected in Stump by ${text((f.owner as Fields | undefined)?.name ?? 'someone else')}.`,
@@ -90,6 +98,8 @@ export const stumpAnswers = {
   different_account: f => ({ message: `The account that signed in is ${text(f.handle)}, not account ${text(f.account_id)} being reconnected${f.expected ? ` (${text(f.expected)})` : ''}. Nothing changed.`,
     next: f.connected_as ? `Stump already holds the account that signed in, as ${text(f.connected_as)}. If posts wait on ${text(f.account_id)} and that is where they belong, release them, then schedule each with account_id ${text(f.connected_as)}.`
       : `The account's owner reconnects again, signed in as the original account.${f.may_name_handle ? ` If it is the same account under a new name, call reconnect again with handle set to the name it has now.` : ''}` }),
+  choose_page: f => ({ message: `The sign-in opened ${Array.isArray(f.pages) ? f.pages.length : 'several'} ${text(f.network)} accounts, and nothing is connected yet.`,
+    next: 'Ask the person you work for which one it is, then call stump.accounts.connect complete with this connection_id and that page_id within 15 minutes.' }),
   consent_used: { message: 'This connection link was already completed.', next: newConnection },
   consent_not_yours: { message: 'This connection was started by another person.', next: newConnection },
   consent_expired: { message: 'This connection link expired before it was completed.', next: newConnection },
@@ -129,7 +139,8 @@ export const stumpAnswers = {
   alt_text_missing: f => ({ message: `Image ${text(f.media_id)} on item ${text(f.item_id)} has no alt text, so the post is not sent.`,
     next: 'Set the alt text with stump.items.media (action set_alt), then resend.' }),
   over_limit: f => ({ message: `The post is too long for ${text(f.network)}: ${list(f.problems)}.`, next: recheck }),
-  not_publishable: f => ({ message: `The post cannot publish on ${text(f.network)}: ${list(f.problems)}.`, next: recheck }),
+  not_publishable: f => ({ message: `The post cannot publish on ${text(f.network)}: ${list(f.problems)}.${Array.isArray(f.problems) ? f.problems.map(problem => because(problem as Fields)).join('') : ''}`,
+    next: Array.isArray(f.problems) && f.problems.some(problem => text((problem as Fields).code).startsWith('picture')) ? pictureFix : recheck }),
 
   // Scheduling and publishing
   publishing_paused: f => ({ message: `Publishing is paused for ${f.scope === 'account' ? `account ${text(f.account_id)}` : 'this company'}. This call cannot send or schedule. Check earlier attempts separately.`,

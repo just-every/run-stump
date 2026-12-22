@@ -8,10 +8,10 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 24 | 58 | 62 | 144 |
+| Core | 24 | 61 | 59 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 9 | 9 |
-| Full target | 29 | 77 | 75 | 181 |
+| Full target | 29 | 80 | 72 | 181 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -229,7 +229,7 @@ Core · published · **partial** · From new · Register R-1, R-3, R-4
 8. Each account's follower count shows daily over a fixture month.
 
 **Evidence.** `tests/stump/ledger-performance.test.mjs`, `src/routes/app.ledger.tsx`, `tests/stump/engagement.test.mjs`, `tests/stump/engagement-policy.test.mjs`
-**Gap.** Scheduled first-week public counts for Bluesky and Mastodon. Signed-in API and MCP collect dated X metrics and LinkedIn member analytics on demand with existing access. Scheduled X and LinkedIn reads, their screens, LinkedIn Pages, Threads, manual entry and daily follower history remain open.
+**Gap.** Scheduled first-week counts for Bluesky, Mastodon, Facebook Pages and Instagram (`tests/stump/local-week.test.mjs`). Signed-in API and MCP collect dated X metrics and LinkedIn member analytics on demand with existing access. Scheduled X and LinkedIn reads, their screens, LinkedIn Pages, Threads, manual entry and daily follower history remain open.
 
 ### Discovery on open sources
 
@@ -765,7 +765,7 @@ Core · published · **partial** · From new · Cites BASE-INPUT-002 · Rules D-
 5. Markup in a reply reaches no screen as HTML.
 
 **Evidence.** `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; held-out acceptance A16
-**Gap.** Bluesky direct replies to a published account post are covered in `tests/stump/growth-reply.test.mjs`. Mastodon and LinkedIn page items and direct messages are pending. Markup shown as text (point 5) is not proven.
+**Gap.** Bluesky direct replies to a published account post are covered in `tests/stump/growth-reply.test.mjs`, and comments on published Facebook and Instagram posts in `tests/stump/local-week.test.mjs`. Mastodon and LinkedIn page items and direct messages are pending. Markup shown as text (point 5) is not proven.
 
 #### STUMP-INBOX-002 — Answering people who engaged first
 
@@ -1314,7 +1314,7 @@ Core · target · **partial** · From new · Cites BASE-OPS-004
 
 #### STUMP-PUBLISH-014 — Instagram professional accounts
 
-Core · target · **missing** · From new · Rules D-5 · Register R-16
+Core · target · **partial** · From new · Rules D-5 · Register R-16
 
 **Requirement.** Stump publishes to the company's Instagram professional account through Meta's content publishing API: images, video, carousels of both, and reels with a cover and a share-to-feed choice, each with alt text where Instagram takes it, a caption within its limit, and a first comment the author writes with the post. Stories are STUMP-PUBLISH-023. Publishing stays within the per-account 24-hour limit in the network table, and results read back from Instagram's insights. Until the company's Meta app passes App Review, only accounts with a role on the app can connect, and Stump shows that state.
 
@@ -1328,8 +1328,8 @@ Core · target · **missing** · From new · Rules D-5 · Register R-16
 7. Reach, likes, comments, saves and shares read back from insights for a post's first week.
 8. Before App Review, an account without a role on the app shows the review step instead of failing.
 
-**Evidence.** None.
-**Gap.** Not built: no Instagram connection.
+**Evidence.** `tests/stump/local-week.test.mjs` "a plumber posts to Facebook and Instagram for a week, and each post, comment and result is what Meta itself shows"; `src/stump/publish/instagram.ts`
+**Gap.** One picture and carousels of pictures publish with alt text and read back, within the limit read from Instagram. Likes and comments read back for the first week. A PNG is refused before its day with what to do, not converted (point 5). Alt text is sent and not read back (point 3). Video, reels, first comments, and reach, saves and shares are not built.
 
 #### STUMP-PUBLISH-023 — Stories on Instagram and Facebook
 
@@ -1350,7 +1350,7 @@ Core · target · **missing** · From STUMP-PUBLISH-014 · Rules D-5 · Register
 
 #### STUMP-PUBLISH-016 — Facebook Pages
 
-Core · target · **missing** · From new · Rules D-5 · Register R-16
+Core · target · **partial** · From new · Rules D-5 · Register R-16
 
 **Requirement.** An admin connects the company's Facebook Page through Meta's Pages API. Stump publishes text, link and photo posts, multi-photo posts, videos and reels to the Page with alt text where Meta accepts it, schedules them at the Page's time, posts a first comment the author writes with the post, and reads each post's results (reach, reactions, comments, shares and clicks) from Page insights. Until the company's Meta app passes App Review for the Page permissions, only people with a role on the app can connect a Page, and Stump shows that state.
 
@@ -1363,8 +1363,8 @@ Core · target · **missing** · From new · Rules D-5 · Register R-16
 6. A person Meta does not list with a task on the Page cannot connect it, and the role Meta reports is named.
 7. While the Meta app has not passed App Review, a Page outside the app's roles shows the review step instead of failing.
 
-**Evidence.** None.
-**Gap.** Not built: no Facebook Pages connection.
+**Evidence.** `tests/stump/local-week.test.mjs` "a plumber posts to Facebook and Instagram for a week, and each post, comment and result is what Meta itself shows"; `src/stump/publish/facebook.ts`
+**Gap.** Text, link, photo and multi-photo posts publish with alt text and read back. Reactions, comments and shares read back for the first week. Reels, video, first comments, and reach and clicks are not built.
 
 #### STUMP-PUBLISH-015 — YouTube videos and Shorts
 
@@ -1421,7 +1421,7 @@ Core · target · **missing** · From STUMP-PUBLISH-016 · Rules D-5 · Register
 
 #### STUMP-PUBLISH-020 — Google Business Profile posts and updates
 
-Core · target · **missing** · From new · Rules D-5 · Register R-20
+Core · target · **partial** · From new · Rules D-5 · Register R-20
 
 **Requirement.** An admin connects the company's Google Business Profile locations. Stump publishes update, offer and event posts to the chosen locations through the Business Profile API, each with a photo, a call-to-action button and a tagged link; keeps each location's hours and description current from one place; and reads each post's state and the profile's views and actions from Google. Google opens the API to a project only after it approves the company's access request; until then Stump shows the request step, and each post or update becomes a hand-off with its text and photo ready.
 
@@ -1433,8 +1433,8 @@ Core · target · **missing** · From new · Rules D-5 · Register R-20
 5. Profile views and actions read back by week.
 6. Without approved API access, the location shows the request step, and each post becomes a hand-off with its text and photo.
 
-**Evidence.** None.
-**Gap.** Not built: no Google Business Profile connection.
+**Evidence.** `tests/stump/local-week.test.mjs` "a plumber posts to Facebook and Instagram for a week, and each post, comment and result is what Meta itself shows"; `src/stump/venues/local-delivery.ts`
+**Gap.** An update is a hand-off with its text, photo and limits, naming the access Google grants (point 6). No Google Business Profile connection is built.
 
 ### Inbox teamwork
 
@@ -2756,7 +2756,7 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE
 4. An AI-drafted X reply computes gated with X's prior-approval step until the company records X's approval; after that it carries only its other classes.
 5. A network answer that newly asks for a person, such as an expired consent, adds gated to the call and names the step.
 6. An Instagram Story reminder, a G2 review reply, and the hand-off for an X reply to an account that has not engaged each compute gated with the person's step and appear among that person's hand-offs.
-7. Publishing to Instagram, Facebook, TikTok, YouTube, Pinterest or Google Business Profile before the company's app passes that provider's review computes gated with the review step.
+7. Publishing to TikTok, YouTube, Pinterest or Google Business Profile before the company's app passes that provider's review computes gated with the review step. So does publishing to Instagram or Facebook through a person without a role on the company's app; Meta asks for no review of a person with one.
 
 **Evidence.** `agent-surface.json` journey steps handoff, inbox-ai-reply; `src/stump/tools/accounts.ts`; held-out acceptance A07, A16
 **Gap.** Launches (point 3), the person's steps in point 6 and app reviews (point 7) are not built. The consent step on connecting (point 2) and a network newly asking for a person (point 5) are built and not proven.

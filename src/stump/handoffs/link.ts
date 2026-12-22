@@ -10,6 +10,7 @@ import { resolveHandle } from '../lib/bluesky/index.ts'
 import { htmlToText } from '../lib/mastodon/index.ts'
 import { NotPublicError, publicFetch, stumpFetch } from '../net/fetch.ts'
 import type { VenueRow } from '../venues/model.ts'
+import { localHost } from '../venues/network.ts'
 
 const ALIASES: Record<string, string> = { 'old.reddit.com': 'reddit.com', 'new.reddit.com': 'reddit.com', 'np.reddit.com': 'reddit.com', 'twitter.com': 'x.com', 'mobile.twitter.com': 'x.com', 'mobile.x.com': 'x.com',
   'discordapp.com': 'discord.com', 'ptb.discord.com': 'discord.com', 'canary.discord.com': 'discord.com' }
@@ -49,7 +50,9 @@ export function onVenue(venue: Pick<VenueRow, 'url' | 'kind' | 'details'>, link:
     const server = discordServer(venue), linked = hostOf(link) === 'discord.com' ? /^\/channels\/(\d{5,25})\//.exec(link.pathname)?.[1] ?? null : null
     return !!server && server === linked
   }
-  if (hostOf(home) !== hostOf(link) || home.port !== link.port) return false
+  // A Facebook, Instagram or Google address has several hosts, the ones their Share buttons give among them.
+  const local = localHost(hostOf(home))
+  if (local ? local !== localHost(hostOf(link)) : hostOf(home) !== hostOf(link) || home.port !== link.port) return false
   const subreddit = /^\/r\/([A-Za-z0-9_]+)(?:\/|$)/.exec(home.pathname)?.[1]?.toLowerCase()
   return !subreddit || /^\/r\/([A-Za-z0-9_]+)(?:\/|$)/.exec(link.pathname)?.[1]?.toLowerCase() === subreddit
 }
@@ -135,7 +138,7 @@ export function methodFor(venue: Pick<VenueRow, 'platform' | 'kind'>, link: URL)
   if (host === 'x.com') return { method: 'x', network: 'x' }
   if (host === 'news.ycombinator.com') return { method: 'hn', network: 'hn' }
   if (platform === 'mastodon') return { method: 'mastodon', network: 'mastodon' }
-  return { method: 'person', network: platform || host }
+  return { method: 'person', network: localHost(host) ?? (platform || host) }
 }
 
 /** The method a venue's links are checked with, from its record alone: what the call is classified by (D-7). */

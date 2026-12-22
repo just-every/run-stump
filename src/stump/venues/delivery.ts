@@ -3,6 +3,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { checkDraft, type Brand } from '../drafting/check.ts'
 import { draftOf } from '../drafting/items.ts'
+import { isLocalNetwork } from '../drafting/local-networks.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { parseHttpUrl } from '../lib/discovery/url.ts'
 import type { FullItemRow } from '../publish/items.ts'
@@ -10,7 +11,9 @@ import { EDITORS } from '../people/roles.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
 import { strangerRule } from '../publish/stranger.ts'
 import { eligibility, gatesOf, memberOf } from './members.ts'
+import { byHandAt } from './local-delivery.ts'
 import { rulesOf, type VenueRow } from './model.ts'
+import { isOwnMetaPage, venueNetwork } from './network.ts'
 import { holdFor, routesFor } from './rules.ts'
 import { usage } from './limits.ts'
 
@@ -30,23 +33,11 @@ export interface Delivery {
 
 const handle = (value: string) => value.replace(/^@/, '').toLowerCase()
 
-/** The network a venue is on. A Mastodon server has an address of its own, so one with no platform on record is known by a connected account there. */
-function venueNetwork(venue: VenueRow, accounts: ReadonlyArray<Pick<AccountRow, 'network' | 'instance'>>) {
-  const host = venue.url ? new URL(venue.url).hostname.replace(/^www\./, '') : ''
-  if (host === 'bsky.app') return 'bluesky'
-  if (['x.com', 'twitter.com', 'mobile.twitter.com', 'mobile.x.com'].includes(host)) return 'x'
-  if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) return 'linkedin'
-  const details = JSON.parse(venue.details) as { network?: string }
-  const recorded = venue.platform ?? details.network
-  if (recorded) return recorded.toLowerCase() === 'mastodon' ? 'mastodon' : null
-  const origin = venue.url && new URL(venue.url).origin
-  return origin && accounts.some(account => account.network === 'mastodon' && account.instance && new URL(account.instance).origin === origin) ? 'mastodon' : null
-}
-
 /** An API grant is usable only for the account and destination it can actually reach. */
 function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
   if (account.network !== venueNetwork(venue, [account]) || !venue.url) return false
   const home = new URL(venue.url)
+  if (account.network === 'facebook' || account.network === 'instagram') return !delivery.target && isOwnMetaPage(home, account)
   if (delivery.format === 'reply' && delivery.target && account.network !== 'bluesky') {
     if (account.network === 'x') return /^\/[^/]+\/status(?:es)?\/\d{1,19}\/?$/.test(delivery.target.pathname)
     if (account.network === 'mastodon') return /\/\d+\/?$/.test(delivery.target.pathname)
@@ -73,7 +64,7 @@ function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
 
 function unreachable(venue: VenueRow, delivery: Destination, account: AccountRow) {
   const network = venueNetwork(venue, [account])
-  if (!network) return `Stump has no connection that posts at ${venue.name}. It posts to Bluesky, X and LinkedIn addresses, and to the Mastodon server of a connected account.`
+  if (!network || network === 'google') return `Stump has no connection that posts at ${venue.name}. It posts to Bluesky, X, LinkedIn, Facebook Page and Instagram addresses, and to the Mastodon server of a connected account.`
   if (network === account.network && account.network_user_id && !delivery.target) {
     return `Account ${account.handle} posts to its own profile, and the venue's recorded address is another page. Record a venue at that profile or at the network itself, with its rules.`
   }
@@ -154,6 +145,8 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
     if (broken) refuse('route_unavailable', { venue_id: venue.id, account_id: candidates[0]!.id, reason: broken.message, source: broken.source })
     const lapsed = accounts.find(candidate => candidate.state === 'expired' && matches(venue, delivery, candidate))
     if (lapsed) refuse('account_not_connected', { account_id: lapsed.id, state: lapsed.state, reconnect_url: lapsed.reconnect_url, reason: 'Software may post this here, from that account.' })
+    // Nothing connected reaches this Facebook, Instagram or Google address: the post is ready for a person to put there.
+    if (isLocalNetwork(network) && !wanted) return byHandAt(ctx.db, network, venue, delivery)
     refuse('route_unavailable', { venue_id: venue.id, account_id: accountId, format: delivery.format,
       reason: 'Choose a connected account with access to publish this format to the exact destination.' })
   }

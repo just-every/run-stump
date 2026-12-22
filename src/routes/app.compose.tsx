@@ -49,7 +49,7 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
 
 const key = () => crypto.randomUUID()
 /** The networks a post can be drafted for before its account is connected. */
-const DRAFT_NETWORKS: Network[] = ['bluesky', 'mastodon', 'x', 'linkedin']
+const DRAFT_NETWORKS: Network[] = ['bluesky', 'mastodon', 'x', 'linkedin', 'facebook', 'instagram']
 /** A release's date in the list, "8 Dec". */
 const shortDate = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const blocking = (flags: Flag[]) => flags.filter(flag => flag.blocking)

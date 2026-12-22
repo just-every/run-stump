@@ -1,6 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
-import { APP_NETWORKS, checkKeys, checkPrices, describeApps, saveKeys, savePrices, type AppNetwork } from '../accounts/apps.ts'
+import { APP_NETWORKS, appEntry, checkKeys, checkPrices, describeApps, saveKeys, savePrices, type AppNetwork } from '../accounts/apps.ts'
 import { checkProvider, clearProvider, describeProvider, saveProvider } from '../drafting/provider.ts'
 import { ADMINS, EVERYONE } from '../people/roles.ts'
 
@@ -20,7 +20,7 @@ function priceTable(input: unknown) {
 
 export const setupTools: StumpTool[] = [{
   name: 'stump.setup.apps', title: 'Set up network apps',
-  description: 'List each network\'s app with its steps, callback URLs, scopes and state; record the company\'s own X and LinkedIn app keys; keep the X price table.',
+  description: 'List each network\'s app with its steps, callback URLs, scopes and state; record the company\'s own X, LinkedIn and Meta app keys (one Meta app serves facebook and instagram); keep the X price table.',
   scope: 'stump:setup', classes: ['security', 'gated', 'standard'], clauses: ['STUMP-CONNECT-002', 'STUMP-SURFACE-004'],
   actions: {
     list: {
@@ -44,7 +44,7 @@ export const setupTools: StumpTool[] = [{
         if (!check.ok) refuse('invalid_arguments', { field: check.field, reason: check.error })
         await saveKeys(ctx.db, ctx.env, network, keys as { client_id: string; client_secret: string }, ctx.person.id, ctx.now())
         ctx.emit('setup.app_keys', `stump://setup/apps/${network}`, { network })
-        return { app: (await describeApps(ctx.db, ctx.env)).find(app => app.network === network) }
+        return { app: (await describeApps(ctx.db, ctx.env)).find(app => app.network === appEntry(network)) }
       },
     },
     set_prices: {

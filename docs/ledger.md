@@ -38,8 +38,12 @@ X and eligible LinkedIn member snapshots through MCP or the signed-in
 action API. They attach to the original publishing receipt. A correction
 cannot redirect the read. Each snapshot keeps its own source and date.
 An unavailable count stays unknown, while an explicit zero stays zero.
-Imported statistics, scheduled Bluesky and Mastodon results and link
-traffic remain separate.
+Imported statistics, scheduled results and link traffic remain separate.
+
+Likes, reposts and replies of Bluesky, Mastodon, Facebook and Instagram posts
+are read once a day for the first seven days. On Facebook they are reactions,
+shares and comments. Instagram gives no share count. A post deleted on the
+network reads as unknown from that day.
 
 ## Link traffic
 

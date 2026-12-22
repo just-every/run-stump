@@ -10,7 +10,7 @@ import { Icon } from '../stump/ui/icons.tsx'
 
 export const Route = createFileRoute('/app/settings/accounts')({ component: AccountsPage })
 
-const NAMES: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', x: 'X', linkedin: 'LinkedIn' }
+const NAMES: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', x: 'X', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram' }
 const key = () => crypto.randomUUID()
 
 interface Account {
@@ -162,6 +162,7 @@ function Connect({ initial, admin, apps, onCancel }: { initial: string; admin: b
         <label className="st-field">Server (if not bsky.social)<input name="service" maxLength={300} placeholder="https://bsky.social" autoComplete="off" /></label>
       </> : null}
     </div>
+    {network === 'facebook' || network === 'instagram' ? <p className="st-meta">Sign in at Facebook as someone who manages {network === 'facebook' ? 'the Page' : 'the Page the Instagram professional account is linked to'} and has a role on the company's Meta app.</p> : null}
     {needsApp ? <p className="st-note">{NAMES[network]} needs the company's own app first. <a href="/app/settings/publishing">Set it up in Publishing</a>.</p> : null}
     <Outcome message={message} />
     <div className="st-actions st-spaced">

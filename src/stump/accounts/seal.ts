@@ -57,6 +57,26 @@ export async function canOpen(env: Pick<StumpEnv, 'INSTALLATION_KEY' | 'INSTALLA
   return false
 }
 
+async function signingKey(secret: string, usage: 'sign' | 'verify') {
+  const root = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveKey'])
+  return crypto.subtle.deriveKey({ name: 'HKDF', hash: 'SHA-256', salt: enc.encode(DOMAIN), info: enc.encode(`${DOMAIN}:addresses`) }, root, { name: 'HMAC', hash: 'SHA-256', length: 256 }, false, [usage])
+}
+
+/** Signs a public address this installation gives out, for one purpose. */
+export async function sign(env: Pick<StumpEnv, 'INSTALLATION_KEY'>, purpose: string, value: string): Promise<string> {
+  if (!valid(env.INSTALLATION_KEY)) throw new SealError('installation_key_missing')
+  return b64(new Uint8Array(await crypto.subtle.sign('HMAC', await signingKey(env.INSTALLATION_KEY, 'sign'), enc.encode(`${purpose}\0${value}`))))
+}
+
+/** Whether sign() made this signature, with the current or previous installation key. */
+export async function signed(env: Pick<StumpEnv, 'INSTALLATION_KEY' | 'INSTALLATION_KEY_PREVIOUS'>, purpose: string, value: string, signature: string): Promise<boolean> {
+  if (!/^[A-Za-z0-9_-]{43}$/.test(signature)) return false
+  for (const secret of [env.INSTALLATION_KEY, env.INSTALLATION_KEY_PREVIOUS].filter(valid)) {
+    if (await crypto.subtle.verify('HMAC', await signingKey(secret, 'verify'), unb64(signature), enc.encode(`${purpose}\0${value}`))) return true
+  }
+  return false
+}
+
 /** A digest for looking a secret value up without storing it (consent `state`). */
 export async function digest(value: string): Promise<string> {
   return b64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(`${DOMAIN}:state\0${value}`))))

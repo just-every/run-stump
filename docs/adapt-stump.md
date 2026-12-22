@@ -328,6 +328,25 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Add and reverse Facebook and Instagram
+
+Migration `0775_stump_meta.sql` adds four tables and changes none: the Meta app
+keys, whose sign-in opened which account, the Instagram post in progress and
+the deletion requests Meta sent. Apply it before serving the new Worker. No
+binding, secret or scheduled job is added. Nothing goes to Meta until an owner
+saves the app keys and signs in.
+
+An older build does not know these accounts. Before returning to one:
+
+1. Pause publishing and let posts in progress settle.
+2. Disconnect every Facebook and Instagram account in **Settings › Accounts**.
+   This returns their queued posts to draft and drops Stump's access.
+3. At Meta, remove the Deauthorize callback and Data deletion request URLs or
+   take the app offline. An older build does not answer them. Answer a deletion
+   request by hand until the newer build serves again.
+4. Keep the four tables and the migration record. Posts already on the networks
+   and their ledger entries stay.
+
 ## Rehearse receipt recovery at the daily limit
 
 The change from v0.1.45 uses rer 0.2.266 and public Base

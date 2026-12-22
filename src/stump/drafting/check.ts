@@ -7,7 +7,9 @@ import { bannedAct, checkClaims, checkDisclosure, claimsUsed, extractMentions, s
 import { countText, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
+import { venueNetwork } from '../venues/network.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
+import { isLocalNetwork, localFlags } from './local-networks.ts'
 import type { AnswerReview } from './answer.ts'
 import { CHANGE_WINDOW, type DuplicateMatch } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
@@ -18,7 +20,7 @@ import { campaignLinkTags } from '../links/tag.ts'
 import { claimRecord, itemText, libClaim, parse, productProfile, productRecord, today, type ClaimRecord, type Flag, type ProductRecord, type Row } from './records.ts'
 
 /** The networks whose counting rule Stump knows (lib/text). */
-export const COUNTED: readonly Network[] = ['x', 'bluesky', 'mastodon', 'linkedin']
+export const COUNTED: readonly Network[] = ['x', 'bluesky', 'mastodon', 'linkedin', 'facebook', 'instagram']
 export const counted = (network: unknown): network is Network => COUNTED.includes(network as Network)
 
 /**
@@ -202,6 +204,9 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   // Network limits, counted the network's way (STUMP-DRAFT-001.1-.2).
   const counts = countDraft({ network, ...(counted(network) ? await asSent(db, draft, network) : draft) })
   flags.push(...counts.flags)
+  // Pictures, captions and what else Facebook, Instagram or Google would turn down, on the account or at the venue it is for.
+  const local = network ?? (venue ? venueNetwork(venue, []) : null)
+  if (isLocalNetwork(local)) flags.push(...await localFlags(db, local, draft, counted(network)))
 
   // Disclosure (D-2, STUMP-TRUTH-002): a connected person, anywhere but the company's own accounts.
   const lines = [venueDisclosureLine(venue), ...(person?.disclosure_lines ?? [])].filter((line): line is string => !!line)

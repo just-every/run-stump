@@ -3,12 +3,13 @@ import { parseAtUri } from '../lib/bluesky/post.ts'
 import { rateLimitRetryAt } from '../lib/discovery/http.ts'
 import { publicFetch } from '../net/fetch.ts'
 import { hasPublicPerformance, type LedgerEntry, type PerformanceSnapshot } from './entry.ts'
+import { metaCounts } from './meta-performance.ts'
 
 const DAY = 86_400_000
 const RETRY_DELAY = 15 * 60_000
 const PER_TICK = 5
 
-type DuePost = { id: string; network: 'bluesky' | 'mastodon'; network_id: string; url: string | null; account_id: string | null; instance: string | null; posted_at: number; day: number }
+type DuePost = { id: string; network: 'bluesky' | 'mastodon' | 'facebook' | 'instagram'; network_id: string; url: string | null; account_id: string | null; instance: string | null; posted_at: number; day: number }
 type Counts = Pick<PerformanceSnapshot, 'likes' | 'reposts' | 'replies'>
 type Reading = Counts & { retry_at: number | null }
 const unavailable: Reading = { likes: null, reposts: null, replies: null, retry_at: null }
@@ -16,6 +17,12 @@ const count = (value: unknown) => typeof value === 'number' && Number.isSafeInte
 
 async function publicCounts(env: StumpEnv, post: DuePost, now: number): Promise<Reading> {
   const retry = { ...unavailable, retry_at: now + RETRY_DELAY }
+  if (post.network === 'facebook' || post.network === 'instagram') {
+    const read = await metaCounts(env, { ...post, network: post.network }, now)
+    if (read?.ok) return { ...read.value, retry_at: null }
+    // A limit or a moment's trouble is read again; a post that is gone, or access that ended, stays unknown for the day.
+    return read && ['rate_limited', 'server_error', 'network_error'].includes(read.error.kind) ? { ...retry, retry_at: Math.max(retry.retry_at, read.error.retryAt ?? 0) } : unavailable
+  }
   let url: URL
   if (post.network === 'bluesky') {
     if (parseAtUri(post.network_id)?.collection !== 'app.bsky.feed.post') return unavailable
@@ -60,7 +67,7 @@ export async function snapshotDuePosts(env: StumpEnv, now: number): Promise<void
     SELECT l.id,l.network,l.network_id,l.url,l.account_id,a.instance,l.posted_at,1+CAST((?-l.posted_at)/? AS INTEGER) AS day
     FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id AND a.network=l.network
     WHERE l.posted_at>? AND l.posted_at<=? AND l.route='published' AND l.state='posted'
-      AND l.confirmation='network' AND l.network_id IS NOT NULL AND l.network IN ('bluesky','mastodon')
+      AND l.confirmation='network' AND l.network_id IS NOT NULL AND l.network IN ('bluesky','mastodon','facebook','instagram')
   ) SELECT c.* FROM candidates c LEFT JOIN stump_ledger_performance p
     ON p.entry_id=c.id AND p.network_id=c.network_id AND p.posted_at=c.posted_at AND p.day=c.day
   WHERE p.entry_id IS NULL OR p.retry_at<=?

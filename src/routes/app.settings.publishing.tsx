@@ -12,12 +12,12 @@ import { Icon } from '../stump/ui/icons.tsx'
 export const Route = createFileRoute('/app/settings/publishing')({ component: PublishingPage })
 
 const key = () => crypto.randomUUID()
-const NAMES: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', x: 'X', linkedin: 'LinkedIn' }
+const NAMES: Record<string, string> = { bluesky: 'Bluesky', mastodon: 'Mastodon', x: 'X', linkedin: 'LinkedIn', facebook: 'Facebook', instagram: 'Instagram' }
 const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['fri', 'Fri'], ['sat', 'Sat'], ['sun', 'Sun']] as const
 const PRICE_LABELS = [['post', 'Post'], ['post_with_url', 'Post with a link'], ['read', 'Post read'], ['owned_read', 'Own post read']] as const
 
 type Prices = Record<'post' | 'post_with_url' | 'read' | 'owned_read', number>
-interface App { network: string; name: string; state: 'not_needed' | 'not_created' | 'connected'; steps: string[]; callback_urls: string[]; scopes: string[]
+interface App { network: string; name: string; state: 'not_needed' | 'not_created' | 'connected'; steps: string[]; callback_urls: string[]; data_deletion_url?: string; deauthorize_url?: string; scopes: string[]
   keys: { client_id: string; client_secret: string; updated_at: string } | null; prices?: Prices }
 interface Account { id: string; network: string; handle: string; state: string }
 interface Slots { account_id: string; time_zone: string | null; slots: Array<{ days: string[]; times: string[] }>; upcoming: Array<{ at: string; taken: boolean }> }
@@ -106,6 +106,8 @@ const STATE_WORDS = { not_needed: 'No app needed', not_created: 'Not set up', co
 function AppRow({ app, admin, onSaved }: { app: App; admin: boolean; onSaved(): void }) {
   const [open, setOpen] = useState(false)
   const { busy, message, run } = useRun()
+  // Each network's own words for the two keys.
+  const [idWord, secretWord] = app.network === 'facebook' ? ['App ID', 'App Secret'] : ['Client ID', 'Client Secret']
   async function keys(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     const element = event.currentTarget, form = new FormData(element)
@@ -125,7 +127,7 @@ function AppRow({ app, admin, onSaved }: { app: App; admin: boolean; onSaved(): 
   return <li className="st-row st-stack">
     <button className="st-row-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
       <span className="st-row-main"><span className="st-name st-handle">{app.name}</span>
-        <span className="st-meta">{app.keys ? `Client ID ${app.keys.client_id}` : app.state === 'not_needed' ? 'Each person connects on the network\'s own screen' : 'The company\'s own developer app'}</span></span>
+        <span className="st-meta">{app.keys ? `${idWord} ${app.keys.client_id}` : app.state === 'not_needed' ? 'Each person connects on the network\'s own screen' : 'The company\'s own developer app'}</span></span>
       <span className="st-state"><span className={app.state === 'not_created' ? 'st-dot off' : 'st-dot'} aria-hidden="true" />{STATE_WORDS[app.state]}</span>
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
@@ -133,11 +135,13 @@ function AppRow({ app, admin, onSaved }: { app: App; admin: boolean; onSaved(): 
       <ol>{app.steps.map(step => <li key={step}>{step}</li>)}</ol>
       <div className="st-meta">Callback URL</div>
       {app.callback_urls.map(url => <div className="st-secret" key={url}>{url}</div>)}
+      {app.deauthorize_url ? <><div className="st-meta st-spaced">Deauthorize callback URL</div><div className="st-secret">{app.deauthorize_url}</div></> : null}
+      {app.data_deletion_url ? <><div className="st-meta st-spaced">Data deletion request URL</div><div className="st-secret">{app.data_deletion_url}</div></> : null}
       <div className="st-meta st-spaced">Scopes: {app.scopes.join(' ')}</div>
       {admin && app.state !== 'not_needed' ? <form className="st-spaced" onSubmit={keys} aria-label={`${app.name} app keys`}>
         <div className="st-form">
-          <label className="st-field">Client ID<input name="client_id" required maxLength={300} autoComplete="off" /></label>
-          <label className="st-field">Client Secret<input name="client_secret" type="password" required maxLength={300} autoComplete="off" /></label>
+          <label className="st-field">{idWord}<input name="client_id" required maxLength={300} autoComplete="off" /></label>
+          <label className="st-field">{secretWord}<input name="client_secret" type="password" required maxLength={300} autoComplete="off" /></label>
         </div>
         <div className="st-actions st-spaced"><button className="st-button primary" type="submit" disabled={busy}>{app.keys ? 'Replace keys' : 'Set keys'}</button></div>
       </form> : null}

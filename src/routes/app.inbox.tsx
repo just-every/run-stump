@@ -52,7 +52,10 @@ function longTime(iso: string | null) {
   if (sameDay(date, new Date(now.getTime() - 86_400_000))) return `Yesterday, ${clock}`
   return new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date)
 }
-const handle = (value: string | null) => value ? `@${value}` : 'Someone'
+/** A person as their network shows them: a name on Facebook, a handle elsewhere. */
+const handle = (value: string | null, network?: string) => value ? network === 'facebook' ? value : `@${value}` : 'Someone'
+/** Networks whose replies are read one published post at a time. */
+const BY_POST = ['bluesky', 'facebook', 'instagram']
 /** The post as a person reads it: X writes a reply's leading @handles before its words. */
 const shown = (text: string) => text.replace(/^(?:@[A-Za-z0-9_]+\s+)+/, '') || text
 const did = (item: QueueItem) => item.kind === 'reply' ? 'Replied' : item.kind === 'quote' ? 'Quoted you' : 'Mentioned you'
@@ -64,7 +67,7 @@ function InboxPage() {
   const context = useLoaded(async () => {
     const [who, accounts] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.accounts.connect', { action: 'list' })])
     const teammates = mayTriage(who.person.role) ? await runAction<{ items: Teammate[] }>(triageTool, { action: 'teammates' }) : null
-    return { who, accounts: accounts.items.filter(account => ['x', 'bluesky'].includes(account.network)), teammates: teammates?.items ?? [] }
+    return { who, accounts: accounts.items.filter(account => ['x', ...BY_POST].includes(account.network)), teammates: teammates?.items ?? [] }
   })
   const accounts = context.data?.accounts ?? []
   const accountsById = new Map(accounts.map(account => [account.id, account]))
@@ -77,12 +80,12 @@ function InboxPage() {
   } : null)
   const refreshInbox = inbox.refresh
   const accountId = account?.id
-  const bluesky = account?.network === 'bluesky'
+  const network = account?.network, byPost = !!network && BY_POST.includes(network)
   const [selectedPost, setSelectedPost] = useState('')
   const posts = useLoaded(async () => {
-    if (!bluesky || !accountId) return null
+    if (!byPost || !accountId) return null
     const result = await runAction<{ items: LedgerEntry[] }>('stump.ledger.search', {
-      action: 'search', account_id: accountId, network: 'bluesky', route: 'published', state: 'posted', limit: 50,
+      action: 'search', account_id: accountId, network, route: 'published', state: 'posted', limit: 50,
     })
     return { forAccount: accountId, items: result.items.filter(entry => entry.confirmation === 'network' && entry.network_id && entry.url) }
   }, accountId)
@@ -131,15 +134,15 @@ function InboxPage() {
   }
 
   async function poll() {
-    if (!account || (bluesky && !post)) return
-    await run(() => runAction<{ added: number; reads: number; charge_usd: number }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(bluesky && post ? { entry_id: post.id } : {}) }),
+    if (!account || (byPost && !post)) return
+    await run(() => runAction<{ added: number; reads: number; charge_usd: number }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(byPost && post ? { entry_id: post.id } : {}) }),
       done => done.added ? `${done.added} new · read ${done.reads} ${done.reads === 1 ? 'post' : 'posts'} for ${usd(done.charge_usd)}` : `Nothing new · ${done.reads ? `read ${done.reads} for ${usd(done.charge_usd)}` : 'no charge'}`)
     await inbox.refresh()
   }
 
   const last = queue?.last_poll
   const empty = {
-    active: `No active items for @${account?.handle}`,
+    active: `No active items for ${handle(account?.handle ?? null, network)}`,
     mine: 'No active items assigned to you',
     snoozed: 'No snoozed items',
     done: 'No completed items',
@@ -155,7 +158,7 @@ function InboxPage() {
           : <a href="/app/inbox?history=true" className="st-button">Hootsuite history</a>}
       </div> : null}
       {search.history && context.data?.who.person.role === 'owner' ? <HootsuiteHistory /> : <>
-      {context.data && !account ? <Empty title="Connect a Bluesky or X account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
+      {context.data && !account ? <Empty title="Connect a Bluesky, X, Facebook or Instagram account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
         Mentions of the account and replies to its posts arrive here, and you answer the people who engaged first.</Empty> : null}
       {account ? <>
         <nav className="st-inbox-views" aria-label="Inbox views">
@@ -171,7 +174,7 @@ function InboxPage() {
             </button>
           </li>)}</ul>
         </details> : null}
-        {view === 'active' && bluesky && mayAct && account.state === 'connected' ? <div className="st-inbox-field">
+        {view === 'active' && byPost && mayAct && account.state === 'connected' ? <div className="st-inbox-field">
           <label className="st-field">Published post
             <select className="st-select" value={post?.id ?? ''} onChange={event => setSelectedPost(event.target.value)} disabled={!available.length}>
               {!available.length ? <option value="">No confirmed posts available</option> : null}
@@ -183,13 +186,13 @@ function InboxPage() {
         {view === 'active' ? <div className="st-inbox-bar">
           <span className="st-meta">{accounts.length > 1
             ? <select className="st-select" aria-label="Account" value={account.id} onChange={event => void navigate({ search: { account: event.target.value } })}>
-              {accounts.map(item => <option key={item.id} value={item.id}>@{item.handle} · {networkName(item.network)}</option>)}</select>
-            : <>@{account.handle} · {networkName(account.network)}</>}
+              {accounts.map(item => <option key={item.id} value={item.id}>{handle(item.handle, item.network)} · {networkName(item.network)}</option>)}</select>
+            : <>{handle(account.handle, account.network)} · {networkName(account.network)}</>}
             {last?.at ? ` · checked ${shortTime(last.at)}` : ''}{last?.error?.message ? ` · last check stopped: ${last.error.message}` : ''}</span>
           {/* At phone width Check for new is a refresh icon at the meta line's right, with its words as the tooltip. */}
           {mayAct && account.state === 'connected' ? <>
-            <button className="st-button quiet st-inbox-check" type="button" disabled={busy || (bluesky && !post)} onClick={() => void poll()}>Check for new</button>
-            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy || (bluesky && !post)} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
+            <button className="st-button quiet st-inbox-check" type="button" disabled={busy || (byPost && !post)} onClick={() => void poll()}>Check for new</button>
+            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy || (byPost && !post)} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
           </> : null}
         </div> : null}
         <Outcome message={message} />
@@ -200,10 +203,10 @@ function InboxPage() {
             {/* The item on the right is the selected row; with none opened, a phone shows the list alone and selects nothing. */}
             <button type="button" className={open ? 'st-inbox-row' : 'st-inbox-row st-inbox-first'} aria-current={current?.id === item.id ? 'true' : undefined} onClick={() => choose(item.id)}>
               <span className={item.may_reply && !item.reply ? 'st-dot' : 'st-dot off'} aria-hidden="true" />
-              <span className="st-inbox-handle">{handle(item.author)}{item.may_reply && !item.reply ? <span className="st-visually-hidden">, waiting for a reply</span> : null}</span>
+              <span className="st-inbox-handle">{handle(item.author, item.network)}{item.may_reply && !item.reply ? <span className="st-visually-hidden">, waiting for a reply</span> : null}</span>
               <span className="st-inbox-time">{shortTime(item.occurred_at)}</span>
               <span className="st-inbox-line">{shown(item.text)}</span>
-              {view !== 'active' ? <span className="st-inbox-line st-meta">{handle(accountsById.get(item.account_id)?.handle ?? null)}</span> : null}
+              {view !== 'active' ? <span className="st-inbox-line st-meta">{handle(accountsById.get(item.account_id)?.handle ?? null, item.network)}</span> : null}
               {item.labels.length ? <span className="st-inbox-line st-meta">{item.labels.join(' · ')}</span> : null}
             </button>
           </li>)}</ul>
@@ -307,11 +310,11 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
     <button type="button" className="st-inbox-back" onClick={onBack}><Icon name="arrowRight" />Inbox</button>
     <header className="st-inbox-who">
       <Initials name={item.author ?? '?'} />
-      <div><div className="st-name" id={`inbox-${item.id}`}>{handle(item.author)}</div>
-        <div className="st-meta">{did(item)} on {networkName(item.network)} · {handle(account.handle)} · {longTime(item.occurred_at)}</div></div>
+      <div><div className="st-name" id={`inbox-${item.id}`}>{handle(item.author, item.network)}</div>
+        <div className="st-meta">{did(item)} on {networkName(item.network)} · {handle(account.handle, account.network)} · {longTime(item.occurred_at)}</div></div>
     </header>
     {parent ? <div className="st-inbox-quote">
-      <div className="st-inbox-quote-head"><span className="st-name">@{account.handle}</span>{parent.url ? <a className="st-meta" href={parent.url} target="_blank" rel="noreferrer noopener">Your post ↗</a> : null}</div>
+      <div className="st-inbox-quote-head"><span className="st-name">{handle(account.handle, account.network)}</span>{parent.url ? <a className="st-meta" href={parent.url} target="_blank" rel="noreferrer noopener">Your post ↗</a> : null}</div>
       <p>{parent.text ?? 'A post of the account\'s, from before Stump.'}</p>
     </div> : thread ? <div className="st-inbox-quote">
       <div className="st-inbox-quote-head"><span className="st-name">{handle(thread.author)}</span><span className="st-meta">In a thread they started</span></div>
@@ -326,9 +329,9 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
       <p>{reply.text}</p>
       <div className="st-meta">{reply.url ? <a href={reply.url} target="_blank" rel="noreferrer noopener">View reply ↗</a> : null}{reply.ledger_id ? <> · <a href={`/app/ledger?entry=${encodeURIComponent(reply.ledger_id)}`}>On the ledger</a></> : null}</div>
     </div> : null}
-    {!item.engaged_first ? <p className="st-note">{handle(item.author)} has not engaged with @{account.handle}, so the account does not reply here. Answer in the {networkName(item.network)} app yourself if it fits.</p> : null}
+    {!item.engaged_first ? <p className="st-note">{handle(item.author, item.network)} has not engaged with {handle(account.handle, account.network)}, so the account does not reply here. Answer in the {networkName(item.network)} app yourself if it fits.</p> : null}
     {item.may_reply && mayAct ? <div className="st-inbox-compose">
-      <label className="st-visually-hidden" htmlFor={`reply-${item.id}`}>Reply to {handle(item.author)}</label>
+      <label className="st-visually-hidden" htmlFor={`reply-${item.id}`}>Reply to {handle(item.author, item.network)}</label>
       <textarea id={`reply-${item.id}`} placeholder="Write a reply…" value={text} maxLength={4000} onChange={event => setText(event.target.value)} />
       {reply?.hold && !posted && reply.state === 'held' ? <p className="st-note">{reply.hold && (reply.hold as { reason?: string }).reason === 'near_duplicate' ? 'Held: it nearly repeats an earlier post. Rewrite it to send.' : 'Held at X\'s approval step for AI-drafted replies. Write your own reply to send.'}</p> : null}
       {checked ? <ul className="st-inbox-checks" aria-label="Checks">

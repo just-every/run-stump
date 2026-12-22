@@ -1,4 +1,4 @@
-export type Network = 'x' | 'bluesky' | 'mastodon' | 'linkedin'
+export type Network = 'x' | 'bluesky' | 'mastodon' | 'linkedin' | 'facebook' | 'instagram'
 
 export type CountUnit = 'weighted' | 'graphemes' | 'utf16'
 

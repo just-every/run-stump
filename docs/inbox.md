@@ -4,6 +4,8 @@ The inbox holds the replies to and mentions of your connected X accounts, the co
 
 Replies, mentions and quotes, each with its thread, author and link, rendered as text. On X, mentions are read at X's metered price from your [price table](/docs/networks).
 
+On Facebook and Instagram, choose a post Stump published and read the comments on it. Stump reads them when you ask and not by itself. This needs the comment permissions of the [sign-in](/docs/networks#meta-access). Meta may keep back who wrote a comment on Facebook.
+
 ## Working the inbox as a team
 
 Open an item to assign it to an editor, admin or owner who has joined the team. The teammate sees an assignment notice in Inbox and finds active items assigned to them under **My Inbox** across their accounts. Opening an assignment notice clears it.
@@ -12,7 +14,7 @@ Use labels to track topics. **Snooze** moves an item to **Snoozed** until its re
 
 ## Answering
 
-Reply in public to someone who engaged with your account first. On X, Stump allows one reply per interaction, as X's developer guidelines ask, and an AI-drafted reply on X waits for X's prior approval, so on X write the reply yourself.
+Reply in public to someone who engaged with your account first. On X, Stump allows one reply per interaction, as X's developer guidelines ask, and an AI-drafted reply on X waits for X's prior approval, so on X write the reply yourself. Facebook and Instagram comments also take one reply each, in words you or your agent give.
 
 Every reply passes the same checks as a post: [disclosure](/docs/disclosure), claims and near-duplicates.
 

@@ -8,7 +8,8 @@
 // company has not recorded, and the person may write their own reply instead.
 import { refuse, refuseAct, type RuleSource } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
-import { xPrices } from '../accounts/apps.ts'
+import { NETWORK_NAMES, xPrices, type Network } from '../accounts/apps.ts'
+import { isMeta } from '../accounts/meta.ts'
 import { digest } from '../accounts/seal.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { checkDraft, checkView, loadBrand } from '../drafting/check.ts'
@@ -43,7 +44,8 @@ export interface ReplyPlan {
   gated: boolean; charge_micro: number; pending: FullItemRow | null; source: SourcePost | null
 }
 
-const BLUESKY_REPLY: RuleSource = { rule: 'D-4', source: 'STUMP-INBOX-002' }
+/** Bluesky, Facebook and Instagram answers follow Stump's own rule; X has rules of its own. */
+const INBOX_REPLY: RuleSource = { rule: 'D-4', source: 'STUMP-INBOX-002' }
 
 async function currentVenue(ctx: ActionContext, source: SourcePost, inbox: InboxRow, speaker: string, text: string, aiWritten: boolean) {
   if (!source.venue_id) return
@@ -102,10 +104,12 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   const speaker = speakerOf(ctx, account)
   const bluesky = account.network === 'bluesky'
-  if (bluesky && generate) refuse('invalid_arguments', { field: 'generate', reason: 'Supply the text for this Bluesky reply.' })
-  if (inbox.engaged_first !== 1 || (bluesky && (inbox.network !== 'bluesky' || inbox.kind !== 'reply' || inbox.parent_own !== 1 || !inbox.parent_network_id))) {
-    await refuseAct(ctx, REPLY_TOOL, 'reply', bluesky ? BLUESKY_REPLY : UNENGAGED,
-      { act: bluesky ? 'bluesky_unengaged_reply' : 'x_unengaged_reply', inbox_item_id: inbox.id, route: bluesky ? 'skip' : 'handoff' },
+  // One comment or reply on the account's own post, answered with words the caller gives.
+  const linked = bluesky || isMeta(account.network)
+  if (linked && generate) refuse('invalid_arguments', { field: 'generate', reason: `Supply the text for this ${NETWORK_NAMES[account.network as Network]} reply.` })
+  if (inbox.engaged_first !== 1 || (linked && (inbox.network !== account.network || inbox.kind !== 'reply' || inbox.parent_own !== 1 || !inbox.parent_network_id))) {
+    await refuseAct(ctx, REPLY_TOOL, 'reply', linked ? INBOX_REPLY : UNENGAGED,
+      { act: `${linked ? account.network : 'x'}_unengaged_reply`, inbox_item_id: inbox.id, route: linked ? 'skip' : 'handoff' },
       { author: inbox.author_handle, url: inbox.url })
   }
   const source = bluesky ? await blueskySource(ctx.db, account, { uri: inbox.parent_network_id! }) : null
@@ -113,8 +117,8 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   // The agent door classifies an approved call again when it hands back its receipt, after the reply went out:
   // the same caller asking with the same words is that call, and it reaches run only if it is a new one.
   if (earlier && (ANSWERED as readonly string[]).includes(earlier.state) && (stage === 'run' || !sameCall(ctx, earlier, text))) {
-    await refuseAct(ctx, REPLY_TOOL, 'reply', bluesky ? BLUESKY_REPLY : ONE_REPLY,
-      { act: bluesky ? 'bluesky_one_reply_per_interaction' : 'x_one_reply_per_interaction', inbox_item_id: inbox.id, reply_item_id: earlier.id, reply_url: earlier.url })
+    await refuseAct(ctx, REPLY_TOOL, 'reply', linked ? INBOX_REPLY : ONE_REPLY,
+      { act: `${linked ? account.network : 'x'}_one_reply_per_interaction`, inbox_item_id: inbox.id, reply_item_id: earlier.id, reply_url: earlier.url })
   }
   // A reply another door wrote to the same post answers it too.
   const other = account.network === 'x' ? await earlierReply(ctx.db, account.id, inbox.network_id, [inbox.reply_item_id]) : null
@@ -189,6 +193,7 @@ export async function runReply(ctx: ActionContext, args: Args) {
     const pause = await pauseFor(ctx.db, account.id)
     if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
   }
+  const linked = !!plan.source || isMeta(account.network)
   const base = { format: 'reply', account_id: account.id, person_id: plan.speaker, reply_to: { url: inbox.url } }
   let itemId: string, revision: number | undefined, blueskyReply: BlueskyReplyTarget | undefined
   if (plan.source) {
@@ -200,6 +205,10 @@ export async function runReply(ctx: ActionContext, args: Args) {
         step: 'Open the thread in Bluesky from your own account and reply only if Bluesky offers Reply.',
         materials: { url: inbox.url, question: inbox.text, source_url: plan.source.url, source_text: plan.source.text, draft: plan.text } })
     const saved = await writeLinkedReply(ctx, plan, { ...base, ...(plan.source.venue_id ? { venue_id: plan.source.venue_id } : {}) })
+    itemId = saved.id
+    revision = saved.revision
+  } else if (linked) {
+    const saved = await writeLinkedReply(ctx, plan, base)
     itemId = saved.id
     revision = saved.revision
   } else if (plan.generate) {
@@ -216,7 +225,7 @@ export async function runReply(ctx: ActionContext, args: Args) {
     itemId = (await createItem(ctx, { ...base, text: plan.text })).id
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   }
-  if (!plan.source) {
+  if (!linked) {
     // Two people can answer at once. The interaction takes one reply (D-4): the one that finds it already answered posts nothing.
     const taken = await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=? AND reply_item_id IS ?').bind(itemId, inbox.id, inbox.reply_item_id).run()
     if (!taken.meta.changes) {
@@ -257,7 +266,7 @@ export async function runReply(ctx: ActionContext, args: Args) {
 async function writeLinkedReply(ctx: ActionContext, plan: ReplyPlan, base: Args) {
   const { inbox, pending, text } = plan
   if (pending) {
-    if (pending.person_id !== plan.speaker || pending.account_id !== inbox.account_id || pending.venue_id !== plan.source!.venue_id
+    if (pending.person_id !== plan.speaker || pending.account_id !== inbox.account_id || pending.venue_id !== (plan.source?.venue_id ?? null)
       || JSON.parse(pending.reply_to ?? '{}').url !== inbox.url) {
       refuse('conflict', { item_id: pending.id, reason: 'The linked draft’s author, account or destination changed.' })
     }
@@ -268,7 +277,7 @@ async function writeLinkedReply(ctx: ActionContext, plan: ReplyPlan, base: Args)
   }
   const item = await prepareItem(ctx, { ...base, text })
   // A cancelled draft has a successor. Concurrent calls that saw the same predecessor still create only one item.
-  item.id = await digest(`bluesky-inbox-reply:${inbox.id}:${inbox.reply_item_id ?? ''}`)
+  item.id = await digest(`${plan.account.network}-inbox-reply:${inbox.id}:${inbox.reply_item_id ?? ''}`)
   try {
     await insertItems(ctx, [item], [], [ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=? AND reply_item_id IS ?')
       .bind(item.id, inbox.id, inbox.reply_item_id)])

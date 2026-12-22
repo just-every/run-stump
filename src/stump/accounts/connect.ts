@@ -6,9 +6,10 @@ import { buildXAuthorizeUrl, createPkcePair, exchangeXCode, getXMe, revokeXToken
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { assertPublic, NotPublicError, stumpFetch } from '../net/fetch.ts'
-import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
+import { IMPORT_HOLD_SQL, moveItem, type ItemState, type Mover } from '../items/state.ts'
 import { appKeys, callbackUrl, NETWORK_NAMES, type Network } from './apps.ts'
 import { blueskyOAuthClient } from './clients.ts'
+import { chooseMeta, isMeta, isMetaPending, metaConnected, metaPostLimit, revokeMeta, startMeta, type MetaPending } from './meta.ts'
 import { canOpen, digest, seal, unseal } from './seal.ts'
 import { accountView, openCredentials, readAccount, sealCredentials, type AccountRow, type Credentials } from './store.ts'
 
@@ -106,6 +107,7 @@ type Pending =
   | { network: 'bluesky'; method: 'app_password'; did: string; handle: string | null; pds_url: string }
   | { network: 'x'; verifier: string; redirect_uri: string }
   | { network: 'linkedin'; redirect_uri: string }
+  | MetaPending
 
 interface ConnectionRow { id: string; network: Network; owner_kind: 'person' | 'company'; person_id: string; account_id: string | null; method: 'oauth' | 'app_password'; pending: string; expires_at: number; completed_at: number | null }
 
@@ -205,6 +207,8 @@ export async function startConnection(ctx: ActionContext, input: StartInput) {
     const pkce = await createPkcePair(), redirectUri = callbackUrl(ctx.env, 'x')
     pending = { network, verifier: pkce.verifier, redirect_uri: redirectUri }
     consentUrl = buildXAuthorizeUrl({ clientId: keys.clientId, redirectUri, state, codeChallenge: pkce.challenge })
+  } else if (isMeta(network)) {
+    ({ pending, consentUrl } = await startMeta(ctx, { network, handle: input.handle, account: input.account }, state))
   } else {
     const keys = await appKeys(ctx.db, ctx.env, 'linkedin')
     if (!keys) refuse('app_not_set', { network })
@@ -226,18 +230,21 @@ async function insert(ctx: ActionContext, id: string, stateHash: string, input: 
       input.account?.id ?? null, method, await seal(ctx.env, `connection:${id}`, input.account && input.handle ? { ...pending, renamed: input.handle } : pending), ctx.now(), ctx.now() + CONSENT_MINUTES * 60_000).run()
 }
 
-export interface CompleteInput { state?: string; connection_id?: string; code?: string; iss?: string; error?: string; app_password?: string }
+export interface CompleteInput { state?: string; connection_id?: string; code?: string; iss?: string; error?: string; app_password?: string; page_id?: string }
 
 interface Connected { networkUserId: string; handle: string; displayName: string | null; instance: string | null; credentials: Credentials; expiresAt: number | null
   /** The follower count the network reports at connect; null where it reports none (a LinkedIn member). */
   followers: number | null
-  bot?: boolean; botRules?: Array<{ id: string; text: string }>; postLimit?: number | null; revoke(): Promise<void> }
+  bot?: boolean; botRules?: Array<{ id: string; text: string }>; postLimit?: number | null; revoke(): Promise<void>
+  /** What else the finished connection records, in the same write. */
+  finish?(accountId: string, now: number): D1PreparedStatement[] }
 
 const bareName = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
-/** Whether a handle is the one an account without a network id carries. LinkedIn members have names, not handles, so none is compared; a Mastodon name without its server matches on any. */
-function sameName(row: Pick<AccountRow, 'network' | 'handle'>, handle: string): boolean {
+/** Whether a handle is the one an account without a network id carries. LinkedIn members have names, not handles, so none is compared; a Mastodon name without its server matches on any; a Facebook Page goes by its name or its username. */
+function sameName(row: Pick<AccountRow, 'network' | 'handle'>, { handle, displayName }: Pick<Connected, 'handle' | 'displayName'>): boolean {
   if (row.network === 'linkedin') return true
   const held = bareName(row.handle), given = bareName(handle)
+  if (row.network === 'facebook' && displayName && bareName(displayName) === held) return true
   return held === given || row.network === 'mastodon' && !held.includes('@') && held === given.split('@')[0]
 }
 
@@ -262,31 +269,36 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   const existing = await refuseOwnedElsewhere(ctx, connection.network, connected.networkUserId, { kind: ownerKind, person_id: ownerId }, () => connected.revoke())
   // An imported account has only the name its old tool gave it: posts wait on it, so another account never takes its place,
   // unless its owner named the handle it has now when they started.
-  const wrong = reconnecting && !reconnecting.network_user_id && !sameName(reconnecting, connected.handle)
-    && !(pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected.handle))
-  if (reconnecting && (wrong || existing && existing.id !== reconnecting.id)) {
+  const wrong = reconnecting && !reconnecting.network_user_id && !sameName(reconnecting, connected)
+    && !(pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected))
+  // A Meta sign-in can open another Page than the one this account is, so its own id is compared as well.
+  const other = reconnecting?.network_user_id && isMeta(connection.network) && reconnecting.network_user_id !== connected.networkUserId
+  if (reconnecting && (wrong || other || existing && existing.id !== reconnecting.id)) {
     await connected.revoke()
     refuse('different_account', { account_id: reconnecting.id, expected: reconnecting.handle, handle: connected.handle,
       ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : reconnecting.network_user_id ? {} : { may_name_handle: true }) })
   }
   // Connected as a new account, it is still the one an import holds under this name: its waiting posts go with it.
   const imported = existing || reconnecting ? null : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.find(row => row.network !== 'linkedin' && sameName(row, connected.handle)) ?? null
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.find(row => row.network !== 'linkedin' && sameName(row, connected)) ?? null
   const kept = existing ?? reconnecting ?? imported, now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,
     connected.followers ?? null]
+  const finish = connected.finish?.(id, now) ?? []
   if (kept) {
     await ctx.db.batch([
       ctx.db.prepare(`UPDATE stump_accounts SET handle=?,display_name=?,instance=?,credentials=?,network_user_id=?,bot=?,bot_rules=?,post_limit=?,token_expires_at=?,follower_count=COALESCE(?,follower_count),
         state='connected',state_reason=NULL,reconnect_url=NULL,connected_by=?,connected_at=?,disconnected_at=NULL,disconnected_by=NULL,updated_at=?,revision=revision+1 WHERE id=?`).bind(...fields, ctx.person.id, now, now, id),
       ctx.db.prepare('UPDATE stump_connections SET completed_at=?,account_id=? WHERE id=?').bind(now, id, connection.id),
+      ...finish,
     ])
   } else {
     await ctx.db.batch([
       ctx.db.prepare(`INSERT INTO stump_accounts(id,network,handle,display_name,instance,credentials,network_user_id,bot,bot_rules,post_limit,token_expires_at,follower_count,owner_kind,owner_person_id,
         connected_by,connected_at,state,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'connected',?,?)`).bind(id, connection.network, ...fields, ownerKind, ownerId, ctx.person.id, now, now, now),
       ctx.db.prepare('UPDATE stump_connections SET completed_at=?,account_id=? WHERE id=?').bind(now, id, connection.id),
+      ...finish,
     ])
   }
   ctx.emit('account.connected', `stump://accounts/${id}`, { network: connection.network })
@@ -306,6 +318,13 @@ async function exchange(ctx: ActionContext, connection: ConnectionRow, pending: 
     if (!session.ok) networkError('bluesky', session.error)
     // The account stays on the server its public record names, whatever the session says.
     return bluesky(ctx, pending.pds_url, session.value.auth, { did: pending.did, handle: pending.handle })
+  }
+  if (isMetaPending(pending)) {
+    const chosen = await chooseMeta(ctx, connection.id, pending, input), creds = chosen.credentials
+    return {
+      networkUserId: chosen.id, handle: chosen.handle, displayName: chosen.name, instance: null, credentials: creds, expiresAt: chosen.expires_at, followers: chosen.followers, postLimit: metaPostLimit(creds.network),
+      revoke: async () => { await revokeMeta(ctx, creds, null) }, finish: (accountId, at) => metaConnected(ctx.db, accountId, connection.id, creds, at),
+    }
   }
   if (!input.code) refuse('invalid_arguments', { field: 'code' })
   if (pending.network === 'mastodon') {
@@ -382,25 +401,34 @@ async function bluesky(ctx: ActionContext, pdsUrl: string, auth: BlueskyAuth, ex
 }
 
 /**
+ * Stops an account being connected and takes every item queued on it back to draft, answering
+ * those items. A person disconnected it, or the network said its owner took the access away.
+ */
+export async function releaseAccount(mover: Mover, row: Pick<AccountRow, 'id'>, reason = 'account disconnected') {
+  // An imported post waiting for the person's release keeps waiting; the release checks the account again.
+  const queued = (await mover.db.prepare(`SELECT id,state,scheduled_at FROM stump_items WHERE account_id=? AND state IN ('scheduled','paused','held') AND NOT ${IMPORT_HOLD_SQL} ORDER BY scheduled_at,id`)
+    .bind(row.id).all<{ id: string; state: ItemState; scheduled_at: number | null }>()).results, now = mover.now()
+  await mover.db.batch([
+    mover.db.prepare("UPDATE stump_accounts SET state='disconnected',reconnect_url=NULL,disconnected_at=?,disconnected_by=?,updated_at=?,revision=revision+1 WHERE id=?").bind(now, mover.person?.id ?? null, now, row.id),
+    ...queued.flatMap(item => moveItem(mover, item, 'draft', reason, { scheduled_at: null, queued: 0, hold: null })),
+  ])
+  return queued
+}
+
+/**
  * Disconnects an account: revokes its access at the network where the network
  * supports that, and unschedules every item queued on it, listing them for
  * whoever reassigns them (STUMP-PUBLISH-001.5, STUMP-CONNECT-001).
  */
 export async function disconnectAccount(ctx: ActionContext, row: AccountRow) {
-  let revoked: 'revoked' | 'not_supported' | 'failed' | 'nothing_to_revoke' = 'nothing_to_revoke'
-  // An imported post waiting for the person's release keeps waiting; the release checks the account again.
-  const queued = (await ctx.db.prepare(`SELECT id,state,scheduled_at FROM stump_items WHERE account_id=? AND state IN ('scheduled','paused','held') AND NOT ${IMPORT_HOLD_SQL} ORDER BY scheduled_at,id`)
-    .bind(row.id).all<{ id: string; state: ItemState; scheduled_at: number | null }>()).results
-  const mover = { db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now }, now = ctx.now()
+  let revoked: 'revoked' | 'not_supported' | 'still_in_use' | 'failed' | 'nothing_to_revoke' = 'nothing_to_revoke'
   // First the account stops being connected, so no refresh in flight can keep new credentials on it;
   // then whatever it holds at that moment is revoked at the network and dropped.
-  await ctx.db.batch([
-    ctx.db.prepare("UPDATE stump_accounts SET state='disconnected',reconnect_url=NULL,disconnected_at=?,disconnected_by=?,updated_at=?,revision=revision+1 WHERE id=?").bind(now, ctx.person.id, now, row.id),
-    ...queued.flatMap(item => moveItem(mover, item, 'draft', 'account disconnected', { scheduled_at: null, queued: 0, hold: null })),
-  ])
+  const queued = await releaseAccount({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now }, row)
   const held = await readAccount(ctx.db, row.id)
   const creds = held?.credentials ? await openCredentials(ctx.env, held).catch(() => null) : null
-  if (creds) revoked = await revokeAtNetwork(ctx, creds)
+  if (creds) revoked = await revokeAtNetwork(ctx, creds, row.id)
+  if (isMeta(row.network)) await ctx.db.prepare('DELETE FROM stump_meta_grants WHERE account_id=?').bind(row.id).run()
   if (held?.credentials) await ctx.db.prepare("UPDATE stump_accounts SET credentials=NULL WHERE id=? AND state='disconnected' AND credentials=?").bind(row.id, held.credentials).run()
   ctx.emit('account.disconnected', `stump://accounts/${row.id}`, { network: row.network })
   return {
@@ -409,7 +437,8 @@ export async function disconnectAccount(ctx: ActionContext, row: AccountRow) {
   }
 }
 
-async function revokeAtNetwork(ctx: ActionContext, creds: Credentials): Promise<'revoked' | 'not_supported' | 'failed'> {
+async function revokeAtNetwork(ctx: ActionContext, creds: Credentials, accountId: string): Promise<'revoked' | 'not_supported' | 'still_in_use' | 'failed'> {
+  if (creds.network === 'facebook' || creds.network === 'instagram') return revokeMeta(ctx, creds, accountId)
   const fetch = stumpFetch(ctx.env, undefined, { named: [creds.network === 'mastodon' ? creds.origin : creds.network === 'bluesky' ? creds.pds_url : null] })
   if (creds.network === 'mastodon') {
     const app = await mastodonApp(ctx, creds.origin, creds.redirect_uri)
