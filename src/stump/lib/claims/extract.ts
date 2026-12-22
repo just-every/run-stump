@@ -149,7 +149,7 @@ function statesAction(opening: string, names: readonly string[]): boolean {
  * `refersToProduct`), or names it by its link. `found` is the sentence's numbers when the
  * caller has already read them (offsets within `span.text`).
  */
-export function readSentence(span: Span, ctx: ExtractContext, subject?: string, found?: readonly FoundNumber[]): ClaimCandidate | undefined {
+export function readSentence(span: Span, ctx: ExtractContext, subject?: string, found?: readonly FoundNumber[], before?: string): ClaimCandidate | undefined {
   const folded = foldText(span.text)
   if (isQuestion(span.text, ctx.own_hosts)) return undefined
   if (wordCount(folded) < 3) return undefined
@@ -167,7 +167,7 @@ export function readSentence(span: Span, ctx: ExtractContext, subject?: string, 
 
   // A money amount about a product, a competitor or "we" is a price ("Orbit starts at $29/mo").
   const priced = anchored || PRICE_WORDS.test(said)
-  const about = { named: named !== undefined || competitor !== undefined, subject: subject !== undefined }
+  const about = { named: named !== undefined || competitor !== undefined, subject: subject !== undefined, before }
   const hasMetric = numbers.some((n) => n.kind === 'percent' || n.kind === 'multiplier' || (n.kind === 'money' && n.unit === '$' && priced))
     || countsAreClaim(words, numbers.filter(hasListedUnit), about)
   if (hasMetric) reasons.push('quantity')

@@ -38,11 +38,29 @@ const TIME_RESULT = new RegExp([
   `\\bcuts #time|\\b(?:cuts?|cutting)\\b${GAP}\\b(?:by|to|from|off)\\b`,
   `\\b(?:now|only|just) takes? ${FEW}#time|\\btakes? (?:just|only|under|less|as little|no more)\\b`,
   `\\b${TASK}\\b${GAP}\\btakes? ${FEW}#time`,
-  `#time (?:flat|(?:from )?${SETUP})\\b`,
+  `#time (?:flat|(?:(?:from|to) )?${SETUP})\\b`,
   '#time of (?:work|effort|typing)\\b|\\b(?:admin|paperwork)\\b',
   '\\b(?:trial|refund\\w*|money back|warrant\\w+|uptime|downtime|promise[sd]?|guarantee[sd]?)\\b|\\bfree for #time|#time free\\b',
   '#time (?:a day |a week )?(?:support|delivery|shipping|turnaround|response)\\b',
+  // Terms: "Average reply time: 4 hours", "Phone support, 7 days a week", "30 days to change your mind".
+  '\\b(?:repl(?:y|ies)|response|waiting|delivery) times?\\b|\\bsupport[,:]? #time|\\bchange your mind\\b|#time without (?:an? )?(?:outage|downtime)\\b',
+  // A gain or a loss undone: "An extra 3 hours a week", "Gives you 3 hours", "Stop losing 5 hours a week", "Knock 2 hours off payroll".
+  '\\bextra #time (?:a|per|every) |\\b(?:gives|frees|freed|buys|earn|takes? back|stop (?:losing|wasting)) (?:back |you |the |(?:every|each|your) \\w+ )?#time',
+  '\\bknocks? #time|#time off (?:your|the|every|each) |\\b(?:less|more) time\\b|\\bresults?:? (?:after )?#time',
+  // A before and an after: "3 hours to 20 minutes", "One hour instead of five", "Now the rota takes 10 minutes".
+  `(?:^|[:,] )#time (?:to|>|→) ${FEW}#time|#time instead of\\b|\\bnow\\b${GAP}\\btakes? (?:us |me )?#time|\\btakes? (?:us |me )?#time now\\b`,
+  // A task and its length: "Setup: 5 minutes", "Faster check-in: 10 seconds".
+  `\\b(?:${SETUP}|set ?up time|import\\w*|export\\w*|check in|faster|quicker|sooner|shorter)\\b[^:]{0,60}: ${FEW}(?:now )?#time`,
 ].join('|'))
+/** A price that is nothing, for a time or a number of people: "The first 30 days are free", "Free for 3 users", "Nothing to pay for 60 days". */
+const FREE = new RegExp(`#\\w+,? (?:(?!of\\b)\\S+ ){0,3}(?:free|nothing|on us)(?=\\W*$| (?:on|for|with|then|after)\\b)`
+  + `|\\b(?:free|(?:pays?|costs?) nothing|nothing to pay|no (?:charge|cost|fees?)):? (?:for )?(?:(?:the|your|our|first|up to|teams of) )*#\\w+`
+  + `|\\bthe price of\\b|\\bone price\\W*$|\\bon (?:every|each|any|the \\w+) plan\\b`)
+/** A result comes days or weeks earlier; a door, a class or a guest comes minutes or hours earlier, or is said to open, start or move. */
+const EARLIER = /\S #time earlier\b|^#time earlier\W*$/
+const MOVED = /\b(?:open|clos|start|begin|end|com|came|arriv|leav|left|return|run|is|are|was|were|be)(?:e|s|es|ed|ing|ning)? #time earlier\b|\bmov(?:es?|ed|ing)\b/
+/** "Get your evenings back: 3 hours a week": a clause that is only a length says what of in the clause before it. */
+const ONLY_TIME = new RegExp(`^(?:that is |that's )?${FEW}#time(?: (?:a|per|every|each) \\w+)?\\W*$`)
 /** "Set up in 5 minutes" is a result; "Class starts in 10 minutes" says when. */
 const DONE_IN = new RegExp(`\\bin ${FEW}#time`)
 const HAPPENS_IN = new RegExp([
@@ -52,7 +70,7 @@ const HAPPENS_IN = new RegExp([
   `^in ${FEW}#time\\b${GAP}\\b(?:(?:re)?opens?|starts?|begins?|ends?|closes?|launch(?:es)?|resumes?|returns?)\\b`,
 ].join('|'))
 
-const STEP_RESULT = new RegExp(`\\b${SETUP}\\b|\\b(?:now|only|just) takes?\\b|\\btakes? (?:just|only|fewer|less|no more)\\b|\\bin (?:just|only|under|fewer than|less than|as little as)\\b`)
+const STEP_RESULT = new RegExp(`\\b(?:live|start(?:ed)?|running|online|ready|done) in ${FEW}#step|\\b${SETUP}\\b|\\b(?:now|only|just) takes?\\b|\\btakes? (?:just|only|fewer|less|no more)\\b|\\bin (?:just|only|under|fewer than|less than|as little as)\\b`)
 const LINE_RESULT = /#line of (?:code|config\w*|script|javascript|html|css)\b/
 
 /** Who uses the product, whatever they are called: "trusted by 500 studios", "2,000 schools and counting". */
@@ -61,7 +79,7 @@ const USE = '#people (?:\\S+ ){0,2}(?:use|trust|love|chose|choose|rely on|relies
 const AUDIENCE = new RegExp(`${USED_BY} ${FEW}#people|${USE} (?:it|us|our|this)\\b|#people (?:worldwide|and counting)\\b`)
 const NAMED_AUDIENCE = new RegExp(`${USE}\\b|\\bjoin ${FEW}#people`)
 const PEOPLE_RESULT = new RegExp(`${USED_BY}|#people already\\b|\\b(?:join|serves?|served|helps?|helped|powers?|onboarded|supports?|includes?|handles?|reached|passed|over|more than|nearly|almost) ${FEW}#people`)
-const PLACE_RESULT = new RegExp(`(?:${USED_BY}|\\b(?:available|supports?|supported|translated|works?|ships?|live)\\b)${GAP}#place`)
+const PLACE_RESULT = new RegExp(`(?:${USED_BY}|\\b(?:available|used in|supports?|supported|translated|works?|ships?|live)\\b)${GAP}#place`)
 const THING_RESULT = /\b(?:supports?|includes?|included|handles?|serves?|served|runs?|per|up to)\b/
 
 /** A product or company named beside an occasion: "Join Brightwell for a 45-minute class", "Brightwell is at the fair for two days". */
@@ -74,11 +92,12 @@ const OCCASION = /\b(?:join|meet|visit|watch|webinar|workshop|event|fair|talk|to
  * is only the length of an occasion. `subject` is true when the clause is about a product it
  * does not name ("It takes two minutes").
  */
-export function countsAreClaim(text: string, numbers: readonly FoundNumber[], about: { named: boolean; subject: boolean }): boolean {
+export function countsAreClaim(text: string, numbers: readonly FoundNumber[], about: { named: boolean; subject: boolean; before?: string }): boolean {
   const found = new Set<Group>()
   let marked = ''
   let cursor = 0
   let reach = false
+  let days = false
   for (const n of numbers) {
     const group = groupOf(n)
     // Any other noun is read as people only at a size that says how widely the product is used.
@@ -86,6 +105,7 @@ export function countsAreClaim(text: string, numbers: readonly FoundNumber[], ab
     if (!group && !crowd) continue
     if (group) found.add(group)
     if (group === 'people' && crowd) reach = true
+    if (n.unit === 'day' || n.unit === 'week') days = true
     marked += `${text.slice(cursor, n.start)}#${group ?? 'people'}`
     cursor = n.end
   }
@@ -93,7 +113,11 @@ export function countsAreClaim(text: string, numbers: readonly FoundNumber[], ab
   const said = foldText(marked + text.slice(cursor)).replace(/-/g, ' ').replace(/\s+/g, ' ').trim()
   if (found.has('product') || reach || AUDIENCE.test(said) || (about.named && NAMED_AUDIENCE.test(said))) return true
 
+  if ((found.has('time') || found.has('people') || found.has('thing')) && FREE.test(said)) return true
+
   if (found.has('time')) {
+    if (days && EARLIER.test(said) && !MOVED.test(said)) return true
+    if (about.before && ONLY_TIME.test(said) && TIME_RESULT.test(`${foldText(about.before)}: ${said}`)) return true
     if (TIME_RESULT.test(said) || (DONE_IN.test(said) && !HAPPENS_IN.test(said))) return true
     if (about.subject && /^(?:and )?(?:it|this|that)(?: \S+)? takes?\b/.test(said)) return true
     if (about.named && !OCCASION.test(said)) return true

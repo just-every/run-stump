@@ -86,7 +86,7 @@ function nextState(current: ItemState, check: CheckResult, saved: boolean): Item
 /** The hold a check puts on an item, naming what holds it: the near-duplicate match, or the venue rule with its source (D-3). */
 export function holdOf(check: CheckResult, ownerId: string) {
   const repeat = check.flags.find(flag => flag.code === 'near_duplicate')
-  if (repeat) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${repeats(check.duplicates, repeat.window_days)}. Rewrite it to clear the hold. ${changeWindow}, then save the draft again.`,
+  if (repeat) return JSON.stringify({ owner_id: ownerId, reason: 'near_duplicate', detail: `Nearly repeats ${repeats(check.duplicates, repeat.window_days)}. Rewrite it to clear the hold.${changeWindow(check.duplicates, 'save the draft again')}`,
     window_days: repeat.window_days, change_window: repeat.change_window, matches: check.duplicates, next_attempt_at: null })
   const venue = check.venue_hold
   return venue ? JSON.stringify({ owner_id: ownerId, reason: venue.rule, rule: venue.rule, detail: venue.reason, source_url: venue.source_url, venue_id: venue.venue_id, next_attempt_at: null }) : null

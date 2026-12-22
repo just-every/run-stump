@@ -359,12 +359,12 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
   }
 
   /** Match one piece of text, read with `subject` as its product when it names none. */
-  const assess = (span: Span, subject: ProductProfile | undefined): Unit => {
+  const assess = (span: Span, subject: ProductProfile | undefined, before?: string): Unit => {
     const own = productIn(span)
     const carried = own ? undefined : subject
     const spanNumbers = numbersIn(span)
     // A clause that names the product only by its link is about the product too.
-    const candidate = readSentence(span, ctx, (own ?? carried)?.name, spanNumbers)
+    const candidate = readSentence(span, ctx, (own ?? carried)?.name, spanNumbers, before)
     const numbers = candidate?.numbers ?? spanNumbers
     // How much of the claim the clause says counts every word it writes, a link's included.
     const tokens = new Set(contentTokens(stripNumbers(span.text, numbers)))
@@ -426,7 +426,7 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
       subjects.push(subject)
       subject = productIn(c) ?? subject
     }
-    const single = clauses.map((c, k) => assess(c, subjects[k]))
+    const single = clauses.map((c, k) => assess(c, subjects[k], clauses[k - 1]?.text))
 
     // Join clauses that match nothing alone when together they match a claim whose
     // wording spans them; a clause that matches a claim of its own is never swallowed.
@@ -452,7 +452,9 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
         findings.push({ ...base, status: 'banned', claim_id: u.banned.p.claim.id, reason: u.banned.p.claim.reason })
       } else if (u.best) {
         const claim = u.best.p.claim
-        if (u.best.conflict) {
+        const stale = claimStaleness(claim, input.today).stale
+        const figure = u.best.conflict?.found.every((n) => n.kind === 'money' && n.unit !== '$')
+        if (u.best.conflict && !(figure && stale)) {
           findings.push({
             ...base,
             status: 'number_mismatch',
@@ -460,9 +462,9 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
             expected: [...new Set(u.best.conflict.expected.map(label))],
             found: [...new Set(u.best.conflict.found.map(label))],
             // A price in pounds or euros was not always read, as extract.ts says of an unmatched one.
-            ...(u.best.conflict.found.every((n) => n.kind === 'money' && n.unit !== '$') ? { because: ['figure'] } : {}),
+            ...(figure ? { because: ['figure'] } : {}),
           })
-        } else if (claimStaleness(claim, input.today).stale) {
+        } else if (stale) {
           findings.push({ ...base, status: 'stale', claim_id: claim.id, review_on: claim.review_on })
         } else {
           findings.push({ ...base, status: 'matched', claim_id: claim.id })

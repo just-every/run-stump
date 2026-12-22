@@ -39,7 +39,10 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
         if (uploads.length === 1) return Response.json({ error: 'InvalidBlob', message: 'Synthetic upload refusal' }, { status: 400 })
       }
       if (url.pathname === '/xrpc/com.atproto.repo.createRecord') writes.push(JSON.parse(body))
-      const response = await fetch(request.url, { method: request.method, headers: request.headers, body })
+      // fetch counts the body itself. A second length is refused where the machine has a proxy set.
+      const headers = new Headers(request.headers)
+      headers.delete('content-length')
+      const response = await fetch(request.url, { method: request.method, headers, body })
       if (upload) blob = (await response.clone().json()).blob
       return response
     } })

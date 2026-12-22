@@ -2,6 +2,7 @@
 // puts them on the posts, a few per call, before that tool is switched off. Each
 // address comes from a file, so it is read as any address a person names
 // (publicFetch). A picture that cannot come across is named with its reason.
+import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 import type { StumpEnv } from '../env.ts'
 import { recheckItems } from '../data/recheck.ts'
 import { IMAGE_MAX_BYTES } from '../drafting/image-limits.ts'
@@ -45,19 +46,23 @@ async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetche
   }
 }
 
-/** Fetches the next few waiting pictures onto their posts, checks those posts again, and answers where every picture stands. A limit of 0 only answers. */
-export async function fetchPictures(env: StumpEnv, now: number, limit = PER_CALL): Promise<PictureStatus> {
-  const db = env.DB
+/**
+ * Fetches the next few waiting pictures onto their posts, checks those posts again, and answers where every picture stands.
+ * Whoever runs the import must still be allowed to when each post's pictures are read and written; the rest wait. Without an authority it only answers.
+ */
+export async function fetchPictures(env: StumpEnv, now: number, authority: D1Sql | null): Promise<PictureStatus> {
+  const db = env.DB, allowed = authority?.sql ?? '0', values = authority?.params ?? []
   // A released post that a later file changed waits for its pictures again; one released before Stump fetched pictures is left as it was approved.
   const rows = (await db.prepare(`SELECT n.id,n.revision,n.person_id,n.options,n.created_at,(SELECT COUNT(*) FROM stump_media m WHERE m.item_id=n.id) AS held FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
     WHERE json_type(n.options,'$.pictures')='array' AND n.state IN ('paused','draft','held','ready','scheduled') OR json_type(n.options,'$.media.photo')='text' AND n.state IN ('paused','draft','held')
     ORDER BY n.scheduled_at IS NULL,n.scheduled_at,n.id`)
     .all<{ id: string; revision: number; person_id: string; options: string; created_at: number; held: number }>()).results
   const status: PictureStatus = { attached: 0, waiting: 0, failed: [] }, touched: string[] = []
-  let budget = limit
+  let budget = authority ? PER_CALL : 0
   for (const row of rows) {
     const options = JSON.parse(row.options) as Record<string, unknown>
     let pictures = importedPictures(options)
+    if (budget > 0 && pictures.some(picture => !picture.state) && !await db.prepare(`SELECT 1 WHERE ${allowed}`).bind(...values).first()) budget = 0
     if (budget > 0 && pictures.some(picture => !picture.state)) {
       const got = await Promise.all(pictures.map(picture => picture.state || budget-- <= 0 ? null : fetchOne(env, picture)))
       const inserts: D1PreparedStatement[] = []
@@ -73,11 +78,11 @@ export async function fetchPictures(env: StumpEnv, now: number, limit = PER_CALL
         const sha256 = await hex(result.bytes), id = PICTURE_ID + (await hex(new TextEncoder().encode(`${row.id}|${index}|${picture.url}`))).slice(0, 32)
         // Pictures keep the order they had, whichever call brought each: the send reads them by time, then id.
         inserts.push(db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
-          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND options=?) ON CONFLICT(id) DO NOTHING`)
-          .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.options))
+          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND options=?) AND (${allowed}) ON CONFLICT(id) DO NOTHING`)
+          .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.options, ...values))
         next.push({ ...picture, state: 'attached' })
       }
-      const saved = await db.batch([...inserts, db.prepare('UPDATE stump_items SET options=? WHERE id=? AND revision=? AND options=?').bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.options)])
+      const saved = await db.batch([...inserts, db.prepare(`UPDATE stump_items SET options=? WHERE id=? AND revision=? AND options=? AND (${allowed})`).bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.options, ...values)])
       if (saved.at(-1)!.meta.changes) { pictures = next; touched.push(row.id) }
     }
     status.attached += pictures.filter(picture => picture.state === 'attached').length

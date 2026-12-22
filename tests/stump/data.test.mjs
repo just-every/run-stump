@@ -118,6 +118,17 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   for (const kind of ['additions', 'replacements', 'conflicts']) assert.equal(again.body.differences[kind].length, 0, kind)
   assert.equal(again.body.changes.length, 0)
 
+  // A later file with other words for the released post: the preview names them, and they wait for a release of their own.
+  const rewritten = structuredClone(bundle), words = 'Waitlists for cancelled slots are half price.'
+  rewritten.updates['p-x'].pending[0].text = words
+  const newer = await plan(JSON.stringify(rewritten))
+  assert.deepEqual(newer.body.changes.map(row => [row.kind, row.id, row.conflict, row.fields]), [['item', queued.id, false, [{ field: 'text', before: queued.text, after: words }]]])
+  await until('apply', newer.body, ['completed'])
+  const waits = await act('stump.drafts.revise', { action: 'get', item_id: queued.id })
+  assert.deepEqual([waits.state, waits.hold.kind, waits.text], ['paused', 'import', words])
+  await until('undo', newer.body, ['undone'])
+  assert.deepEqual(await calendarAround(next * 1000), [], 'nor does taking that file back release it')
+
   const [reminder] = (await act('stump.drafts.revise', { action: 'list', q: 'Reminder texts' })).items
   await act('stump.drafts.revise', { action: 'save', item_id: reminder.id, text: 'Reminder texts now follow each patient\'s own time zone.' })
 

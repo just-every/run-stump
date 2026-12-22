@@ -5,6 +5,8 @@ import { nativeOf, SHAPES, type BufferKind, type SocialImportTable, type Value }
 export interface RowChange { kind: BufferKind; source_id: string; id: string; name: string | null; conflict: boolean; cause: string | null; reason: string | null; fields: Array<{ field: string; before: unknown; after: unknown }> }
 export interface PlanRow { kind: string; sourceId: string; conflict: boolean; reason: string | null }
 
+/** What each kind of row in a Buffer file becomes here; Hootsuite's rows already carry the record's own kind. */
+const RECORDS: Record<string, BufferKind> = { channel: 'account', schedule: 'slots', sent: 'ledger_entry', queued: 'item', buffer_draft: 'item', ledger_entry: 'ledger_entry' }
 const nameOf = (kind: BufferKind, value: Value): string | null =>
   kind === 'account' ? `${String(value.network)} ${String(value.handle)}` : kind === 'slots' ? String(value.account_id) : typeof value.text === 'string' ? value.text.slice(0, 80) : null
 
@@ -12,8 +14,8 @@ const nameOf = (kind: BufferKind, value: Value): string | null =>
 export async function socialRowChanges(db: D1Database, sideTable: SocialImportTable, rows: PlanRow[], mapped: Map<string, Value>): Promise<RowChange[]> {
   const out: RowChange[] = []
   for (const row of rows) {
-    if (!Object.hasOwn(SHAPES, row.kind)) continue
-    const kind = row.kind as BufferKind, s = SHAPES[kind], incoming = mapped.get(`${kind}|${row.sourceId}`)
+    if (!Object.hasOwn(RECORDS, row.kind)) continue
+    const kind = RECORDS[row.kind]!, s = SHAPES[kind], incoming = mapped.get(`${kind}|${row.sourceId}`)
     const side = await db.prepare(`SELECT i.native_id,i.value_json,(${s.marker})=i.native_marker AS unchanged FROM ${sideTable} i JOIN ${s.table} n ON n.${s.key}=i.native_id WHERE i.target_id=?`)
       .bind(row.sourceId).first<{ native_id: string; value_json: string; unchanged: number }>()
     const imported = side ? JSON.parse(side.value_json) as Value : null

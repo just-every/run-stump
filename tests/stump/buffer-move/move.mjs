@@ -140,8 +140,11 @@ try {
   // A post whose video or picture cannot come across is written again without it, once the owner says so.
   const stuck = (await pageAll({ state: 'paused' })).filter(row => row.hold?.kind === 'import' && row.flags?.some(flag => flag.code === 'media_missing'))
   if (stuck.length) ask(`${stuck.length} posts have a video or a picture Buffer no longer serves. Send them without?`, 'yes for the pictures, no for the video')
+  const decided = new Map()
   for (const row of stuck) {
-    const was = updateOf(row); if (was.assets[0].type === 'video') { say('left to its person', was.text); continue }
+    const was = updateOf(row), video = was.assets[0].type === 'video'
+    decided.set(was.id, `${video ? 'left for a person to post' : 'sent without its picture'}: ${row.flags.find(flag => flag.code === 'media_missing').media[0].reason}`)
+    if (video) { say('left to its person', was.text); continue }
     const gone = await agent('drafts.revise', 'discard', { item_id: row.id })
     const made = await agent('drafts.write', 'create', { format: 'post', account_id: row.account_id, text: was.text })
     const put = await agent('items.schedule', 'schedule', { item_id: made.id, account_id: row.account_id, at: was.dueAt })
@@ -204,9 +207,10 @@ try {
   for (const post of [...queued, ...waiting.filter(row => row.status === 'needs_approval')].filter(row => onStump.includes(row.channelId))) {
     const key = post.text.replace(/https?:\S+/g, '').trim().slice(0, 60), out = all.filter(row => row.text.includes(key)), once = post === early ? 0 : 1, label = `${post.channelService} "${post.text.slice(0, 44)}"`
     if (out.length > once) problems.push(`TWICE  ${label}`)
-    else if (out.length < once) problems.push(`NOT OUT  ${label}`)
+    else if (out.length < once && !decided.has(post.id)) problems.push(`NOT OUT  ${label}`)
+    if (decided.has(post.id)) say('as its owner decided', `${label} ${decided.get(post.id)}`)
     for (const row of out.slice(0, 1)) {
-      if (row.media < post.assets.length) problems.push(`PICTURE LOST  ${label}: ${row.media} of ${post.assets.length}`)
+      if (row.media < post.assets.length && !decided.has(post.id)) problems.push(`PICTURE LOST  ${label}: ${row.media} of ${post.assets.length}`)
       if (Math.abs(Date.parse(row.at) - Date.parse(post.dueAt)) > 360_000) problems.push(`WRONG TIME  ${label}: ${row.at} for ${post.dueAt}`)
       const parts = post.metadata?.thread?.slice(1).filter(part => !all.some(other => other.text.replace(/https?:\S+/g, '').includes(part.text.replace(/https?:\S+/g, '').trim().slice(0, 40)))).length
       if (parts) problems.push(`THREAD CUT  ${label}: ${parts} parts never went out`)

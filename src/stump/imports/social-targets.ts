@@ -3,9 +3,9 @@
 // after, so any later edit in Stump reads as an edit: a rerun names it, and
 // Undo keeps it and every record it depends on. For an item the marker is what
 // a person changes (its text revision, time and account) and whether it has
-// begun posting; the import's own release from paused to scheduled, the draft
-// check and a hold are not edits, so Undo removes a released post that has not
-// gone out.
+// begun posting or a reviewer has signed or commented on it; the import's own
+// release from paused to scheduled, the draft check and a hold are not edits, so
+// Undo removes a released post that has not gone out.
 import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/identity.ts'
 import type { D1Database, D1Sql, D1TargetAdapter, D1UndoDependency, TargetRow } from '../../modules/import-kit/src/d1/index.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
@@ -33,7 +33,9 @@ export const SHAPES: Record<BufferKind, Shape> = {
   item: {
     table: 'stump_items', key: 'id',
     marker: `n.revision||':'||COALESCE(n.scheduled_at,'')||':'||COALESCE(n.account_id,'')||':'||CASE WHEN n.state IN ('posting','posted','partly_posted','failed','uncertain')
-      OR EXISTS(SELECT 1 FROM stump_item_history h WHERE h.item_id=n.id AND h.to_state='posting') THEN 'posting' ELSE '' END`,
+      OR EXISTS(SELECT 1 FROM stump_item_history h WHERE h.item_id=n.id AND h.to_state='posting') THEN 'posting'
+      WHEN EXISTS(SELECT 1 FROM stump_item_signoff s WHERE s.item_id=n.id AND (s.next_step>1 OR s.signed_by<>'[]' OR s.comment IS NOT NULL))
+      OR EXISTS(SELECT 1 FROM stump_draft_review_links l JOIN stump_draft_review_events e ON e.link_id=l.id WHERE l.item_id=n.id AND e.kind='outside_comment') THEN 'reviewed' ELSE '' END`,
   },
 }
 const shape = (kind: string) => { if (!Object.hasOwn(SHAPES, kind)) throw new Error('IMPORT_TARGET_SCOPE_INVALID'); return SHAPES[kind as BufferKind] }
@@ -82,10 +84,12 @@ function writeItem(value: Value): D1Sql[] {
     : null
   return [
     // Each imported item waits for the draft check before anything schedules it (blocking until checked).
+    // Whoever released a post or marked it ready did so for its old words, so one a later file changes waits for them again.
     sql(`INSERT INTO stump_items(id,format,network,account_id,person_id,state,text,parts,campaign,flags,options,hold,scheduled_at,time_zone,queued,created_by,created_at,updated_at)
       VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,${NOW},${NOW})
       ON CONFLICT(id) DO UPDATE SET format=excluded.format,network=excluded.network,account_id=excluded.account_id,text=excluded.text,parts=excluded.parts,campaign=excluded.campaign,flags=excluded.flags,options=excluded.options,
-        hold=CASE WHEN stump_items.state='paused' THEN excluded.hold ELSE stump_items.hold END,scheduled_at=excluded.scheduled_at,
+        state=CASE WHEN stump_items.state IN ('scheduled','ready') THEN excluded.state ELSE stump_items.state END,
+        hold=CASE WHEN stump_items.state IN ('paused','scheduled','ready') THEN excluded.hold ELSE stump_items.hold END,scheduled_by=NULL,approved_by=NULL,scheduled_at=excluded.scheduled_at,
         time_zone=excluded.time_zone,queued=excluded.queued,revision=stump_items.revision+1,updated_at=excluded.updated_at`,
     id, parts ? 'thread' : 'post', value.network, value.account_id, value.person_id, value.state, text, parts, value.campaign ?? null,
     JSON.stringify([{ code: 'not_checked', blocking: true, reason: 'Imported; the draft check runs once the import is applied.' }]),

@@ -179,6 +179,7 @@ test('the claim check, disclosure and near-duplicate hold stop a draft the same 
   for (const [text, needsProof, code = 'claim_unmatched'] of [
     ['Two minutes of running, eight of floor work, a story, and one dance they chose.', false], ['Doors open at 18:30 on 12 March for a 45-minute class.', false],
     ['Moving a term of classes takes four steps.', false], ['We are closed for two weeks in August.', false],
+    ['Doors open 30 minutes earlier on Saturday.', false], ['Get your evenings back: 3 hours a week.', true], ['Fill your classes 2 weeks earlier.', true], ['The first 30 days are free.', true], ['Setup: 5 minutes.', true],
     ['Brightwell for one clinic is £29 a month.', 'flagged'], ['Recurring bookings in Brightwell for £29 a month.', 'flagged', 'claim_number_mismatch'], ['Brightwell for one clinic is $29 a month.', true], ['The labels are now 40% bigger.', true], ['Set up a front desk in 10 minutes.', true], ['Saves two hours a week.', true],
     ['10,000 clinics use Brightwell.', 'flagged'], ['Trusted by 500 teams.', true], ['Guaranteed in 24 hours.', true], ['Your refund within 14 days.', true]]) {
     const person = ok(await app.action('owner', 'stump.drafts.write', write(text)))

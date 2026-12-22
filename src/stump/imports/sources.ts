@@ -1,7 +1,7 @@
 // The import sources Stump reads, shared by the owner's import door and the
 // agent's import tool. Each source is its own namespace; the allow-list below
 // is the only place a source is added (one line each).
-import type { D1TargetAdapter } from '../../modules/import-kit/src/d1/index.ts'
+import type { D1Sql, D1TargetAdapter } from '../../modules/import-kit/src/d1/index.ts'
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { StumpEnv } from '../env.ts'
 import type { HootsuiteInboxKind } from '../lib/imports/hootsuite-inbox.ts'
@@ -39,8 +39,8 @@ export interface ImportSource {
   kept(jobId: string): Promise<unknown[]>
   /** Hands what an Undo kept back to Stump: a later import of the file meets it as Stump's own. */
   release(kept: unknown[]): Promise<void>
-  /** Work that follows the import's records once they exist, run again until it is done. */
-  settle(): Promise<void | Record<string, unknown>>
+  /** Work that follows the import's records once they exist, under the same live authority, run again until it is done. */
+  settle(authority: D1Sql): Promise<void | Record<string, unknown>>
   /** Where that work stands, without doing any of it. */
   settled?(): Promise<Record<string, unknown>>
   /** Why the reader could not read the upload at all, when it says, so the refusal names what it expected. */
@@ -72,11 +72,11 @@ const buffer: SourceFactory = async (db, ownerId, env) => {
     destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, failure,
     kept: jobId => socialKept(db, BUFFER_IMPORT_TABLE, jobId), release: kept => releaseSocialKept(db, BUFFER_IMPORT_TABLE, kept as never),
     // Imported items get their pictures and then the draft check once they and their accounts exist, a few per call.
-    settle: async () => {
-      const pictures = await fetchPictures(env, Date.now())
+    settle: async authority => {
+      const pictures = await fetchPictures(env, Date.now(), authority)
       return { pictures, checks_waiting: await checkImportedItems(db, Date.now()) }
     },
-    settled: async () => ({ pictures: await fetchPictures(env, Date.now(), 0), checks_waiting: (await uncheckedItems(db)).length }),
+    settled: async () => ({ pictures: await fetchPictures(env, Date.now(), null), checks_waiting: (await uncheckedItems(db)).length }),
   }
 }
 

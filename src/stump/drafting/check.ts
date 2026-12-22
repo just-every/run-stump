@@ -110,10 +110,10 @@ const QUEUED = "('ready','scheduled','posting','posted','partly_posted','paused'
 async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDays: number) {
   const since = now - windowDays * 86_400_000
   const [items, ledger] = await db.batch([
-    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.posted_at,i.scheduled_at,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
+    db.prepare(`SELECT i.id,i.state,i.url,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.posted_at,i.scheduled_at,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
       FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
       WHERE i.state IN ${QUEUED} AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
-    db.prepare(`SELECT l.id,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
+    db.prepare(`SELECT l.id,l.state,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
       WHERE l.state IN ('posted','uncertain') AND l.text IS NOT NULL AND COALESCE(l.item_id,'')<>? AND COALESCE(l.posted_at,l.created_at)>=?`).bind(draft.id ?? '', since),
   ])
   const scope = (row: Row) => ({ network: (row.network as string | null) ?? undefined, account_id: (row.account_id as string | null) ?? undefined,
@@ -123,11 +123,12 @@ async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDay
   const earlier = new Map<string, Omit<DuplicateMatch, 'score'>>()
   const texts = [
     ...(items!.results as Row[]).map(row => {
-      earlier.set(`item:${row.id}`, { id: String(row.id), kind: 'item', url: null, ...(row.posted_at ? { posted_at: iso(row.posted_at) } : row.scheduled_at ? { scheduled_at: iso(row.scheduled_at) } : {}) })
+      const out = row.posted_at ?? (row.state === 'partly_posted' ? row.at : null)
+      earlier.set(`item:${row.id}`, { id: String(row.id), kind: 'item', url: (row.url as string | null) ?? null, ...(row.state === 'uncertain' ? { uncertain: true } : out ? { posted_at: iso(out) } : row.scheduled_at ? { scheduled_at: iso(row.scheduled_at) } : {}) })
       return { id: `item:${row.id}`, text: itemText(row), at: iso(row.at), scope: scope(row) }
     }),
     ...(ledger!.results as Row[]).map(row => {
-      earlier.set(`ledger:${row.id}`, { id: String(row.id), kind: 'ledger', url: (row.url as string | null) ?? null, ...(row.handoff_id ? { handoff_id: String(row.handoff_id) } : {}), ...(row.at ? { posted_at: iso(row.at) } : {}) })
+      earlier.set(`ledger:${row.id}`, { id: String(row.id), kind: 'ledger', url: (row.url as string | null) ?? null, ...(row.handoff_id ? { handoff_id: String(row.handoff_id) } : {}), ...(row.state === 'uncertain' ? { uncertain: true } : row.at ? { posted_at: iso(row.at) } : {}) })
       return { id: `ledger:${row.id}`, text: String(row.text), at: iso(row.at), scope: scope(row) }
     }),
   ]

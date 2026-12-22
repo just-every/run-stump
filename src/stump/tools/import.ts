@@ -93,7 +93,7 @@ async function applied(run: ActionRun, planId: string) {
   const job = answered<{ job: NonNullable<Job> }>(await run.kit('apply', { planId })).job
   const written = job.state === 'completed'
   // Pictures and draft checks follow the records, a few per call.
-  const after = (written ? await run.entry.settle() : undefined) as Following | undefined
+  const after = (written ? await run.entry.settle(run.authority) : undefined) as Following | undefined
   const done = written && !after?.pictures?.waiting && !after?.checks_waiting
   return { plan_id: planId, state: job.state, records: { done: job.checkpoint, total: job.total }, ...after, done,
     next: !done ? 'Call import_apply again with the same plan_id and a new idempotency_key.'

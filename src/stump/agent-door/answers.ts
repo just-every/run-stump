@@ -39,8 +39,10 @@ const clearFlags = (f: Fields) => {
   if (flags.some(flag => flag.code === 'venue_rule' && flag.unrecorded === true)) return readRules
   // An imported post that lost a picture says itself what to do; its words are fine.
   if (flags.length && flags.every(flag => flag.code === 'media_missing')) return flags.map(flag => text(flag.reason)).join(' ')
-  return flags.some(flag => flag.code === 'near_duplicate') ? `${recheck} ${changeWindow}, then run stump.drafts.check again and resend.` : recheck
+  const repeat = flags.find(flag => flag.code === 'near_duplicate')
+  return repeat ? `${recheck}${changeWindow(matchesOf(repeat), 'run stump.drafts.check again and resend')}` : recheck
 }
+const matchesOf = (found: Fields | undefined) => (Array.isArray(found?.matches) ? found.matches : []) as DuplicateMatch[]
 /** What a near-duplicate repeats and when, from its flag or its hold. */
 const repeated = (found: Fields | undefined) => found && Array.isArray(found.matches) && found.window_days ? ` It nearly repeats ${repeats(found.matches as DuplicateMatch[], found.window_days)}.` : ''
 const repeatFlag = (f: Fields) => repeated(Array.isArray(f.flags) ? (f.flags as Fields[]).find(flag => flag.code === 'near_duplicate') : undefined)
@@ -114,7 +116,7 @@ export const stumpAnswers = {
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
     next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
   held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${f.rule === 'near_duplicate' ? repeated(f.hold as Fields) : ''}${because(f)}`,
-    next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats. ${changeWindow}, then save the same words again.`
+    next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats.${changeWindow(matchesOf(f.hold as Fields | undefined), 'save the same words again')}`
       : f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and request decide_answer from an independent authorized reviewer or escalate to an editor in Compose.'
       : f.release ? `Read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}) once removal is recorded.`
       : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),

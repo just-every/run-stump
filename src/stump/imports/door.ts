@@ -68,7 +68,7 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
   if (action === 'status' && request.method === 'POST' && input && input.planId === undefined && Object.keys(input).length === 0) return waiting()
   const response = await call(action, body)
   if (!response.ok || (action !== 'apply' && action !== 'status')) return response
-  const settled = await entry.settle()
+  const settled = await entry.settle(authority)
   return settled ? Response.json({ ...await response.json() as Record<string, unknown>, ...settled }, { status: response.status, headers }) : response
 
   /** A source's waiting and applied imports, so a review closed without a choice can be found again. */
@@ -77,7 +77,7 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
     const read = async (id: string | null) => id ? (await run.kit('status', { planId: id })).body as { job?: { state?: string } | null } : null
     const pending = await read((await lineage(run)).pending_id), head = await read((await lineage(run)).head_id)
     // Reading where an applied import stands also goes on with what follows its records.
-    const settled = head?.job?.state === 'completed' ? await entry.settle() : null
+    const settled = head?.job?.state === 'completed' ? await entry.settle(authority) : null
     return Response.json({ source: name, pending, head, ...settled }, { headers })
   }
 }
