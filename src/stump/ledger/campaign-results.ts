@@ -3,8 +3,8 @@ import type { ActionContext, Args } from '../actions/types.ts'
 import { readConnection, type ConnectionRow } from '../stack/connections.ts'
 import { isSiteDate, sameWindow, vaneVisitReader, type VaneWindow } from '../stack/vane-stats.ts'
 import { reportWindow } from './reports.ts'
-import { published } from './entry.ts'
-import { counts, evidence, legacyLinks, type TrafficRow } from './traffic.ts'
+import { handedOff, published } from './entry.ts'
+import { counts, evidence, legacyLinks, provenTraffic, type TrafficRow } from './traffic.ts'
 
 // At most two Vane reads per group. Page by tag so a shared result cannot
 // reappear on the next page.
@@ -20,7 +20,7 @@ function vaneRange({ vane_from: from, vane_to: to }: Args) {
 function selection(args: Args, ctx: ActionContext) {
   if (args.date && !args.period) refuse('invalid_arguments', { field: 'period', reason: 'Choose a week or month for this date.' })
   const window = args.period ? reportWindow(args, ctx.now()) : null
-  const filters = [published, 'COALESCE(l.campaign, p.campaign)=?']
+  const filters = [`(${published} OR ${handedOff})`, 'COALESCE(l.campaign, p.campaign)=?']
   const bindings = [args.campaign]
   if (ctx.person.role === 'poster') {
     filters.push('l.person_id=? AND (p.id IS NULL OR p.person_id=?)')
@@ -66,7 +66,8 @@ interface Source extends TrafficRow {
   id: string; bucket: string; outside: number | null
   total_entries: number; total_groups: number; position: number; memberships: number; revisions: number | null
   format: string | null; account_id: string | null; network: string | null; network_id: string | null
-  url: string | null; posted_at: number; state: string; parent_entry_id: string | null
+  route: string; venue_id: string | null; venue_name: string | null
+  url: string | null; posted_at: number | null; state: string; parent_entry_id: string | null
 }
 
 // Count a multi-tag source once per group. Above this bound keep the
@@ -124,9 +125,10 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   )
   SELECT g.id, g.format, g.parent_entry_id, g.content, g.bucket, b.outside, b.total_groups,
     b.memberships, b.position, h.revisions, (SELECT COUNT(*) FROM selected) AS total_entries,
-    l.account_id, l.network, l.network_id, l.url, l.posted_at, l.state, d.clicks, d.preview_hits, d.partial_clicks
+    l.account_id, l.network, l.network_id, l.url, l.posted_at, l.state, l.route, l.venue_id, venue.name AS venue_name, d.clicks, d.preview_hits, d.partial_clicks
   FROM buckets b JOIN grouped g USING(bucket) JOIN stump_ledger l ON l.id=g.id
   LEFT JOIN link_history h ON h.id=g.id
+  LEFT JOIN stump_venues venue ON venue.id=l.venue_id
   LEFT JOIN redirects d ON d.content=g.content AND NOT b.outside
   WHERE b.memberships<=? OR b.position BETWEEN ? AND ?
   ORDER BY g.bucket, l.posted_at, l.id`).bind(...bindings, ...await legacyLinks(ctx), MAX_MEMBERSHIPS, offset + 1, offset + limit).all<Source>()
@@ -147,8 +149,8 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     const { content, outside } = group[0]!
     const sources = group.map(row => ({
       entry_id: row.id, parent_entry_id: row.parent_entry_id, account_id: row.account_id, network: row.network,
-      network_id: row.network_id, url: row.url, format: row.format, state: row.state,
-      posted_at: new Date(row.posted_at).toISOString(), tagged: !!row.content,
+      network_id: row.network_id, route: row.route, venue_id: row.venue_id, venue_name: row.venue_name, url: row.url, format: row.format, state: row.state,
+      posted_at: row.posted_at === null ? null : new Date(row.posted_at).toISOString(), tagged: !!row.content,
     }))
     const shared = sources.length > 1
     const missing = { sources, shared, visits: null, signup_goal_visits: null, clicks: null, preview_hits: null, partial_clicks: false }
@@ -158,7 +160,8 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     if (outside) {
       return { ...missing, utm_content: content, shared: true, status: 'ambiguous', message: 'Cannot isolate this tag for the selected entries.' }
     }
-    const { visits, signups, status, message, window: measured } = await vaneVisits(content)
+    const answer = await vaneVisits(content)
+    const { visits, signups, status, message, window: measured } = group.every(row => row.route === 'handed_off') ? provenTraffic(answer) : answer
     if (measured) windows.push(measured)
     return { sources, shared, utm_content: content, ...counts(group[0]!), visits, signup_goal_visits: signups, status, message }
   }))

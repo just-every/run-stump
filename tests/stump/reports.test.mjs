@@ -308,6 +308,35 @@ test('a manager compares campaign posts and linked replies through MCP, counting
     assert.deepEqual([page.items[0].status, page.items[0].utm_content, page.totals.visits], ['ambiguous', uuid, null])
   }
   assert.equal(reads.length, 0)
+
+  // Members post hand-offs themselves. A visit proves the prepared tag went out; no visit leaves the result unknown.
+  const { id: member } = (await site.json('owner', '/app/api/me')).body.person
+  const own_words = { value: 'members_only', source_url: 'https://forum.example.org/rules', read_at: '2026-12-01' }
+  async function handOff(name) {
+    const venue = await manager('stump.venues.manage', { action: 'create', name, status: 'ready', kind: 'forum', url: 'https://forum.example.org/' + name })
+    await manager('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: own_words, ai_text: { ...own_words, value: 'allowed' } } })
+    await manager('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: member, handle: 'member', joined_on: '2024-01-15' })
+    const { id } = await manager('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: member, product_id: product.id,
+      due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', campaign: 'Forums', text: 'Checklist ' + name + ': https://fern.example/' + name })
+    const posted = await site.action('owner', 'stump.handoffs.check_link', { action: 'record', handoff_id: id, url: 'https://forum.example.org/' + name + '/1' })
+    assert.equal(posted.status, 200)
+    const { ledger_id } = posted.body.result
+    return { venue, ledger_id, tag: id.slice(0, 8) }
+  }
+  assert.equal((await site.action('owner', 'stump.team.manage', { action: 'update', person_id: member, connection: 'founder' })).status, 200)
+  const product = await manager('stump.brand.manage', { action: 'product_create', name: 'Fern Planner' })
+  const busy = await handOff('busy'), quiet = await handOff('quiet')
+  metrics.set(busy.tag, [3, 2]).set(quiet.tag, [0, 0])
+  await addEntry('forum-post', 'forumpost', 'Forums', 'west', at)
+  metrics.set('forumpost', [5, 0])
+  const forums = await compare({ campaign: 'Forums', period: undefined, date: undefined })
+  const venueRow = ({ venue }) => forums.items.find(item => item.sources[0].venue_id === venue.id)
+  assert.deepEqual([venueRow(busy).sources[0].venue_name, venueRow(busy).sources[0].route, venueRow(busy).utm_content,
+    venueRow(busy).visits, venueRow(busy).signup_goal_visits], ['busy', 'handed_off', busy.tag, 3, 2])
+  assert.deepEqual([venueRow(quiet).status, venueRow(quiet).visits, venueRow(quiet).signup_goal_visits], ['unconfirmed', null, null])
+  assert.deepEqual([forums.coverage.total_entries, forums.totals.visits, forums.totals.signup_goal_visits, forums.measurement.status], [3, 8, 2, 'partial'])
+  const { traffic } = await manager('stump.ledger.search', { action: 'get', entry_id: busy.ledger_id })
+  assert.deepEqual([traffic.utm_content, traffic.visits, traffic.signups], [busy.tag, 3, 2])
 })
 
 test('a manager revisits Vane site dates independently of the UTC posting week and sees only verified coverage', async t => {

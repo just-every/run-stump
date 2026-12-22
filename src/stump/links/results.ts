@@ -52,7 +52,7 @@ export async function linkResults(ctx: Pick<ActionContext, 'db' | 'env'>, draft:
   const vane = await readConnection(ctx.db, 'vane')
   const by: LinkResults['by'] = [...(ownShort ? ['short_link' as const] : []), ...(vane?.state === 'connected' && vane.stats_key_sealed ? ['vane' as const] : [])]
   if (by.length) return { status: 'counted', by, message: 'Read the result with stump.ledger.search get (traffic) after the post is out.' }
-  return { status: 'not_counted', by, message: 'Stump cannot count anything from this post: its link is direct and Vane Stats is not connected. That cannot be added once the post is out.',
-    next: 'To count clicks, call stump.links.manage shorten with each destination below, save the text with its short_url in place of the original (stump.drafts.revise save), and run this check again.',
+  return { status: 'not_counted', by, message: 'Stump cannot count anything from this post: its link is direct and Vane Stats is not connected. A click counter cannot be added once the post is out.',
+    next: `Your site's own analytics can still count its visits and signups under utm_content ${label}. To count clicks in Stump as well, call stump.links.manage shorten with each destination below, save the text with its short_url in place of the original (stump.drafts.revise save), and run this check again.`,
     shorten: direct.map(link => ({ original: link.original, destination: /^https?:\/\//i.test(link.tagged) ? link.tagged : `https://${link.tagged}` })) }
 }

@@ -26,6 +26,7 @@ import { disclosureFor, factsFor, nextOpening, outsideVoice, talkingPoints } fro
 import { duplicateHold, fullPeriodHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { notOnVenueReason, onVenue, parseLink } from './link.ts'
 import { HN_SUBMIT, showHnHold, type ShowHn } from './show-hn.ts'
+import { handoffId } from './link-content.ts'
 
 export const TOOL = 'stump.handoffs.prepare'
 
@@ -184,7 +185,7 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
     used = newItem.check.claims_used
     flags = newItem.check.flags
   }
-  const id = crypto.randomUUID(), now = ctx.now()
+  const id = handoffId(), now = ctx.now()
   const facts = review ? [] : factsFor(brand, product.id, now, used)
   const hold = showHnHold(showHn) ?? ruleHold(venue, { draft_text: draft, thread_url: thread, due_at: due }, showHn?.demo_url, !!review) ?? duplicateHold(flags) ?? full
   const state = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'

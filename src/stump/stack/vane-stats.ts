@@ -23,7 +23,7 @@ export async function vaneVisitReader(env: StumpEnv, range: VaneRange | null = n
   const connection = selected === undefined ? await readConnection(env.DB, 'vane') : selected
   const missing = { window: null, visits: null, signups: null, revenue: null }
   if (connection?.state !== 'connected' || !connection.stats_key_sealed) {
-    return async () => ({ ...missing, status: 'needs_stats_key', message: 'Connect Vane Stats to see visits and configure a signup goal to measure visits reaching it.' })
+    return async () => ({ ...missing, status: 'needs_stats_key', message: 'Connect Vane Stats to see visits and configure a signup goal to measure visits reaching it. Without it, look up this utm_content in the analytics of the site the link opens.' })
   }
   const { origin, external_id: site, signup_goal: goal } = connection
   const fetcher = stumpFetch(env, undefined, { named: [origin], maxBytes: 64 * 1024 })

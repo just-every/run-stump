@@ -12,6 +12,8 @@ import { itemContent } from '../links/content.ts'
 // attempt or a later correction cannot establish what the network received.
 export const published = "l.route='published' AND l.posted_at IS NOT NULL AND l.state IN ('posted','deleted','removed')"
 export const confirmed = `${published} AND l.confirmation='network'`
+/** A hand-off's link is recorded by the person who posted it, sometimes without a posting time. */
+export const handedOff = "l.route='handed_off' AND l.state IN ('posted','deleted','removed')"
 export const originalPublication = `SELECT l.rowid AS n,
     CASE WHEN v.entry_id IS NULL THEN l.text ELSE v.text END AS original
   FROM stump_ledger l LEFT JOIN stump_ledger_versions v ON v.rowid=(
