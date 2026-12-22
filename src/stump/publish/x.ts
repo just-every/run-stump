@@ -1,6 +1,6 @@
 import { xFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { deleteXPost, findOwnXPostByText, getXPost, publishXThread, quoteXThread, uploadXMedia, validateXPost, type XError, type XPostInput } from '../lib/x/index.ts'
+import { deleteXPost, findOwnXPostByText, getXPost, publishXThread, quoteXPost, quoteXThread, uploadXMedia, validateXPost, type XContext, type XError, type XPostInput } from '../lib/x/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { postedParts, recordCall, savePart, textsOf } from './parts.ts'
 import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
@@ -22,6 +22,31 @@ function inputs(item: DueItem, limit: number, mediaIds: string[] = []): XPostInp
 }
 
 const error = (e: XError) => ({ code: e.code ?? e.kind, message: e.message })
+
+/**
+ * One part of this item that landed although its answer was lost, read from the account's own timeline (D-5). It is
+ * saved with the charge X made for it, which the lost answer left unrecorded.
+ */
+async function landed(client: XContext, userId: string, item: Pick<DueItem, 'id'>, part: number, sent: string, since: number, ctx: PublishContext) {
+  const found = await findOwnXPostByText(client, { userId, text: sent, since: new Date(since - 60_000).toISOString() }, ctx.prices)
+  if (!found.ok) return found
+  await recordCall(ctx, { network: 'x', item_id: item.id, act: found.value.charge.act, units: found.value.charge.units, usd_micro: found.value.charge.usd_micro })
+  if (!found.value.match) return { ok: true as const, post: null }
+  const { id, url, text } = found.value.match
+  const holder = await ctx.db.prepare('SELECT item_id FROM stump_item_parts WHERE network_id=? ORDER BY item_id=? LIMIT 1').bind(id, item.id).first<string>('item_id')
+  // A post another item already holds is not this one: X refused this one as its duplicate.
+  if (holder && holder !== item.id) return { ok: true as const, post: null }
+  if (!holder) {
+    const charge = quoteXPost(sent, ctx.prices)
+    await recordCall(ctx, { network: 'x', item_id: item.id, act: charge.act, units: charge.units, usd_micro: charge.usd_micro })
+    await savePart(ctx, item, { part, network_id: id, url, ref: null, text })
+  }
+  return { ok: true as const, post: { id, url } }
+}
+
+/** When this item was first sent, if X ever left one of its sends unanswered. */
+const unansweredSince = (item: Pick<DueItem, 'id'>, ctx: PublishContext) => ctx.db.prepare(`SELECT MIN(at) AS at FROM stump_item_history WHERE item_id=?1 AND to_state='posting'
+  AND EXISTS(SELECT 1 FROM stump_item_history WHERE item_id=?1 AND to_state='uncertain')`).bind(item.id).first<number>('at')
 
 export const xPublisher: Publisher = {
   async check(item, ctx) {
@@ -50,22 +75,23 @@ export const xPublisher: Publisher = {
     const parts = inputs(item, ctx.account.post_limit ?? 280, mediaIds)
     const replyTo = item.reply_to ? replyId(item.reply_to.url) ?? undefined : undefined
     let posted = (await postedParts(ctx, item)).map(part => ({ id: part.network_id, url: part.url }))
-    /** The account's own post holding part index's text, read from X's timeline (D-5). */
+    // An earlier send X never answered may be up: X's timeline says so before anything is sent again.
+    const first = posted.length ? null : await unansweredSince(item, ctx)
+    if (first !== null) {
+      const earlier = await landed(x, userId, item, 0, parts[0]!.text, first, ctx)
+      if (!earlier.ok) return { state: 'uncertain', error: error(earlier.error) }
+      if (earlier.post) posted = [earlier.post]
+    }
+    /** The account's own post holding part index's text. */
     const lookUp = async (index: number) => {
-      const found = await findOwnXPostByText(x, { userId, text: parts[index]!.text, since: new Date(item.scheduled_at - 60_000).toISOString() }, ctx.prices)
-      if (found.ok) await recordCall(ctx, { network: 'x', item_id: item.id, act: found.value.charge.act, units: found.value.charge.units, usd_micro: found.value.charge.usd_micro })
-      if (!found.ok || !found.value.match) return null
-      // A post another item already holds is not this one: X refused this one as its duplicate.
-      const elsewhere = await ctx.db.prepare('SELECT 1 FROM stump_item_parts WHERE network_id=? AND item_id<>? LIMIT 1').bind(found.value.match.id, item.id).first()
-      if (elsewhere) return null
-      await savePart(ctx, item, { part: index, network_id: found.value.match.id, url: found.value.match.url, ref: null, text: found.value.match.text })
-      return { id: found.value.match.id, url: found.value.match.url }
+      const found = await landed(x, userId, item, index, parts[index]!.text, first ?? item.scheduled_at, ctx)
+      return found.ok ? found.post : null
     }
     // Resuming: the part that stopped may have landed after all, so X is read before it is sent again.
     while (posted.length && posted.length < parts.length) {
-      const landed = await lookUp(posted.length)
-      if (!landed) break
-      posted = [...posted, landed]
+      const found = await lookUp(posted.length)
+      if (!found) break
+      posted = [...posted, found]
     }
     while (posted.length < parts.length) {
       const result = await publishXThread(x, {
@@ -80,8 +106,8 @@ export const xPublisher: Publisher = {
       const e = result.error!, index = result.failedIndex ?? posted.length
       if (e.kind === 'unknown_outcome' || e.kind === 'duplicate_content') {
         // A lost answer, or X calling it a duplicate, may hide this very post: read the timeline first (D-5).
-        const landed = await lookUp(index)
-        if (landed) { posted = [...posted, landed]; continue }
+        const found = await lookUp(index)
+        if (found) { posted = [...posted, found]; continue }
         // A lost first post is uncertain; a lost later part leaves the earlier ones up, partly posted,
         // and resuming reads X again before it sends that part (STUMP-PUBLISH-004.4).
         if (e.kind === 'unknown_outcome' && !posted.length) return { state: 'uncertain', error: error(e) }
@@ -99,6 +125,15 @@ export const xPublisher: Publisher = {
       followers ??= back.value.authorFollowers
     }
     return { state: 'posted', url: posted[0]!.url, network_id: posted[0]!.id, posted_at: ctx.now(), text: texts.join('\n\n'), followers }
+  },
+
+  async find(item, ctx) {
+    const opened = await xFor(ctx.env, ctx.db, ctx.account, ctx.now)
+    if (!opened.ok) return { ok: false, message: opened.message }
+    const since = await unansweredSince(item, ctx)
+    const found = await landed(opened.client, opened.credentials.network === 'x' ? opened.credentials.user_id : '', item, 0, item.text, since ?? ctx.now(), ctx)
+    if (!found.ok) return { ok: false, message: `X could not be read: ${found.error.message}.` }
+    return found.post ? { ok: true, url: found.post.url } : { ok: false, message: 'The account’s recent posts on X do not show it. If you can see it there, give its address as url.' }
   },
 
   async readBack(url, ctx) {

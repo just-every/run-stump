@@ -121,8 +121,8 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
 }
 
 function reusableHold(item: FullItemRow) {
-  const hold = item.hold ? JSON.parse(item.hold) as { rule?: string; venue_id?: string; reason?: string } : null
-  return hold?.venue_id === item.venue_id && ['posting', 'self_promotion', 'links'].includes(hold?.rule ?? '')
+  const hold = item.hold ? JSON.parse(item.hold) as { rule?: string; venue_id?: string; reason?: string; code?: string } : null
+  return hold?.code === 'reply_not_engaged' || hold?.venue_id === item.venue_id && ['posting', 'self_promotion', 'links'].includes(hold?.rule ?? '')
     || hold?.reason === 'near_duplicate'
 }
 

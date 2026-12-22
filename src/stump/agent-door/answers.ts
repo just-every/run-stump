@@ -117,7 +117,8 @@ export const stumpAnswers = {
   publishing_paused: f => ({ message: `Publishing is paused for ${f.scope === 'account' ? `account ${text(f.account_id)}` : 'this company'}. This call cannot send or schedule. Check earlier attempts separately.`,
     next: 'Read the pause with stump.calendar.pause (action state); lifting it is for the person who paused it. Keep drafting meanwhile.' }),
   not_schedulable: f => ({ message: `${subject(f, 'The post')} cannot be scheduled${state(f)}.`,
-    next: 'Finish the draft (stump.drafts.revise, action mark_ready) or read its current state, then schedule.' }),
+    next: f.state === 'uncertain' ? 'It may be out already. Settle it first with stump.items.schedule, action resolve, decision posted, which looks for it at the network.'
+      : 'Finish the draft (stump.drafts.revise, action mark_ready) or read its current state, then schedule.' }),
   in_the_past: f => ({ message: `The time ${text(f.at)} is in the past.`, next: 'Send a future time, or leave the time out to take the next open slot.' }),
   no_open_slot: f => ({ message: `Account ${text(f.account_id)} has no open slot in its posting schedule.`,
     next: 'Schedule at an explicit time, or ask a person to add slots.' }),
@@ -131,7 +132,7 @@ export const stumpAnswers = {
     next: f.next_open_at ? `Schedule at or after ${text(f.next_open_at)}, or carry on with other work.` : 'Schedule later, or carry on with other work.' }),
   not_uncertain: f => ({ message: `${subject(f, 'The post')} is not waiting on an uncertain send${state(f)}, so there is nothing to resolve.`,
     next: 'Read its current state and act on that; resolve applies only when a send\'s outcome is uncertain.' }),
-  outcome_unconfirmed: f => ({ message: `Stump cannot record this send as failed: the network has not confirmed it failed.${because(f)}`,
+  outcome_unconfirmed: f => ({ message: `The network has not confirmed whether this send went out, so its outcome stays unknown.${because(f)}`,
     next: 'Check whether the post is on the network; if it is, resolve the item as posted, otherwise wait and check again.' }),
   not_found_at_network: f => ({ message: `${text(f.network ?? 'The network')} has no record of this post.${because(f)}`,
     next: 'Read the item again; if the post was never sent, schedule it again, otherwise report the item id to the person you work for.' }),
@@ -190,7 +191,8 @@ export const stumpAnswers = {
   confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
     next: 'Read hold.clearance.id with stump.drafts.revise get. If missing or stale, have an editor verify removal and choose Record removal only in Settings → Import. Retry release_import with the current clearance_id.' }),
   act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
-    next: 'Skip it and do not try it another way; carry on with permitted work.' }),
+    next: f.route === 'handoff' ? 'Software may not send this reply. If the thread is worth answering, a named person can post it themselves: stump.handoffs.prepare with format reply and the post as thread_url. Otherwise skip it.'
+      : 'Skip it and do not try it another way; carry on with permitted work.' }),
   unknown_action: f => ({ message: `There is no action ${text(f.action)} here. Actions: ${list(f.actions)}.`, next: 'Resend with one of those actions.' }),
 
   // Watches, inbox, stack and team

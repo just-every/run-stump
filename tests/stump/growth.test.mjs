@@ -172,4 +172,31 @@ test('a Bluesky finding survives a handle change and matches only the actual inb
   assert.equal(posted.reply.parent.uri, direct.uri)
   assert.equal(entry.utm_content, new URL(posted.text.split(' ').at(-1)).searchParams.get('utm_content'))
   assert.equal(entry.traffic.status, 'needs_stats_key')
+
+  // The other question comes from someone who never engaged: Bluesky keeps that reply for a person, who answers it by hand.
+  const owner = await app.owner()
+  const venue = await act('venues.manage', 'create', { kind: 'forum', name: 'Bluesky', url: 'https://bsky.app', status: 'ready' })
+  const rule = value => ({ value, source_url: 'https://rules.stump-test.example/bluesky', read_at: '2026-12-01' })
+  await act('venues.rules', 'set', { venue_id: venue.id, rules: { posting: rule('api'), ai_text: rule('allowed') } })
+  await act('venues.members', 'add', { venue_id: venue.id, person_id: owner.id, handle: 'member.stump-test.example' })
+  const product_id = (await act('brand.manage', 'product_create', { name: 'Calendar' })).id
+  const routes = new Map((await findings()).items.map(item => [item.network_id, item.routes]))
+  assert.deepEqual([routes.get(direct.uri)[0], routes.get(standalone.uri)], ['publish', ['handoff_draft', 'handoff_brief', 'dismiss']])
+  const wrote = net.records.size
+  const reply = await act('drafts.write', 'create', { format: 'reply', account_id, venue_id: venue.id, product_id, reply_to: { url: standalone.url }, text: 'Count the people who edit, then add one spare seat.' })
+  const held = (await act('items.schedule', 'publish', { item_id: reply.id, account_id })).item
+  assert.deepEqual([held.state, held.hold.code, net.records.size], ['held', 'reply_not_engaged', wrote])
+  const hand = { venue_id: venue.id, person_id: owner.id, product_id, due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire' }
+  const handoff = await act('handoffs.prepare', 'prepare', { ...hand, item_id: reply.id })
+  assert.deepEqual([handoff.state, handoff.draft_text, handoff.delivery.step, handoff.delivery.source_url, handoff.delivery.target_url],
+    ['open', reply.text, 'Post the checked reply by hand', 'https://docs.bsky.app/docs/starter-templates/bots', standalone.url])
+  // Someone who did engage is still answered by the account, with no person's step.
+  const own = await app.mcp(token, 'stump.handoffs.prepare', { action: 'prepare', ...hand, format: 'reply', thread_url: question.url, text: 'Pricing is on the page.' })
+  assert.equal(own.error.code, 'route_publish')
+  const byHand = await (await net.handle(new Request('http://127.0.0.1/_test/posts', { method: 'POST',
+    body: JSON.stringify({ author: 'member.stump-test.example', text: handoff.draft_text, reply_to: standalone.uri }) }))).json()
+  const proof = await act('handoffs.check_link', 'record', { handoff_id: handoff.id, url: byHand.url })
+  assert.deepEqual([proof.state, proof.confirmation], ['posted', 'network'])
+  const again = await app.mcp(token, 'stump.items.schedule', { action: 'publish', item_id: reply.id, account_id })
+  assert.deepEqual([again.error.code, net.records.size], ['delivery_reserved', wrote + 1])
 })

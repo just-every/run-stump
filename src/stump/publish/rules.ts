@@ -17,6 +17,9 @@ export const UNENGAGED: RuleSource = { rule: 'D-4', source: unengaged.source_url
 /** X's developer guidelines: one reply per interaction. */
 export const ONE_REPLY: RuleSource = { rule: 'D-4', source: 'https://docs.x.com/developer-guidelines', read_at: unengaged.read_at }
 
+/** Bluesky's guide for bots: software replies only to someone who opted in by tagging the account. */
+export const BLUESKY_OPT_IN: RuleSource = { rule: 'D-4', source: 'https://docs.bsky.app/docs/starter-templates/bots', read_at: '2026-12-22' }
+
 /** The provider step an AI-drafted reply on X waits at until the company records X's approval (STUMP-SURFACE-005.4). */
 export const X_AI_STEP = 'x_ai_reply_approval'
 

@@ -380,7 +380,7 @@ function HandOffForm({ finding, watch, context, onClose }: { finding: FindingVie
     const form = new FormData(event.currentTarget)
     const due = new Date(`${String(form.get('due'))}T17:00:00`)
     const made = await run(() => runAction<{ id: string }>('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: String(form.get('person')), product_id: product!.id,
-      thread_url: finding.url, due_at: due.toISOString(), lapse: profile.handoffLapse, idempotency_key: key() }))
+      thread_url: finding.url, ...(finding.source === 'bluesky' ? { format: 'reply' } : {}), due_at: due.toISOString(), lapse: profile.handoffLapse, idempotency_key: key() }))
     if (made) await navigate({ to: '/app/handoffs/$handoffId', params: { handoffId: made.id } })
   }
   if (!product) return <div className="st-finding-work"><p className="st-meta">Add your product first. <a href="/app/settings/brand">Brand</a></p></div>

@@ -145,11 +145,17 @@ async function readPage(db: D1Database, watch: WatchRow, now: number, personId: 
       .bind(JSON.stringify(ids), watch.id).all<{ id: string; text: string | null }>()
     for (const row of rows.results) texts.set(row.id, row.text ?? '')
   }
+  // Bluesky lets software answer only someone who engaged first: an author in the inbox, or one in a company post's own thread.
+  const keys = page.flatMap(({ row, finding }) => row.source === 'bluesky' ? [blueskyNetworkId(finding), finding?.thread_url].filter(Boolean) : [])
+  const engaged = new Set(!keys.length ? [] : (await db.prepare(`WITH keys(key) AS (SELECT value FROM json_each(?))
+    SELECT network_id AS key FROM stump_inbox_items WHERE network='bluesky' AND engaged_first=1 AND network_id IN keys
+    UNION SELECT url FROM stump_ledger WHERE network='bluesky' AND route='published' AND url IN keys`).bind(JSON.stringify(keys)).all<{ key: string }>()).results.map(row => row.key))
   const items = []
   for (const { row, finding, ranked } of page) {
     const text = texts.get(row.id)
     if (text === undefined) continue
     const where = finding ? routesFor(findVenue, finding) : { routes: [], venue: null, refusal: null }
+    if (row.source === 'bluesky' && !engaged.has(blueskyNetworkId(finding) ?? '') && !engaged.has(finding?.thread_url ?? '')) where.routes = where.routes.filter(route => route !== 'publish')
     const showHn = watch.sources.some(source => source.hn_story_id)
     const details = ranked?.reasons ?? []
     const common = {

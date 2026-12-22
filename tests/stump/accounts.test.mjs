@@ -5,7 +5,7 @@ import { stump } from './instance.mjs'
 
 // X's OAuth 2.0 token, users and posts endpoints and Vane's annotation door at the network edge, in their published shapes.
 const USER = { id: '1500000000000000001', username: 'synthetic_co', name: 'Synthetic Co', public_metrics: { followers_count: 2400, following_count: 3, tweet_count: 9, listed_count: 0 } }
-const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, next: 1900000000000000001n, user: USER, users: new Map() }
+const x = { issued: new Set(), revoked: new Set(), posts: new Map(), deleted: [], refuse: false, limit: false, lose: false, down: false, next: 1900000000000000001n, user: USER, users: new Map() }
 const VANE = 'https://vane.synthetic-stump.example', annotations = []
 async function network(request) {
   const url = new URL(request.url)
@@ -28,7 +28,13 @@ async function network(request) {
     if (x.limit) return Response.json({ title: 'Too Many Requests', type: 'about:blank', status: 429, detail: 'Too Many Requests' }, { status: 429, headers: { 'x-rate-limit-reset': String(Math.floor(Date.now() / 1000) + 900) } })
     const { text } = await request.json(), id = String(x.next++)
     x.posts.set(id, { id, text, author_id: USER.id, created_at: new Date().toISOString(), edit_history_tweet_ids: [id] })
+    if (x.lose) return Response.json({ title: 'Service Unavailable', status: 503 }, { status: 503 })
     return Response.json({ data: { id, text, edit_history_tweet_ids: [id] } }, { status: 201 })
+  }
+  if (url.pathname === `/2/users/${USER.id}/tweets`) {
+    if (x.down) return Response.json({ title: 'Service Unavailable', status: 503 }, { status: 503 })
+    const data = [...x.posts.values()].filter(post => post.created_at >= url.searchParams.get('start_time'))
+    return Response.json({ ...(data.length ? { data, includes: { users: [USER] } } : {}), meta: { result_count: data.length } })
   }
   const read = /^\/2\/tweets\/(\d+)$/.exec(url.pathname)
   if (read && request.method === 'DELETE' && x.posts.delete(read[1])) { x.deleted.push(read[1]); return Response.json({ data: { deleted: true } }) }
@@ -139,6 +145,23 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   const thread = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'thread', person_id: owner.id, account_id: account.id, network: 'x', parts })).result.structuredContent
   const blocked = await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: thread.id, account_id: account.id })
   assert.equal(blocked.error?.code, 'policy_blocked'); assert.equal(x.posts.size, 1)
+
+  // X takes a post and loses its answer. Asking again finds that post on the account's own timeline and never sends a second.
+  for (const [decision, words] of [['posted', 'Waitlists now fill a cancelled visit.'], ['retry', 'Room changes now reach every guest.']]) {
+    const lost = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: account.id, network: 'x', text: `${words} https://example.com/changelog` })).result.structuredContent
+    const before = x.posts.size
+    x.lose = x.down = true
+    assert.equal((await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: lost.id, account_id: account.id })).result.structuredContent.outcome, 'uncertain')
+    const settle = () => app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: lost.id, decision })
+    const early = await settle()
+    assert.equal(decision === 'posted' ? early.error.code : early.result.structuredContent.outcome, decision === 'posted' ? 'outcome_unconfirmed' : 'uncertain')
+    x.lose = x.down = false
+    const { item } = (await settle()).result.structuredContent
+    const [last] = [...x.posts.keys()].slice(-1)
+    assert.deepEqual([item.state, item.network_id, x.posts.size], ['posted', last, before + 1])
+    const record = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(row => row.network_id === last)
+    assert.deepEqual([record.state, record.charge_usd], ['posted', 0.2])
+  }
 })
 
 /** The pending approval an agent's held call answers with, and the owner's decision on it. */

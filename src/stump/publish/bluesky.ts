@@ -41,14 +41,15 @@ async function postUri(client: BlueskyClient, url: string): Promise<string | nul
 }
 
 /** Use the independent AppView for the strong reference on another repository. */
-async function replyTarget(client: BlueskyClient, item: DueItem, ctx: PublishContext): Promise<BlueskyReplyTarget | null> {
+async function replyTarget(client: BlueskyClient, item: DueItem, ctx: PublishContext): Promise<BlueskyReplyTarget | 'not_engaged' | null> {
   const reply = item.reply_to!
   const uri = await postUri(client, reply.url)
   const at = uri && parseAtUri(uri)
   if (!uri || !at) return null
   if (at.repo !== client.auth().did) {
     const expected = reply.bluesky
-    if (expected?.parent.uri !== uri) return null
+    if (!expected) return 'not_engaged'
+    if (expected.parent.uri !== uri) return null
     const inbound = await ctx.db.prepare(`SELECT 1 FROM stump_inbox_items WHERE reply_item_id=? AND account_id=? AND network_id=?
       AND conversation_id=? AND network='bluesky' AND kind='reply' AND parent_own=1 AND engaged_first=1`)
       .bind(item.id, ctx.account.id, uri, expected.root.uri).first()
@@ -166,6 +167,10 @@ export const blueskyPublisher: Publisher = {
       return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'account_mismatch', message: `The Bluesky sign-in is for ${client.auth().did}, but this account is ${ctx.account.network_user_id}. The item stays held until a person reconnects the account with stump.accounts.connect.` } }
     }
     const reply = item.reply_to ? await replyTarget(client, item, ctx) : null
+    // Only an inbox reply carries the interaction that lets software answer someone else's post.
+    if (reply === 'not_engaged') {
+      return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'reply_not_engaged', message: 'Bluesky asks software to reply only to someone who tagged or replied to the account first. If this author replied to a company post, answer from stump.inbox.reply. Otherwise a person posts it: give this item_id and its venue to stump.handoffs.prepare, or discard it.' } }
+    }
     if (item.reply_to && !reply) {
       return { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'reply_target_not_found', message: 'The post this replies to is deleted, private or unreachable on Bluesky. Reply to another post with stump.inbox.reply, or discard this item with stump.drafts.revise.' } }
     }

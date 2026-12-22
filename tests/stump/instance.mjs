@@ -45,6 +45,11 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
       Date.now = () => Number(time)
       try { return await worker.fetch(request, env, context) }
       finally { Date.now = realNow }
+    }, async scheduled(controller, env, context) {
+      const realNow = Date.now
+      Date.now = () => controller.scheduledTime
+      try { return await worker.scheduled(controller, env, context) }
+      finally { Date.now = realNow }
     } }
   ` })
   const clockHeader = () => {

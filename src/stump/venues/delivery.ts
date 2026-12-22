@@ -8,6 +8,7 @@ import { parseHttpUrl } from '../lib/discovery/url.ts'
 import type { FullItemRow } from '../publish/items.ts'
 import { EDITORS } from '../people/roles.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
+import { strangerRule } from '../publish/stranger.ts'
 import { eligibility, gatesOf, memberOf } from './members.ts'
 import { rulesOf, type VenueRow } from './model.ts'
 import { holdFor, routesFor } from './rules.ts'
@@ -132,6 +133,8 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   if (accountId && !wanted) refuse('not_found', { account_id: accountId })
   const accounts = wanted ? [wanted] : network ? (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='connected' ORDER BY id")
     .bind(network).all<AccountRow>()).results : []
+  const stranger = isReply && delivery.target ? await strangerRule(ctx.db, network, accounts, delivery.target) : null
+  if (stranger) return manual('Post the reply by hand', stranger.reason, 'posting', stranger.source.source, stranger.source.read_at ?? null)
   const candidates = accounts.filter(candidate => candidate.state === 'connected' && candidate.credentials && (!delivery.item?.network || delivery.item.network === candidate.network) && matches(venue, delivery, candidate)
     && EDITORS.includes(ctx.person.role)
     && (candidate.owner_kind === 'company' || candidate.owner_person_id === ctx.person.id && candidate.owner_person_id === delivery.person.id))

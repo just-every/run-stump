@@ -397,11 +397,17 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
   }
   const now = ctx.now()
   if (decision === 'posted') {
-    if (!url) refuse('invalid_arguments', { field: 'url', reason: 'Give the post\'s address so Stump can read it back.' })
     const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
     const publisher = account ? publishers[account.network] : undefined
+    if (!url && (!publisher?.find || !row.text || row.format === 'thread')) refuse('invalid_arguments', { field: 'url', reason: 'Give the post\'s address so Stump can read it back.' })
     if (!account || !publisher?.readBack) refuse('account_not_connected', { account_id: row.account_id })
-    const back = await publisher.readBack(url, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now })
+    const reader = { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now }
+    if (!url) {
+      const found = await publisher.find!({ id: row.id, text: textsOf(await sendable(ctx.db, row, account))[0]! }, reader)
+      if (!found.ok) refuse('outcome_unconfirmed', { item_id: row.id, reason: found.message })
+      url = found.url
+    }
+    const back = await publisher.readBack(url, reader)
     if (!back.ok) refuse('not_found_at_network', { url, network: account.network, message: back.message })
     await ctx.db.batch([
       ...moveItem(mover(ctx), row, 'posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null }),
