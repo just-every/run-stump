@@ -1,0 +1,171 @@
+import type { ClassAndFacts } from '../../modules/agent-door/index.ts'
+import { refuse } from '../actions/refusals.ts'
+import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
+import { readCapped } from '../http/body.ts'
+import { actionRun, answered, type ActionRun } from '../imports/agent.ts'
+import { IMPORT_DOOR_KEY, IMPORT_LIMITS, lineage, planImport, undoImport, type Preview } from '../imports/review.ts'
+import { OWNER } from '../people/roles.ts'
+
+// stump.data.import: a move from another tool, previewed, applied, read back and undone (STUMP-IMPORT-001).
+// It has a scope of its own, which the owner gives an agent in Settings → Agents; no agent has it otherwise.
+// Listening mentions and Hootsuite inbox history hold other people's words, so those two stay in the owner's screen.
+const PRODUCTS: Record<string, string> = { buffer: 'Buffer', hootsuite: 'Hootsuite', 'sprout-social': 'Sprout Social', 'venues-csv': 'a venue list', 'outreach-md': 'an outreach list' }
+const MAX_ARGUMENT = 2_500_000
+const source = { type: 'string' as const, enum: Object.keys(PRODUCTS), description: 'What the file comes from.' }
+const plan_id = { type: 'string' as const, minLength: 1, maxLength: 64, description: 'From import_plan, or import_status.' }
+const file = {
+  type: 'object' as const, additionalProperties: false, required: ['name'],
+  description: 'The export with its name, as text, or as gzip when it is long. One of the two.',
+  properties: {
+    name: { type: 'string' as const, minLength: 1, maxLength: 200 },
+    text: { type: 'string' as const, minLength: 1, maxLength: MAX_ARGUMENT, description: 'The file as it is, UTF-8.' },
+    gzip: { type: 'string' as const, minLength: 1, maxLength: MAX_ARGUMENT, description: 'The file compressed with gzip, in base64. Up to 8 MiB once unpacked.' },
+  },
+}
+
+/** The file's bytes, unpacked no further than the import's own limit. */
+async function bytesOf(given: { text?: string; gzip?: string }): Promise<Uint8Array> {
+  const wrong = (reason: string) => refuse('invalid_arguments', { action: 'import_plan', field: 'file', reason })
+  if ((given.text === undefined) === (given.gzip === undefined)) return wrong('Send the file as text or as gzip, one of the two.')
+  const over = `The file is larger than ${IMPORT_LIMITS.maxBytes} bytes. Bring less history: the Buffer helper takes --since.`
+  if (given.text !== undefined) {
+    const bytes = new TextEncoder().encode(given.text)
+    return bytes.length > IMPORT_LIMITS.maxBytes ? wrong(over) : bytes
+  }
+  let bytes: Uint8Array | null
+  try {
+    const packed = Uint8Array.from(atob(given.gzip!), char => char.charCodeAt(0))
+    bytes = await readCapped({ headers: new Headers(), body: new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')) }, IMPORT_LIMITS.maxBytes)
+  } catch { return wrong('gzip is not a gzip file in base64.') }
+  return bytes ?? wrong(over)
+}
+
+interface Planned { name: string; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number } } }
+/** The plan a call names, with where its import stands. */
+async function planned(ctx: ActionContext, args: Args): Promise<Planned> {
+  const row = await ctx.db.prepare(`SELECT p.namespace,j.id AS job,j.state,j.checkpoint,j.total,s.summary FROM ik_door_plans p
+    LEFT JOIN ik_jobs j ON j.id=p.job_id OR (p.job_id IS NULL AND j.operation_key='door:'||p.id)
+    LEFT JOIN stump_import_summaries s ON s.namespace=p.namespace AND s.bundle_sha256=p.bundle_sha256 WHERE p.id=? AND p.installation_id=? AND p.complete=1`)
+    .bind(args.plan_id, IMPORT_DOOR_KEY).first<{ namespace: string; job: string | null; state: string | null; checkpoint: number | null; total: number | null; summary: string | null }>()
+  // A source this tool does not carry reads as missing: its plan is the owner's.
+  const summary = JSON.parse(row?.summary ?? '{}') as Planned['summary']
+  // A plan nothing was written from needs its own counts, which policy decides on: one without them was replaced, or made before they were kept.
+  if (!row || !Object.hasOwn(PRODUCTS, row.namespace) || !row.job && summary.planned?.plan_id !== args.plan_id) return refuse('import_refused', { cause: 'plan_not_found', plan_id: args.plan_id })
+  return { name: row.namespace, job: row.job, state: row.state, checkpoint: row.checkpoint ?? 0, total: row.total ?? 0, summary }
+}
+const records = (plan: Planned) => (plan.summary.planned?.created ?? 0) + (plan.summary.planned?.updated ?? 0)
+const undone = (plan: Planned) => plan.state !== null && ['undoing', 'rolling_back', 'undone', 'rolled_back'].includes(plan.state)
+
+/** The whole import is decided once, on the call that starts it (or its undo) with every record counted; a call that goes on with it is routine. */
+function applyClasses(plan: Planned, undo: boolean): ClassAndFacts[] {
+  const classes: ClassAndFacts[] = [{ class: 'standard', facts: { measure: 1 } }]
+  // Another call may write on between this decision and the undo, so an unfinished import counts whole.
+  if (undo) return undone(plan) ? classes : [...classes, { class: 'destructive', facts: { measure: plan.state === 'completed' ? plan.checkpoint : plan.total || records(plan), kind: 'imported records' } }]
+  return plan.job ? classes : [...classes, { class: 'sensitive', facts: { measure: records(plan), kind: 'imported records' } }]
+}
+
+/** At most `max` of a long list, with how many there are. */
+const some = <T>(items: T[], max: number) => ({ total: items.length, items: items.slice(0, max) })
+const numbers = (summary: Record<string, unknown>) => Object.fromEntries(Object.entries(summary).filter(([, value]) => typeof value === 'number')
+  .map(([key, value]) => [key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase()), value]))
+/** A refused row by its own kind and id; the reader numbers them `rejected:<n>:<kind>:<id>`. */
+const refusedRow = (row: Preview['rejected'][number]) => {
+  const own = /^rejected:\d+:([^:]+):(.+)$/s.exec(row.sourceId)
+  return { kind: own?.[1] ?? row.kind, source_id: own?.[2] ?? row.sourceId, reason: row.reason }
+}
+
+function preview(plan: Preview) {
+  const { warnings, ...counts } = plan.summary, changes = plan.changes as Array<{ conflict?: boolean }>
+  const writes = Number(counts.created ?? 0) + Number(counts.updated ?? 0)
+  return {
+    plan_id: plan.planId, already_applied: plan.applied === true, counts: numbers(counts), warnings: warnings ?? [],
+    rejected: some(plan.rejected.map(refusedRow), 100), changes: { ...some(changes, 50), conflicts: changes.filter(row => row.conflict).length }, existing: some(plan.existing, 50),
+    next: plan.applied ? 'This file is the import already applied, and nothing in it changed. There is nothing to apply.'
+      : writes ? 'Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected. Then call import_apply with this plan_id.'
+        : 'This file would write nothing. Read rejected, changes and existing for why.',
+  }
+}
+
+type Job = { state: string; checkpoint: number; total: number } | undefined
+interface Following { pictures?: { waiting: number }; checks_waiting?: number }
+
+async function applied(run: ActionRun, planId: string) {
+  const job = answered<{ job: NonNullable<Job> }>(await run.kit('apply', { planId })).job
+  const written = job.state === 'completed'
+  // Pictures and draft checks follow the records, a few per call.
+  const after = (written ? await run.entry.settle() : undefined) as Following | undefined
+  const done = written && !after?.pictures?.waiting && !after?.checks_waiting
+  return { plan_id: planId, state: job.state, records: { done: job.checkpoint, total: job.total }, ...after, done,
+    next: !done ? 'Call import_apply again with the same plan_id and a new idempotency_key.'
+      : run.name === 'buffer' ? 'Read it back with import_status. The queued posts stay held until each account is connected and the owner records that the old queue is empty.' : 'Read it back with import_status.' }
+}
+
+async function takenBack(run: ActionRun, planId: string, before: boolean) {
+  const { job, state, kept } = answered<{ job?: Job; state?: string; kept?: unknown[] }>(await undoImport(run, { planId }))
+  const now = job?.state ?? state!, done = ['undone', 'rolled_back', 'cancelled'].includes(now)
+  return { plan_id: planId, state: now, kept: some(kept ?? [], 100), done,
+    next: !done ? 'Call import_apply again with the same plan_id, undo true and a new idempotency_key.'
+      : now === 'cancelled' ? 'Nothing had been written. The plan is gone.'
+        : before ? 'This import was already taken back, and this call changed nothing. What that undo kept is Stump\'s own now and is still there.'
+          : kept?.length ? 'What this import wrote is gone, except what kept names: edited since, or in_use, as an account is while posts written here still name it. That stays and is Stump\'s own now.' : 'Everything this import wrote is gone.' }
+}
+
+/** Where one source's import stands, read from the records as Stump holds them now. */
+async function standing(run: ActionRun) {
+  const { head_id, pending_id } = await lineage(run)
+  const job = async (planId: string) => answered<{ job: Job }>(await run.kit('status', { planId })).job
+  const pending = pending_id ? await job(pending_id) : undefined
+  const waiting = pending_id ? { plan_id: pending_id, state: pending?.state ?? 'planned', records: { done: pending?.checkpoint ?? 0, total: pending?.total ?? null } } : null
+  if (!head_id) return { source: run.name, pending: waiting, applied: null }
+  const head = await job(head_id)
+  if (head?.state !== 'completed') return { source: run.name, pending: waiting, applied: { plan_id: head_id, state: head?.state, records: { done: head?.checkpoint, total: head?.total } } }
+  const found = answered<{ sourceIds: Array<{ kind: string; sourceId: string; status: string }>; counts: { sourceRecords: number; present: number; explained: number; byKind: Record<string, number> } }>(await run.kit('reconcile', { planId: head_id }))
+  return { source: run.name, pending: waiting, applied: {
+    plan_id: head_id, state: head.state, records: { file: found.counts.sourceRecords, as_imported: found.counts.present, left_out: found.counts.explained, by_kind: found.counts.byKind },
+    changed_since: some(found.sourceIds.filter(row => row.status === 'mismatched').map(row => ({ kind: row.kind, source_id: row.sourceId })), 100),
+    ...await run.entry.settled?.(),
+  } }
+}
+
+export const importTools: StumpTool[] = [{
+  name: 'stump.data.import', title: 'Move in from another tool',
+  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. Queued posts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
+  scope: 'stump:import', classes: ['standard', 'sensitive', 'destructive'], clauses: ['STUMP-IMPORT-001', 'STUMP-IMPORT-003', 'STUMP-IMPORT-005', 'STUMP-VENUE-004'],
+  // Names and reasons in the answers are the file's own words.
+  untrusted: true,
+  actions: {
+    import_plan: {
+      roles: OWNER, properties: { source, file }, required: ['source', 'file'],
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      summary: args => ({ target: { name: `Read an export from ${PRODUCTS[String(args.source)]} and preview its import. Nothing is written.` } }),
+      async run(args, ctx) {
+        const given = args.file as { name: string; text?: string; gzip?: string }, bytes = await bytesOf(given)
+        const run = await actionRun(ctx, String(args.source))
+        const uploadId = await run.upload(given.name.trim() || 'export', bytes)
+        return preview(answered<Preview>(await planImport(run, { uploadId })))
+      },
+    },
+    import_apply: {
+      roles: OWNER, properties: { plan_id, undo: { type: 'boolean', description: 'True takes the import back instead: removes what it wrote and keeps what someone changed since.' } }, required: ['plan_id'],
+      classify: async (args, ctx) => applyClasses(await planned(ctx, args), args.undo === true),
+      async summary(args, ctx) {
+        const plan = await planned(ctx, args), from = PRODUCTS[plan.name]
+        if (args.undo === true) return { target: { id: String(args.plan_id), name: `Take back the import from ${from}: ${plan.checkpoint} records` } }
+        const { created, updated } = plan.summary.planned ?? { created: 0, updated: 0 }
+        return { target: { id: String(args.plan_id), name: `Bring ${created} new and ${updated} changed records from ${from} into Stump` },
+          items: Object.entries(numbers(plan.summary)).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`) }
+      },
+      async run(args, ctx) {
+        const planId = String(args.plan_id), plan = await planned(ctx, args)
+        if (args.undo !== true && undone(plan)) return refuse('import_refused', { cause: 'import_taken_back', plan_id: planId, state: plan.state })
+        const run = await actionRun(ctx, plan.name)
+        return args.undo === true ? takenBack(run, planId, plan.state === 'undone' || plan.state === 'rolled_back') : applied(run, planId)
+      },
+    },
+    import_status: {
+      roles: OWNER, read: true, properties: { source }, required: ['source'],
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      run: async (args, ctx) => standing(await actionRun(ctx, String(args.source))),
+    },
+  },
+}]

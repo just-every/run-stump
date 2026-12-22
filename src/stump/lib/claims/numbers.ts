@@ -9,7 +9,7 @@ export type NumberKind = 'percent' | 'multiplier' | 'money' | 'count'
 export interface FoundNumber {
   kind: NumberKind
   value: number
-  /** Counts only: the stemmed word after the number ("minutes" -> "minute"). */
+  /** A count's stemmed word after the number ("minutes" -> "minute"), or an amount's currency sign. */
   unit: string
   /** As written in the text. */
   raw: string
@@ -51,7 +51,8 @@ function unitStem(w: string): string {
 
 const PERCENT = /(?<![\p{L}\d]|\d[.,])(\d+(?:[.,]\d+)*)\s?(?:%|percent\b)/giu
 const MULTIPLIER = /(?<![\p{L}\p{N}.])(\d+(?:\.\d+)?)\s?[x×](?![\p{L}\p{N}])/giu
-const MONEY = /(?:US)?\$\s?(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|mm|b|thousand|million|billion)\b)?/giu
+/** A price in dollars, pounds or euros; a euro sign may also follow the amount ("29 €"). */
+const MONEY = /(?:(?:US)?\$|([£€]))\s?(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|mm|b|thousand|million|billion)\b)?|(?<![\p{L}\p{N}.,])(\d[\d,]*(?:\.\d+)?)\s?€/giu
 // The unit may follow a space, a hyphen ("a 10-minute setup") or nothing ("10min").
 const COUNT = /(?<![\p{L}\p{N}.$])(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|thousand|million|billion)\b)?(?:(?:\s+|-)?([\p{L}][\p{L}'-]*))?/giud
 
@@ -141,8 +142,9 @@ export function extractNumbers(text: string): FoundNumber[] {
   for (const m of folded.matchAll(MONEY)) {
     const start = m.index ?? 0
     if (!free(start, start + m[0].length)) continue
-    const scale = m[2] ? (SCALE[m[2].toLowerCase()] ?? 1) : 1
-    add({ kind: 'money', value: parse(m[1] as string) * scale, unit: '', raw: m[0], start, end: start + m[0].length })
+    const scale = m[3] ? (SCALE[m[3].toLowerCase()] ?? 1) : 1
+    const currency = m[4] ? '€' : (m[1] ?? '$')
+    add({ kind: 'money', value: parse((m[2] ?? m[4]) as string) * scale, unit: currency, raw: m[0], start, end: start + m[0].length })
   }
   for (const m of folded.matchAll(MULTIPLIER)) {
     const start = m.index ?? 0

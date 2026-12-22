@@ -30,7 +30,7 @@ A sentence can make several claims, so the check reads it clause by clause: "New
 
 In a post about a product, these are claims to back, whether or not the sentence names the product:
 
-- a number: a percent, a multiple, a price, or a count of minutes, hours, steps, clicks, users and the like ("cuts triage time by 30%", "takes 5 minutes");
+- a number that states a result, a price or a promise: a percent, a multiple, an amount in dollars, pounds or euros, or a count that says what the product does, how fast, or how many people use it ("cuts triage time by 30%", "set up in 5 minutes", "£29 a month", "trusted by 500 teams"). An everyday number is not a claim: how long a class lasts, when the doors open, a date, or how many tips are in the post ("two minutes of running", "a 45-minute class on 12 March");
 - a comparison, a superlative, a guarantee or a compliance statement ("faster than Deputy", "the fastest", "zero downtime", "SOC 2");
 - what the product does: "adds a weekly summary", "It also syncs with Stripe now", "Now you can edit each reminder", and what a person does with it, "the manager approves in one tap".
 
@@ -42,7 +42,7 @@ A sentence that says what a claim says, counting the same things in other number
 
 The check reads words and numbers; it does not understand the post. It finds the claims above by how they are written, so a claim worded unusually ("managers can sign off swaps without a call") may pass unflagged, and a plain sentence may now and then be flagged when it is not a claim. A sentence that matches a claim is backed by that claim's proof, so it is as true as the proof on record. Read every post before it goes out; the check makes sure that what it recognises as a claim has proof, a review date and the proof's own numbers.
 
-A post passes when every claim in it is matched and nothing stops it. A sentence that only says what the product does, with no number, comparison or guarantee in it, does not stop the post from being marked ready, but it stays flagged, and the post has not passed, until someone backs it or removes it.
+A post passes when every claim in it is matched and nothing stops it. A sentence that only says what the product does, with no number, comparison or guarantee in it, does not stop the post from being marked ready, but it stays flagged, and the post has not passed, until someone backs it or removes it. A price in pounds or euros without its proof, or with another number than the proof's, is flagged too and stops nothing, so check it yourself. So is how many people use the product when the post calls them something other than users, customers, teams or companies ("10,000 studios use Quillmere").
 
 ## Backing a claim from a draft
 

@@ -2,11 +2,12 @@
 //   pnpm build && node tests/stump/buffer-move/move.mjs
 // TRACE=file saves every call and answer, CHECKOUT=directory plays another build, WEEKS=6 brings only the last weeks of history for a quick look.
 // The agent knows only what the tool and docs/switch-from-buffer.md say. It makes every call except the ones marked human(),
-// which name whose step it is and why. The import door takes the owner's signed-in session, so those calls are named apart.
-// Nothing here asserts: it plays the same week on any build and prints what happened, so two builds can be compared.
-import { createHash, randomBytes, randomUUID } from 'node:crypto'
+// which name whose step it is and why. The owner's set-up includes the leave to import, which no agent has otherwise.
+// Nothing here asserts: it plays the same week on any build with stump.data.import and prints what happened, so two builds can be compared.
+import { randomBytes, randomUUID } from 'node:crypto'
+import { gzipSync } from 'node:zlib'
 import { bufferAnswers } from '../../../scripts/stump/buffer-export.mjs'
-import { answers, api, channels, counts, file, ids as channelIds, queued, sent as year, v1, waiting } from './company.mjs'
+import { answers, api, channels, counts, file, ids as channelIds, queued, sent as year, waiting } from './company.mjs'
 import { APP_PASSWORD, clock, M, open, outside, pictures, saveTrace, smaller, trace, X } from './world.mjs'
 
 const tally = { typed_by_hand: 0, questions_to_the_owner: 0 }
@@ -15,65 +16,52 @@ const typed = (n, what) => { tally.typed_by_hand += n; say('typed by hand', `${n
 const ask = (question, answer) => { tally.questions_to_the_owner++; say('asked the owner', `${question} \u2192 ${answer}`) }
 const why = answer => answer.refused ? `REFUSED ${answer.refused.code ?? JSON.stringify(answer.refused)} ${answer.words ?? answer.refused.message ?? ''}`.slice(0, 260) : null
 const tallyOf = list => Object.entries(list.reduce((n, key) => ({ ...n, [key]: (n[key] ?? 0) + 1 }), {})).map(([key, n]) => `${n} ${key}`).join(', ') || 'none'
-const sha = value => createHash('sha256').update(value).digest('hex')
 const sent = process.env.WEEKS ? year.filter(row => Date.parse(row.sentAt) > Date.parse('2027-03-08') - Number(process.env.WEEKS) * 7 * 86_400_000) : year
 
-/** The door as an agent in the owner's session works it: upload in parts, dry run, then apply or undo until done. */
-function importer(door) {
-  async function plan(text) {
-    const bytes = Buffer.from(text), size = 65_536, total = Math.max(1, Math.ceil(bytes.length / size))
-    let uploadId
-    for (let index = 0; index < total; index++) {
-      const part = bytes.subarray(index * size, (index + 1) * size)
-      const got = await door('uploads', { ...(uploadId ? { uploadId } : {}), name: 'buffer.json', bundleSha256: sha(bytes), totalBytes: bytes.length, totalChunks: total, index, chunkSha256: sha(part), base64: part.toString('base64') })
-      if (!got.ok) return got
-      uploadId = got.body.uploadId
-    }
-    return door('plan', { uploadId })
-  }
-  const until = async (verb, planned) => { for (let n = 1; ; n++) { const got = await door(verb, { planId: planned.planId, ...(verb === 'apply' ? { reviewedFingerprint: planned.fingerprint } : {}) }); if (!got.ok || ['completed', 'undone'].includes(got.body.job?.state) || n > 300) return { ...got, calls: n } } }
-  const settled = async planned => { let got; for (let n = 1; n < 100; n++) { got = (await door('status', { planId: planned.planId })).body; if (!got.pictures?.waiting && !got.checks_waiting) return { ...got, calls: n } } return got }
-  return { plan, until, settled }
+/** The import as the tool's own words tell it: preview the file, then apply, or take back, until done. */
+function importer(agent) {
+  const plan = text => agent('data.import', 'import_plan', { source: 'buffer', file: { name: 'buffer.json', gzip: gzipSync(text).toString('base64') } })
+  const until = async (planned, undo) => { for (let calls = 1; ; calls++) { const got = await agent('data.import', 'import_apply', { plan_id: planned.plan_id, ...(undo ? { undo } : {}) }); if (got.refused || got.done || calls > 300) return { ...got, calls } } }
+  return { plan, until }
 }
-/** Undo, on a second installation beside the real one: the whole year applied, taken back, and looked for. */
-async function rehearse() {
-  const other = await open({ quiet: true }), { plan, until } = importer(other.door)
-  try {
-    await other.app.owner()
-    let planned = await plan(file(answers({ history: sent }))); if (!planned.ok) planned = await plan(v1(undefined, sent))
-    await until('apply', planned.body); const undone = await until('undo', planned.body)
-    const left = {}; for (const table of ['stump_items', 'stump_item_history', 'stump_media', 'stump_ledger', 'stump_accounts', 'stump_queue_slots']) left[table] = (await other.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n
-    return `${undone.body.job?.state}, kept ${undone.body.kept?.length}, left ${JSON.stringify(left)}`
-  } finally { await other.app.stop() }
-}
-
-const w = await open(), { app, agent, human, door } = w, { plan, until, settled } = importer(door), rehearsal = rehearse().catch(error => 'failed: ' + error.message)
-try {
-  // --- The owner's own set-up, once.
+/** The owner's own set-up, once: the company's policy, the agent's credential and its leave to import. */
+async function setUp({ app, use, human }) {
   await app.owner()
   const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [
     { id: 'x-spend', class: 'money', counterparty: 'x', do: 'autonomous', max: { amount: 2, currency: 'USD' }, max_per_day: { amount: 10, currency: 'USD' } }, { id: 'rest', class: '*', do: 'autonomous' }] }
   await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')
-  w.use((await app.json('owner', '/app/api/agent-credentials', { name: 'Quillmere agent' })).body.token)
+  const { token, client_id } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Quillmere agent' })).body
+  await app.json('owner', `/app/api/agent-credentials/${client_id}/import`, { allowed: true })
+  use(token)
+}
+/** Undo, on a second installation beside the real one: the whole year applied, taken back, and looked for. */
+async function rehearse() {
+  const other = await open({ quiet: true }), { plan, until } = importer(other.agent)
+  try {
+    await setUp(other)
+    const planned = await plan(file(answers({ history: sent })))
+    await until(planned); const undone = await until(planned, true)
+    const left = {}; for (const table of ['stump_items', 'stump_item_history', 'stump_media', 'stump_ledger', 'stump_accounts', 'stump_queue_slots']) left[table] = (await other.app.db.prepare(`SELECT COUNT(*) AS n FROM ${table}`).first()).n
+    return `${undone.state} in ${undone.calls} calls, kept ${undone.kept?.total}, left ${JSON.stringify(left)}`
+  } finally { await other.app.stop() }
+}
+
+const w = await open(), { app, agent, human } = w, { plan, until } = importer(agent), rehearsal = rehearse().catch(error => 'failed: ' + error.message)
+try {
+  await setUp(w)
   await human('owner', 'the company\'s own X developer app', 'setup.apps', 'set', { network: 'x', client_id: 'quillmere-x', client_secret: randomBytes(16).toString('hex') })
 
   // --- Monday 8 March: "We use Buffer, move us here, and do not let anything go out twice or get lost."
   // The export helper asks Buffer's API with the owner's key, here answered from the invented account.
   const buffer = state => bufferAnswers({ key: 'owner-key', fetch: async (_url, init) => Response.json(api(JSON.parse(init.body), state)) }).then(JSON.stringify)
-  const shape = { now: () => buffer({ history: sent }), later: rows => buffer(rows) }
-  let first = await plan(await shape.now())
-  if (!first.ok) {
-    say('Buffer\'s own answers', `REFUSED ${first.status} ${JSON.stringify(first.body)}`)
-    typed(Object.keys(counts).length + queued.length + waiting.length, 'channel, post or draft rewritten into the retired format the guide names, its fields guessed')
-    shape.now = () => v1(undefined, sent); shape.later = ({ queue, history }) => v1(queue, history)
-    first = await plan(await shape.now())
-  }
-  say('dry run', JSON.stringify({ ...(first.body.summary ?? first.body), warnings: undefined }))
-  say('refused rows', tallyOf((first.body.rejected ?? []).map(row => `${row.kind} (${row.reason.replace(/[0-9a-f]{24}/g, '\u2026').replace(/: ".*?" for/, ': a post for').replace(/ It is due \S+/, '')})`)))
-  for (const note of first.body.summary?.warnings ?? []) say('  note', note)
-  const applied = await until('apply', first.body)
-  const done = await settled(first.body)
-  say('applied', `${applied.calls + (done.calls ?? 0)} calls${done.pictures ? ', pictures ' + JSON.stringify({ ...done.pictures, failed: done.pictures.failed?.length }) : ''}, pictures read ${pictures.reads}`)
+  const first = await plan(await buffer({ history: sent }))
+  if (first.refused) throw new Error(why(first))
+  say('dry run', JSON.stringify(first.counts))
+  say('refused rows', tallyOf(first.rejected.items.map(row => `${row.kind} (${row.reason.replace(/[0-9a-f]{24}/g, '\u2026').replace(/: ".*?" for/, ': a post for').replace(/ It is due \S+/, '')})`)))
+  for (const note of first.warnings) say('  note', note)
+  const done = await until(first), { applied } = await agent('data.import', 'import_status', { source: 'buffer' })
+  say('read back', JSON.stringify({ ...applied.records, changed_since: applied.changed_since.total }))
+  say('applied', `${done.calls} calls${done.pictures ? ', pictures ' + JSON.stringify({ ...done.pictures, failed: done.pictures.failed?.length }) : ''}, pictures read ${pictures.reads}`)
   for (const row of done.pictures?.failed ?? []) say('  picture', `${row.item_id} ${row.reason}`)
 
   // --- Counts against Buffer.
@@ -122,9 +110,10 @@ try {
 
   // --- While the owner signs in, someone at the company presses "share now" in Buffer on the 16:30 post. The agent reads Buffer again.
   const [early, ...rest] = queued, at11 = '2027-03-08T09:00:00.000Z'
-  const later = await plan(await shape.later({ queue: [...rest, ...waiting], history: [...sent, { ...early, status: 'sent', sentAt: at11, externalLink: 'https://x.com/quillmere/status/1890000000000099999' }] }))
-  say('read again after one went out early', JSON.stringify({ ...later.body.summary, warnings: undefined, conflicts: later.body.differences?.conflicts?.length }))
-  if (later.body.summary?.created || later.body.summary?.updated) { await until('apply', later.body); await settled(later.body) }
+  const nowInBuffer = await buffer({ queue: [...rest, ...waiting], history: [...sent, { ...early, status: 'sent', sentAt: at11, externalLink: 'https://x.com/quillmere/status/1890000000000099999' }] })
+  const later = await plan(nowInBuffer)
+  say('read again after one went out early', JSON.stringify({ ...later.counts, conflicts: later.changes.conflicts }))
+  if (later.counts.created || later.counts.updated) say('applied', `${(await until(later)).calls} calls`)
 
   // --- Queued posts that state a number Stump has no proof for: the owner says what backs it, the agent records it and checks again.
   const unproven = (await pageAll({ state: 'paused' })).flatMap(row => (row.flags ?? []).filter(flag => flag.code === 'claim_unmatched' && flag.blocking).map(flag => ({ row, flag })))
@@ -170,8 +159,8 @@ try {
   }
 
   // --- The same files again change nothing.
-  const again = await plan(await shape.later({ queue: [...rest, ...waiting], history: [...sent, { ...early, status: 'sent', sentAt: at11, externalLink: 'https://x.com/quillmere/status/1890000000000099999' }] }))
-  say('the same file again', JSON.stringify({ created: again.body.summary?.created, updated: again.body.summary?.updated, conflicts: again.body.differences?.conflicts?.length, applied: again.body.applied ?? false }))
+  const again = await plan(nowInBuffer)
+  say('the same file again', JSON.stringify({ created: again.counts.created, updated: again.counts.updated, conflicts: again.changes.conflicts, already_applied: again.already_applied }))
 
   // --- Comments nobody answered.
   const xAccount = (await agent('accounts.connect', 'list', {})).items.find(row => row.network === 'x' && row.state === 'connected'), blue = (await agent('accounts.connect', 'list', {})).items.find(row => row.network === 'bluesky')
@@ -188,10 +177,9 @@ try {
   const compose = async (accountId, text, at, more = {}) => { const made = await agent('drafts.write', 'create', { format: 'post', account_id: accountId, text, ...more }); if (made.refused) return made; return agent('items.schedule', 'schedule', { item_id: made.id, account_id: accountId, at }) }
   // Tuesday: what did well last January, and what went out this week last year.
   await w.run('2027-03-09T10:00:00Z', moments)
-  const january = []; for (;;) { const got = await agent('ledger.search', 'search', { from: '2027-01-01', to: '2027-01-31', limit: 200, offset: january.length }); january.push(...got.items); if (january.length >= got.total || !got.items.length) break }
-  const best = january.filter(row => row.results?.values?.impressions).sort((a, b) => b.results.values.impressions - a.results.values.impressions)[0]
-  say('best post of January', best ? `${best.network} ${best.results.values.impressions} impressions, campaign ${best.campaign}, "${best.text.slice(0, 50)}"` : 'cannot be read')
-  say('January zeros that Buffer never measured', january.filter(row => row.results?.values?.impressions === 0).length)
+  const january = await agent('ledger.search', 'search', { from: '2027-01-01', to: '2027-01-31', rank_by: 'impressions', limit: 5 }), [best] = january.items
+  say('best post of January', best ? `${best.network} ${best.ranked.value} impressions from ${best.imported ?? 'Stump'}, campaign ${best.campaign}, "${best.text.slice(0, 50)}"` : 'no history that far back in this run')
+  say('January by impressions', `${january.total} in order, ${january.unmeasured} never measured`)
   const campaign = await agent('ledger.search', 'search', { campaign: 'january-signups-27' }); say('January by its campaign', campaign.total)
   const insta = await agent('ledger.search', 'search', { network: 'instagram', from: '2026-03-08', to: '2026-04-08' }); say('Instagram, this month last year', insta.total)
   const report = await agent('results.read', 'report', { period: 'month', date: '2027-02-15' }); if (report.refused) say('February report', why(report)); else say('February report', JSON.stringify(report).slice(0, 400))
@@ -229,10 +217,10 @@ try {
   say('against Buffer\'s queue', `${problems.length} problems`); for (const row of problems) console.log('    ' + row)
   const zones = post => new Intl.DateTimeFormat('en-GB', { timeZone: channels.find(row => row.id === post.channelId).timezone, hour: '2-digit', minute: '2-digit' }).format(Date.parse(all.find(row => row.text.startsWith(post.text.slice(0, 40)))?.at ?? 0))
   say('the clocks', [queued[10], queued[19], queued[31]].map(post => `${post.channelService} ${post.dueAt.slice(0, 10)} at ${zones(post)} local`).join(', '))
-  const mine = trace.filter(row => row.who.startsWith('agent'))
+  const mine = trace.filter(row => row.who === 'agent')
   say('Undo, on a second installation', await rehearsal)
   const history = Object.values(ledger).reduce((sum, n) => sum + n, 0)
-  console.log(JSON.stringify({ calls: mine.length, of_them_in_the_owner_session: mine.filter(row => row.who !== 'agent').length, refusals: mine.filter(row => !row.ok).length, ...tally, owner_steps: trace.filter(row => row.who === 'owner').length,
+  console.log(JSON.stringify({ calls: mine.length, of_them_for_the_import: mine.filter(row => row.tool.startsWith('data.import')).length, refusals: mine.filter(row => !row.ok).length, ...tally, owner_steps: trace.filter(row => row.who === 'owner').length,
     history_kept: `${history} of ${sent.length}`, queue_problems: problems.length }, null, 2))
 } finally {
   await rehearsal

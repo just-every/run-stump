@@ -259,7 +259,7 @@ test('delegated decisions follow the revision author, current rules, policy, con
   assert.equal(kept.result.structuredContent.passed, false)
   assert.equal((await inspect(other.id)).status, 'promotion')
   await adopt(autonomousPolicy(), { revision: 4 })
-  await agent('drafts.revise', { action: 'save', item_id: draft.id, text: answer + ' Leave five minutes.' })
+  await agent('drafts.revise', { action: 'save', item_id: draft.id, text: answer + ' That saves five minutes.' })
   assert.equal((await editorial(request)).error.code, 'revision_conflict')
   const fresh = decide(await inspect(draft.id))
   assert.equal((await agent('drafts.check', fresh)).error.code, 'self_escalation')
@@ -267,7 +267,7 @@ test('delegated decisions follow the revision author, current rules, policy, con
   assert.equal((await editorial(fresh)).error.code, 'revision_conflict')
   assert.equal((await editorial(decide(await inspect(draft.id)))).error.code, 'invalid_state')
   await set({ ai_text: rule('allowed_with_disclosure') })
-  await act('drafts.revise', { action: 'save', item_id: draft.id, text: answer + ' Leave five minutes.' })
+  await act('drafts.revise', { action: 'save', item_id: draft.id, text: answer + ' That saves five minutes.' })
   const restored = decide(await inspect(draft.id))
   assert.equal((await agent('drafts.check', restored)).error.code, 'self_escalation')
   const disclosed = (await editorial(restored)).result.structuredContent

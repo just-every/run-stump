@@ -83,9 +83,10 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.calendar.pause` | `pause`, `resume`, `state` |
 | `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared, clearance_id) |
 | `stump.data.erase` | `erase` (subject) |
+| `stump.data.import` | `import_plan` (source, file as text or gzip), `import_apply` (plan_id, optional undo), `import_status` (source). Owner only, and only for an agent the owner allows under **Settings → Agents**. Sources: `buffer`, `hootsuite`, `sprout-social`, `venues-csv`, `outreach-md` |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids) |
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text) |
-| `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days) |
+| `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days 1 to 365, 30 until changed, for the whole company; owner, admin or editor). A `near_duplicate` flag gives the earlier posts, their dates and `window_days` |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
@@ -97,7 +98,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt) |
-| `stump.ledger.search` | `search`, `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
+| `stump.ledger.search` | `search` (optional account_id, from, to and other filters, `rank_by` for the best past posts first), `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |
 | `stump.links.manage` | `set_rules` (own_domains, mediums), `rules`, `preview` (text, route, source, content), `shorten` (destination), `short_links` (optional offset), `change_destination` (short_code, destination), `short_link_history` (short_code, optional before_revision) |
@@ -192,7 +193,7 @@ Read `delivery_counts` on `get` for totals by channel and latest state. `deliver
 
 ## Take over a Buffer queue
 
-Start with [Switch from Buffer](/docs/switch-from-buffer): how to get the file, the import steps and the owner's part.
+Start with [Switch from Buffer](/docs/switch-from-buffer#run-the-move-as-the-companys-agent): how to get the file, the import with `stump.data.import`, and the owner's part.
 
 1. Read `stump.drafts.revise` with `{"action":"list","state":"paused","offset":0}`. Keep rows with `hold.kind` equal to `import`. Draft and inbox lists return up to 200 rows. Advance the offset by the number returned until you reach `total`. Collect IDs before changing states, then refresh each with `get`.
 2. Check the Buffer update ID in `options.buffer_update_id`, account, text, links and scheduled time. Stump cannot inspect the live Buffer queue. The owner verifies removal in Buffer and uses **Settings → Import → Record removal only**. This screen is owner-only. A signed-in editor with account access can also verify removal and use the native `record_clearance` action on `stump.calendar.plan` with `item_ids` and `confirm_source_cleared: true`. This leaves the posts paused. The agent cannot make that attestation. Use the saved `hold.clearance.id` until withdrawn or invalidated. Never infer clearance from a missing export row. Do this after the pictures have arrived: a picture attached later needs a new clearance.
@@ -202,6 +203,11 @@ Start with [Switch from Buffer](/docs/switch-from-buffer): how to get the file, 
 6. Posts that waited for approval in Buffer are drafts. `options.buffer` has their `status`, `due_at`, `author` and `notes`. Get the named person's approval, then use `stump.items.schedule` with `due_at`.
 
 Before release the owner can choose **Withdraw clearance**. An authorized editor can withdraw through the same native action with `confirm_source_cleared: false`. After release, pause publishing before correcting the queue. Import Undo keeps edited or used records. A changed destination calls for fresh review. Leave historical labels and redirect revisions intact.
+
+## Plan from last year
+
+Call `stump.ledger.search` with `{"action":"search","account_id":"A","from":"2026-01-01","to":"2026-01-31","rank_by":"impressions","limit":10}`. `ranked` gives each post's number, who read it and when, `imported` names the tool the post came from, and `unmeasured` counts the posts with no such number, which are not poor results.
+To run a good one again, write it with `stump.drafts.write`. If it is held as a near-duplicate, reword it, or have an editor agree a shorter window with `stump.drafts.check` `set_duplicate_window`.
 
 ## Review a community answer
 

@@ -789,7 +789,7 @@ Core · published · **partial** · From new · Rules D-2, D-4 · Register R-1
 
 Core · published · **done** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports from Buffer through its API with the company's key or from its CSV exports: channels, queued and draft posts, sent posts with their results, and posting schedules. Every import is a dry run first, then an apply, and can be undone. Queued posts arrive paused until the person confirms Buffer no longer holds them, so nothing posts twice.
+**Requirement.** Stump imports from Buffer through its API with the company's key or from its CSV exports: channels, queued and draft posts, sent posts with their results, and posting schedules. Every import is a dry run first, then an apply, and can be undone. Queued posts arrive paused until the person confirms Buffer no longer holds them, so nothing posts twice. The owner can allow an agent to preview, apply, read back and undo the import, and no agent can until then.
 
 **Acceptance.** Through the import screen, against a Buffer fixture:
 1. A dry run reports what will arrive and writes nothing.

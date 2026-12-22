@@ -170,7 +170,7 @@ function sameUnit(a: FoundNumber, b: FoundNumber): boolean {
 }
 
 const isRatio = (n: FoundNumber) => n.kind === 'percent' || n.kind === 'multiplier'
-const equal = (a: FoundNumber, b: FoundNumber) => a.kind === b.kind && a.value === b.value && (a.kind !== 'count' || a.unit === b.unit)
+const equal = (a: FoundNumber, b: FoundNumber) => a.kind === b.kind && a.value === b.value && a.unit === b.unit
 /** A draft's percent or multiplier against an expected one: across kinds never equal, a unitless proof number by value. */
 const backs = (e: Expected, f: FoundNumber) => equal(f, e) || (e.unitless === true && isRatio(f) && e.value === f.value)
 
@@ -459,6 +459,8 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
             claim_id: claim.id,
             expected: [...new Set(u.best.conflict.expected.map(label))],
             found: [...new Set(u.best.conflict.found.map(label))],
+            // A price in pounds or euros was not always read, as extract.ts says of an unmatched one.
+            ...(u.best.conflict.found.every((n) => n.kind === 'money' && n.unit !== '$') ? { because: ['figure'] } : {}),
           })
         } else if (claimStaleness(claim, input.today).stale) {
           findings.push({ ...base, status: 'stale', claim_id: claim.id, review_on: claim.review_on })

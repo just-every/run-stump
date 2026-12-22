@@ -19,7 +19,9 @@ History is private to the Stump owner. Stump preserves statuses such as Pending 
 
 ## Run the import as the company's agent
 
-Use the same reviewed owner-session door as the screen. Given an existing approved owner browser state and a local export file, the helper drives the file picker and prints counts, reasons and timings. Use `--apply` to authorize applying this run's review. Keep the browser state private. For Conversations, run once per exported CSV.
+An agent the owner allows under **Settings → Agents** brings the published posts in with `stump.data.import` and `source: "hootsuite"`, in the same steps as [a Buffer move](/docs/switch-from-buffer#run-the-move-as-the-companys-agent). Send the post-level CSV as `text`.
+
+Inbox history is private to the owner, so its reports need the owner's signed-in session. Use the same reviewed owner-session door as the screen. Given an existing approved owner browser state and a local export file, the helper drives the file picker and prints counts, reasons and timings. Use `--apply` to authorize applying this run's review. Keep the browser state private. For Conversations, run once per exported CSV.
 
 ```sh
 node scripts/stump/move-hootsuite.mjs --origin http://127.0.0.1:8787 \

@@ -173,6 +173,8 @@ export function parseBufferAnswers(root: unknown, limits: Partial<ImportLimits> 
     const label = `"${body.trim().slice(0, 40)}" on ${NAMES[channel.network]}`;
     if (comment) warn('first_comment', `${label} has a first comment. Stump does not add one: put its words or link in the post, or add it by hand once the post is out.`, id);
     if (leftOut.includes('link')) warn('link_attachment', `${label} has a link beside its text (${cardUrl}) that its network will not show from Stump. Put it in the text.`, id);
+    const files = assets.map(({ asset, part }) => /^(video|document|application)/.exec(text(asset.mimeType) ?? text(asset.type) ?? '')?.[1]?.replace('application', 'document') ?? (part ? 'picture on a later part' : null)).filter(file => file !== null);
+    if (files.length) warn('media_not_imported', `${label} has a ${[...new Set(files)].join(' and a ')}, which Stump does not post. It arrives held, without it.`, id);
     if (post.schedulingType === 'notification') warn('notification_post', `${label} only reminds a person in Buffer. Released here, Stump sends it itself.`, id);
     const row: JsonObject = {
       format: thread.length > 1 ? 'thread' : 'post', state: status === 'scheduled' ? 'paused' : 'draft', network: channel.network, channel_key: channelTargetId(channel.id), text: body, scheduled_at: status === 'scheduled' ? due : null,

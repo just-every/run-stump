@@ -690,7 +690,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 #### STUMP-IMPORT-001 — Buffer
 
-**Requirement.** Stump imports from Buffer through its API with the company's key or from its CSV exports: channels, queued and draft posts, sent posts with their results, and posting schedules. Every import is a dry run first, then an apply, and can be undone. Queued posts arrive paused until the person confirms Buffer no longer holds them, so nothing posts twice.
+**Requirement.** Stump imports from Buffer through its API with the company's key or from its CSV exports: channels, queued and draft posts, sent posts with their results, and posting schedules. Every import is a dry run first, then an apply, and can be undone. Queued posts arrive paused until the person confirms Buffer no longer holds them, so nothing posts twice. The owner can allow an agent to preview, apply, read back and undo the import, and no agent can until then.
 
 **Acceptance.** Through the import screen, against a Buffer fixture:
 1. A dry run reports what will arrive and writes nothing.
@@ -2328,6 +2328,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.setup.ai` | Choose the AI provider, model and key | STUMP-DRAFT-006 | security (reading the setting: standard) | planned |
 | `stump.data.export` | Export the archive or restore it into an empty installation | STUMP-DATA-001 | standard (+ sensitive) | planned |
 | `stump.data.erase` | Erase a person | STUMP-DATA-002 | destructive · sensitive (+ external) | planned |
+| `stump.data.import` | Preview, apply, read back or undo a move from Buffer, Hootsuite, Sprout Social or a venue list, for an agent the owner allows to import | STUMP-IMPORT-001, STUMP-IMPORT-003, STUMP-IMPORT-005, STUMP-VENUE-004 | standard (+ sensitive to apply · destructive to undo) | available |
 | `stump.loop.release_posts` | Turn a release into a planned set of posts and hand-offs | STUMP-LOOP-001 | standard or external (+ money) | planned |
 | `stump.loop.engagers` | Find engagers worth a CRM record and send them to Orbit or the company's CRM | STUMP-LOOP-002 | standard (+ sensitive) | planned |
 | `stump.loop.brief` | Write the weekly earned-channels brief | STUMP-LOOP-003 | standard | planned |
@@ -2343,7 +2344,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 **Prompts.** Turn a release into posts (STUMP-LOOP-001, STUMP-STACK-001, STUMP-STACK-008), build today's reply shortlist (STUMP-LOOP-006), write the weekly brief (STUMP-LOOP-003), scout venues for a product (STUMP-LOOP-005), run a launch day (STUMP-LAUNCH-001 to STUMP-LAUNCH-003), pitch a story (STUMP-PITCH-002) and answer this week's reviews (STUMP-REVIEW-001).
 
-**Not tools, and why.** STUMP-TRUTH-001 and STUMP-TRUTH-003: refusals every door applies, with no job of their own to perform. STUMP-INBOX-005: a like, repost or quote is a person's own click by product design, and the same act initiated by software is one D-4 names. STUMP-VENUE-004 and STUMP-IMPORT-001 to STUMP-IMPORT-010: the import door. STUMP-MOBILE-001 and STUMP-MOBILE-002: the device-only native apps, and STUMP-DRAFT-013: the browser extension; the server jobs they use are the tools above.
+**Not tools, and why.** STUMP-TRUTH-001 and STUMP-TRUTH-003: refusals every door applies, with no job of their own to perform. STUMP-INBOX-005: a like, repost or quote is a person's own click by product design, and the same act initiated by software is one D-4 names. STUMP-IMPORT-002 and STUMP-IMPORT-006 to STUMP-IMPORT-010, and Hootsuite's private inbox history in STUMP-IMPORT-003: the import door, in the owner's own session. STUMP-MOBILE-001 and STUMP-MOBILE-002: the device-only native apps, and STUMP-DRAFT-013: the browser extension; the server jobs they use are the tools above.
 
 **Limits.** The installation's documented capacity limits bound request rate, input size and transferred bytes. Network rate limits are kept as data (STUMP-PLAN-005). The company's policy sets business thresholds, such as posts or outside recipients per day, and spend caps on network, AI, assistant, search and supplier cost, including no cap.
 

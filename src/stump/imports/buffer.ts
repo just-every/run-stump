@@ -27,7 +27,7 @@ const DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const scheduleTarget = (profileId: string) => `buffer-schedule:${profileId}`
 
 /** A row of the file that is already Stump's own record. */
-export interface Existing { kind: 'account' | 'slots'; source_id: string; id: string; name: string | null; reason: string }
+export interface Existing { kind: 'account' | 'slots' | 'post'; source_id: string; id: string; name: string | null; reason: string }
 
 /** What Stump holds now that the import could meet, read once per request. */
 async function known(db: D1Database) {
@@ -38,7 +38,10 @@ async function known(db: D1Database) {
     if (!oursAccounts.has(row.id)) accounts.set(`${row.network}|${row.handle.toLowerCase()}`, { id: row.id, handle: row.handle })
   }
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
-  return { ours, accounts, slotted }
+  // Posts an earlier Undo kept, because someone changed them since: they are Stump's own now.
+  const kept = new Set((await db.prepare(`SELECT id FROM (SELECT id,'item' AS kind FROM stump_items UNION ALL SELECT id,'ledger_entry' FROM stump_ledger) n
+    WHERE id GLOB 'buf_*' AND NOT EXISTS(SELECT 1 FROM stump_buffer_imports i WHERE i.kind=n.kind AND i.native_id=n.id)`).all<{ id: string }>()).results.map(row => row.id))
+  return { ours, accounts, slotted, kept }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn keeps its own form). */
@@ -68,7 +71,8 @@ function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: Rej
     else if (row.kind !== 'slot') refuse(row.sourceId.slice(row.sourceId.indexOf(':') + 1), row.kind, `its channel is on ${network}, which Stump does not publish to`)
   }
   const count = (kind: string) => rows.filter(row => row.kind === kind).length
-  return { rows, rejected, summary: { ...parsed.summary, channels: count('channel'), sent: count('sent'), queued: count('queued'), drafts: count('buffer_draft') } }
+  return { rows, rejected, summary: { ...parsed.summary, channels: count('channel'), sent: count('sent'), queued: count('queued'), drafts: count('buffer_draft'),
+    posting_schedules: new Set(rows.filter(row => row.kind === 'slot').map(row => row.payload.channel_key)).size } }
 }
 
 /** The reader's notes as the review shows them: the first few of each kind, and how many more there are. */
@@ -97,6 +101,7 @@ export async function bufferSource(db: D1Database, ownerId: string) {
     return { effects: [], unmapped: [{ reason }] }
   }
   const effect = (kind: BufferKind, record: SourceRecord, value: Value): MappingResult => {
+    if (state.kept.has(String(value.id))) return keep('post', record.sourceId, String(value.id), String(value.text).slice(0, 80), 'Stump kept this post when an earlier import was taken back. It stays as it is.')
     mapped.set(`${kind}|${record.sourceId}`, value)
     return { effects: [{ targetKind: kind, targetId: record.sourceId, value }] }
   }
@@ -197,8 +202,12 @@ const CHECKS = 60
  * edit. Answers how many still wait for the next call.
  */
 export async function checkImportedItems(db: D1Database, now: number): Promise<number> {
-  const ids = (await db.prepare(`SELECT n.id FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
-    WHERE EXISTS(SELECT 1 FROM json_each(n.flags) f WHERE json_extract(f.value,'$.code')='not_checked') ORDER BY n.scheduled_at,n.id`).all<{ id: string }>()).results.map(row => row.id)
+  const ids = await uncheckedItems(db)
   await recheckItems(db, ids.slice(0, CHECKS), now)
   return Math.max(0, ids.length - CHECKS)
 }
+
+/** Imported items still waiting for their draft check, in the order they are due. */
+export const uncheckedItems = async (db: D1Database): Promise<string[]> =>
+  (await db.prepare(`SELECT n.id FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
+    WHERE EXISTS(SELECT 1 FROM json_each(n.flags) f WHERE json_extract(f.value,'$.code')='not_checked') ORDER BY n.scheduled_at,n.id`).all<{ id: string }>()).results.map(row => row.id)

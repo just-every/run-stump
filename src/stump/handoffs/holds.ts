@@ -4,29 +4,29 @@
 // a draft that nearly repeats what the company queued or posted (STUMP-TRUTH-004),
 // held with the matches until a rewrite clears the drafting check's flag.
 import { answerReview } from '../drafting/answer.ts'
+import { CHANGE_WINDOW, type DuplicateMatch } from '../drafting/duplicates.ts'
 import { usage } from '../venues/limits.ts'
 import { type SharedLimit, type VenueRow } from '../venues/model.ts'
 import { holdFor, routesFor } from '../venues/rules.ts'
 import type { HandoffRow, Hold } from './model.ts'
 
-/** A near-duplicate's match: the ledger entry (with its URL, and the hand-off that posted it) or queued item the draft nearly repeats. */
-export interface DuplicateMatch { id: string; kind: 'item' | 'ledger'; score: number; url: string | null; handoff_id?: string }
-export interface RuleHold { rule: string; reason: string; source_url: string | null; next_open_at?: string | null; matches?: DuplicateMatch[] }
+export interface RuleHold extends Pick<Hold, 'next_open_at' | 'matches' | 'window_days' | 'change_window'> { rule: string; reason: string; source_url: string | null }
 
 /** The rule a near-duplicate hold names: the drafting check's own (STUMP-TRUTH-004). */
 export const DUPLICATE_RULE = 'STUMP-TRUTH-004'
 
 /**
  * The hold a draft's blocking near_duplicate flag puts on its hand-off, naming
- * the matches, or null when the draft check found none (STUMP-TRUTH-004.1). The
- * same flags a rewrite clears release it.
+ * the matches and the company's window, or null when the draft check found none
+ * (STUMP-TRUTH-004.1). The same flags a rewrite clears release it.
  */
-export function duplicateHold(flags: ReadonlyArray<{ code: string; blocking?: unknown; matches?: unknown }>): RuleHold | null {
+export function duplicateHold(flags: ReadonlyArray<{ code: string; blocking?: unknown; matches?: unknown; window_days?: unknown }>): RuleHold | null {
   const flag = flags.find(entry => entry.code === 'near_duplicate' && entry.blocking === true)
   if (!flag) return null
   const matches = Array.isArray(flag.matches) ? flag.matches as DuplicateMatch[] : []
   const named = matches.map(match => match.url ?? `${match.kind === 'ledger' ? 'ledger entry' : 'queued item'} ${match.id}`)
-  return { rule: DUPLICATE_RULE, reason: `The draft nearly repeats ${named.join(', ') || 'an earlier post'}. Rewrite it to clear the hold.`, source_url: null, matches }
+  return { rule: DUPLICATE_RULE, reason: `The draft nearly repeats ${named.join(', ') || 'an earlier post'}. Rewrite it to clear the hold.`, source_url: null, matches,
+    window_days: Number(flag.window_days), change_window: CHANGE_WINDOW }
 }
 
 /** The near-duplicate hold the hand-off's draft item carries now, from the flags its last check stored. */
@@ -71,7 +71,7 @@ export async function limitHold(db: D1Database, venue: VenueRow, at: number, sel
 }
 
 export const ruleHoldJson = (hold: RuleHold, now: number) => JSON.stringify({ kind: 'rule', reason: hold.reason, rule: hold.rule, source_url: hold.source_url, by: null, by_name: null, agent: null,
-  review_at: null, at: new Date(now).toISOString(), ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } satisfies Hold)
+  review_at: null, at: new Date(now).toISOString(), ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches, window_days: hold.window_days, change_window: hold.change_window } : {}) } satisfies Hold)
 
 // Only a hand-off prepared with this decision may use it. An unrelated
 // reservation or a later review cannot silently reopen a held hand-off.

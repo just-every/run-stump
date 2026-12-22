@@ -40,14 +40,14 @@ async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetche
   }
 }
 
-/** Fetches the next few waiting pictures onto their posts, checks those posts again, and answers where every picture stands. */
-export async function fetchPictures(env: StumpEnv, now: number): Promise<PictureStatus> {
+/** Fetches the next few waiting pictures onto their posts, checks those posts again, and answers where every picture stands. A limit of 0 only answers. */
+export async function fetchPictures(env: StumpEnv, now: number, limit = PER_CALL): Promise<PictureStatus> {
   const db = env.DB
   const rows = (await db.prepare(`SELECT n.id,n.revision,n.person_id,n.options,(SELECT COUNT(*) FROM stump_media m WHERE m.item_id=n.id) AS held FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
     WHERE n.state IN ('paused','draft','held') AND (json_type(n.options,'$.pictures')='array' OR json_type(n.options,'$.media.photo')='text') ORDER BY n.scheduled_at IS NULL,n.scheduled_at,n.id`)
     .all<{ id: string; revision: number; person_id: string; options: string; held: number }>()).results
   const status: PictureStatus = { attached: 0, waiting: 0, failed: [] }, touched: string[] = []
-  let budget = PER_CALL
+  let budget = limit
   for (const row of rows) {
     const options = JSON.parse(row.options) as Record<string, unknown>
     let pictures = importedPictures(options)

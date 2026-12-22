@@ -169,7 +169,8 @@ Use native sessions and enforce roles in each private server handler.
 
 Use **Settings → Import** to review, apply and reconcile Buffer, Hootsuite,
 Sprout Social and Brand24 imports. **Venues → Import a venue list** uses
-the same review and Undo flow. Use [the data guide](docs/data.md) for
+the same review and Undo flow. An agent the owner allows uses
+`stump.data.import` for all but Brand24. Use [the data guide](docs/data.md) for
 installation archives, reconnection and erasure.
 
 After a contract change, regenerate the acceptance and claims documents

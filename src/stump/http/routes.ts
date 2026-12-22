@@ -1,6 +1,6 @@
 import { runtimeBindings } from '../../auth.server'
 import { allowedTools, runAsPerson } from '../actions/runner.ts'
-import { issueCredential, listCredentials, revokeCredential } from '../agent-door/credentials.ts'
+import { allowImports, issueCredential, listCredentials, revokeCredential } from '../agent-door/credentials.ts'
 import { agentOverview } from '../agent-door/overview.ts'
 import { policyAnswersResponse } from '../agent-door/policy-answers.ts'
 import { checkedAsset } from '../handoffs/asset.ts'
@@ -73,7 +73,7 @@ export async function personDoorResponse(request: Request, original: StumpEnv): 
       if (request.method === 'GET') {
         const admin = person.role === 'owner' || person.role === 'admin'
         const items = (await listCredentials(env.DB, admin ? null : person.id)).map(row => ({ client_id: row.client_id, name: row.name, person_id: row.person_id,
-          created_at: new Date(row.created_at).toISOString(), revoked_at: row.revoked_at === null ? null : new Date(row.revoked_at).toISOString() }))
+          created_at: new Date(row.created_at).toISOString(), revoked_at: row.revoked_at === null ? null : new Date(row.revoked_at).toISOString(), may_import: row.may_import === 1 }))
         return json({ items, total: items.length })
       }
       if (request.method !== 'POST') return refusal('method_not_allowed')
@@ -99,6 +99,18 @@ export async function personDoorResponse(request: Request, original: StumpEnv): 
       if (owner.person_id !== person.id && person.role !== 'owner' && person.role !== 'admin') return refusal('forbidden')
       await revokeCredential(env.DB, revoke[1]!)
       return json({ client_id: revoke[1], revoked: true })
+    }
+    // Imports are a permission of their own: the owner gives it to one of their own agents and takes it back.
+    const imports = /^\/app\/api\/agent-credentials\/([A-Za-z0-9_-]{1,80})\/import$/.exec(path)
+    if (imports) {
+      if (request.method !== 'POST') return refusal('method_not_allowed')
+      const input = await readJsonObject(request, SMALL_BODY)
+      if (input === 'too_large') return refusal('request_too_large', { max_bytes: SMALL_BODY })
+      if (typeof input?.allowed !== 'boolean') return refusal('invalid_arguments', { field: 'allowed' })
+      const agent = await env.DB.prepare('SELECT person_id FROM stump_agent_credentials WHERE client_id=? AND revoked_at IS NULL').bind(imports[1]).first<{ person_id: string }>()
+      if (person.role !== 'owner' || agent && agent.person_id !== person.id) return refusal('forbidden', { reason: 'The owner allows imports, for an agent that acts for them.' })
+      if (!agent || !await allowImports(env.DB, imports[1]!, input.allowed)) return refusal('not_found', { client_id: imports[1] })
+      return json({ client_id: imports[1], may_import: input.allowed })
     }
     return refusal('not_found')
   })

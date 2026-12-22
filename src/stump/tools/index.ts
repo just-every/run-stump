@@ -9,6 +9,7 @@ import { engagementTools } from './engagement.ts'
 import { findingsTools } from './findings.ts'
 import { handoffTools } from './handoffs.ts'
 import { ideaTools } from './ideas.ts'
+import { importTools } from './import.ts'
 import { inboxTools } from './inbox.ts'
 import { itemTools } from './items.ts'
 import { launchTools } from './launches.ts'
@@ -34,6 +35,7 @@ export const stumpTools: readonly StumpTool[] = [
   ...findingsTools,
   ...handoffTools,
   ...ideaTools,
+  ...importTools,
   ...inboxTools,
   ...itemTools,
   ...launchTools,

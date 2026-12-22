@@ -9,6 +9,7 @@ import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { holdFor, type VenueHold } from '../venues/rules.ts'
 import type { AnswerReview } from './answer.ts'
+import { CHANGE_WINDOW, type DuplicateMatch } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
 import { ruleWarnings } from '../venues/review.ts'
 import { tagOwnLinks } from '../links/index.ts'
@@ -64,7 +65,7 @@ export interface CheckResult {
   flags: Flag[]
   counts: Array<TextCount & { part?: number }>
   disclosure: { required: boolean; status: string; because: string[] }
-  duplicates: Array<{ id: string; kind: 'item' | 'ledger'; score: number; url: string | null }>
+  duplicates: DuplicateMatch[]
   claims_used: string[]
   /** The venue rule that holds the item where it is aimed, if any (D-3, STUMP-VENUE-002.3). */
   venue_hold: (VenueHold & { venue_id: string; venue_name: string }) | null
@@ -109,7 +110,7 @@ const QUEUED = "('ready','scheduled','posting','posted','partly_posted','paused'
 async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDays: number) {
   const since = now - windowDays * 86_400_000
   const [items, ledger] = await db.batch([
-    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
+    db.prepare(`SELECT i.id,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.posted_at,i.scheduled_at,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
       FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
       WHERE i.state IN ${QUEUED} AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
     db.prepare(`SELECT l.id,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
@@ -117,13 +118,20 @@ async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDay
   ])
   const scope = (row: Row) => ({ network: (row.network as string | null) ?? undefined, account_id: (row.account_id as string | null) ?? undefined,
     venue_id: (row.venue_id as string | null) ?? undefined, own_account: row.owner_kind === 'company', group_id: (row.master_id as string | null) ?? undefined })
+  const iso = (at: unknown) => new Date(Number(at)).toISOString()
   // A handed-off post's ledger entry also names its hand-off, so a hold names the earlier hand-off as well as the post.
-  const kinds = new Map<string, { kind: 'item' | 'ledger'; url: string | null; handoff_id: string | null }>()
+  const earlier = new Map<string, Omit<DuplicateMatch, 'score'>>()
   const texts = [
-    ...(items!.results as Row[]).map(row => { kinds.set(`item:${row.id}`, { kind: 'item', url: null, handoff_id: null }); return { id: `item:${row.id}`, text: itemText(row), at: new Date(Number(row.at)).toISOString(), scope: scope(row) } }),
-    ...(ledger!.results as Row[]).map(row => { kinds.set(`ledger:${row.id}`, { kind: 'ledger', url: (row.url as string | null) ?? null, handoff_id: (row.handoff_id as string | null) ?? null }); return { id: `ledger:${row.id}`, text: String(row.text), at: new Date(Number(row.at)).toISOString(), scope: scope(row) } }),
+    ...(items!.results as Row[]).map(row => {
+      earlier.set(`item:${row.id}`, { id: String(row.id), kind: 'item', url: null, ...(row.posted_at ? { posted_at: iso(row.posted_at) } : row.scheduled_at ? { scheduled_at: iso(row.scheduled_at) } : {}) })
+      return { id: `item:${row.id}`, text: itemText(row), at: iso(row.at), scope: scope(row) }
+    }),
+    ...(ledger!.results as Row[]).map(row => {
+      earlier.set(`ledger:${row.id}`, { id: String(row.id), kind: 'ledger', url: (row.url as string | null) ?? null, ...(row.handoff_id ? { handoff_id: String(row.handoff_id) } : {}), ...(row.at ? { posted_at: iso(row.at) } : {}) })
+      return { id: `ledger:${row.id}`, text: String(row.text), at: iso(row.at), scope: scope(row) }
+    }),
   ]
-  return { texts, kinds }
+  return { texts, earlier }
 }
 
 /** The network counts of a post or of each part of a thread, and an over_limit flag per part that does not fit. */
@@ -163,6 +171,10 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   // One flag per place in the text: two products avoiding the same word flag it once.
   const avoided = new Set<string>()
   const unmatched = new Map(claimCheck.claims.filter(finding => finding.status === 'unmatched').map(finding => [`${finding.start}:${finding.end}`, finding.because ?? []]))
+  // A figure the check did not always read (a price in pounds or euros, a crowd by an unlisted name) is flagged for a person to back
+  // and fails nothing, so a post already accepted or queued with one still goes out.
+  const onlyFigure = (finding: { because?: string[] }) => !!finding.because?.length && finding.because.every(reason => reason === 'figure')
+  const figures = new Set(claimCheck.claims.filter(finding => finding.status === 'number_mismatch' && onlyFigure(finding)).map(finding => `${finding.start}:${finding.end}`))
   // A flag about a recorded claim names it, so a number that differs from its proof reads against the claim it is about.
   const claimText = new Map(brand.claims.map(claim => [claim.id, claim.text]))
   for (const raw of claimCheck.flags) {
@@ -174,11 +186,11 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
       flags.push({ ...flag, word: flag.reason, blocking: true })
       continue
     }
-    if (flag.code !== 'claim_unmatched') { flags.push({ ...flag, blocking: true }); continue }
+    if (flag.code !== 'claim_unmatched') { flags.push({ ...flag, blocking: !figures.has(`${flag.start}:${flag.end}`) }); continue }
     // An unmatched sentence stays flagged until it is backed or removed. Only one that states a number, a comparison, a superlative,
     // compliance or a guarantee stops the item; one that only describes what the product does is flagged for a person to back.
     const because = unmatched.get(`${flag.start}:${flag.end}`)
-    flags.push({ ...flag, because: because ?? null, blocking: !because || because.some(reason => reason !== 'capability') })
+    flags.push({ ...flag, because: because ?? null, blocking: !because || because.some(reason => reason !== 'capability' && reason !== 'figure') })
   }
 
   // Network limits, counted the network's way (STUMP-DRAFT-001.1-.2).
@@ -233,19 +245,16 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   }
 
   // Near-duplicates of what is queued or posted in the company's window (STUMP-TRUTH-004).
-  const earlier = await earlierTexts(db, draft, now, brand.window_days)
-  const repeat = nearDuplicates(text, earlier.texts, { window_days: brand.window_days, now: new Date(now).toISOString(),
+  const { texts, earlier } = await earlierTexts(db, draft, now, brand.window_days)
+  const repeat = nearDuplicates(text, texts, { window_days: brand.window_days, now: new Date(now).toISOString(),
     scope: { network: network ?? undefined, account_id: draft.account_id ?? undefined, venue_id: draft.venue_id ?? undefined, own_account: account?.owner_kind === 'company', group_id: draft.master_id ?? undefined } })
-  const duplicates = repeat.held ? repeat.matches.map(match => {
-    const [kind, id] = [earlier.kinds.get(match.id)!, match.id.slice(match.id.indexOf(':') + 1)]
-    return { id, kind: kind.kind, score: Math.round(match.score * 1000) / 1000, url: kind.url, ...(kind.handoff_id ? { handoff_id: kind.handoff_id } : {}) }
-  }) : []
-  if (duplicates.length) flags.push({ code: 'near_duplicate', blocking: true, rule: 'STUMP-TRUTH-004', window_days: brand.window_days, matches: duplicates })
+  const duplicates = repeat.held ? repeat.matches.map(match => ({ ...earlier.get(match.id)!, score: Math.round(match.score * 1000) / 1000 })) : []
+  if (duplicates.length) flags.push({ code: 'near_duplicate', blocking: true, rule: 'STUMP-TRUTH-004', window_days: brand.window_days, change_window: CHANGE_WINDOW, matches: duplicates })
 
   // A draft passes when nothing stops it and every claim it makes is matched (STUMP-BRAND-004.1, .4): a statement only flagged for a
-  // person to back leaves it free to be marked ready, but it has not passed until someone backs or removes it.
+  // person to back leaves it free to be marked ready, but it has not passed until someone backs or removes it. A figure alone fails nothing.
   return {
-    passed: !flags.some(flag => flag.blocking) && claimCheck.claims.every(finding => finding.status === 'matched'), claims: claimCheck.claims, mentions: claimCheck.mentions, flags, counts: counts.counts,
+    passed: !flags.some(flag => flag.blocking) && claimCheck.claims.every(finding => finding.status === 'matched' || onlyFigure(finding)), claims: claimCheck.claims, mentions: claimCheck.mentions, flags, counts: counts.counts,
     disclosure: { required: disclosure.required, status: disclosure.status, because: disclosure.because }, duplicates, claims_used: claimsUsed(claimCheck.claims), venue_hold: held,
   }
 }

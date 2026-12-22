@@ -5,7 +5,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import type { Queue } from '../../../modules/agent-door/queue.ts'
 import { HydrationUnit } from '../../../base/hydration/unit'
-import { credentials, explain, issueCredential, me, revokeCredential } from '../../ui/api.ts'
+import { allowImports, credentials, explain, issueCredential, me, revokeCredential, type Credential } from '../../ui/api.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Outcome, PanelTitle, Saved, useLoaded, useRun, useSaved, when } from '../../ui/kit.tsx'
 import {
@@ -25,13 +25,13 @@ export function AgentsSettings() {
       owner ? readAnswers().then(answer => answer.answers) : Promise.resolve({} as Record<string, Disposition>),
       approvals(search), reviews(search), toolTitles(),
     ])
-    return { search, owner, creds, state, overview, answers, waiting, toReview, titles, activity: overview?.recent ?? null }
+    return { search, me: who.person.id, owner, creds, state, overview, answers, waiting, toReview, titles, activity: overview?.recent ?? null }
   }, search)
   return <HydrationUnit>
     <section className="st-page st-agents" aria-labelledby="agents-title">
       <h1 id="agents-title" className="st-sr">Agents</h1>
       {error ? <p className="st-error">{error}</p> : null}
-      <Connect items={data?.creds.items ?? null} refresh={refresh} />
+      <Connect items={data?.creds.items ?? null} owner={data?.owner ? data.me : null} refresh={refresh} />
       {data?.state ? <Policy owner={data.owner} state={data.state} document={data.overview?.document ?? null} stored={data.answers} refresh={refresh} /> : null}
       {data?.state ? <PausePanel owner={data.owner} paused={data.state.paused} complete={data.state.policy.complete} refresh={refresh} /> : null}
       {data?.search === search ? <Waiting key={search} approvals={data.waiting} reviews={data.toReview} titles={data.titles} refresh={refresh} /> : null}
@@ -57,7 +57,8 @@ export function AgentsSettings() {
   </HydrationUnit>
 }
 
-function Connect({ items, refresh }: { items: Array<{ client_id: string; name: string; created_at: string; revoked_at: string | null }> | null; refresh(): Promise<void> }) {
+/** `owner` is the signed-in owner's id, null for anyone else: only the owner lets an agent import, and only one that acts for them. */
+function Connect({ items, owner, refresh }: { items: Credential[] | null; owner: string | null; refresh(): Promise<void> }) {
   const { busy, message, run } = useRun()
   const [issued, setIssued] = useState<{ name: string; token: string } | null>(null)
   const [copied, setCopied] = useState<{ text: string; error: boolean } | null>(null)
@@ -97,9 +98,10 @@ function Connect({ items, refresh }: { items: Array<{ client_id: string; name: s
       {live.length ? <table className="st-table" aria-labelledby="connected-title">
         <thead><tr><th scope="col">Name</th><th scope="col">Created</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>{live.map(item => <tr key={item.client_id}>
-          <td><span className="st-name">{item.name}</span></td>
+          <td><span className="st-name">{item.name}</span>{item.may_import ? <div className="st-meta">May move data in from another tool</div> : null}</td>
           <td className="st-meta">{when(item.created_at)}</td>
-          <td><button className="st-button danger small" type="button" disabled={busy} onClick={() => void run(() => revokeCredential(item.client_id), () => `${item.name} can no longer act.`).then(refresh)}>Revoke</button></td>
+          <td>{owner === item.person_id ? <button className="st-button small" type="button" disabled={busy} onClick={() => void run(() => allowImports(item.client_id, !item.may_import),
+            () => item.may_import ? `${item.name} can no longer import.` : `${item.name} can preview, apply and undo imports. Queued posts stay held until you confirm the old queue is empty.`).then(refresh)}>{item.may_import ? 'Stop imports' : 'Allow imports'}</button> : null} <button className="st-button danger small" type="button" disabled={busy} onClick={() => void run(() => revokeCredential(item.client_id), () => `${item.name} can no longer act.`).then(refresh)}>Revoke</button></td>
         </tr>)}</tbody>
       </table> : null}
     </section>

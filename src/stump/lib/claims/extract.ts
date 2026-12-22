@@ -6,12 +6,13 @@
 // what the check does beyond which sentences it reads.
 
 import { extractUrls, maskUrlTerminators } from '../text/urls'
+import { countsAreClaim, hasListedUnit } from './counts'
 import { extractNumbers } from './numbers'
 import type { FoundNumber } from './numbers'
 import { foldText, sentenceSpans } from './sentences'
 import type { Span } from './sentences'
 
-export type CandidateReason = 'quantity' | 'comparison' | 'superlative' | 'compliance' | 'guarantee' | 'capability'
+export type CandidateReason = 'quantity' | 'figure' | 'comparison' | 'superlative' | 'compliance' | 'guarantee' | 'capability'
 
 export interface ClaimCandidate extends Span {
   reasons: CandidateReason[]
@@ -72,10 +73,6 @@ const NOT_AN_ACTION = new Set([
 ])
 /** After a plural noun, these show it is the noun's verb, not the product's ("Tickwise Timer users love it"). */
 const PLURAL_VERB = new Set(['are', 'were', 'have', 'had', 'do', 'did', "don't", 'can', 'could', 'will', 'would', 'should', 'may', 'might', 'love', 'like', 'say', 'said', 'get', 'got', 'want', 'need'])
-const QUANT_CONTEXT_UNITS = new Set([
-  'minute', 'hour', 'second', 'ms', 'millisecond', 'day', 'week', 'step', 'click', 'line', 'request', 'query', 'user', 'customer',
-  'team', 'integration', 'connector', 'language', 'region', 'country', 'developer', 'engineer', 'company', 'seat', 'site', 'app', 'download', 'star',
-])
 const PRICE_WORDS =
   /\b(price|prices|priced|pricing|cost|costs|plan|plans|per|month|monthly|mo|year|yearly|annually|yr|seat|seats|user|users|save|saves|cheaper|free|from|starting|starts|only|just)\b|\/\s*[\p{L}]/u
 
@@ -159,27 +156,28 @@ export function readSentence(span: Span, ctx: ExtractContext, subject?: string, 
 
   const numbers = found ? [...found] : extractNumbers(span.text)
   // What the sentence says, outside its links: "changelog#1-8" is not "#1", nor "/best-practices" "best".
-  const said = foldText(blankUrls(span.text, ctx.own_hosts))
-  const product = mentionsAny(folded, ctx.product_names) ?? subject
+  const words = blankUrls(span.text, ctx.own_hosts)
+  const said = foldText(words)
+  const named = mentionsAny(folded, ctx.product_names)
+  const product = named ?? subject
   const competitor = mentionsAny(folded, ctx.competitor_names)
   const firstPerson = FIRST_PERSON_PLURAL.test(said)
   const anchored = product !== undefined || competitor !== undefined || firstPerson
   const reasons: CandidateReason[] = []
 
-  const hasMetric = numbers.some(
-    (n) =>
-      n.kind === 'percent' ||
-      n.kind === 'multiplier' ||
-      // A money amount about a product, a competitor or "we" is a price ("Orbit starts at $29/mo").
-      (n.kind === 'money' && (anchored || PRICE_WORDS.test(said))) ||
-      (n.kind === 'count' && QUANT_CONTEXT_UNITS.has(n.unit)),
-  )
+  // A money amount about a product, a competitor or "we" is a price ("Orbit starts at $29/mo").
+  const priced = anchored || PRICE_WORDS.test(said)
+  const about = { named: named !== undefined || competitor !== undefined, subject: subject !== undefined }
+  const hasMetric = numbers.some((n) => n.kind === 'percent' || n.kind === 'multiplier' || (n.kind === 'money' && n.unit === '$' && priced))
+    || countsAreClaim(words, numbers.filter(hasListedUnit), about)
   if (hasMetric) reasons.push('quantity')
+  // A price in pounds or euros and a crowd by any other name ("10,000 studios use Orbit") need their proof too.
+  else if ((priced && numbers.some((n) => n.kind === 'money')) || countsAreClaim(words, numbers, about)) reasons.push('figure')
   if (COMPLIANCE.test(said)) reasons.push('compliance')
   if (competitor !== undefined && COMPARISON.test(said)) reasons.push('comparison')
   else if (/\b(?:\w+er|more \w+|less \w+|fewer \w+) than\b/.test(said) && anchored) reasons.push('comparison')
   if (anchored && SUPERLATIVE.test(said)) reasons.push('superlative')
-  if (GUARANTEE.test(said) && (anchored || hasMetric)) reasons.push('guarantee')
+  if (GUARANTEE.test(said) && (anchored || hasMetric || numbers.some(hasListedUnit))) reasons.push('guarantee')
   if (product !== undefined || firstPerson) {
     if (CAPABILITY.test(said) || (product !== undefined && statesAction(said.trimStart(), ctx.product_names))) reasons.push('capability')
   }

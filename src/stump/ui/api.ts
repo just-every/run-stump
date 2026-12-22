@@ -26,10 +26,12 @@ export const inviteTeamMember = (args: Record<string, unknown>) =>
 export interface Me { person: { id: string; email: string; display_name: string; role: string; connection: string | null }; actions: string[] }
 export const me = () => call<Me>('/app/api/me')
 
-export interface Credential { client_id: string; name: string; person_id: string; created_at: string; revoked_at: string | null }
+export interface Credential { client_id: string; name: string; person_id: string; created_at: string; revoked_at: string | null; may_import: boolean }
 export const credentials = () => call<{ items: Credential[]; total: number }>('/app/api/agent-credentials')
 export const issueCredential = (name: string) => call<{ token: string; client_id: string; agent: { id: string; name: string; specialist: string } }>('/app/api/agent-credentials', { method: 'POST', body: JSON.stringify({ name }) })
 export const revokeCredential = (clientId: string) => call<{ revoked: boolean }>(`/app/api/agent-credentials/${encodeURIComponent(clientId)}/revoke`, { method: 'POST', body: '{}' })
+
+export const allowImports = (clientId: string, allowed: boolean) => call<{ may_import: boolean }>(`/app/api/agent-credentials/${encodeURIComponent(clientId)}/import`, { method: 'POST', body: JSON.stringify({ allowed }) })
 
 /** Plain words for the refusal codes a person can meet on these screens. */
 export function explain(error: unknown): string {

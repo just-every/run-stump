@@ -26,7 +26,7 @@ Without the helper, save the raw answers yourself as `{"format":"buffer-graphql"
 | Posts waiting for approval, drafts, failed posts | Drafts. `options.buffer` keeps the state, time, author's name, tags, notes and error |
 | Sent posts with results | [Ledger](/docs/ledger) history marked as imported, with the campaign of their links or their Buffer tags |
 
-These do not come across, and the dry run names each one:
+These do not come across. The dry run names what the file shows; a picture's size is known only when Apply fetches it:
 
 - **Channels Stump does not publish to**, such as Instagram and LinkedIn pages. Their sent posts arrive as history. Their queued posts stay in Buffer or are posted by hand.
 - **Videos, documents, pictures over 1,900,000 bytes, and pictures on later parts of a thread.** The post stays held and says why. Attach a smaller copy, or discard it and write it again without.
@@ -51,6 +51,7 @@ Running the same file again changes nothing. **Undo last import** removes what t
 ## What only the owner can do
 
 - Create the Buffer key, and delete it afterwards.
+- Allow an agent to import, if an agent does the move.
 - Sign in to each network account.
 - Set X's Automated label if an agent will post there.
 - Empty Buffer's queue and confirm it here.
@@ -62,12 +63,13 @@ Switch Buffer off when all of these are true: every account you moved is connect
 
 ## Run the move as the company's agent
 
-The import runs in the owner's signed-in session, like the screen. Everything after it is on the agent door. An integration that already has that session calls `POST /api/operator/import/<step>?source=buffer` with the app's exact `Origin`:
+The agent uses its own credential and `stump.data.import`. Importing is a permission of its own, which no agent has at first. The owner presses **Allow imports** beside the agent under **Settings → Agents**, and can stop it there at any time. The agent must act for the owner. An agent connected through Business needs a token with the scope `stump:import`.
 
-1. `uploads`: the file in 64 KiB parts, each `{name, bundleSha256, totalBytes, totalChunks, index, chunkSha256, base64}`. Send the `uploadId` from the first answer with every later part.
-2. `plan` with `{uploadId}` writes nothing. Read `summary` (with `warnings`), `rejected` and `changes`. A refusal gives its `reason`.
-3. `apply` with `{planId, reviewedFingerprint: fingerprint}`. One call writes up to 20 records. Repeat until `job.state` is `completed`; a year of posts takes around fifty calls.
-4. `status` with `{planId}` until `pictures.waiting` and `checks_waiting` are both 0. `pictures.failed` names each post and the reason.
-5. `undo` with `{planId}`, repeated until `job.state` is `undone`. `kept` names what stayed.
+1. `import_plan` with `source: "buffer"` and `file: {"name": "buffer.json", "text": "…"}` writes nothing. Send a long file as `gzip` instead of `text`: the file compressed with gzip, in base64 (`gzip -c buffer.json | base64 -w0`). Read `counts`, `warnings`, `rejected` and `changes`, and tell the owner what is rejected. A refusal gives its `reason`.
+2. `import_apply` with the `plan_id`. One call writes up to 200 records, about 130 when they are all new, and writes all of them or none. Repeat with a new `idempotency_key` until `done` is true. The last calls fetch pictures and check drafts. A year of a thousand posts takes about ten calls. A later file can take more: each record an earlier import wrote is checked against that import, so a call may write fewer records, in smaller batches that are each written whole.
+3. `import_status` with the `source` reads back what Stump holds now: how many records are as imported, what changed since, and `pictures.failed` with each post and the reason.
+4. To take an import back, call `import_apply` with the `plan_id` and `undo: true` until `done` is true. `kept` names what stayed: a post `edited` since, or an account still `in_use` by posts of its own. What stayed is Stump's own from then on, so a repeated undo leaves it. Posts already removed from Buffer's queue have to be put back there by hand.
+
+If a call is cut off, read `import_status` and go on with the same `plan_id`: records already written are not written again. Company policy decides the whole import once, on the first `import_apply`, as sensitive with its number of records. Undo is decided once as destructive. Pause and a withdrawn permission stop the next call.
 
 Then follow [Take over a Buffer queue](/docs/agents#take-over-a-buffer-queue).

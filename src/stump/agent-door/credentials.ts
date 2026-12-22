@@ -9,7 +9,7 @@ const tokenHash = async (token: string) => hex(await crypto.subtle.digest('SHA-2
 const base64url = (bytes: Uint8Array) => btoa(String.fromCharCode(...bytes)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 const TOKEN = /^Bearer[ \t]+(stk_[A-Za-z0-9_-]{43})$/
 
-export interface Credential { client_id: string; name: string; person_id: string; created_at: number; revoked_at: number | null }
+export interface Credential { client_id: string; name: string; person_id: string; created_at: number; revoked_at: number | null; may_import: number }
 
 export async function issueCredential(db: D1Database, personId: string, name: string, now = Date.now()) {
   const token = `stk_${base64url(crypto.getRandomValues(new Uint8Array(32)))}`, clientId = `agent_${crypto.randomUUID()}`
@@ -20,8 +20,8 @@ export async function issueCredential(db: D1Database, personId: string, name: st
 
 export async function listCredentials(db: D1Database, personId: string | null): Promise<Credential[]> {
   const rows = personId
-    ? db.prepare('SELECT client_id,name,person_id,created_at,revoked_at FROM stump_agent_credentials WHERE person_id=? ORDER BY created_at DESC').bind(personId)
-    : db.prepare('SELECT client_id,name,person_id,created_at,revoked_at FROM stump_agent_credentials ORDER BY created_at DESC')
+    ? db.prepare(`SELECT client_id,name,person_id,created_at,revoked_at,(engagement & ${GIVEN['stump:import']})<>0 AS may_import FROM stump_agent_credentials WHERE person_id=? ORDER BY created_at DESC`).bind(personId)
+    : db.prepare(`SELECT client_id,name,person_id,created_at,revoked_at,(engagement & ${GIVEN['stump:import']})<>0 AS may_import FROM stump_agent_credentials ORDER BY created_at DESC`)
   return (await rows.all<Credential>()).results
 }
 
@@ -37,9 +37,20 @@ export async function revokeCredential(db: D1Database, clientId: string, now = D
 const liveCredential = `FROM stump_agent_credentials c JOIN stump_people p ON p.id=c.person_id
   WHERE c.revoked_at IS NULL AND p.status='active'`
 
-// A credential issued before engagement existed keeps its original scope.
-const localScopes = (scopes: string[], engagement: number) =>
-  engagement === 1 ? scopes : scopes.filter(scope => scope !== 'stump:engagement')
+// What a credential holds beyond its first scopes, one bit each in `engagement`, the column its first one was given:
+// a credential issued before engagement existed keeps its original scope, and imports are the owner's to allow.
+const GIVEN: Record<string, number> = { 'stump:engagement': 1, 'stump:import': 2 }
+const localScopes = (scopes: string[], given: number) => scopes.filter(scope => !Object.hasOwn(GIVEN, scope) || (given & GIVEN[scope]!) !== 0)
+
+/** True in SQL while this local credential may import; one parameter, its client id. */
+export const IMPORT_ALLOWED = `EXISTS(SELECT 1 FROM stump_agent_credentials WHERE client_id=? AND revoked_at IS NULL AND engagement & ${GIVEN['stump:import']})`
+
+/** The owner lets one of their own agents run imports, or takes that back. The door reads it on every call. */
+export async function allowImports(db: D1Database, clientId: string, allowed: boolean): Promise<boolean> {
+  const bit = GIVEN['stump:import']!
+  const saved = await db.prepare(`UPDATE stump_agent_credentials SET engagement=${allowed ? 'engagement | ?' : 'engagement & ~?'} WHERE client_id=? AND revoked_at IS NULL`).bind(bit, clientId).run()
+  return saved.meta.changes > 0
+}
 
 /** Business scopes come from the signed bearer. */
 export async function currentScopes(db: D1Database, principal: Principal) {

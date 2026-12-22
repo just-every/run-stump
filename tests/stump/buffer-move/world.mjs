@@ -129,12 +129,6 @@ export async function open({ quiet = false } = {}) {
     record(who, tool + '.' + action, args, ok, ok ? got.body.result : { status: got.status, ...got.body }, why)
     return ok ? got.body.result : { refused: got.body, status: got.status }
   }
-  /** The import door: the agent works in the owner's signed-in session, since the door takes no agent credential. */
-  async function door(verb, body, source = 'buffer') {
-    const response = await app.request('owner', `/api/operator/import/${verb}?source=${source}`, { method: 'POST', body: JSON.stringify(body) }), answer = await response.json()
-    if (verb !== 'uploads') record('agent in the owner session', 'import.' + verb, body, response.ok, answer)
-    return { ok: response.ok, status: response.status, body: answer }
-  }
   /** The installation's own schedule, every five minutes up to a time. */
   async function tick(until) { for (let at = Math.ceil(now / 300000) * 300000, end = Date.parse(until); at <= end; at += 300000) { if (at > now) now = at; await app.scheduled(at) } }
   /** Skips quiet hours: one tick every half hour and one at each wanted moment. */
@@ -144,6 +138,6 @@ export async function open({ quiet = false } = {}) {
     for (const at of [...times].sort((a, b) => a - b)) { now = Math.max(now, at); await app.scheduled(now) }
     now = Math.max(now, end)
   }
-  return { app, agent, human, door, tick, run, use: value => { token = value } }
+  return { app, agent, human, tick, run, use: value => { token = value } }
 }
 export const saveTrace = path => writeFileSync(path, trace.map(row => JSON.stringify(row)).join('\n') + '\n')
