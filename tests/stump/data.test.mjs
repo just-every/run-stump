@@ -10,8 +10,11 @@ import { stump } from './instance.mjs'
 // Hacker News search (Algolia's published shape) with stories by the engager and by someone else.
 const at = (day, hour) => Math.floor(Date.UTC(2026, 9, day, hour) / 1000)
 const next = Math.floor(Date.now() / 1000) + 30 * 86_400
+const PICTURE = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64')
 async function outbound(request) {
   const url = new URL(request.url)
+  // Buffer's picture storage serves one file and refuses the other.
+  if (url.origin === 'https://buffer-media.example.test') return url.pathname === '/hall.png' ? new Response(PICTURE, { headers: { 'content-type': 'application/octet-stream' } }) : new Response('AccessDenied', { status: 403 })
   if (url.origin !== 'https://hn.algolia.com') return null
   const hit = (id, author) => ({ objectID: String(id), author, title: `Synthwell recurring bookings ${id}`, url: `https://example.test/hn/${id}`, points: 3, num_comments: 0,
     story_text: '<p>synthwell recurring bookings</p>', comment_text: null, story_id: null, story_title: null, story_url: null, created_at_i: Math.floor(Date.now() / 1000) - 600, _tags: ['story'] })
@@ -118,6 +121,59 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   assert.deepEqual((await act('stump.drafts.revise', { action: 'list', q: 'Waitlists' })).items, [], 'Undo removes the released post that has not gone out')
   assert.equal((await act('stump.ledger.search', { action: 'search' })).total, 0)
   assert.deepEqual((await act('stump.calendar.plan', { action: 'slots', account_id: account.id })).slots, [])
+})
+
+test('a move from what a Buffer customer can get: pictures and threads arrive, a lost picture holds its post, unknown results stay unknown, and a post Buffer sent meanwhile never goes out twice', async () => {
+  await app.owner()
+  const due = new Date((next + 86_400 * 3) * 1000).toISOString(), channel = (id, service, name, more = {}) => ({ id, service, name, displayName: name, type: 'profile', timezone: 'Europe/London', postingSchedule: [{ day: 'mon', paused: false, times: ['09:00'] }, { day: 'tue', paused: true, times: ['09:00'] }], ...more })
+  const post = (id, channelId, status, text, more = {}) => ({ id, channelId, status, text, dueAt: due, sentAt: null, updatedAt: '2026-10-20T09:00:00.000Z', externalLink: null, author: { name: 'Dov' }, tags: [], notes: [], error: null, assets: [], metrics: null, metadata: null, ...more })
+  const picture = name => ({ type: 'image', mimeType: 'image/png', source: `https://buffer-media.example.test/${name}`, image: { altText: 'A dance hall' } })
+  const page = (nodes, hasNextPage = false) => ({ data: { posts: { edges: nodes.map(node => ({ node })), pageInfo: { hasNextPage, endCursor: hasNextPage ? 'more' : null } } } })
+  const channels = { data: { channels: [channel('g-blue', 'bluesky', 'hall.example'), channel('g-masto', 'mastodon', 'hall', { metadata: { serverUrl: 'https://dance.example.test' } }), channel('g-insta', 'instagram', 'hallphotos')] } }
+  const open = [post('g1', 'g-blue', 'scheduled', 'Hall drill: the big room is open. https://hall.example/?utm_campaign=big-room', { assets: [picture('hall.png')] }), post('g2', 'g-blue', 'scheduled', 'Hall drill: the lost picture.', { assets: [picture('gone.png')] }),
+    post('g3', 'g-masto', 'scheduled', 'Hall drill: first part.', { metadata: { thread: [{ text: 'Hall drill: first part.', assets: [] }, { text: 'Hall drill: second part.', assets: [] }] } }),
+    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g5', 'g-insta', 'scheduled', 'Hall drill: a photo.')]
+  const sent = [post('g6', 'g-blue', 'sent', 'Hall drill: last year.', { sentAt: '2026-01-14T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kaaa', metrics: [{ type: 'reactions', value: 12, unit: 'count' }, { type: 'comments', value: 0, unit: 'count' }] }),
+    post('g7', 'g-insta', 'sent', 'Hall drill: last year in pictures.', { sentAt: '2026-01-15T09:00:00.000Z', externalLink: 'https://www.instagram.com/p/hall/' })]
+  const file = (queue, history, more) => JSON.stringify({ format: 'buffer-graphql', answers: [channels, page(queue), page(history, more)] })
+
+  const refused = await plan(JSON.stringify({ format: 'buffer-graphql', answers: [{ data: { posts: { edges: [] } } }] }))
+  assert.equal(refused.status, 422)
+  assert.match(refused.body.details.reason, /names no Buffer channels/, 'a file that cannot be read says what it should hold')
+  assert.ok((await plan(file(open, sent, true))).body.rejected.some(row => /more posts after page 2/.test(row.reason)), 'a page that is missing is named')
+  const first = (await plan(file(open, sent))).body
+  assert.deepEqual([first.summary.channels, first.summary.sent, first.summary.history_only, first.summary.queued, first.summary.drafts], [2, 2, 1, 3, 1])
+  assert.deepEqual(first.rejected.map(row => row.sourceId.split(':').at(-1)).sort(), ['g-insta', 'g5'])
+  await until('apply', first, ['completed'])
+  let settled; do settled = (await door('status', { planId: first.planId })).body; while (settled.pictures.waiting || settled.checks_waiting)
+  assert.deepEqual([settled.pictures.attached, settled.pictures.failed.length], [1, 1])
+
+  const accounts = (await act('stump.accounts.connect', { action: 'list', include_unconnected: true })).items, blue = accounts.find(row => row.handle === 'hall.example')
+  assert.ok(accounts.some(row => row.handle === 'hall@dance.example.test'), 'a Mastodon account keeps its server')
+  assert.deepEqual((await act('stump.calendar.plan', { action: 'slots', account_id: blue.id })).slots, [{ days: ['mon'], times: ['09:00'] }], 'a paused day has no slot')
+  const items = (await act('stump.drafts.revise', { action: 'list', q: 'Hall drill' })).items, item = id => act('stump.drafts.revise', { action: 'get', item_id: items.find(row => row.options.buffer_update_id === id).id })
+  const [open1, lost, thread, waiting] = await Promise.all(['g1', 'g2', 'g3', 'g4'].map(item))
+  assert.deepEqual([open1.state, open1.scheduled_at, open1.campaign, open1.media.map(row => row.alt)], ['paused', due, 'big-room', ['A dance hall']])
+  assert.match(lost.flags.find(flag => flag.code === 'media_missing').reason, /HTTP 403/)
+  assert.deepEqual([thread.format, thread.parts], ['thread', ['Hall drill: first part.', 'Hall drill: second part.']])
+  assert.deepEqual([waiting.state, waiting.options.buffer.status, waiting.options.buffer.due_at, waiting.options.buffer.notes], ['draft', 'needs_approval', due, ['Is the price final?']])
+  const history = (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).items
+  assert.deepEqual(history.find(row => row.network === 'bluesky').results.values, { reactions: 12 }, 'a number the network never gave is not shown as 0')
+  assert.equal(history.find(row => row.network === 'instagram').account_id, null)
+
+  // Someone presses "share now" in Buffer before its queue is emptied: the next file shows it.
+  const later = (await plan(file(open.slice(1), [...sent, { ...open[0], status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kbbb' }]))).body
+  await until('apply', later, ['completed'])
+  const release = { item_ids: [open1.id, lost.id, thread.id], confirm_source_cleared: true }
+  assert.deepEqual((await act('stump.calendar.plan', { action: 'record_clearance', ...release })).skipped.map(row => [row.item_id, row.reason]), [[open1.id, 'already_posted']])
+  const done = await act('stump.calendar.plan', { action: 'release_import', ...release })
+  assert.deepEqual([done.released, done.skipped.map(row => [row.item_id, row.reason])], [[thread.id], [[open1.id, 'already_posted'], [lost.id, 'item_flagged']]])
+  for (const held of [open1, lost]) assert.equal((await act('stump.drafts.revise', { action: 'discard', item_id: held.id })).state, 'cancelled', 'an imported post nobody wants can be dropped')
+  const again = (await plan(file(open.slice(1), [...sent, { ...open[0], status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kbbb' }]))).body
+  assert.deepEqual([again.summary.created, again.summary.updated, again.applied], [0, 0, true])
+  await until('undo', again, ['undone'])
+  await until('undo', first, ['undone'])
+  assert.equal((await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total, 0)
 })
 
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {

@@ -9,6 +9,7 @@ import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import { wordDiff } from '../drafting/diff.ts'
 import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
+import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
@@ -360,7 +361,8 @@ export const draftTools: StumpTool[] = [{
         if (row.state === 'cancelled') return itemView(ctx.db, String(row.id))
         const guard = row.state === 'partly_posted' ? await queueGuard(ctx) : null
         const rest = await remainder(ctx, row, args)
-        if (!rest && (args.after_post !== undefined || !['draft', 'ready', 'held'].includes(String(row.state)))) refuse('invalid_state', { item_id: row.id, state: row.state, ...discardStep(String(row.state)) })
+        // An imported post nobody released is not on the schedule yet, and a save keeps its hold: it is dropped from where it waits.
+        if (!rest && (args.after_post !== undefined || !['draft', 'ready', 'held'].includes(String(row.state)) && !heldForImport(row))) refuse('invalid_state', { item_id: row.id, state: row.state, ...discardStep(String(row.state)) })
         if (await ctx.db.prepare("SELECT 1 FROM stump_handoffs WHERE item_id=? AND state IN ('open','join_first','held')").bind(row.id).first()) {
           refuse('invalid_state', { item_id: row.id, state: row.state, reason: 'A hand-off holds this draft; skip the hand-off instead.' })
         }

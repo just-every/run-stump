@@ -1,5 +1,6 @@
-// Reader for a Buffer export: a JSON bundle of the objects Buffer's published
-// v1 REST API returns,
+// Reader for the older Buffer bundle: the objects Buffer's v1 REST API returns.
+// Only a registered developer app can ask that API, and Buffer is retiring it;
+// ./buffer-graphql.ts reads what a customer's own key gives. The bundle is
 //   { format, profiles: [profile...], updates: { <profile_id>: { pending, sent } } }
 // where `pending` and `sent` are each a list response ({ total, updates: [...] })
 // or the bare list of update objects.
@@ -19,6 +20,7 @@
 import type { ImportLimits, ImportRow, ImportWarning, Json, JsonObject, ParsedBuffer, RejectedRow } from './types.ts';
 import { DEFAULT_LIMITS, ImportInputError } from './types.ts';
 import { canonicalJson } from './canonical.ts';
+import { isBufferAnswers, parseBufferAnswers } from './buffer-graphql.ts';
 import { isHttpUrl } from './url.ts';
 
 export const BUFFER_BUNDLE_FORMAT = 'buffer-api-v1';
@@ -77,8 +79,9 @@ export function parseBufferBundle(input: unknown, limits: Partial<ImportLimits> 
     if (input.length > max.maxChars) throw new ImportInputError('input_too_large', `The Buffer export is ${input.length} characters; the limit is ${max.maxChars}.`);
     try { root = JSON.parse(input.replace(/^﻿/, '')); } catch { throw new ImportInputError('bad_json', 'The Buffer export is not valid JSON.'); }
   }
-  if (!isObj(root)) throw new ImportInputError('bad_format', 'The Buffer export must be a JSON object with format, profiles and updates.');
-  if (typeof root.format !== 'string' || !/^buffer/i.test(root.format)) throw new ImportInputError('bad_format', `The Buffer export's format must be "${BUFFER_BUNDLE_FORMAT}".`);
+  if (isBufferAnswers(root)) return parseBufferAnswers(root, limits);
+  if (!isObj(root)) throw new ImportInputError('bad_format', 'The Buffer export must be a JSON object with format and answers.');
+  if (typeof root.format !== 'string' || !/^buffer/i.test(root.format)) throw new ImportInputError('bad_format', 'This is not a Buffer file Stump reads. Save the answers of Buffer\'s GraphQL API as {"format":"buffer-graphql","answers":[…]}, as docs/switch-from-buffer.md shows.');
   if (!Array.isArray(root.profiles)) throw new ImportInputError('bad_format', 'The Buffer export has no "profiles" list.');
   const updatesRoot = root.updates === undefined || root.updates === null ? {} : root.updates;
   if (!isObj(updatesRoot)) throw new ImportInputError('bad_format', 'The Buffer export\'s "updates" must be an object keyed by profile id.');

@@ -228,6 +228,13 @@ interface Connected { networkUserId: string; handle: string; displayName: string
   followers: number | null
   bot?: boolean; botRules?: Array<{ id: string; text: string }>; postLimit?: number | null; revoke(): Promise<void> }
 
+/** Whether a handle is the one an account without a network id carries. LinkedIn members have names, not handles, so none is compared; a Mastodon name without its server matches on any. */
+function sameName(row: Pick<AccountRow, 'network' | 'handle'>, handle: string): boolean {
+  if (row.network === 'linkedin') return true
+  const [held, given] = [row.handle, handle].map(value => value.trim().replace(/^@/, '').toLowerCase()) as [string, string]
+  return held === given || row.network === 'mastodon' && !held.includes('@') && held === given.split('@')[0]
+}
+
 /** Finishes a connection the same person started, and answers the account. */
 export async function completeConnection(ctx: ActionContext, input: CompleteInput) {
   const connection = input.state
@@ -245,15 +252,20 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   const ownerKind = connection.owner_kind, ownerId = ownerKind === 'person' ? connection.person_id : null
   // Mastodon, X and LinkedIn first name the account here, once the consent is done; Bluesky was checked at start too.
   const existing = await refuseOwnedElsewhere(ctx, connection.network, connected.networkUserId, { kind: ownerKind, person_id: ownerId }, () => connected.revoke())
-  if (reconnecting && existing && existing.id !== reconnecting.id) {
+  // An imported account has only the name its old tool gave it: posts wait on it, so another account never takes its place.
+  const wrong = reconnecting && !reconnecting.network_user_id && !sameName(reconnecting, connected.handle)
+  if (reconnecting && (wrong || existing && existing.id !== reconnecting.id)) {
     await connected.revoke()
     refuse('different_account', { account_id: reconnecting.id, handle: connected.handle })
   }
-  const now = ctx.now(), id = existing?.id ?? reconnecting?.id ?? crypto.randomUUID()
+  // Connected as a new account, it is still the one an import holds under this name: its waiting posts go with it.
+  const imported = existing || reconnecting ? null : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.find(row => row.network !== 'linkedin' && sameName(row, connected.handle)) ?? null
+  const kept = existing ?? reconnecting ?? imported, now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,
     connected.followers ?? null]
-  if (existing || reconnecting) {
+  if (kept) {
     await ctx.db.batch([
       ctx.db.prepare(`UPDATE stump_accounts SET handle=?,display_name=?,instance=?,credentials=?,network_user_id=?,bot=?,bot_rules=?,post_limit=?,token_expires_at=?,follower_count=COALESCE(?,follower_count),
         state='connected',state_reason=NULL,reconnect_url=NULL,connected_by=?,connected_at=?,disconnected_at=NULL,disconnected_by=NULL,updated_at=?,revision=revision+1 WHERE id=?`).bind(...fields, ctx.person.id, now, now, id),

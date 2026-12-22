@@ -2,25 +2,47 @@ import { useState, type FormEvent } from 'react'
 import branding from '../../../branding.json'
 import { runAction } from '../../ui/api.ts'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun, when } from '../../ui/kit.tsx'
-import { applyPlan, ImportError, planFile, undoPlan, type Kept, type Plan } from '../../venues/ui/importer.ts'
+import { applyPlan, ImportError, planFile, settlePlan, undoPlan, type Kept, type Plan, type Settling } from '../../venues/ui/importer.ts'
 
-// Switching from Buffer (STUMP-IMPORT-001): the file Buffer's API gives, its
+// Switching from Buffer (STUMP-IMPORT-001): the answers of Buffer's API, their
 // dry run, apply and Undo through the import door, and the queued posts that
 // wait, paused, until the person confirms Buffer's queue is cleared.
 const SOURCE = 'buffer'
 const NETWORKS: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn' }
 const key = () => crypto.randomUUID()
 const WORDS: Record<string, string> = {
-  source_raw_reader_failed: 'This file is not a Buffer export Stump can read. Use the JSON bundle of Buffer\'s profiles and their pending and sent updates.',
+  source_raw_reader_failed: 'This is not a Buffer file Stump can read. Save the answers of Buffer\'s API, as the guide to switching from Buffer shows.',
+  undo_incomplete: 'Undo is still in progress. Select Undo last import to continue.',
   owner_required: 'Only the owner can import.',
 }
-const explain = (error: unknown) => error instanceof ImportError ? WORDS[error.code] ?? `The import was refused: ${error.code.replace(/_/g, ' ')}.` : error instanceof Error ? error.message : 'Something went wrong. Try again.'
+const explain = (error: unknown) => error instanceof ImportError ? (typeof error.details.reason === 'string' ? error.details.reason : null) ?? WORDS[error.code] ?? `The import was refused: ${error.code.replace(/_/g, ' ')}.` : error instanceof Error ? error.message : 'Something went wrong. Try again.'
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
-interface Item { id: string; state: string; network: string | null; account_id: string | null; text: string | null; scheduled_at: string | null; hold: { kind?: string; clearance?: { at: number } } | null; options: { imported_from?: string } }
+interface Item { id: string; state: string; network: string | null; account_id: string | null; text: string | null; parts: string[] | null; flags: Array<{ code: string; blocking?: boolean; reason?: string; text?: string }>; scheduled_at: string | null; hold: { kind?: string; clearance?: { at: number } } | null; options: { imported_from?: string } }
 interface Account { id: string; network: string; handle: string }
-interface Summary { channels?: number; sent?: number; queued?: number }
+interface Summary { channels?: number; sent?: number; queued?: number; drafts?: number; history_only?: number; warnings?: string[] }
 interface Status { head: { planId?: string; job?: { state: string } } | null }
+
+/** A large import is undone in several batches; only the last answers what stayed. */
+async function undoAll(planId: string): Promise<Kept[]> {
+  for (let batch = 0; batch < 200; batch++) {
+    const { job, kept } = await undoPlan(SOURCE, planId)
+    if (job.state === 'undone') return kept
+    if (job.state !== 'undoing') break
+  }
+  throw new ImportError('undo_incomplete')
+}
+/** Pictures and draft checks follow the records, a few per call. */
+async function settle(planId: string): Promise<Settling> {
+  let last: Settling = {}
+  for (let round = 0; round < 200; round++) {
+    last = await settlePlan(SOURCE, planId)
+    if (!last.pictures?.waiting && !last.checks_waiting) break
+  }
+  return last
+}
+const settled = ({ pictures }: Settling) => pictures && (pictures.attached || pictures.waiting || pictures.failed.length)
+  ? `Imported. ${plural(pictures.attached, 'picture')} on their posts.${pictures.waiting ? ` ${pictures.waiting} still to fetch.` : ''}${pictures.failed.length ? ` ${pictures.failed.length} could not come across; each post below says why.` : ''}` : 'Imported.'
 
 export function BufferImport() {
   const [plan, setPlan] = useState<Plan & { summary: Summary } | null>(null)
@@ -59,11 +81,14 @@ export function BufferImport() {
         <button className="st-button primary" type="submit" disabled={busy || !file}>{busy ? 'Reading…' : 'Review import'}</button>
       </div>
       {data?.applied ? <div className="st-actions st-spaced"><button className="st-button" type="button" disabled={busy}
-          onClick={() => void run(async () => { setKept((await undoPlan(SOURCE, data.applied!)).kept); await refresh() })}>Undo last import</button></div> : null}
+          onClick={() => void run(async () => { setReleased(null); setKept(await undoAll(data.applied!)); await refresh() })}>Undo last import</button></div> : null}
     </form> : <div className="st-spaced">
       <p className="st-name">{nothing ? 'Nothing new in this file. It matches what Stump already holds.'
-        : `${plural(plan.summary.channels ?? 0, 'channel')} · ${plural(plan.summary.sent ?? 0, 'sent post')} · ${plural(plan.summary.queued ?? 0, 'queued post')}`}</p>
+        : `${plural(plan.summary.channels ?? 0, 'channel')} · ${plural(plan.summary.sent ?? 0, 'sent post')} · ${plural(plan.summary.queued ?? 0, 'queued post')}${plan.summary.drafts ? ` · ${plural(plan.summary.drafts, 'draft')}` : ''}`}</p>
+      {plan.summary.history_only ? <p className="st-meta">{plural(plan.summary.history_only, 'sent post')} from accounts Stump does not publish to come as history only.</p> : null}
       {!nothing ? <p className="st-meta">Channels arrive as accounts that wait for their owners to connect. Queued posts arrive paused until you confirm Buffer's queue is cleared.</p> : null}
+      {!nothing && plan.summary.warnings?.length ? <><h3>Worth knowing</h3><ul className="st-list">{plan.summary.warnings.map(note => <li className="st-row" key={note}>
+        <span className="st-row-main" style={{ overflowWrap: 'anywhere' }}><span className="st-meta">{note}</span></span></li>)}</ul></> : null}
       {plan.existing?.length ? <><h3>Already in {branding.name}</h3><ul className="st-list">{plan.existing.map(row => <li className="st-row" key={row.source_id}>
         <span className="st-row-main">{row.name ?? row.id}<div className="st-meta">{row.reason}</div></span></li>)}</ul></> : null}
       {plan.changes.length ? <><h3>Changed since the last import</h3><ul className="st-list">{plan.changes.map(change => <li className="st-row" key={change.source_id}>
@@ -72,7 +97,7 @@ export function BufferImport() {
         <span className="st-row-main"><span className="st-meta">{row.reason}</span></span></li>)}</ul></> : null}
       <div className="st-actions st-spaced">
         {!nothing ? <button className="st-button primary" type="button" disabled={busy}
-          onClick={() => void run(async () => { await applyPlan(SOURCE, plan); setPlan(null); await refresh() })}>{busy ? 'Applying…' : 'Apply import'}</button> : null}
+          onClick={() => void run(async () => { await applyPlan(SOURCE, plan); setReleased(settled(await settle(plan.planId))); setPlan(null); await refresh() })}>{busy ? 'Applying…' : 'Apply import'}</button> : null}
         <button className="st-button" type="button" disabled={busy} onClick={() => void run(async () => { if (!plan.applied) await undoPlan(SOURCE, plan.planId); setPlan(null) })}>{nothing ? 'Close' : 'Cancel'}</button>
       </div>
     </div>}
@@ -100,11 +125,11 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
     }
   }
   async function release() {
-    const done = await run(() => runAction<{ released: string[]; held_overdue: string[]; still_paused: string[] }>('stump.calendar.plan',
+    const done = await run(() => runAction<{ released: string[]; held_overdue: string[]; still_paused: string[]; skipped: unknown[] }>('stump.calendar.plan',
       { action: 'release_import', item_ids: items.map(item => item.id), confirm_source_cleared: cleared, idempotency_key: key() }))
     if (done) {
       setCleared(false)
-      await onReleased(`${plural(done.released.length, 'post')} back on the schedule${done.held_overdue.length ? `; ${done.held_overdue.length} past their time wait for you to reschedule` : ''}${done.still_paused.length ? `; ${done.still_paused.length} stay paused while publishing is paused` : ''}.`)
+      await onReleased(`${plural(done.released.length, 'post')} back on the schedule${done.held_overdue.length ? `; ${done.held_overdue.length} past their time wait for you to reschedule` : ''}${done.still_paused.length ? `; ${done.still_paused.length} stay paused while publishing is paused` : ''}${done.skipped.length ? `; ${done.skipped.length} not released` : ''}.`)
     }
   }
   return <div className="st-spaced">
@@ -112,8 +137,9 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
     <ul className="st-list st-box">{items.map(item => {
       const account = item.account_id ? accounts.get(item.account_id) : undefined
       return <li className="st-row" key={item.id}><span className="st-row-main">
-        <div className="st-name" style={{ overflowWrap: 'anywhere' }}>{item.text}</div>
+        <div className="st-name" style={{ overflowWrap: 'anywhere' }}>{item.text ?? item.parts?.[0]}</div>
         <div className="st-meta">{account ? `${NETWORKS[account.network] ?? account.network} · ${account.handle}` : ''}{item.scheduled_at ? ` · ${when(item.scheduled_at)}` : ''}{item.hold?.clearance ? ' · Removal recorded' : ''}</div>
+        {item.flags.filter(flag => flag.blocking).map((flag, index) => <div className="st-meta" style={{ overflowWrap: 'anywhere' }} key={index}>{flag.code === 'media_missing' ? flag.reason : `Fix in Compose before it goes out: ${flag.code.replace(/_/g, ' ')}${flag.text ? ` (${flag.text})` : ''}.`}</div>)}
       </span></li>
     })}</ul>
     <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from Buffer's queue</label>

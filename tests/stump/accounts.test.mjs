@@ -339,6 +339,12 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'list' })).body.result.items.find(item => item.id === account.id).state, 'expired')
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: later.id })).body.result.state, 'scheduled')
   await connectX()
+
+  // An account an import brought knows only its name. Posts wait on it, so nobody signed in as someone else takes its place.
+  await app.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,state,created_at,updated_at) VALUES('buf_other','x','other_co','Other','company','expired',1,1)").run()
+  const wrong = (await app.action('owner', 'stump.accounts.connect', { action: 'reconnect', account_id: 'buf_other' })).body.result
+  assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'complete', connection_id: wrong.connection_id, code: 'synthetic-code' })).body.code, 'different_account')
+  await app.db.prepare("DELETE FROM stump_accounts WHERE id='buf_other'").run()
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {

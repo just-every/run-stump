@@ -2,6 +2,7 @@
 // STUMP-TRUTH-002, -003.5, -004). It reads only the item's text and the records
 // it names, so a person and an agent submitting the same item get the same
 // result, and stores its outcome in the item's flags as {code, blocking, ...facts}.
+import { importedPictures, pictureFlag } from './imported-pictures.ts'
 import { bannedAct, checkClaims, checkDisclosure, claimsUsed, extractMentions, screenDraftForVenue, type ClaimFinding, type MentionSet } from '../lib/claims/index.ts'
 import { countText, nearDuplicates, type Network, type TextCount } from '../lib/text/index.ts'
 import type { StumpPerson } from '../people/store.ts'
@@ -206,6 +207,13 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
 
   // An image without alt text (STUMP-PUBLISH-002.5).
   for (const media of unlabelled) flags.push({ code: 'alt_text_missing', blocking: true, media_id: media.id, name: media.name, type: media.type })
+
+  // A picture the post had in the tool it was imported from and does not hold here: it never goes out without it unnoticed.
+  if (draft.id && importedPictures(draft.options).length) {
+    const attached = await db.prepare('SELECT COUNT(*) AS n FROM stump_media WHERE item_id=?').bind(draft.id).first<{ n: number }>()
+    const missing = pictureFlag(draft.options, attached?.n ?? 0)
+    if (missing) flags.push(missing)
+  }
 
   // The venue's rules where the item is aimed: outside its promotion thread, a link where links are banned,
   // or the company's account where only members post (D-3). The flag has the venue register's shape.

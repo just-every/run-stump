@@ -18,6 +18,7 @@ import { rowChanges, type PlanRow } from '../venues/import/changes.ts'
 import { keptAfterUndo, releaseKept } from '../venues/import/kept.ts'
 import { BUFFER_DESTINATION, bufferSource, checkImportedItems } from './buffer.ts'
 import { HOOTSUITE_DESTINATION, hootsuiteSource } from './hootsuite.ts'
+import { fetchPictures } from './pictures.ts'
 import { hootsuiteHistoryDestination } from './hootsuite-identities.ts'
 import { hootsuiteHistorySource, hootsuiteHistoryTargets } from './hootsuite-history.ts'
 import type { HootsuiteInboxKind } from '../lib/imports/hootsuite-inbox.ts'
@@ -53,13 +54,13 @@ interface ImportSource {
   /** Hands what an Undo kept back to Stump: a later import of the file meets it as Stump's own. */
   release(kept: unknown[]): Promise<void>
   /** Work that follows the import's records once they exist, run again until it is done. */
-  settle(): Promise<void>
+  settle(): Promise<void | Record<string, unknown>>
   /** Why the reader could not read the upload at all, when it says, so the refusal names what it expected. */
   failure(): string | null
   erased?(): boolean
   includeAdditions?: boolean
 }
-type SourceFactory = (db: D1Database, ownerId: string) => Promise<ImportSource>
+type SourceFactory = (db: D1Database, ownerId: string, env: StumpEnv) => Promise<ImportSource>
 
 const brand24: SourceFactory = async (db, ownerId) => ({
   ...brand24Source(db, ownerId), destination: BRAND24_DESTINATION, targets: brand24Targets,
@@ -77,13 +78,16 @@ const venueList = (namespace: 'outreach-md' | 'venues-csv'): SourceFactory => as
   }
 }
 
-const buffer: SourceFactory = async (db, ownerId) => {
-  const { source, summary, rejected, existing, changes } = await bufferSource(db, ownerId)
+const buffer: SourceFactory = async (db, ownerId, env) => {
+  const { source, summary, rejected, failure, existing, changes } = await bufferSource(db, ownerId)
   return {
-    destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, failure: () => null,
+    destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, failure,
     kept: jobId => socialKept(db, BUFFER_IMPORT_TABLE, jobId), release: kept => releaseSocialKept(db, BUFFER_IMPORT_TABLE, kept as never),
-    // Imported items get the draft check once their accounts exist.
-    settle: async () => { await checkImportedItems(db, Date.now()) },
+    // Imported items get their pictures and then the draft check once they and their accounts exist, a few per call.
+    settle: async () => {
+      const pictures = await fetchPictures(env, Date.now())
+      return { pictures, checks_waiting: await checkImportedItems(db, Date.now()) }
+    },
   }
 }
 
@@ -140,7 +144,7 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
   const person = session ? await resolvePerson(env.DB, session.operator) : null
   if (!session || !person) return refused('owner_required', 401)
   if (person.role !== 'owner') return refused('owner_required', 403)
-  const entry = await SOURCES[name]!(env.DB, person.id)
+  const entry = await SOURCES[name]!(env.DB, person.id, env)
   const handler = createImportOperatorHandler({
     database: env.DB as never, targets: entry.targets, destination: entry.destination, ownerPrincipalId: 'role:owner',
     limits: { maxBytes: 8_388_608, maxRecords: 100_000 }, ...entry.source,
@@ -184,7 +188,10 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
     }
   }
   const response = await kit(action, body)
-  if (response.ok && (action === 'apply' || action === 'status')) await entry.settle()
+  if (response.ok && (action === 'apply' || action === 'status')) {
+    const settled = await entry.settle()
+    if (settled) return Response.json({ ...await response.json() as Record<string, unknown>, ...settled }, { status: response.status, headers })
+  }
   if (!response.ok || action !== 'undo') return response
   // Undo keeps what was edited since, and what something else now uses; it says which.
   const result = await response.json() as Record<string, unknown>, job = result.job as { id?: string; state?: string } | undefined
@@ -197,9 +204,11 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
   /** A source's waiting and applied imports, so a review closed without a choice can be found again. */
   async function waiting(): Promise<Response> {
     if (url.origin !== env.AUTH_ORIGIN || request.headers.get('Origin') !== env.AUTH_ORIGIN) return refused('origin_required', 403)
-    const read = async (id: string | null) => id ? await (await kit('status', JSON.stringify({ planId: id }))).json() : null
+    const read = async (id: string | null) => id ? await (await kit('status', JSON.stringify({ planId: id }))).json() as { job?: { state?: string } | null } : null
     const pending = await read((await lineage()).pending_id), head = await read((await lineage()).head_id)
-    return Response.json({ source: name, pending, head }, { headers })
+    // Reading where an applied import stands also goes on with what follows its records.
+    const settled = head?.job?.state === 'completed' ? await entry.settle() : null
+    return Response.json({ source: name, pending, head, ...settled }, { headers })
   }
 
   /** Cancels the source's plan that was reviewed and never applied: a new upload takes its place. */

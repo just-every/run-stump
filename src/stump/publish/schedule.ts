@@ -1,4 +1,6 @@
 import { usdFromMicros } from '../lib/x/index.ts'
+import { pictureFlag } from '../drafting/imported-pictures.ts'
+import { sentTargetId } from '../lib/imports/buffer.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
@@ -146,6 +148,15 @@ async function availableVenue(ctx: ActionContext, row: FullItemRow, account: Acc
   return venue
 }
 
+/** A later file from Buffer can show that it sent a post, or a draft someone approved there, after the first import: it is out, and never goes out again from here. */
+export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow, 'id' | 'options'>) {
+  const options = JSON.parse(row.options) as { imported_from?: string; buffer_update_id?: string }
+  if (options.imported_from !== 'buffer' || !options.buffer_update_id) return
+  const sent = await db.prepare("SELECT l.id,l.url,l.posted_at FROM stump_buffer_imports b JOIN stump_ledger l ON l.id=b.native_id WHERE b.kind='ledger_entry' AND b.target_id=?")
+    .bind(sentTargetId(options.buffer_update_id)).first<{ id: string; url: string | null; posted_at: number | null }>()
+  if (sent) refuse('already_posted', { item_id: row.id, entry_id: sent.id, url: sent.url, posted_at: sent.posted_at === null ? null : new Date(sent.posted_at).toISOString() })
+}
+
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
 export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean } = {}): Promise<Plan> {
   const stored = await item(ctx, input.item_id)
@@ -158,6 +169,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (heldForImport(row) && action !== 'release_import') {
     refuse('held', { item_id: row.id, reason: 'import', release: { tool: 'stump.calendar.plan', action: 'release_import' }, detail: (JSON.parse(row.hold!) as { reason?: string }).reason ?? null })
   }
+  await refuseSentElsewhere(ctx.db, row)
   const accountId = typeof input.account_id === 'string' ? input.account_id : row.account_id
   if (!accountId) refuse('invalid_arguments', { field: 'account_id' })
   const account = await readAccount(ctx.db, accountId)
@@ -184,6 +196,9 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const due = await sendable(ctx.db, row, account)
   const missingAlt = due.media.find(media => !media.alt?.trim())
   if (missingAlt) refuse('alt_text_missing', { item_id: row.id, media_id: missingAlt.id })
+  // Checked here too: a post imported before pictures were fetched passed its draft check without one.
+  const missingPicture = pictureFlag(due.options, due.media.length)
+  if (missingPicture) refuse('item_flagged', { item_id: row.id, flag: missingPicture.code, flags: [missingPicture] })
   const publisher = publishers[account.network]
   if (!publisher) refuse('network_unsupported', { network: account.network })
   const slots = await ctx.db.prepare('SELECT time_zone FROM stump_queue_slots WHERE account_id=?').bind(account.id).first<{ time_zone: string }>()

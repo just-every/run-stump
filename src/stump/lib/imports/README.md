@@ -6,12 +6,12 @@ Pure parsers and planners for the import door's three sources. No network, no st
 | --- | --- | --- |
 | `outreach-md` | the 19 Oct 2026 venue-list Markdown | STUMP-VENUE-004 |
 | `venues-csv` | a CSV whose header names the same keys | STUMP-VENUE-004 |
-| `buffer` | a JSON bundle of Buffer's v1 API objects | STUMP-IMPORT-001 |
+| `buffer` | the saved answers of Buffer's GraphQL API, or a JSON bundle of its v1 API objects | STUMP-IMPORT-001 |
 
 ## Flow
 
 `parseOutreachMarkdown(text)`, `parseVenuesCsv(text)` or `parseBufferBundle(textOrObject)` return `{ rows, rejected, warnings, summary }`.
-`summary` is `{ venues, entries, excluded }` for a venue list and `{ channels, sent, queued }` for Buffer.
+`summary` is `{ venues, entries, excluded }` for a venue list and `{ channels, sent, queued, drafts, history_only }` for Buffer.
 `rejected[]` names each refused row (`id`, `kind`, `line`, `reason`, `reasons[]`). A whole unusable input throws `ImportInputError` with a `code`.
 
 `planVenueList(source, text, options)` and `planBuffer(input, options)` add the dry-run view: every effect, what an apply would write now

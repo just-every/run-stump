@@ -1,7 +1,9 @@
 // Switching from Buffer (STUMP-IMPORT-001): the import door's buffer source.
-// The file is the JSON bundle of Buffer's published v1 API objects,
+// The file holds the answers of Buffer's GraphQL API, asked with the owner's own
+// key ({ format: 'buffer-graphql', answers: [...] }), or the older v1 API bundle
 //   { format, profiles[], updates{<profile_id>: {pending, sent}} },
-// read whole by lib/imports. Each channel becomes an account that waits for its
+// read whole by lib/imports. Pictures arrive as links and are fetched after the
+// records exist (pictures.ts). Each channel becomes an account that waits for its
 // owner to connect (Buffer's export carries no tokens), its posting schedule
 // becomes the account's queue slots, its sent posts become published ledger
 // entries with Buffer's statistics as imported results, and its queued posts
@@ -12,7 +14,7 @@
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
-import { mapRecord, parseBufferBundle, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
+import { ImportInputError, mapRecord, parseBufferBundle, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
 import { onSlot, type Slot, type Weekday } from '../publish/time.ts'
 import { BUFFER_IMPORT_TABLE, bufferId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -66,7 +68,14 @@ function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: Rej
     else if (row.kind !== 'slot') refuse(row.sourceId.slice(row.sourceId.indexOf(':') + 1), row.kind, `its channel is on ${network}, which Stump does not publish to`)
   }
   const count = (kind: string) => rows.filter(row => row.kind === kind).length
-  return { rows, rejected, summary: { channels: count('channel'), sent: count('sent'), queued: count('queued') } }
+  return { rows, rejected, summary: { ...parsed.summary, channels: count('channel'), sent: count('sent'), queued: count('queued'), drafts: count('buffer_draft') } }
+}
+
+/** The reader's notes as the review shows them: the first few of each kind, and how many more there are. */
+function notesOf(warnings: ImportWarning[]): string[] {
+  const byCode = new Map<string, string[]>()
+  for (const warning of warnings) byCode.set(warning.code, [...byCode.get(warning.code) ?? [], warning.message])
+  return [...byCode].flatMap(([code, messages]) => [...messages.slice(0, 10), ...(messages.length > 10 ? [`${messages.length - 10} more like these (${code.replace(/_/g, ' ')}).`] : [])])
 }
 
 /**
@@ -75,7 +84,7 @@ function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: Rej
  */
 export async function bufferSource(db: D1Database, ownerId: string) {
   const state = await known(db)
-  let summary: BufferSummary | null = null, rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
+  let summary: BufferSummary & { warnings?: string[] } | null = null, failure: string | null = null, rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, Value>()
   const existing = new Map<string, Existing>()
   // Each channel's account in this request: the file's own (with its target) or one Stump already has.
@@ -101,7 +110,7 @@ export async function bufferSource(db: D1Database, ownerId: string) {
     }
     const id = bufferId(record.sourceId)
     accountFor.set(record.sourceId, { id, target: record.sourceId, slotted: false })
-    return effect('account', record, { id, network, handle, display_name: (p.display_name as string | null) ?? handle })
+    return effect('account', record, { id, network, handle, display_name: (p.display_name as string | null) ?? handle, ...(p.instance ? { instance: p.instance } : {}) })
   }
 
   function mapSchedule(record: SourceRecord): MappingResult {
@@ -112,12 +121,14 @@ export async function bufferSource(db: D1Database, ownerId: string) {
   }
 
   function mapSent(record: SourceRecord): MappingResult {
-    const p = record.payload as Record<string, Json>, account = accountFor.get(String(p.channel_key))
+    // A post of a channel Stump cannot publish to has no account here: it is history, found by its network.
+    const p = record.payload as Record<string, Json>, account = p.channel_key === null ? { id: null, target: null } : accountFor.get(String(p.channel_key))
     if (!account) return { effects: [], rejection: `sent ${record.sourceId}: its channel is not imported` }
     const values = (p.results ?? {}) as Record<string, number>
     return effect('ledger_entry', record, {
       id: bufferId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
-      text: p.text!, posted_at: Date.parse(String(p.posted_at)), results: Object.keys(values).length ? { values } : null,
+      text: p.text!, posted_at: Date.parse(String(p.posted_at)), results: Object.keys(values).length ? { values, ...(p.results_read_at ? { read_at: Date.parse(String(p.results_read_at)) } : {}) } : null,
+      ...(p.confirmed === false ? { confirmation: null } : {}), ...(p.by && p.by !== 'Buffer' ? { by: p.by } : {}), ...(p.campaign ? { campaign: p.campaign } : {}),
     })
   }
 
@@ -131,6 +142,7 @@ export async function bufferSource(db: D1Database, ownerId: string) {
       text: p.text!, scheduled_at: at, time_zone: schedule?.zone ?? null, media: p.media ?? null, update_id: (p.import_ref as { update_id: string }).update_id,
       // A queued post that falls on one of the channel's slots sits in that slot, as it did in Buffer.
       queued: at !== null && !!schedule?.zone && onSlot(at, schedule.slots, schedule.zone),
+      ...Object.fromEntries(['parts', 'pictures', 'link', 'content_warning', 'campaign', 'buffer'].filter(key => p[key]).map(key => [key, p[key]!])),
     })
   }
 
@@ -148,8 +160,11 @@ export async function bufferSource(db: D1Database, ownerId: string) {
       },
     },
     readRaw(upload) {
-      const read = supportedOnly(parseBufferBundle(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)))
-      summary = read.summary
+      let parsed: ParsedBuffer
+      try { parsed = parseBufferBundle(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)) }
+      catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
+      const read = supportedOnly(parsed), notes = notesOf(parsed.warnings)
+      summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
       const slotRows = new Map<string, ImportRow[]>()
       for (const row of read.rows) if (row.kind === 'slot') slotRows.set(String(row.payload.channel_key), [...slotRows.get(String(row.payload.channel_key)) ?? [], row])
@@ -169,17 +184,21 @@ export async function bufferSource(db: D1Database, ownerId: string) {
       return [...ordered, ...refusedRows as ParsedRecord[]]
     },
   }
-  return { source, summary: () => summary as Record<string, number> | null, rejected: () => rejected, existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, BUFFER_IMPORT_TABLE, rows, mapped) }
+  return { source, summary: () => summary as Record<string, number | string[]> | null, rejected: () => rejected, failure: () => failure, existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, BUFFER_IMPORT_TABLE, rows, mapped) }
 }
 
+/** How many waiting posts one call checks: each check reads the calendar around it. */
+const CHECKS = 60
+
 /**
- * Runs the draft check on every imported item still waiting for it, now that
- * its account exists, and stores the result in the item's flags (the check
- * every created item gets). The import's own marker is untouched: a check is
- * not an edit.
+ * Runs the draft check on imported items still waiting for it, now that their
+ * accounts exist, and stores the result in the item's flags (the check every
+ * created item gets). The import's own marker is untouched: a check is not an
+ * edit. Answers how many still wait for the next call.
  */
-export async function checkImportedItems(db: D1Database, now: number): Promise<void> {
+export async function checkImportedItems(db: D1Database, now: number): Promise<number> {
   const ids = (await db.prepare(`SELECT n.id FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
-    WHERE EXISTS(SELECT 1 FROM json_each(n.flags) f WHERE json_extract(f.value,'$.code')='not_checked')`).all<{ id: string }>()).results.map(row => row.id)
-  await recheckItems(db, ids, now)
+    WHERE EXISTS(SELECT 1 FROM json_each(n.flags) f WHERE json_extract(f.value,'$.code')='not_checked') ORDER BY n.scheduled_at,n.id`).all<{ id: string }>()).results.map(row => row.id)
+  await recheckItems(db, ids.slice(0, CHECKS), now)
+  return Math.max(0, ids.length - CHECKS)
 }

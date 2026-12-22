@@ -1,7 +1,7 @@
 // Parsers and planners for the import door's three sources.
 //   outreach-md  the 19 Oct 2026 venue-list Markdown      STUMP-VENUE-004
 //   venues-csv   a CSV whose header names the same keys   STUMP-VENUE-004
-//   buffer       a bundle of Buffer's v1 API objects      STUMP-IMPORT-001
+//   buffer       the answers of Buffer's GraphQL API, or a v1 API bundle      STUMP-IMPORT-001
 // Pure: no network, no storage. Rows are normalized and every refused row is
 // named with its reasons.
 export type {

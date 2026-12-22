@@ -10,7 +10,7 @@ import { queueGuard } from '../publish/dispatch.ts'
 import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
 import { sendable } from '../publish/tick.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
-import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses } from '../publish/schedule.ts'
+import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
@@ -44,6 +44,7 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   if (!account) refuse('not_found', { account_id: row.account_id })
   mayPublishTo(ctx, account, row)
   const source = bufferId(row)
+  await refuseSentElsewhere(ctx.db, row)
   const { post, links, evidence } = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, await sendable(ctx.db, row, account))
   const saved = JSON.parse(row.hold!).clearance
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
@@ -61,7 +62,9 @@ async function releasable(ctx: ActionContext, args: Args) {
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
     if (!row || !bufferId(row)) continue
-    items.push((await clearance(ctx, row, args)).line)
+    // A post the release will skip as already out is no part of what it is weighed or approved for.
+    try { items.push((await clearance(ctx, row, args)).line) }
+    catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
@@ -299,11 +302,17 @@ export const calendarTools: StumpTool[] = [{
       required: ['item_ids', 'confirm_source_cleared'],
       classify: args => standard((args.item_ids as string[]).length),
       async run(args, ctx) {
-        const id = crypto.randomUUID(), at = ctx.now(), recorded: string[] = []
+        const id = crypto.randomUUID(), at = ctx.now(), recorded: string[] = [], skipped: Array<{ item_id: string; reason: string; fields?: Record<string, unknown> }> = []
         for (const item of args.item_ids as string[]) {
           const row = await readItem(ctx.db, item)
           if (!row || !bufferId(row)) continue
-          const { evidence } = await clearance(ctx, row, args)
+          let evidence: string
+          try { ({ evidence } = await clearance(ctx, row, args)) }
+          catch (error) {
+            if (!(error instanceof ToolRefusal) || error.code !== 'already_posted') throw error
+            skipped.push({ item_id: item, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
+            continue
+          }
           const hold = JSON.parse(row.hold!)
           if (args.confirm_source_cleared) hold.clearance = { id, person_id: ctx.person.id, at, evidence, scheduled_at: row.scheduled_at, time_zone: row.time_zone }
           else delete hold.clearance
@@ -316,7 +325,7 @@ export const calendarTools: StumpTool[] = [{
           ])
           if (written!.meta.changes) recorded.push(item)
         }
-        return { recorded, clearance_id: args.confirm_source_cleared ? id : null }
+        return { recorded, skipped, clearance_id: args.confirm_source_cleared ? id : null }
       },
     },
     release_import: {
@@ -354,7 +363,7 @@ export const calendarTools: StumpTool[] = [{
           try { ({ evidence } = await clearance(ctx, row, args)) }
           catch (error) {
             if (!(error instanceof ToolRefusal)) throw error
-            skipped.push({ item_id: id, reason: error.code })
+            skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
             continue
           }
           const reason = ctx.agent ? `import released (Buffer ${imported}, clearance ${args.clearance_id})` : 'import released'

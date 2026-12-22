@@ -67,6 +67,9 @@ export async function applyPlan(source: ImportSourceId, plan: Pick<Plan, 'planId
 }
 
 export const undoPlan = (source: ImportSourceId, planId: string) => post<{ job: Job; kept: Kept[] }>('undo', source, { planId })
+/** Where a finished import's pictures and draft checks stand; each call does the next few. */
+export interface Settling { pictures?: { attached: number; waiting: number; failed: Array<{ item_id: string; url: string | null; reason: string }> }; checks_waiting?: number }
+export const settlePlan = (source: ImportSourceId, planId: string) => post<Settling>('status', source, { planId })
 export const reconcilePlan = (source: ImportSourceId, planId: string) =>
   post<{ ok: boolean; counts: { nativeTargets: number }; sourceIds: Array<{ status: string }> }>('reconcile', source, { planId })
 export const reconcileImport = (source: ImportSourceId, planId: string) =>

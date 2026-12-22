@@ -10,6 +10,7 @@ import { canonicalJson, sha256 } from '../../modules/import-kit/src/provenance/i
 import type { D1Database, D1Sql, D1TargetAdapter, D1UndoDependency, TargetRow } from '../../modules/import-kit/src/d1/index.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
 import { importedEntrySql, removeImportedEntrySql } from '../ledger/imported.ts'
+import { PICTURE_ID } from '../drafting/imported-pictures.ts'
 
 export type BufferKind = 'account' | 'slots' | 'ledger_entry' | 'item'
 export type Value = Record<string, Json>
@@ -49,10 +50,11 @@ const toRow = (destination: string, kind: BufferKind, row: Read): TargetRow => (
 })
 
 function writeAccount(value: Value): D1Sql[] {
-  return [sql(`INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,owner_person_id,connected_by,connected_at,state,reconnect_url,created_at,updated_at)
-    VALUES(?,?,?,?,'company',NULL,NULL,NULL,'expired',?,${NOW},${NOW})
-    ON CONFLICT(id) DO UPDATE SET network=excluded.network,handle=excluded.handle,display_name=excluded.display_name,revision=stump_accounts.revision+1,updated_at=excluded.updated_at`,
-  value.id, value.network, value.handle, value.display_name, reconnectPath(String(value.id)))]
+  // A Mastodon account keeps the server it is on, so its owner's reconnect link knows where to sign in.
+  return [sql(`INSERT INTO stump_accounts(id,network,handle,display_name,instance,owner_kind,owner_person_id,connected_by,connected_at,state,reconnect_url,created_at,updated_at)
+    VALUES(?,?,?,?,?,'company',NULL,NULL,NULL,'expired',?,${NOW},${NOW})
+    ON CONFLICT(id) DO UPDATE SET network=excluded.network,handle=excluded.handle,display_name=excluded.display_name,instance=COALESCE(excluded.instance,stump_accounts.instance),revision=stump_accounts.revision+1,updated_at=excluded.updated_at`,
+  value.id, value.network, value.handle, value.display_name, value.instance ?? null, reconnectPath(String(value.id)))]
 }
 function writeSlots(value: Value): D1Sql[] {
   return [sql(`INSERT INTO stump_queue_slots(account_id,time_zone,slots,updated_by,updated_at) VALUES(?,?,?,?,${NOW})
@@ -60,30 +62,37 @@ function writeSlots(value: Value): D1Sql[] {
   value.account_id, value.time_zone, JSON.stringify(value.slots), value.created_by)]
 }
 function writeEntry(value: Value, source: 'buffer' | 'hootsuite'): D1Sql[] {
-  const results = value.results as { values: Record<string, number> } | null
+  const results = value.results as { values: Record<string, number>; read_at?: number } | null
   return importedEntrySql(String(value.id), {
     network: String(value.network), account_id: value.account_id as string | null, url: value.url as string | null, network_id: value.network_id as string | null, text: String(value.text),
-    posted_at: Number(value.posted_at), by: source === 'buffer' ? 'Buffer' : 'Hootsuite', confirmation: source === 'buffer' ? 'network' : null,
-    results: results ? { source, values: results.values, read_at: null } : null,
+    posted_at: Number(value.posted_at), by: typeof value.by === 'string' ? value.by : source === 'buffer' ? 'Buffer' : 'Hootsuite',
+    confirmation: source === 'buffer' && value.confirmation !== null ? 'network' : null, campaign: (value.campaign as string | undefined) ?? null,
+    results: results ? { source, values: results.values, read_at: results.read_at ?? null } : null,
   }, Date.now()).map(statement => sql(statement.sql, ...statement.params))
 }
 function writeItem(value: Value): D1Sql[] {
   const id = value.id
-  const options = { imported_from: 'buffer', buffer_update_id: value.update_id, ...(value.media ? { media: value.media } : {}) }
+  const media = value.media as { photo?: string } | null
+  // Buffer gives links to its copies of the pictures; pictures.ts puts the pictures themselves on the post.
+  const pictures = value.pictures ?? (media?.photo ? [{ url: media.photo, type: null, alt: null }] : null)
+  const options = { imported_from: 'buffer', buffer_update_id: value.update_id, ...(media ? { media } : {}), ...(pictures ? { pictures } : {}), ...(value.link ? { link: value.link } : {}), ...(value.content_warning ? { content_warning: value.content_warning } : {}), ...(value.buffer ? { buffer: value.buffer } : {}) }
+  const parts = value.parts ? JSON.stringify(value.parts) : null, text = parts ? null : value.text
   const hold = value.state === 'paused'
     ? { owner_id: value.person_id, reason: 'Imported from Buffer. Clear it from Buffer\'s queue, then release it here so it never posts twice.', next_attempt_at: null, kind: 'import' }
     : null
   return [
     // Each imported item waits for the draft check before anything schedules it (blocking until checked).
-    sql(`INSERT INTO stump_items(id,format,network,account_id,person_id,state,text,flags,options,hold,scheduled_at,time_zone,queued,created_by,created_at,updated_at)
-      VALUES(?,'post',?,?,?,?,?,?,?,?,?,?,?,?,${NOW},${NOW})
-      ON CONFLICT(id) DO UPDATE SET network=excluded.network,account_id=excluded.account_id,text=excluded.text,options=excluded.options,
+    sql(`INSERT INTO stump_items(id,format,network,account_id,person_id,state,text,parts,campaign,flags,options,hold,scheduled_at,time_zone,queued,created_by,created_at,updated_at)
+      VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,${NOW},${NOW})
+      ON CONFLICT(id) DO UPDATE SET format=excluded.format,network=excluded.network,account_id=excluded.account_id,text=excluded.text,parts=excluded.parts,campaign=excluded.campaign,flags=excluded.flags,options=excluded.options,
         hold=CASE WHEN stump_items.state='paused' THEN excluded.hold ELSE stump_items.hold END,scheduled_at=excluded.scheduled_at,
         time_zone=excluded.time_zone,queued=excluded.queued,revision=stump_items.revision+1,updated_at=excluded.updated_at`,
-    id, value.network, value.account_id, value.person_id, value.state, value.text,
+    id, parts ? 'thread' : 'post', value.network, value.account_id, value.person_id, value.state, text, parts, value.campaign ?? null,
     JSON.stringify([{ code: 'not_checked', blocking: true, reason: 'Imported; the draft check runs once the import is applied.' }]),
     JSON.stringify(options), hold ? JSON.stringify(hold) : null, value.scheduled_at, value.time_zone, value.queued ? 1 : 0, value.person_id),
-    sql(`INSERT INTO stump_item_revisions(item_id,revision,text,saved_by,at) SELECT id,revision,text,?,${NOW} FROM stump_items WHERE id=? ON CONFLICT(item_id,revision) DO UPDATE SET text=excluded.text`, value.person_id, id),
+    sql(`INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,at) SELECT id,revision,text,parts,?,${NOW} FROM stump_items WHERE id=? ON CONFLICT(item_id,revision) DO UPDATE SET text=excluded.text,parts=excluded.parts`, value.person_id, id),
+    // A post Buffer changed brings its pictures again; the ones a person attached stay.
+    sql(`DELETE FROM stump_media WHERE item_id=? AND substr(id,1,${PICTURE_ID.length})='${PICTURE_ID}'`, id),
     sql(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,reason,at) VALUES(lower(hex(randomblob(16))),?,NULL,?,?,'imported from Buffer',${NOW})`, id, value.state, value.person_id),
   ]
 }
@@ -156,7 +165,7 @@ function socialTargets(
       const rows = kind === 'ledger_entry'
         ? removeImportedEntrySql(nativeId(id), held).map(statement => sql(statement.sql, ...statement.params))
         : kind === 'item'
-          ? ['stump_item_revisions', 'stump_item_history'].map(child => sql(`DELETE FROM ${child} WHERE item_id=${native} AND ${held.sql}`, id, id))
+          ? ['stump_item_revisions', 'stump_item_history', 'stump_media'].map(child => sql(`DELETE FROM ${child} WHERE item_id=${native} AND ${held.sql}`, id, id))
             .concat(sql(`DELETE FROM stump_items WHERE id=${native} AND ${held.sql}`, id, id))
           : [sql(`DELETE FROM ${table} WHERE ${key}=${native} AND ${held.sql}`, id, id)]
       return [...rows, sql(`DELETE FROM ${side} WHERE target_id=?`, id)]

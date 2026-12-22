@@ -26,6 +26,12 @@ interface ThreadResponse {
 /** One network-confirmed ledger entry owns all its thread parts. Require the
  * recorded root on this account before accepting a non-root parent. */
 async function sources(db: D1Database, account: AccountRow, key: { entryId: string } | { uri: string }) {
+  // An imported post can carry only its web address. Where that names this account, the account's own id completes the post's.
+  if ('entryId' in key && account.network_user_id) {
+    const prefix = `https://bsky.app/profile/${account.handle}/post/`
+    await db.prepare(`UPDATE stump_ledger SET network_id=?||substr(url,?) WHERE id=? AND account_id=? AND network='bluesky' AND item_id IS NULL AND network_id IS NULL AND substr(url,1,?)=? AND instr(substr(url,?),'/')=0`)
+      .bind(`at://${account.network_user_id}/${POST}/`, prefix.length + 1, key.entryId, account.id, prefix.length, prefix, prefix.length + 1).run()
+  }
   const { results } = await db.prepare(`SELECT l.id,l.network_id AS ledger_uri,l.venue_id,
       COALESCE(p.network_id,l.network_id) AS network_id,COALESCE(p.url,l.url) AS url,COALESCE(p.text,l.text) AS text,
       json_extract(p.ref,'$.cid') AS cid,json_extract(root.ref,'$.cid') AS root_cid

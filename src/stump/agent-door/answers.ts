@@ -33,7 +33,13 @@ const reconnect = (f: Fields) => f.reconnect_url
 const recheck = 'Revise the text with stump.drafts.revise, run stump.drafts.check until it passes, then resend.'
 const readRules = 'Read the venue\'s rules page with stump.venues.rules (action check_page), record what it says with set, giving its source_url and read date, then run stump.drafts.check again. If the rules keep posting for members, use stump.handoffs.prepare.'
 /** What clears a flagged item: a venue nobody has read needs its rules, not new words. */
-const clearFlags = (f: Fields) => Array.isArray(f.flags) && f.flags.some(flag => (flag as Fields).code === 'venue_rule' && (flag as Fields).unrecorded === true) ? readRules : recheck
+const clearFlags = (f: Fields) => {
+  const flags = Array.isArray(f.flags) ? f.flags as Fields[] : []
+  if (flags.some(flag => flag.code === 'venue_rule' && flag.unrecorded === true)) return readRules
+  // An imported post that lost a picture says itself what to do; its words are fine.
+  if (flags.length && flags.every(flag => flag.code === 'media_missing')) return flags.map(flag => text(flag.reason)).join(' ')
+  return recheck
+}
 const newConnection = 'Start a new connection with stump.accounts.connect (action start); the person who owns the account signs in at the link it returns.'
 
 export const stumpAnswers = {
@@ -190,6 +196,8 @@ export const stumpAnswers = {
   person_only: f => ({ message: `${text(f.field ?? f.action)} is for a signed-in person, not an agent.${because(f)}`,
     next: f.field === 'app_password' ? 'Ask the person you work for to connect the account in Stump under Settings › Accounts, where they type the app password. Then read stump.accounts.connect list for its account id.'
       : 'Leave it out of the call (send the rest without it), and ask the person you work for to do this step in Stump.' }),
+  already_posted: f => ({ message: `Buffer already sent item ${text(f.item_id)}${f.posted_at ? ` at ${text(f.posted_at)}` : ''}, so it is not sent again.`,
+    next: `Read it on the ledger (stump.ledger.search get, entry_id ${text(f.entry_id)}) and drop this copy with stump.drafts.revise discard.` }),
   confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
     next: 'Read hold.clearance.id with stump.drafts.revise get. If missing or stale, have an editor verify removal and choose Record removal only in Settings → Import. Retry release_import with the current clearance_id.' }),
   act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
