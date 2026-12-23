@@ -9,7 +9,7 @@ import { assertPublic, NotPublicError, stumpFetch } from '../net/fetch.ts'
 import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
 import { appKeys, callbackUrl, NETWORK_NAMES, type Network } from './apps.ts'
 import { blueskyOAuthClient } from './clients.ts'
-import { digest, seal, unseal } from './seal.ts'
+import { canOpen, digest, seal, unseal } from './seal.ts'
 import { accountView, openCredentials, readAccount, sealCredentials, type AccountRow, type Credentials } from './store.ts'
 
 // Connecting an account through the network's own consent screen (or a
@@ -127,11 +127,12 @@ function networkError(network: Network, error: { message: string; code?: string 
 
 async function mastodonApp(ctx: ActionContext, origin: string, redirectUri: string): Promise<RegisteredApp> {
   const stored = await ctx.db.prepare('SELECT registration FROM stump_mastodon_apps WHERE origin=? AND redirect_uri=?').bind(origin, redirectUri).first<{ registration: string }>()
-  if (stored) return unseal<RegisteredApp>(ctx.env, `mastodon-app:${origin}`, stored.registration)
+  // A registration sealed with an installation key that is gone is made again; otherwise no account there could ever reconnect.
+  if (stored && await canOpen(ctx.env, stored.registration)) return unseal<RegisteredApp>(ctx.env, `mastodon-app:${origin}`, stored.registration)
   const registered = await registerApp({ fetch: stumpFetch(ctx.env, undefined, { named: [origin] }) }, origin, { clientName: branding.name, redirectUris: [redirectUri], website: ctx.env.AUTH_ORIGIN })
   if (!registered.ok) networkError('mastodon', registered.error)
-  await ctx.db.prepare('INSERT INTO stump_mastodon_apps(origin,redirect_uri,registration,created_at) VALUES(?,?,?,?) ON CONFLICT DO NOTHING')
-    .bind(origin, redirectUri, await seal(ctx.env, `mastodon-app:${origin}`, registered.value), ctx.now()).run()
+  await ctx.db.prepare('INSERT INTO stump_mastodon_apps(origin,redirect_uri,registration,created_at) VALUES(?,?,?,?) ON CONFLICT(origin,redirect_uri) DO UPDATE SET registration=excluded.registration WHERE stump_mastodon_apps.registration IS ?')
+    .bind(origin, redirectUri, await seal(ctx.env, `mastodon-app:${origin}`, registered.value), ctx.now(), stored?.registration ?? null).run()
   return registered.value
 }
 

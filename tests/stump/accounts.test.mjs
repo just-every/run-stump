@@ -44,7 +44,7 @@ async function network(request) {
 }
 
 let app
-before(async () => { app = await stump({ edge: network }) })
+before(async () => { app = await stump({ edge: network, restartable: true }) })
 after(() => app?.stop())
 
 test('the company connects its X account through its own app, owned by the company, with no secret ever answered back', async () => {
@@ -337,6 +337,24 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   // Resuming one whose time is still ahead puts it back on that time; it does not go out early.
   const posts = x.posts.size, resumed = (await app.action('owner', 'stump.items.schedule', { action: 'resume', item_id: later.id })).body.result
   assert.deepEqual([resumed.outcome, resumed.item.scheduled_at, x.posts.size], ['scheduled', queued.scheduled_at, posts])
+
+  // The installation key is lost and a new one made: nothing is sent or guessed at, and the account and the app say what to enter again.
+  const due = (await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text: 'Rooms now show their size.' })).body.result
+  const before = x.posts.size
+  const at = Date.now() + 60_000
+  assert.equal((await app.action('owner', 'stump.items.schedule', { action: 'schedule', item_id: due.id, account_id: account.id, at: new Date(at).toISOString() })).status, 200)
+  await app.db.prepare('UPDATE stump_accounts SET token_expires_at=? WHERE id=?').bind(Date.now() - 1000, account.id).run()
+  await app.restart(undefined, { INSTALLATION_KEY: randomBytes(32).toString('hex') })
+  await app.scheduled(at)
+  const unsent = (await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: due.id })).body.result
+  assert.deepEqual([unsent.state, unsent.hold.kind, x.posts.size], ['held', 'reconnect', before])
+  assert.match(unsent.hold.reason, /no longer has the key .* Then schedule this post again/)
+  const accounts = async () => (await app.action('owner', 'stump.accounts.connect', { action: 'list' })).body.result
+  const read = async () => { const { items, apps } = await accounts(); return [items.find(item => item.id === account.id).state, apps.find(item => item.network === 'x').state] }
+  assert.deepEqual(await read(), ['expired', 'not_created'])
+  await app.restart()
+  assert.deepEqual(await read(), ['connected', 'connected'], 'the old key brings both back')
+  assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'discard', item_id: due.id })).status, 200)
 
   // Access that nothing renews: a post for after its end says so, and once it ends the account stops reading as connected.
   x.renews = false; await connectX(); x.renews = true

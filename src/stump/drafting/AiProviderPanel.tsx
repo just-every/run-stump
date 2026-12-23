@@ -32,7 +32,7 @@ export function AiProviderPanel({ admin }: { admin: boolean }) {
         <div className="st-row-main">
           <div className="st-name">{data.model ?? 'No model'} · {data.host}</div>
           <div className="st-meta">{saved ? `Key ${data.key ?? 'missing'} · saved ${when(data.set_at)}` : 'Set by this installation\'s AI settings'}</div>
-          {data.key_needed ? <div className="st-error">The key was not restored with the archive. Enter it again.</div> : null}
+          {data.key_needed ? <div className="st-error">This installation cannot read the saved key, as after a restore or a changed installation key. Enter it again.</div> : null}
         </div>
         {admin ? <div className="st-actions">
           <button className="st-button" type="button" onClick={() => setEditing(true)}>{saved ? 'Change' : 'Use another'}</button>

@@ -5,7 +5,8 @@ import { ensureFreshXTokens, revokeXToken, type XContext } from '../lib/x/index.
 import type { StumpEnv } from '../env.ts'
 import { stumpFetch } from '../net/fetch.ts'
 import { appKeys, callbackUrl } from './apps.ts'
-import { needsReconnect, openCredentials, reconnectStep, saveCredentials, type AccountRow, type Credentials } from './store.ts'
+import { canOpen } from './seal.ts'
+import { needsReconnect, openCredentials, reconnectStep, saveCredentials, unreadableStep, type AccountRow, type Credentials } from './store.ts'
 import { shownHandle } from './handle.ts'
 
 // A ready network client for one connected account: credentials opened,
@@ -44,6 +45,7 @@ export function blueskyOAuthClient(env: Pick<StumpEnv, 'AUTH_ORIGIN'>): OAuthCli
 async function credentials(env: StumpEnv, row: AccountRow): Promise<Credentials | NotReady> {
   if (row.state === 'disconnected') return { ok: false, code: 'not_connected', message: `${shownHandle(row)} is disconnected.` }
   if (row.state !== 'connected') return waiting(row)
+  if (row.credentials && !await canOpen(env, row.credentials)) return { ok: false, code: 'reconnect', message: unreadableStep(row), reason: unreadableStep(row) }
   const opened = await openCredentials(env, row)
   return opened ?? { ok: false, code: 'not_connected', message: `${shownHandle(row)} has no credentials.` }
 }

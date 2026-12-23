@@ -5,7 +5,7 @@ import { checkLinkedInAppKeys, describeLinkedInApp, maskLinkedInSecret } from '.
 import { DEFAULT_SCOPES as MASTODON_SCOPES } from '../lib/mastodon/index.ts'
 import { X_DEFAULT_PRICES, checkXAppKeys, describeXApp, maskSecret, validateXPriceTable, type XPriceTable } from '../lib/x/index.ts'
 import type { StumpEnv } from '../env.ts'
-import { seal, unseal } from './seal.ts'
+import { canOpen, seal, unseal } from './seal.ts'
 
 // The company's own network apps (STUMP-CONNECT-002). Bluesky and Mastodon need
 // none: Stump registers itself on each Mastodon instance and is a public atproto
@@ -27,9 +27,10 @@ export const callbackUrl = (env: Pick<StumpEnv, 'AUTH_ORIGIN'>, network: Network
 const purpose = (network: AppNetwork) => `app:${network}`
 const row = (db: D1Database, network: AppNetwork) => db.prepare('SELECT * FROM stump_network_apps WHERE network=?').bind(network).first<AppRow>()
 
+/** The company's app keys; null when none are set, or none this installation can still open. */
 export async function appKeys(db: D1Database, env: StumpEnv, network: AppNetwork): Promise<AppKeys | null> {
   const app = await row(db, network)
-  if (!app?.client_id || !app.client_secret) return null
+  if (!app?.client_id || !app.client_secret || !await canOpen(env, app.client_secret)) return null
   const secrets = await unseal<{ client_id: string; client_secret: string }>(env, purpose(network), app.client_secret)
   return { clientId: secrets.client_id, clientSecret: secrets.client_secret }
 }
@@ -75,14 +76,18 @@ export async function savePrices(db: D1Database, table: XPriceTable, personId: s
 export type AppState = 'not_needed' | 'not_created' | 'connected'
 
 /** Whether each network can be connected now: its app state alone, with no keys, steps or prices (every role reads it). */
-export async function appStates(db: D1Database): Promise<Array<{ network: Network; state: AppState }>> {
-  const keyed = new Set((await db.prepare("SELECT network FROM stump_network_apps WHERE client_secret IS NOT NULL AND client_secret<>''").all<{ network: string }>()).results.map(row => row.network))
+export async function appStates(db: D1Database, env: StumpEnv): Promise<Array<{ network: Network; state: AppState }>> {
+  const keyed = new Set<string>()
+  for (const app of (await db.prepare("SELECT network,client_secret FROM stump_network_apps WHERE client_secret IS NOT NULL AND client_secret<>''").all<{ network: string; client_secret: string }>()).results)
+    if (await canOpen(env, app.client_secret)) keyed.add(app.network)
   return NETWORKS.map(network => ({ network, state: (APP_NETWORKS as readonly string[]).includes(network) ? keyed.has(network) ? 'connected' : 'not_created' : 'not_needed' }))
 }
 
 /** Each network's app as setup shows it: state, steps, callback URLs, scopes and masked keys. */
 export async function describeApps(db: D1Database, env: StumpEnv) {
   const rows = new Map((await db.prepare('SELECT * FROM stump_network_apps').all<AppRow>()).results.map(app => [app.network, app]))
+  // Keys sealed with an installation key that is gone read as not entered: they work nowhere, and entering them again puts it right.
+  for (const [network, app] of rows) if (app.client_secret && !await canOpen(env, app.client_secret)) rows.delete(network)
   const keyed = (network: AppNetwork) => rows.get(network)?.client_secret ? rows.get(network)! : null
   const keys = (network: AppNetwork) => { const app = keyed(network); return app ? { client_id: app.client_id, client_secret: '••••••••', updated_at: new Date(app.updated_at).toISOString() } : null }
   const x = describeXApp({ redirectUri: callbackUrl(env, 'x') }), linkedin = describeLinkedInApp({ redirectUri: callbackUrl(env, 'linkedin') })

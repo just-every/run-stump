@@ -6,7 +6,7 @@
 // the setting says which one applies.
 import { aiConfig, type AiConfig } from '../../modules/ai/index.mjs'
 import { refuse } from '../actions/refusals.ts'
-import { seal, unseal } from '../accounts/seal.ts'
+import { canOpen, seal, unseal } from '../accounts/seal.ts'
 import type { StumpEnv } from '../env.ts'
 import { assertNamedService, NotPublicError } from '../net/fetch.ts'
 
@@ -35,8 +35,8 @@ export type ProviderSource = 'settings' | 'installation' | 'none'
 export async function providerConfig(env: StumpEnv, db: D1Database): Promise<{ config: AiConfig; source: ProviderSource; host: string; apiKey: string | null }> {
   const row = await readRow(db)
   if (row) {
-    // A provider restored from an archive has no key until an admin enters it again: say so rather than call without one.
-    if (!row.api_key) refuse('ai_failed', { provider_code: 'ai_key_missing', host: hostOf(row.base_url), reason: `The AI provider at ${hostOf(row.base_url)} has no key. An owner or admin enters it again in Settings › Connections.` })
+    // A provider restored from an archive, or sealed with an installation key that is gone, has no key until an admin enters it again: say so rather than call without one.
+    if (!row.api_key || !await canOpen(env, row.api_key)) refuse('ai_failed', { provider_code: 'ai_key_missing', host: hostOf(row.base_url), reason: `The AI provider at ${hostOf(row.base_url)} has no key. An owner or admin enters it again in Settings › Connections.` })
     const apiKey = await unseal<string>(env, PURPOSE, row.api_key)
     return { config: { enabled: true, model: row.model, direct: { baseUrl: row.base_url, apiKey }, models: undefined, features: {} }, source: 'settings', host: hostOf(row.base_url), apiKey }
   }
@@ -48,12 +48,13 @@ export async function providerConfig(env: StumpEnv, db: D1Database): Promise<{ c
 /** The setting as both doors answer it: never the key, only its last four characters. */
 export async function describeProvider(env: StumpEnv, db: D1Database) {
   const row = await readRow(db), config = installation(env)
+  const opens = !!row?.api_key && await canOpen(env, row.api_key)
   const fromInstallation = config.enabled && (config.direct || config.models)
     ? { host: hostOf(config.direct?.baseUrl ?? config.models?.baseUrl), model: config.model ?? null } : null
   return {
     source: (row ? 'settings' : fromInstallation ? 'installation' : 'none') as ProviderSource,
     base_url: row?.base_url ?? null, host: row ? hostOf(row.base_url) : fromInstallation?.host ?? null, model: row?.model ?? fromInstallation?.model ?? null,
-    key: row ? row.api_key ? `••••${row.key_hint ?? ''}` : null : null, key_needed: !!row && !row.api_key,
+    key: opens ? `••••${row!.key_hint ?? ''}` : null, key_needed: !!row && !opens,
     set_by: row?.set_by ?? null, set_at: row ? new Date(row.set_at).toISOString() : null, revision: row?.revision ?? 0,
     installation: fromInstallation,
   }
@@ -77,7 +78,7 @@ export async function checkProvider(env: StumpEnv, args: { base_url?: unknown; m
 /** Saves the provider; a key left out keeps the one already sealed. */
 export async function saveProvider(env: StumpEnv, db: D1Database, input: { base: string; model: string; key: string | null }, personId: string, now: number) {
   const current = await readRow(db)
-  if (!input.key && !current?.api_key) refuse('invalid_arguments', { field: 'api_key', reason: 'Paste the provider\'s key.' })
+  if (!input.key && !(current?.api_key && await canOpen(env, current.api_key))) refuse('invalid_arguments', { field: 'api_key', reason: 'Paste the provider\'s key.' })
   const sealed = input.key ? await seal(env, PURPOSE, input.key) : current!.api_key, hint = input.key ? input.key.slice(-4) : current!.key_hint
   await db.prepare(`INSERT INTO stump_ai_provider(id,base_url,model,api_key,key_hint,set_by,set_at) VALUES('company',?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,key_hint=excluded.key_hint,

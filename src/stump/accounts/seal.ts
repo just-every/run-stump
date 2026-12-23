@@ -49,6 +49,14 @@ export async function unseal<T>(env: Pick<StumpEnv, 'INSTALLATION_KEY' | 'INSTAL
   throw new SealError('sealed_unreadable')
 }
 
+/** Whether this installation still has the key a stored value was sealed with. */
+export async function canOpen(env: Pick<StumpEnv, 'INSTALLATION_KEY' | 'INSTALLATION_KEY_PREVIOUS'>, sealed: string): Promise<boolean> {
+  let kid: unknown
+  try { kid = (JSON.parse(sealed) as { kid?: unknown }).kid } catch { return false }
+  for (const secret of [env.INSTALLATION_KEY, env.INSTALLATION_KEY_PREVIOUS]) if (valid(secret) && (await material(secret)).kid === kid) return true
+  return false
+}
+
 /** A digest for looking a secret value up without storing it (consent `state`). */
 export async function digest(value: string): Promise<string> {
   return b64(new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(`${DOMAIN}:state\0${value}`))))

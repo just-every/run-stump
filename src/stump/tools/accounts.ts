@@ -4,7 +4,7 @@ import { NETWORKS, appStates, type Network } from '../accounts/apps.ts'
 import { completeConnection, disconnectAccount, mayManage, startConnection } from '../accounts/connect.ts'
 import { digest } from '../accounts/seal.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { accessEndsAt, accountView, iso, readAccount, type AccountRow } from '../accounts/store.ts'
+import { accessEndsAt, accountView, iso, readableView, readAccount, type AccountRow } from '../accounts/store.ts'
 import { EVERYONE } from '../people/roles.ts'
 
 // stump.accounts.connect: connect, list, disconnect and reconnect the network
@@ -103,13 +103,13 @@ export const accountTools: StumpTool[] = [{
         const rows = (await ctx.db.prepare(`SELECT * FROM stump_accounts ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY owner_kind='person',network,handle`)
           .bind(...ctx.person.role === 'poster' ? [ctx.person.id] : []).all<AccountRow>()).results
         // reconnect_by: when its access ends, or ended, unless its owner reconnects it; null while Stump renews the access itself.
-        const items = await Promise.all(rows.map(async row => ({ ...accountView(row), reconnect_by: iso(await accessEndsAt(ctx.env, row)) })))
+        const items = await Promise.all(rows.map(async row => ({ ...await readableView(ctx.env, row), reconnect_by: iso(await accessEndsAt(ctx.env, row)) })))
         // What one of the caller's own consents answered when the network sent them back.
         const connection = typeof args.connection_id === 'string'
           ? await ctx.db.prepare('SELECT id,network,account_id,completed_at,outcome FROM stump_connections WHERE id=? AND person_id=?').bind(args.connection_id, ctx.person.id)
             .first<{ id: string; network: Network; account_id: string | null; completed_at: number | null; outcome: string | null }>() : null
         // Each network's readiness to connect, without the app's keys or steps (those are Admin work in stump.setup.apps).
-        return { items, total: items.length, apps: await appStates(ctx.db),
+        return { items, total: items.length, apps: await appStates(ctx.db, ctx.env),
           ...(connection ? { connection: { id: connection.id, network: connection.network, account_id: connection.account_id, completed: connection.completed_at !== null,
             outcome: connection.outcome ? JSON.parse(connection.outcome) as Record<string, unknown> : null } } : {}) }
       },
