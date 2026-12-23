@@ -20,7 +20,7 @@ import type { SignoffStatus } from '../stump/signoff/store.ts'
 import type { SourceRef } from '../stump/drafting/records.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
-import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, zoneName } from '../stump/ui/zones.ts'
+import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, wallText, zoneName } from '../stump/ui/zones.ts'
 
 // `master` opens a master post and its variants; `item` opens one draft that has no master; `fix` names the
 // variant whose claim to select, so "Fix claim" (here or on Today) lands on the words to change.
@@ -36,7 +36,7 @@ export const Route = createFileRoute('/app/compose')({
 interface Saved { after_save?: AfterSave }
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
-async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { format: string; revisions: number[]; review_account_id: string | null }> {
+async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { format: string; revisions: number[]; review_account_id: string | null; planned_at: string | null }> {
   const [item, shown, review] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
     canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
@@ -44,7 +44,8 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   const parts = item.parts as string[] | null
   return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     revisions: item.revisions.map(entry => entry.revision), review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
-    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false }
+    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
+    planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : null }
 }
 
 const key = () => crypto.randomUUID()
@@ -123,9 +124,12 @@ function ComposePage() {
   // A draft that names no account yet (an agent's, say) goes out from the account the person picks here.
   const [postFrom, setPostFrom] = useState<string | null>(null)
   useEffect(() => { setPostFrom(null) }, [itemId])
-  // When it goes out: a wall-clock time in the zone the person schedules in (zones.ts), next hour by default.
+  // When it goes out: a wall-clock time in the zone the person schedules in (zones.ts). A post that waits with a time
+  // still ahead opens on that time; any other opens on the next hour.
   const [zone, setZone] = useState(deviceZone)
   const [when, setWhen] = useState(() => nextHour(deviceZone()))
+  const planned = Date.parse(data?.alone?.planned_at ?? '')
+  useEffect(() => { setWhen(planned > Date.now() ? wallText(planned, zone) : nextHour(zone)) }, [itemId, planned])
   const [queueZones, setQueueZones] = useState<string[]>([])
   const zoneSet = useRef(false)
   function pickZone(next: string, remember = true) {
@@ -522,7 +526,7 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
       <strong>{variant.network ? networkName(variant.network) : 'Post'}</strong>
       {variant.source_changed ? <span className="st-pill held">Source changed</span> : null}
       {variant.differs_from_master ? <span className="st-pill">Edited</span> : null}
-      {GONE[variant.state] ? <span className="st-pill">{GONE[variant.state]}</span> : null}
+      {GONE[variant.state] ? <span className="st-pill">{GONE[variant.state]}</span> : variant.state === 'paused' ? <span className="st-pill held">Paused</span> : null}
       {variant.count ? <span className={over ? 'st-chars over' : 'st-chars'}>{variant.count.count.toLocaleString()} / {variant.count.limit.toLocaleString()}</span> : null}
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
