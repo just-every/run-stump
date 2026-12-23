@@ -1,4 +1,4 @@
-Back up your installation, take a copy of a working list, or erase a person
+Back up your installation, restore it, take a copy of a working list, or erase a person
 when they ask.
 
 ## Export a working list
@@ -12,77 +12,124 @@ Use the installation archive to restore watches and their settings.
 
 ## Back up an installation
 
-Use a `.rer` archive for recovery. It holds database records including watches
-and their categories, venues and rules, people, voice guides, products and
-claims, posts and revisions, the ledger, findings and stored settings.
+A backup is three things, kept together in private storage:
 
 ```sh
 rer dev --stop
 rer export --output exports/stump.rer
+cp .dev.vars exports/stump.dev.vars
+git bundle create exports/stump-source.bundle HEAD
+git rev-parse HEAD
 ```
 
-If you use preview, stop it before exporting. Keep the archive in private
-backup storage, with the Git revision that produced it. The archive contains
-company records. The checkout's `exports/` directory is ignored by Git.
+1. **The archive**, `stump.rer`: every record Stump keeps, with uploaded
+   pictures and files. Those live in the database, so the export counts them
+   as records and says "0 files". If you use preview, stop it before exporting.
+2. **The private settings**, `.dev.vars`. They hold `INSTALLATION_KEY`, which
+   locks the saved sign-ins and keys. The archive itself holds no sign-in or key.
+3. **The source it runs from**: the Git revision, and the bundle that carries
+   it when your own branch is not published anywhere else.
 
-Branding, profile settings in source, migrations and private runtime settings
-are separate. Keep your adaptation branch and the exact release it builds
-from in version control. Use your private configuration store to recover
-credentials separately.
+Git ignores `exports/`. All three are private. Afterwards start Stump again with
+[the command that keeps it running](/docs/install#start-it-again). A hosted
+installation cannot be exported this way: `rer export --target remote` answers
+with the command that saves its database.
 
 ## Restore
 
-Use a separate checkout at the backed-up revision for a recovery drill.
-Install dependencies, then import before you set up an owner or start the app.
-Run these commands in that checkout, with the absolute path to your archive
-and the original owner email.
+Restore into an empty checkout of the backed-up revision, with the absolute
+path to your archive and the original owner email. Keep the original
+installation stopped: two copies with working sign-ins would both post.
 
 ```sh
+git clone stump-source.bundle stump-restored
+cd stump-restored
 rer install
 rer import --input /absolute/path/to/stump.rer --yes
 rer setup --owner-email owner@example.com
 rer dev
 ```
 
-Open the local owner entry and check a few known records and exports.
-Connected accounts need to be reconnected, scheduled posts arrive paused,
-and agent credentials arrive revoked. An older archive brings back the lasting
-yeses it held, also one taken back since: look under **Goes out without asking
-you** in **Settings, Agents** before you give an agent new access. They count
-only at the address they were given on. Re-enter provider credentials and
-alert destinations as needed. External sign-in is off after restore. Relink
-the identity provider before enabling it again. Each export advances the
-archived sign-in generation, so re-exporting a restored installation changes
-that metadata and the archive checksum. Compare the restored records when
-checking a round trip. The checkout's `RUN-LOCALLY.md` documents the path
-rules and additional restore flags.
+Every record comes back. A restore changes what could act without you:
 
-## Rehearse an upgrade
+- **Scheduled posts** arrive paused, each with its old time. Schedule again the ones you still want.
+- **Accounts** arrive expired, also one you had disconnected. Reconnect only the ones you still use.
+- **Keys** have to be entered again: the AI provider, your own network apps, Slack and webhook alerts, and the Orbit and Vane connections.
+- **Agents** need new credentials, and requests that waited for a yes have expired.
+- **Review links** are revoked, and **teammates** other than the owner need a new invitation.
+- **External sign-in** is off. Relink the identity provider before enabling it again.
 
-1. At the current revision, stop the app, export an archive and record the
-   Git revision that goes with it.
-2. Restore the archive into a separate checkout. For an additive schema change,
-   also try restoring directly into an empty checkout of the candidate revision.
-   Keep all the original migration files. The restore checks their history.
-3. In the rehearsal checkout, stop the app and switch to the candidate
-   revision, keeping the business's profile files. Run `rer dev` to install
-   the pinned dependencies and apply pending local migrations.
-4. Confirm that existing records still open and keep their saved values.
-   Create a record using the new field. Search for it, export its working list
-   and use a fresh installation archive to verify that it survives restore.
-5. Keep the original archive and source revision for rollback. If the upgrade
-   fails, restore that pair in a separate empty checkout. Keep the upgraded
-   state available if it has writes you need to reconcile.
+To prove that a copy is complete, run `rer export` in it before its first start
+and compare the two archives. Each is JSON lines: a manifest that counts the rows
+of every table, then the rows. The files themselves never match, because
+starting a copy changes records and each export advances the sign-in generation.
+The list above is the only other difference to expect, and
+`scripts/stump/archive-policy.mjs` gives it table by table.
+
+## Restore a backup made before an erasure
+
+An older backup still holds everyone erased since, and has none of the stops
+made since. Restore the newest one you have if you can. If it has to be an older one:
+
+1. First, on the installation you are replacing, have your agent call
+   `stump.data.erase` with `{"action": "export"}` and save the answer. It names
+   nobody. If that installation no longer starts, restore its newest backup in
+   another folder and ask there. Save this answer beside your backups after every
+   erasure, for the day neither is left.
+2. There too, note what was stopped: blocked authors (`stump.watches.manage`
+   `list`), excluded venues (`stump.venues.manage` `list`), Pause
+   (`stump.calendar.pause` `state`), disconnected accounts, teammates who left,
+   and lasting yeses taken back (**Settings, Agents**).
+3. Restore the older backup into a checkout of the Stump version you use now,
+   not the one it was made with, and start it. Before anyone uses it, call
+   `stump.data.erase` with `{"action": "reapply", "erasures": …}` and the saved
+   `erasures`. Everyone on the list is erased again and later polls keep them
+   out. Erase nobody else there before this.
+4. Repeat the stops you noted. The older archive also brings back the lasting
+   yeses it held: look under **Goes out without asking you** in **Settings,
+   Agents** before you give an agent new access.
+5. Make a new backup. Then delete the older ones and the replaced
+   installation: they still hold the people you erased.
+
+With no saved list, erase each person again from your own record of who asked.
+`rer import --journal` is no way around this: it refuses a backup older than an
+erasure and restores nothing.
+
+## Update
+
+[OPERATIONS.md](https://github.com/just-every/run-stump/blob/main/OPERATIONS.md#update-a-local-installation)
+gives your agent the steps in order, and the way back. If you changed Stump's
+source yourself, try the update on a restored copy first.
+
+## Repair an installation
+
+Back up first, also when Stump does not start: none of the backup commands needs it running.
+
+- **Nothing was posted.** Look whether Stump is running, and
+  [start it](/docs/install#start-it-again). Posts whose time passed long ago are
+  [held for you](/docs/pause#when-stump-itself-was-not-running), not sent late.
+- **One account reads expired.** Reconnect it, then schedule its held posts
+  again. See [accounts](/docs/accounts#when-an-account-stops-working).
+- **Every account reads expired and the AI key is asked for again.** The
+  `INSTALLATION_KEY` they were locked with is gone from `.dev.vars`; a start
+  without one makes a new one. Put the old line back from your backup and
+  restart, and everything opens again. Only when no copy is left, reconnect
+  each account and enter each key again.
+- **An update stopped half way.** Start Stump again. It finishes the database
+  steps that are missing. See
+  [OPERATIONS.md](https://github.com/just-every/run-stump/blob/main/OPERATIONS.md#it-stopped-working).
 
 ## Erase a person
 
 Stump erases a person outside the company, such as a journalist or someone who engaged with a post, or a former team member. Their personal data leaves findings, the inbox and venue records; ledger entries keep the post with an anonymous reference.
 
-Name an engager by their handle on each network or source, such as their X handle and their Hacker News name. Each handle is matched only on its own network, so someone else with the same name elsewhere is left alone.
+Name an engager by their handle on each network or source, such as their X handle and their Hacker News name. Each handle is matched only on its own network, so someone else with the same name elsewhere is left alone. A journalist who also wrote to you is erased twice: as a press contact, and by their handles.
 
 Posts the company made that name the person are listed for deletion at each network, each with its outcome, because a post already read or copied cannot be recalled. Stump deletes a post at its network only when its own publishing recorded that post on a company account. A post on a member's own account, a hand-off the member posted, or a post whose address a correction set is listed for removal by hand. A post stays, named as kept, when any ledger entry for that post is under legal hold.
 
 An erased engager stays erased: later polls, overlap windows and backfills do not collect their posts again, and nothing alerts with them. Stump keeps only a digest of each erased post's address and of the person's handle on each source, never the address or handle itself.
+
+A backup made before the erasure still holds the person. Make a new one and delete the older ones, or [apply the erasure again](#restore-a-backup-made-before-an-erasure) when you restore one.
 
 A journalist's name leaves their pitches in every form, in any case and in every revision, and what an outreach list import kept of them leaves too: their venue, the entries aimed at them and the uploaded file. Uploading the same list again is refused.
 
