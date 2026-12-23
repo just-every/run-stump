@@ -6,7 +6,7 @@ import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 import type { StumpEnv } from '../env.ts'
 import { recheckItems } from '../data/recheck.ts'
 import { IMAGE_MAX_BYTES } from '../drafting/image-limits.ts'
-import { importedPictures, PICTURE_ID, type ImportedPicture } from '../drafting/imported-pictures.ts'
+import { importedPictures, PICTURE_ID, pictureName, type ImportedPicture } from '../drafting/imported-pictures.ts'
 import { AnswerTooLargeError, NotPublicError, publicFetch } from '../net/fetch.ts'
 
 /** Pictures one call fetches, and how often a picture whose server did not answer is asked. */
@@ -19,11 +19,6 @@ const hex = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.
 function imageType(bytes: Uint8Array): string | null {
   const head = String.fromCharCode(...bytes.subarray(0, 12))
   return head.startsWith('\u0089PNG') ? 'image/png' : head.startsWith('\u00ff\u00d8\u00ff') ? 'image/jpeg' : head.startsWith('GIF8') ? 'image/gif' : head.startsWith('RIFF') && head.slice(8) === 'WEBP' ? 'image/webp' : null
-}
-/** The file name an address ends in, as written where its escapes are not valid ones. */
-function nameOf(url: string): string {
-  const name = new URL(url).pathname.split('/').at(-1) || 'picture'
-  try { return decodeURIComponent(name).slice(0, 200) } catch { return name.slice(0, 200) }
 }
 type Fetched = { bytes: Uint8Array; type: string } | { reason: string; again?: boolean }
 
@@ -81,7 +76,7 @@ export async function fetchPictures(env: StumpEnv, now: number, authority: D1Sql
         // Pictures keep the order they had, whichever call brought each: the send reads them by time, then id.
         inserts.push(db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
           SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND options=?) AND (${allowed}) ON CONFLICT(id) DO NOTHING`)
-          .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.state, row.options, ...values))
+          .bind(id, row.id, pictureName(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.state, row.options, ...values))
         next.push({ ...picture, state: 'attached' })
       }
       const saved = await db.batch([...inserts, db.prepare(`UPDATE stump_items SET options=? WHERE id=? AND revision=? AND state=? AND options=? AND (${allowed})`).bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.state, row.options, ...values),

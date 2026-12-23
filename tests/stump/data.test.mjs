@@ -249,8 +249,12 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual((await act('stump.drafts.revise', { action: 'list', state: 'paused', q: 'Hall drill' })).items.map(row => [row.id, row.hold.kind]), [[thread.id, 'import']], 'nothing goes out before the owner confirms the old queue is empty')
   const stands = body(await move({ action: 'import_status', source: 'buffer' })).applied
   assert.deepEqual([stands.plan_id, stands.records.as_imported, stands.changed_since.total], [planned.plan_id, planned.counts.created, 0])
+  // A picture that no longer fits comes off, and the post does not go on waiting for it.
+  const [two] = (await act('stump.drafts.revise', { action: 'list', state: 'draft', q: 'two pictures' })).items, pair = (await act('stump.drafts.revise', { action: 'get', item_id: two.id })).media
+  const bare = (await act('stump.items.media', { action: 'remove', media_id: pair[0].id })).item
+  assert.deepEqual([pair.length, bare.media.map(row => row.name), bare.flags.some(flag => flag.code === 'media_missing')], [2, ['hall.png'], false])
   let taken; do taken = body(await move({ ...apply, undo: true })); while (!taken.done)
-  assert.deepEqual([taken.state, taken.kept.total, (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total], ['undone', 0, 0])
+  assert.deepEqual([taken.state, taken.kept.total, (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total], ['undone', 1, 0])
 })
 
 test('an agent moves a company in from a tool without a reader of its own: its name stays on every record, late changes land in place, and nothing goes out twice', async () => {

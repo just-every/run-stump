@@ -5,6 +5,7 @@ import { xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, reconnectStep } from '../accounts/store.ts'
 import { loadBrand } from '../drafting/check.ts'
+import { withoutPicture } from '../drafting/imported-pictures.ts'
 import { prepareSave, readItem as readDraft, storeCheck } from '../drafting/items.ts'
 import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
 import { parse } from '../drafting/records.ts'
@@ -196,11 +197,12 @@ async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: Mas
  * for again. The item's stored check then reads the media as it is now
  * (STUMP-PUBLISH-002.5). Answers the item as saved, and what the save did to its schedule.
  */
-async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unknown[]) => D1PreparedStatement, reason: string) {
+async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unknown[]) => D1PreparedStatement, reason: string, also: (guard: unknown[]) => D1PreparedStatement[] = () => []) {
   const row = await readDraft(ctx, itemId)
   if (row.person_id !== ctx.person.id && !EDITORS.includes(ctx.person.role)) refuse('forbidden', { item_id: itemId })
   const saved = await prepareSave(ctx, await loadBrand(ctx.db), row, { text: (row.text as string | null) ?? null, parts: parse<string[] | null>(row.parts, null) }, reason)
-  const [written, update] = await ctx.db.batch([change([row.id, row.revision, row.state, row.account_id ?? null]), ...saved.statements])
+  const guard = [row.id, row.revision, row.state, row.account_id ?? null], first = also(guard)
+  const [written, update] = (await ctx.db.batch([...first, change(guard), ...saved.statements])).slice(first.length)
   if (!written!.meta.changes || !update!.meta.changes) {
     const current = await readItem(ctx.db, itemId)
     refuse('revision_conflict', { item_id: itemId, current_revision: current?.revision ?? null })
@@ -385,7 +387,7 @@ export const itemTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.items.media', title: 'Attach media with alt text',
-  description: 'Attach an image to an item with its alt text, put one in the place of another, or change an image\'s alt text. Each is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
+  description: 'Attach an image to an item with its alt text, put one in the place of another, change an image\'s alt text, or remove an image. Each is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
   scope: 'stump:items', untrusted: true, classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016'],
   actions: {
     attach: {
@@ -426,6 +428,21 @@ export const itemTools: StumpTool[] = [{
         const saved = await mediaEdit(ctx, media.item_id, guard => ctx.db.prepare('UPDATE stump_media SET alt=? WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)')
           .bind(alt, media.id, ...guard), 'alt text changed')
         return { media: { id: media.id, item_id: media.item_id, name: media.name, type: media.type, size: media.size, alt }, ...saved }
+      },
+    },
+    remove: {
+      roles: CONTRIBUTORS,
+      properties: { media_id: id }, required: ['media_id'],
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      target: args => ({ kind: 'media', id: String(args.media_id) }),
+      async run(args, ctx) {
+        const media = await ctx.db.prepare('SELECT id,item_id,name FROM stump_media WHERE id=? AND item_id IS NOT NULL').bind(String(args.media_id)).first<{ id: string; item_id: string; name: string }>()
+        if (!media) refuse('not_found', { media_id: String(args.media_id) })
+        const post = await item(ctx, media.item_id), { left } = (await ctx.db.prepare('SELECT COUNT(*)-1 AS left FROM stump_media WHERE item_id=?').bind(media.item_id).first<{ left: number }>())!
+        const options = withoutPicture(parse<Record<string, unknown>>(post.options, {}), media.name, left)
+        const saved = await mediaEdit(ctx, media.item_id, guard => ctx.db.prepare('DELETE FROM stump_media WHERE id=? AND EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)')
+          .bind(media.id, ...guard), 'image removed', guard => options ? [ctx.db.prepare('UPDATE stump_items SET options=? WHERE id=? AND revision=? AND state=? AND account_id IS ?').bind(JSON.stringify(options), ...guard)] : [])
+        return { removed: { id: media.id, name: media.name }, ...saved }
       },
     },
   },

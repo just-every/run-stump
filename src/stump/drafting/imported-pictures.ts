@@ -14,6 +14,20 @@ export function importedPictures(options: Record<string, unknown> | null | undef
   return options?.imported_from === 'buffer' && typeof media?.photo === 'string' ? [{ url: media.photo, type: null, alt: null }] : []
 }
 
+/** The file name a fetched picture is kept under: what its address ends in, as written where its escapes are not valid ones. */
+export function pictureName(url: string): string {
+  const name = new URL(url).pathname.split('/').at(-1) || 'picture'
+  try { return decodeURIComponent(name).slice(0, 200) } catch { return name.slice(0, 200) }
+}
+
+/** The post's options once somebody took a picture off on purpose, so the post no longer waits for it; null when nothing changes. `left` is how many it still holds. */
+export function withoutPicture(options: Record<string, unknown> | null | undefined, name: string, left: number) {
+  const pictures = importedPictures(options)
+  if (pictures.length <= left) return null
+  const named = pictures.findIndex(picture => picture.state === 'attached' && !!picture.url && pictureName(picture.url) === name), replaced = pictures.findIndex(picture => picture.state === 'failed')
+  return { ...options, pictures: pictures.toSpliced(named >= 0 ? named : replaced >= 0 ? replaced : pictures.length - 1, 1) }
+}
+
 /** What stops the post while a picture it had is not on it. An image attached in its place counts. */
 export function pictureFlag(options: Record<string, unknown> | null | undefined, attached: number) {
   const pictures = importedPictures(options), missing = pictures.length - attached

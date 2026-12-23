@@ -545,6 +545,10 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
             <label className="st-field">Alt text for {image.name}<input name="alt" required maxLength={2000} /></label>
             <button className="st-button outline" disabled={mediaEdit.busy}>Save alt text</button>
           </form> : null}
+          {onMediaSaved && !GONE[variant.state] ? <button className="st-button outline" type="button" aria-label={`Remove ${image.name}`} disabled={mediaEdit.busy} onClick={async () => {
+            const saved = await mediaEdit.run(() => runAction<Saved>('stump.items.media', { action: 'remove', media_id: image.id, idempotency_key: key() }), done => savedNote([done.after_save]))
+            if (saved) await onMediaSaved()
+          }}>Remove</button> : null}
         </li>)}
       </ul> : null}
       {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
