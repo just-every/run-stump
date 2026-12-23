@@ -75,12 +75,16 @@ const refusedRow = (row: Preview['rejected'][number]) => {
 }
 
 function preview(plan: Preview) {
-  const { warnings, ...counts } = plan.summary, changes = plan.changes as Array<{ conflict?: boolean }>
+  const { warnings, ...counts } = plan.summary
+  // The tables keep a time as a number; every other time this door answers is an ISO date.
+  const time = (field: string, value: unknown) => field === 'scheduled_at' && typeof value === 'number' ? new Date(value).toISOString() : value
+  const changes = (plan.changes as Array<{ conflict?: boolean; fields?: Array<{ field: string; before: unknown; after: unknown }> }>)
+    .map(row => row.fields ? { ...row, fields: row.fields.map(({ field, before, after }) => ({ field, before: time(field, before), after: time(field, after) })) } : row)
   const writes = Number(counts.created ?? 0) + Number(counts.updated ?? 0)
   return {
     plan_id: plan.planId, already_applied: plan.applied === true, counts: numbers(counts), warnings: warnings ?? [],
     rejected: some(plan.rejected.map(refusedRow), 100), changes: { ...some(changes, 50), conflicts: changes.filter(row => row.conflict).length }, existing: some(plan.existing, 50),
-    next: plan.applied ? 'This file is the import already applied, and nothing in it changed. There is nothing to apply.'
+    next: plan.applied ? 'Stump already holds everything in this file as the file has it. There is nothing to apply.'
       : writes ? 'Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected. Then call import_apply with this plan_id.'
         : 'This file would write nothing. Read rejected, changes and existing for why.',
   }

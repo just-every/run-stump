@@ -14,9 +14,9 @@
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
-import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePostsFile, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type ParsedPosts, type RejectedRow } from '../lib/imports/index.ts'
+import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePostsFile, queuedTargetId, REJECTED_KIND, sentTargetId, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type ParsedPosts, type RejectedRow } from '../lib/imports/index.ts'
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
-import { postKey, postsDraftId, postsQueuedId, toolKey } from '../lib/imports/posts.ts'
+import { postKey, postsDraftId, postsQueuedId, postsSentId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -28,10 +28,12 @@ interface Format {
   read(text: string): ParsedBuffer | ParsedPosts
   /** The records one post there may already be here: queued, or a draft. */
   pending(update: string): string[]
+  /** The record of that post once it is sent. */
+  sent(update: string): string
 }
 const FORMATS: Record<'buffer' | 'posts', Format> = {
-  buffer: { version: 'stump-buffer-1', scope: BUFFER_TARGETS, idPrefix: 'buf_', nativeId: bufferId, read: text => parseBufferBundle(text), pending: update => [queuedTargetId(update), draftTargetId(update)] },
-  posts: { version: 'stump-posts-1', scope: POSTS_TARGETS, idPrefix: 'pst_', nativeId: postsId, pending: update => [postsQueuedId(update), postsDraftId(update)],
+  buffer: { version: 'stump-buffer-1', scope: BUFFER_TARGETS, idPrefix: 'buf_', nativeId: bufferId, read: text => parseBufferBundle(text), pending: update => [queuedTargetId(update), draftTargetId(update)], sent: sentTargetId },
+  posts: { version: 'stump-posts-1', scope: POSTS_TARGETS, idPrefix: 'pst_', nativeId: postsId, pending: update => [postsQueuedId(update), postsDraftId(update)], sent: postsSentId,
     read: text => parsePostsFile(text, (at, zone) => zone && !validZone(zone) ? null : zone || /(Z|[+-]\d{2}:\d{2})$/.test(at) ? parseAt(at, zone ?? 'UTC') : null) },
 }
 const DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
@@ -55,11 +57,11 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
     accounts.set(row.id, { id: row.id, handle: row.handle })
   }
   // Posts and entries this import wrote, with those an Undo kept because they were edited or sent since.
-  const imported = (await db.prepare('SELECT id,state,substr(text,1,60) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string; state: string; words: string | null }>()).results
-  const items = new Map(imported.map(row => [row.id, row.state])), words = new Map(imported.map(row => [row.id, row.words ?? '']))
+  const items = new Map((await db.prepare('SELECT id,state,network,scheduled_at,substr(COALESCE(text,parts->>0),1,60) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(idPrefix)
+    .all<{ id: string; state: string; network: string; scheduled_at: number | null; words: string | null }>()).results.map(row => [row.id, row]))
   const entries = new Set((await db.prepare('SELECT id FROM stump_ledger WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string }>()).results.map(row => row.id))
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
-  return { ours, accounts, slotted, items, words, entries }
+  return { ours, accounts, slotted, items, entries }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
@@ -169,7 +171,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       : format.pending(update).map(nativeId).find(id => state.items.has(id))
     if (held) {
       const there = (p.source_post ?? p.buffer) as { status?: string; due_at?: string | null } | undefined, due = p.scheduled_at ?? there?.due_at
-      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)}); it is kept as it is. ${tool} now has it as ${String(there?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
+      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)!.state});it is kept as it is. ${tool} now has it as ${String(there?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
     }
     const schedule = scheduleFor.get(String(p.channel_key))
     return effect('item', record, {
@@ -181,15 +183,25 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     })
   }
 
-  /** Posts of this tool that still wait or are due here and are not in this file: leaving one out changes nothing, so one deleted there has to be dropped here. */
-  function unlisted(parsed: ParsedPosts): string | null {
+  /** The unsent posts of this tool Stump holds that this file no longer has as unsent, by name: those the tool has sent since, and those the file leaves out. Neither changes the copy here. */
+  function unlisted({ rows, rejected }: Pick<ParsedPosts, 'rows' | 'rejected'>, from: string | null): string[] {
     // A row that cannot be read is in the file all the same, and its own reasons say what to mend.
-    const unread = parsed.rejected.flatMap(row => format.pending(postKey(parsed.from, row.id)).map(nativeId))
-    const listed = new Set(unread.concat(parsed.rows.flatMap(row => { const update = (row.payload.import_ref as { update_id?: string } | undefined)?.update_id; return update ? format.pending(update).map(nativeId) : [nativeId(row.sourceId.replace('posts-sent:', 'posts-queued:')), nativeId(row.sourceId.replace('posts-sent:', 'posts-draft:'))] })))
-    const own = [postsQueuedId(''), postsDraftId('')].map(start => `${start}${toolKey(parsed.from)}:`)
-    const left = [...state.ours.values()].filter(row => row.kind === 'item' && own.some(start => row.target_id.startsWith(start)) && !listed.has(row.native_id)
-      && ['draft', 'ready', 'held', 'paused', 'scheduled'].includes(state.items.get(row.native_id) ?? '')).map(row => row.native_id)
-    return left.length ? `${left.length} ${left.length === 1 ? 'post' : 'posts'} imported from ${tool} earlier and not sent yet ${left.length === 1 ? 'is' : 'are'} not in this file: ${left.slice(0, 20).map(id => `"${state.words.get(id)}" (${id})`).join(', ')}${left.length > 20 ? ', …' : ''}. This import leaves them as they are. If they were deleted in ${tool}, drop them here with stump.drafts.revise discard.` : null
+    const key = (id: string) => from === null ? id : postKey(from, id), own = format.pending(from === null ? '' : `${toolKey(from)}:`)
+    const update = (sourceId: string) => sourceId.slice(sourceId.indexOf(':') + 1)
+    const listed = new Set([...rejected.map(row => key(row.id)), ...rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').map(row => update(row.sourceId))])
+    const sent = new Set(rows.filter(row => row.kind === 'sent' && !state.ours.has(row.sourceId)).map(row => update(row.sourceId)))
+    const waiting = [...state.ours.values()].filter(row => row.kind === 'item' && own.some(start => row.target_id.startsWith(start)) && !listed.has(update(row.target_id))
+      && ['draft', 'ready', 'held', 'paused', 'scheduled', 'failed'].includes(state.items.get(row.native_id)?.state ?? ''))
+    const name = (posts: typeof waiting) => `${posts.slice(0, 30).map(row => {
+      const { id, words, network, scheduled_at } = state.items.get(row.native_id)!
+      return `"${words ?? ''}" (${network}, ${scheduled_at === null ? 'draft' : new Date(scheduled_at).toISOString()}, ${id})`
+    }).join('; ')}${posts.length > 30 ? ' and more' : ''}`
+    const recorded = (row: typeof waiting[number]) => state.ours.has(format.sent(update(row.target_id)))
+    const out = waiting.filter(row => sent.has(update(row.target_id))), left = waiting.filter(row => !sent.has(update(row.target_id)) && !recorded(row))
+    return [
+      ...(out.length ? [`${tool} has sent ${out.length} ${out.length === 1 ? 'post' : 'posts'} Stump still holds: ${name(out)}. Apply this file: it records that, and the copy here does not go out again. Then discard the copy.`] : []),
+      ...(left.length ? [`${left.length} unsent ${left.length === 1 ? 'post' : 'posts'} Stump holds from an earlier file ${left.length === 1 ? 'is' : 'are'} not in this one: ${name(left)}. Right after you emptied ${tool}'s queue that is what you should see. Otherwise somebody took them out of ${tool}: ask whether they should still go out here, and drop what should not with stump.drafts.revise discard. This import leaves them as they are.`] : []),
+    ]
   }
 
   const source: ImportDoorRawSource = {
@@ -210,8 +222,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       try { parsed = format.read(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)) }
       catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
       if ('from' in parsed) tool = parsed.from
-      const read = 'from' in parsed ? parsed : supportedOnly(parsed), notes = notesOf(parsed.warnings), gone = 'from' in parsed ? unlisted(parsed) : null
-      if (gone) notes.unshift(gone)
+      const read = 'from' in parsed ? parsed : supportedOnly(parsed), notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...notesOf(parsed.warnings)]
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
       const slotRows = new Map<string, ImportRow[]>()
