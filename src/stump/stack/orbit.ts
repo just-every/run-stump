@@ -71,7 +71,7 @@ export async function postSignal(fetcher: typeof fetch, connection: { origin: st
   let response: Response
   try {
     response = await fetcher(`${connection.origin}/api/v1/signals/${encodeURIComponent(connection.source_id)}`, {
-      method: 'POST', redirect: 'manual',
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000),
       headers: { 'content-type': 'application/json', 'x-orbit-timestamp': timestamp, 'x-orbit-signature': await sign(connection.secret, timestamp, body) }, body,
     })
   } catch (cause) {

@@ -33,7 +33,7 @@ export async function postAnnotation(fetcher: typeof fetch, connection: { origin
   let response: Response
   try {
     response = await fetcher(`${connection.origin}/api/vane/annotations`, {
-      method: 'POST', redirect: 'manual',
+      method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(10_000),
       headers: { 'content-type': 'application/json', authorization: `Bearer ${connection.secret}` },
       body: JSON.stringify(annotation),
     })
