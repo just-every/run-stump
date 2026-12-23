@@ -22,9 +22,13 @@ const page = <T,>(tool: string, args: Record<string, unknown>) => runAction<{ it
 async function loadWork() {
   const who = await me()
   const reader = READERS.includes(who.person.role as Role)
-  const [queue, held, drafts, scheduled, paused, accounts, venues, products, asks, marks, inbox, titles] = await Promise.all([
+  const [queue, held, uncertain, failed, partly, drafts, scheduled, paused, accounts, venues, products, asks, marks, inbox, titles] = await Promise.all([
     page<Handoff>('stump.handoffs.manage', { action: 'queue' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'held' }),
+    // A post that may be out, or that its network refused, needs this person as much as one that is held.
+    page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'uncertain' }),
+    page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'failed' }),
+    page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'partly_posted' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'draft' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'scheduled' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'paused' }),
@@ -39,7 +43,7 @@ async function loadWork() {
   const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
   return {
     waiting, unanswered: (inbox?.items ?? []).filter(item => item.may_reply), olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
-    who, queue: queue.items, items: [...held.items, ...drafts.items, ...scheduled.items, ...paused.items],
+    who, queue: queue.items, items: [...held.items, ...uncertain.items, ...failed.items, ...partly.items, ...drafts.items, ...scheduled.items, ...paused.items],
     accounts: new Map(accounts.items.map(account => [account.id, account])),
     venues: new Map((venues?.items ?? []).map(venue => [venue.id, venue.name])),
     products: new Map(products.items.map(product => [product.id, product.name])),

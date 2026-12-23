@@ -90,7 +90,7 @@ const variantsName = (networks: string[]) => {
 
 /**
  * Everything held from going out, with its reason: items the draft check stops
- * (a blocking flag), items held or awaiting delivery confirmation, and held hand-offs. A master's
+ * (a blocking flag), items held or awaiting delivery confirmation, items a network refused, and held hand-offs. A master's
  * variants that share one problem are one row; an item that belongs to a
  * hand-off is the hand-off's, so only a held hand-off shows here, with its own
  * hold. The person's own come first, then the most recently changed.
@@ -102,13 +102,15 @@ export function heldRows(items: ItemRecord[], queue: Handoff[], personId: string
   const rows = new Map<string, HeldRow & { networks: string[] }>()
   for (const item of items) {
     const flags = blockingOf(item)
-    if (item.state !== 'held' && item.state !== 'uncertain' && !(item.state === 'draft' && flags.length)) continue
+    const refused = item.state === 'failed' || item.state === 'partly_posted'
+    if (item.state !== 'held' && item.state !== 'uncertain' && !refused && !(item.state === 'draft' && flags.length)) continue
     if (handedOff.has(item.id)) continue
-    const flag = flags[0]
+    const flag = refused ? undefined : flags[0]
     const over = flag?.code === 'over_limit'
     // A claim reads as the claim itself ("'50% faster' differs from proof (30%)"), as Compose quotes it.
     const reason = over ? `${String(flag!.count)}\u00a0/\u00a0${String(flag!.limit)}\u00a0characters`
       : flag ? flagLine(flag, spanOf(flag))
+      : refused ? `${item.state === 'failed' ? 'Did not go out' : 'Only partly went out'}: ${(item.error as { message?: string } | null)?.message ?? 'the network refused it'}`
       : String((item.hold as { reason?: string } | null)?.reason ?? 'Held for a person to look at')
     const network = networkName(String(item.network ?? (item.account_id ? accounts.get(String(item.account_id))?.network ?? '' : '')) || null)
     // Every held row has its one action: the draft opens in Compose (its master post, or the item alone), a claim with its span selected.
