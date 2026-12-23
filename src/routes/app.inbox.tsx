@@ -138,8 +138,8 @@ function InboxPage() {
 
   async function poll() {
     if (!account || (byPost && !post)) return
-    await run(() => runAction<{ added: number; reads: number; charge_usd: number }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(byPost && post ? { entry_id: post.id } : {}) }),
-      done => done.added ? `${done.added} new · read ${done.reads} ${done.reads === 1 ? 'post' : 'posts'} for ${usd(done.charge_usd)}` : `Nothing new · ${done.reads ? `read ${done.reads} for ${usd(done.charge_usd)}` : 'no charge'}`)
+    await run(() => runAction<{ added: number; reads: number; charge_usd: number } | { added: 0; reads: null; charge_usd: null }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(byPost && post ? { entry_id: post.id } : {}) }),
+      done => done.reads === null ? 'X’s answer was lost, so it is not known whether anybody wrote, or what X charged. Read again later.' : done.added ? `${done.added} new · read ${done.reads} ${done.reads === 1 ? 'post' : 'posts'} for ${usd(done.charge_usd)}` : `Nothing new · ${done.reads ? `read ${done.reads} for ${usd(done.charge_usd)}` : 'no charge'}`)
     await inbox.refresh()
   }
 

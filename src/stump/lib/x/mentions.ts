@@ -25,7 +25,7 @@
  */
 import { quoteXRead } from './charge'
 import { localXError } from './errors'
-import { fieldsParam, xCall } from './http'
+import { fieldsParam, resourceError, xCall } from './http'
 import { parsePost, postFieldList, type XPostReadback } from './readback'
 import type { XChargeQuote, XContext, XError, XPriceTable, XResult } from './types'
 
@@ -179,7 +179,13 @@ export async function fetchXMentions(ctx: XContext, input: XMentionsInput, price
         // The author's own profile text comes with each mention, so what they show publicly can be read (and nothing else).
         [fieldsParam(ctx, 'user')]: 'username,name,description,url,entities',
       },
-      parse: (body) => {
+      parse: (body, status) => {
+        // Nobody mentioned the account only where X says so. An answer cut short says nothing, and X may have charged for it.
+        if (!body || typeof body !== 'object') {
+          return { kind: 'network_error', status, message: 'X’s answer was cut short and could not be read.', type: null, code: 'unreadable', resetAt: null, retry: 'safe', mayHaveApplied: false } satisfies XError
+        }
+        const hidden = body.meta?.result_count === undefined ? resourceError(body, status) : null
+        if (hidden) return hidden
         const rows: any[] = Array.isArray(body?.data) ? body.data : []
         const users: any[] = Array.isArray(body?.includes?.users) ? body.includes.users : []
         return {

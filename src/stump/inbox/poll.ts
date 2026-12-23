@@ -64,6 +64,9 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId
       ON CONFLICT(account_id) DO UPDATE SET polled_at=excluded.polled_at,polled_by=excluded.polled_by,reads=0,charge_micro=0,last_error=excluded.last_error`)
       .bind(account.id, cursor?.cursor ?? null, now, ctx.person.id, JSON.stringify(stopped(read.error))).run()
     if (read.error.kind === 'auth_revoked') { await needsReconnect(db, ctx.env, account, 'revoked', now); refuse('account_not_connected', { account_id: account.id, reason: read.error.message }) }
+    // X may have charged for a read whose answer was lost. A refusal would give its place in the day's limit back, so this
+    // ends as a read with unknown counts and the reason beside them.
+    if (read.error.kind === 'network_error') return { account_id: account.id, reads: null, charge_usd: null, added: 0, offered: 0, truncated: true, stopped_by: stopped(read.error) }
     refuse(read.error.kind === 'rate_limited' || read.error.kind === 'credits_exhausted' ? read.error.kind : 'network_error', { network: 'x', ...stopped(read.error) })
   }
   const mentions = read.value.items

@@ -339,7 +339,7 @@ Stump sends no mail or message when a post fails, when a hand-off is due or when
 1. `stump.drafts.revise` with `{"action":"list","state":"uncertain"}`, then `failed`, `held`, `partly_posted` and `paused`. Each row says why. A paused post does not go out at its time. Tell the owner the same day.
 2. `stump.calendar.plan` `range` for the day before and the day ahead: every post that was due should read `posted`. One that a Pause stopped keeps its place there and reads `paused`.
 3. `stump.handoffs.manage` `queue`: tell each person what they still have to post, and which of their links are missing. A hand-off with the lapse `next_slot` moves to the next day when it is missed.
-4. `stump.inbox.read` `poll` for each X and Bluesky account, and for each recent Facebook or Instagram post by its `entry_id`, then `list`. An X read costs money. Stump does not read comments on LinkedIn or Mastodon, nor on a post somebody put up by hand: someone looks there.
+4. `stump.inbox.read` `poll` for each X and Bluesky account, and for each recent Facebook or Instagram post by its `entry_id`, then `list`. An X read costs money. If its answer was lost, `reads` and `charge_usd` are null and `stopped_by` says why: that is not an empty inbox. Stump does not read comments on LinkedIn or Mastodon, nor on a post somebody put up by hand: someone looks there.
 5. Read `reconnect_by` of each account in `stump.accounts.connect` `list`, and ask for a reconnect a week before. `access_expires_at` alone needs nobody: where `reconnect_by` is null, Stump renews the access itself.
 
 ### Post where a local company's customers are

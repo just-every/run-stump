@@ -108,11 +108,15 @@ export async function listInbox(db: D1Database, accountId: string, networkId?: s
   const { where, args } = inboxSelection(accountId, networkId)
   const rows = (await db.prepare(`SELECT * FROM stump_inbox_items WHERE ${where} ORDER BY COALESCE(occurred_at,received_at) DESC,network_id DESC LIMIT 200 OFFSET ?`).bind(...args, offset).all<InboxRow>()).results
   const total = await countInbox(db, accountId, networkId)
-  const cursor = await db.prepare('SELECT polled_at,reads,charge_micro,last_error FROM stump_inbox_cursors WHERE account_id=?').bind(accountId)
-    .first<{ polled_at: number; reads: number; charge_micro: number; last_error: string | null }>()
+  const cursor = await db.prepare(`SELECT c.polled_at,c.reads,c.charge_micro,c.last_error,a.network FROM stump_inbox_cursors c
+    JOIN stump_accounts a ON a.id=c.account_id WHERE c.account_id=?`).bind(accountId)
+    .first<{ polled_at: number; reads: number; charge_micro: number; last_error: string | null; network: string }>()
+  const error = json<{ kind?: string }>(cursor?.last_error ?? null)
+  // What X charged for a read whose answer was lost is not known; the columns hold zero.
+  const lost = cursor?.network === 'x' && error?.kind === 'network_error'
   return {
     items: await inboxViews(db, rows), total,
-    last_poll: cursor ? { at: iso(cursor.polled_at), reads: cursor.reads, charge_usd: usdFromMicros(cursor.charge_micro), error: json(cursor.last_error) } : null,
+    last_poll: cursor ? { at: iso(cursor.polled_at), reads: lost ? null : cursor.reads, charge_usd: lost ? null : usdFromMicros(cursor.charge_micro), error } : null,
   }
 }
 

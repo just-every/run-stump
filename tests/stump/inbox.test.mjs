@@ -42,6 +42,7 @@ async function edge(request) {
   if (!connected) return Response.json({ title: 'Unauthorized', status: 401 }, { status: 401 })
   if (url.pathname === '/2/users/me') return Response.json({ data: connected })
   if (url.pathname === `/2/users/${connected.id}/mentions`) {
+    if (x.cut) return new Response('{"data":[')
     x.mentionReads++
     const since = url.searchParams.get('since_id')
     const mentions = connected === COMPANY ? x.mentions : x.secondMentions
@@ -97,6 +98,12 @@ test('the company reads its X mentions once at its read price, answers only peop
   assert.deepEqual([polled.result.structuredContent.reads, polled.result.structuredContent.charge_usd, polled.result.structuredContent.added], [5, 0.021, 5])
   const again = ok(await inbox('stump.inbox.read', { action: 'poll', account_id: account.id }))
   assert.deepEqual([again.reads, again.charge_usd, again.added], [0, 0, 0])
+  // An answer cut short is not an empty inbox at no charge: the counts are unknown, and the read stays counted against the day.
+  const counted = async () => (await app.db.prepare("SELECT COUNT(*) AS n FROM agent_door_usage WHERE classes LIKE '%money%'").first()).n, before = await counted()
+  x.cut = true
+  const lost = (await app.mcp(agent.token, 'stump.inbox.read', { action: 'poll', account_id: account.id })).result.structuredContent
+  x.cut = false
+  assert.deepEqual([lost.reads, lost.charge_usd, lost.stopped_by.kind, await counted()], [null, null, 'network_error', before + 1])
 
   const listed = ok(await inbox('stump.inbox.read', { action: 'list', account_id: account.id }))
   assert.equal(listed.total, 5)
