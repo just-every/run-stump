@@ -243,7 +243,7 @@ for (const width of [1440, 390]) {
     const f = await seed(app)
     const browser = await chromium.launch({ executablePath: process.env.STUMP_CHROMIUM_PATH || undefined })
     t.after(() => browser.close())
-    const context = await browser.newContext({ baseURL: app.origin, ignoreHTTPSErrors: true, viewport: { width, height: 900 } })
+    const context = await browser.newContext({ baseURL: app.origin, ignoreHTTPSErrors: true, timezoneId: 'UTC', viewport: { width, height: 900 } })
     assert.equal(await app.signIn('calendar-browser', f.editorEmail, async data =>
       (await context.request.post('/auth/confirm', { data, headers: { origin: app.origin }, maxRedirects: 0 })).status()), 303)
     const page = await context.newPage()
@@ -358,5 +358,18 @@ for (const width of [1440, 390]) {
     const afterEdit = await state()
     assert.equal(afterEdit.at, iso(f.edited))
     assert.ok(afterEdit.history.some(entry => entry.person_id === f.editor.id && entry.reason === `rescheduled from ${iso(f.allowed)} to ${iso(f.edited)} (no sign-off path)`))
+
+    // On another clock the same post stands on its day and time there, and moves by that clock.
+    const abroad = await browser.newContext({ baseURL: app.origin, ignoreHTTPSErrors: true, timezoneId: 'Asia/Tokyo', viewport: { width, height: 900 }, storageState: await context.storageState() })
+    const there = await abroad.newPage(), local = new Date(f.edited + 9 * 3_600_000).toISOString()
+    await there.goto(`/app/calendar?date=${local.slice(0, 10)}`)
+    await expect(there.getByText('Times in Tokyo time', { exact: true })).toBeVisible()
+    await there.locator(`[data-day="${local.slice(0, 10)}"]`).getByRole('button', { name: 'Reschedule A field note for Tuesday', exact: true }).click()
+    const hour = there.getByLabel('New time (Tokyo time)')
+    await expect(hour).toHaveValue(new RegExp(`^${local.slice(11, 16)}`))
+    await hour.fill(iso(f.edited + 9 * 3_600_000 + 60_000).slice(11, 19))
+    await there.getByRole('button', { name: 'Save schedule' }).click()
+    await expect(there.getByText('Schedule updated.', { exact: true })).toBeVisible()
+    assert.equal((await state()).at, iso(f.edited + 60_000))
   })
 }

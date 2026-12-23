@@ -1,7 +1,8 @@
-import { useState, type CSSProperties, type FormEvent } from 'react'
+import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
 import { ActionError, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Outcome, Parts, SelectField, useLoaded, useRun } from '../ui/kit.tsx'
+import { deviceZone, instantIn, storedZone, wallText, zoneName } from '../ui/zones.ts'
 import { periodOf } from '../venues/period.ts'
 import type { CalendarEntry, CalendarRange, CalendarState } from './range.ts'
 
@@ -20,9 +21,15 @@ const monthName = utc({ month: 'long', year: 'numeric' })
 const weekName = utc({ month: 'short', day: 'numeric', year: 'numeric' })
 const longDay = utc({ weekday: 'long', month: 'long', day: 'numeric' })
 const shortDay = utc({ weekday: 'short', day: 'numeric' })
-const time = utc({ hour: 'numeric', minute: '2-digit' })
 const weekday = utc({ weekday: 'short' })
+const timeIn = (at: string, zone: string) => new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', timeZone: zone }).format(Date.parse(at))
+const dateIn = (at: string, zone: string) => new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: zone }).format(Date.parse(at))
 const entryKey = (entry: CalendarEntry) => `${entry.source}:${entry.id}`
+/** The day and the time of day an entry goes out on the clock of `zone`. */
+const wallOf = (entry: CalendarEntry, zone: string) => {
+  const [day, time] = wallText(Date.parse(entry.at), zone).split('T') as [string, string]
+  return { day, time: time + entry.at.slice(16, 19) }
+}
 
 async function loadRange(from: string, to: string) {
   const items: CalendarEntry[] = []
@@ -57,9 +64,9 @@ function productHue(id: string | null) {
   return (hash >>> 0) * 360 / 2 ** 32
 }
 
-function CalendarCard({ entry, busy, onEdit }: { entry: CalendarEntry; busy: boolean; onEdit(entry: CalendarEntry): void }) {
+function CalendarCard({ entry, zone, busy, onEdit }: { entry: CalendarEntry; zone: string; busy: boolean; onEdit(entry: CalendarEntry): void }) {
   const content = <>
-    <span className="st-calendar-card-meta"><time dateTime={entry.at}>{time.format(Date.parse(entry.at))}</time><span>{STATES[entry.state]}</span></span>
+    <span className="st-calendar-card-meta"><time dateTime={entry.at}>{timeIn(entry.at, zone)}</time><span>{STATES[entry.state]}</span></span>
     <span className="st-calendar-card-text">{entry.text?.trim() || STATES[entry.state]}</span>
     <Parts className="st-calendar-card-meta" parts={[entry.product_name, entry.account_handle, entry.person_name, entry.venue_name, entry.campaign]} />
     {entry.next_step ? <span className="st-calendar-card-meta">{entry.next_step}</span> : null}
@@ -105,19 +112,25 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
   start: number; end: number; view: CalendarView
   filters: Partial<Record<Filter, string>>; setFilter(field: Filter, value: string): void
 }) {
-  const { data, error, refresh } = useLoaded(() => loadRange(dateOf(start), dateOf(end)))
+  // The clock the person schedules on, as in Compose. The server renders before it can know that clock.
+  const [zone, setZone] = useState('UTC')
+  useEffect(() => setZone(storedZone() ?? deviceZone()), [])
+  // A day on that clock can begin or end on the UTC day beside it.
+  const { data, error, refresh } = useLoaded(() => loadRange(dateOf(start - DAY), dateOf(end + DAY)))
   const { busy, message, run } = useRun()
   const [editing, setEditing] = useState<CalendarEntry | null>(null)
   const [nextOpen, setNextOpen] = useState<string | null>(null)
-  const items = data ?? []
+  const from = dateOf(start), until = dateOf(end)
+  const items = (data ?? []).filter(entry => { const { day } = wallOf(entry, zone); return day >= from && day < until })
   const shown = items.filter(item => FILTER_FIELDS.every(field => !filters[field] || item[field] === filters[field]))
   const days = Array.from({ length: (end - start) / DAY }, (_, index) => start + index * DAY)
   const byDay = new Map(days.map(day => [dateOf(day), [] as CalendarEntry[]]))
-  for (const entry of shown) byDay.get(entry.at.slice(0, 10))?.push(entry)
+  for (const entry of shown) byDay.get(wallOf(entry, zone).day)?.push(entry)
 
-  async function move(entry: CalendarEntry, at: string) {
+  async function move(entry: CalendarEntry, wall: string) {
     if (!entry.can_reschedule || busy) return
-    if (Date.parse(at) === Date.parse(entry.at)) { setEditing(null); return }
+    if (wall === Object.values(wallOf(entry, zone)).join('T')) { setEditing(null); return }
+    const at = new Date(instantIn(wall, zone)).toISOString()
     setNextOpen(null)
     await run(async () => {
       const { item } = await runAction<{ item: { state: string } }>('stump.items.schedule', {
@@ -138,7 +151,8 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
     event.preventDefault()
     if (!editing) return
     const form = new FormData(event.currentTarget)
-    void move(editing, `${form.get('date')}T${form.get('time')}Z`)
+    // A browser leaves the seconds out when they are zero.
+    void move(editing, `${form.get('date')}T${`${form.get('time')}:00`.slice(0, 8)}`)
   }
 
   return <>
@@ -153,16 +167,16 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
       })}
     </div>
     <div className="st-calendar-info">
-      <span className="st-meta"><Icon name="clock" /> Times in UTC</span>
+      <span className="st-meta"><Icon name="clock" /> Times in {zoneName(zone)}</span>
       <Outcome message={message && nextOpen ? {
-        ...message, text: `${message.text} Next opening is ${weekName.format(Date.parse(nextOpen))} at ${time.format(Date.parse(nextOpen))} UTC.`,
+        ...message, text: `${message.text} Next opening is ${dateIn(nextOpen, zone)} at ${timeIn(nextOpen, zone)} ${zoneName(zone)}.`,
       } : message} />
     </div>
     {editing ? <form key={entryKey(editing)} className="st-panel st-calendar-edit" aria-label="Reschedule item" onSubmit={submit}>
       <h3>{editing.text?.trim() || 'Reschedule item'}</h3>
       <div className="st-actions">
-        <label className="st-field">New date (UTC)<input name="date" type="date" defaultValue={editing.at.slice(0, 10)} required autoFocus /></label>
-        <label className="st-field">New time (UTC)<input name="time" type="time" step="1" defaultValue={editing.at.slice(11, 19)} required /></label>
+        <label className="st-field">New date ({zoneName(zone)})<input name="date" type="date" defaultValue={wallOf(editing, zone).day} required autoFocus /></label>
+        <label className="st-field">New time ({zoneName(zone)})<input name="time" type="time" step="1" defaultValue={wallOf(editing, zone).time} required /></label>
         <button type="submit" className="st-button primary" disabled={busy}>Save schedule</button>
         <button type="button" className="st-button" disabled={busy} onClick={() => setEditing(null)}>Cancel</button>
       </div>
@@ -183,10 +197,10 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
             const entry = shown.find(item => entryKey(item) === event.dataTransfer.getData(DRAG_TYPE))
             if (!entry) return
             event.preventDefault()
-            void move(entry, key + entry.at.slice(10))
+            void move(entry, `${key}T${wallOf(entry, zone).time}`)
           }}>
           <h3><time dateTime={key}>{view === 'list' ? longDay.format(day) : shortDay.format(day)}</time></h3>
-          {entries.map(entry => <CalendarCard key={entryKey(entry)} entry={entry} busy={busy} onEdit={setEditing} />)}
+          {entries.map(entry => <CalendarCard key={entryKey(entry)} entry={entry} zone={zone} busy={busy} onEdit={setEditing} />)}
         </section>
       })}
     </div> : null}
