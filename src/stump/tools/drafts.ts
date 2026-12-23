@@ -559,7 +559,12 @@ export const draftTools: StumpTool[] = [{
         mayWrite(ctx, (await readItem(ctx, args.item_id)).person_id)
         return [{ class: 'external', facts: { measure: 1, counterparty: 'public' } }]
       },
-      summary: args => ({ target: { id: String(args.item_id), name: `Share revision ${args.revision} with anyone who has the link` } }),
+      // Whoever approves reads the words that leave the team, for how long, and whether answers come back.
+      async summary(args, ctx) {
+        const shared = itemText(await readRevision(ctx.db, String((await readItem(ctx, args.item_id)).id), Number(args.revision)))
+        return { target: { id: String(args.item_id), name: `Share revision ${args.revision} with anyone who has the link` },
+          text: `${shared}\n\nOpen until ${args.expires_at}. ${args.allow_comments === true ? 'Readers may comment.' : 'Readers cannot comment.'}` }
+      },
       async run(args, ctx) {
         mayWrite(ctx, (await readItem(ctx, args.item_id)).person_id)
         return createReviewLink(ctx, String(args.item_id), Number(args.revision), String(args.expires_at), args.allow_comments === true)
