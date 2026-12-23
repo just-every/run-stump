@@ -30,7 +30,7 @@ function messageFor(ctx: AlertContext, watch: WatchRow, subject: AlertSubject): 
   const f = subject.finding
   const item: AlertFinding = {
     id: subject.id, title: f.title || excerptTitle(f.text), url: watchPage(ctx.env, watch.id, subject.id), source_url: f.url, source: f.source, author: f.author,
-    published_at: f.published_at, relevance: subject.relevance, reasons: subject.reasons, ...(f.text ? { excerpt: f.text.slice(0, 280) } : {}),
+    published_at: f.published_at, relevance: subject.relevance, reasons: subject.reasons, ...(f.text ? { excerpt: f.text.slice(0, 280).replace(/[\uD800-\uDBFF]$/, '') } : {}),
   }
   return { kind: 'immediate', watch_name: watch.name, watch_url: watchPage(ctx.env, watch.id), findings: [item], generated_at: iso(ctx.now()) }
 }
