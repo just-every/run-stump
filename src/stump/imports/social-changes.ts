@@ -2,7 +2,7 @@ import { classify, targetKey, type JsonObject } from '../lib/imports/index.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
 import { nativeOf, SHAPES, type BufferKind, type SocialImportTable, type Value } from './social-targets.ts'
 
-export interface RowChange { kind: BufferKind; source_id: string; id: string; name: string | null; conflict: boolean; cause: string | null; reason: string | null; fields: Array<{ field: string; before: unknown; after: unknown }> }
+export interface RowChange { kind: BufferKind; source_id: string; id: string; name: string | null; time_zone: string | null; conflict: boolean; cause: string | null; reason: string | null; fields: Array<{ field: string; before: unknown; after: unknown }> }
 export interface PlanRow { kind: string; sourceId: string; conflict: boolean; reason: string | null }
 
 /** What each kind of row in a Buffer file becomes here; Hootsuite's rows already carry the record's own kind. */
@@ -27,7 +27,7 @@ export async function socialRowChanges(db: D1Database, sideTable: SocialImportTa
       fields = difference.fields; cause = difference.cause ?? null
     }
     out.push({ kind, source_id: row.sourceId, id: imported ? nativeOf(kind, imported) : incoming ? nativeOf(kind, incoming) : '', name: nameOf(kind, incoming ?? imported ?? {}),
-      conflict: row.conflict, cause, reason: row.reason, fields: fields.map(field => ({ field: field.field, before: field.current, after: field.incoming })) })
+      time_zone: ((incoming ?? imported)?.time_zone as string | null | undefined) ?? null, conflict: row.conflict, cause, reason: row.reason, fields: fields.map(field => ({ field: field.field, before: field.current, after: field.incoming })) })
   }
   return out
 }

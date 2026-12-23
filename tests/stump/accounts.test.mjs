@@ -285,7 +285,7 @@ test('a schedule approval shows the resolved time and refuses a changed account 
 
   await zone('UTC')
   const original = await requestApproval()
-  assert.ok(original.summary.items[0].includes(`${day}T16:00:00.000Z (UTC)`))
+  assert.ok(original.summary.items[0].includes(`${new Date(day).toUTCString().slice(5, 16).replace(/^0/, '')}, 16:00 (UTC)`), original.summary.items[0])
   await zone('Asia/Tokyo')
   const stale = await decide(original.id, 'approve')
   assert.deepEqual([stale.state, stale.code], ['refused', 'approval_evidence_changed'])
@@ -294,7 +294,7 @@ test('a schedule approval shows the resolved time and refuses a changed account 
 
   const fresh = await requestApproval()
   const resolved = `${day}T07:00:00.000Z`
-  assert.ok(fresh.summary.items[0].includes(`${resolved} (Asia/Tokyo)`))
+  assert.ok(fresh.summary.items[0].includes(', 16:00 (Asia/Tokyo)'), fresh.summary.items[0])
   const posts = x.posts.size
   assert.equal((await decide(fresh.id, 'approve')).state, 'executed')
   const scheduled = await read()

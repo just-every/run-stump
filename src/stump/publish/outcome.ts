@@ -1,9 +1,10 @@
 // What became of a post once its call ran, in one line with a link, for the approval page and the agent.
 // A call that ran is not a post that went out: the network can refuse it, or a check can hold it.
 import type { ActionContext } from '../actions/types.ts'
+import { sayTime } from './time.ts'
 
 export interface After {
-  id: string; state: string; network: string | null; url: string | null; scheduled_at: string | null
+  id: string; state: string; network: string | null; url: string | null; scheduled_at: string | null; time_zone: string | null
   hold: { reason?: string; detail?: string } | null; error: { message?: string } | null
 }
 export interface OutcomeLink { uri: string; name: string }
@@ -11,7 +12,7 @@ export interface OutcomeLink { uri: string; name: string }
 /** Enough to act on; the item's own page holds the rest. */
 const short = (text: string) => text.length > 240 ? `${text.slice(0, 239)}…` : text
 
-function words({ state, network, scheduled_at, hold, error }: After): string {
+function words({ state, network, scheduled_at, time_zone, hold, error }: After): string {
   const why = hold?.detail ?? hold?.reason ?? error?.message, because = why ? `: ${short(why)}` : ''
   switch (state) {
     case 'posted': return `Posted on ${network}`
@@ -20,7 +21,7 @@ function words({ state, network, scheduled_at, hold, error }: After): string {
     case 'failed': return `Not posted. ${network} refused it${because}`
     case 'held': return `Not posted. Stump is holding it${because}`
     case 'paused': return 'Not posted. Publishing is paused'
-    case 'scheduled': return `Scheduled on ${network} for ${scheduled_at}`
+    case 'scheduled': return `Scheduled on ${network} for ${scheduled_at === null ? 'an unknown time' : sayTime(Date.parse(scheduled_at), time_zone)}`
     default: return `Not posted. It is ${state.replace(/_/g, ' ')}`
   }
 }

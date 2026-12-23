@@ -17,6 +17,7 @@ import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, offSlot, saveSlots, slotsView } from '../publish/slots.ts'
+import { sayTime } from '../publish/time.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
 const scope = { enum: ['all', 'account'] }
@@ -36,7 +37,7 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
-const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
+const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${sayTime(plan.at, plan.zone)}` },
   items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
 /** The slots as they would be, and every queued post they move or hold. */
 async function slotsSummary(args: Args, ctx: ActionContext) {
@@ -44,7 +45,7 @@ async function slotsSummary(args: Args, ctx: ActionContext) {
   const moves = await offSlot(ctx.db, account.id, next, ctx.now())
   return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
     items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
-      ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${new Date(item.scheduled_at).toISOString()}, ${item.to === null ? 'as no slot is left for it' : `to ${new Date(item.to).toISOString()}`}`)] }
+      ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${sayTime(item.scheduled_at, next.time_zone)}, ${item.to === null ? 'as no slot is left for it' : `to ${sayTime(item.to, next.time_zone)}`}`)] }
 }
 // The tool a post came from has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
@@ -60,7 +61,7 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
     refuse('confirm_source_cleared', { item_id: row.id, reason: `Missing or changed ${source?.tool ?? 'import'} clearance.` })
   }
-  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
+  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : row.scheduled_at === null ? 'with no time' : `on ${sayTime(row.scheduled_at, row.time_zone)}`}: ${[post, ...links].join(' · ')}` }
 }
 
 /**
@@ -82,7 +83,7 @@ async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out; a draft stays a draft. */
 async function releasable(ctx: ActionContext, args: Args) {
   if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
-  const items: string[] = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
+  const lines: Array<{ at: number; line: string }> = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
   for (const id of args.item_ids as string[]) {
@@ -90,15 +91,18 @@ async function releasable(ctx: ActionContext, args: Args) {
     if (!row || !waitingUpdate(row)) continue
     // A post the release will skip as already out is no part of what it is weighed or approved for.
     let cleared: Awaited<ReturnType<typeof clearance>>
-    try { cleared = await clearance(ctx, row, args); items.push(cleared.line) }
+    try { cleared = await clearance(ctx, row, args); lines.push({ at: row.scheduled_at ?? Infinity, line: cleared.line }) }
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
     if (waitingDraft(row)) { drafts++; continue }
-    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: new Date(row.scheduled_at).toISOString() }) })
+    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: sayTime(row.scheduled_at, row.time_zone) }) })
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
   }
+  // Whoever is asked reads the posts in the order they go out, drafts last.
+  const items = lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line)
+  posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
   return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }

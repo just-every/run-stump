@@ -20,6 +20,13 @@ export function wallClock(ms: number, zone: string): Wall {
     weekday: parts.weekday!.slice(0, 3).toLowerCase() as Weekday }
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** An instant as a person who is asked for a yes reads it, on the clock of its zone: "Wed 7 Apr 2027, 10:00 (Europe/London)". */
+export function sayTime(ms: number, zone: string | null): string {
+  const wall = wallClock(ms, zone ?? 'UTC'), two = (value: number) => String(value).padStart(2, '0')
+  return `${wall.weekday[0]!.toUpperCase()}${wall.weekday.slice(1)} ${wall.day} ${MONTHS[wall.month - 1]} ${wall.year}, ${two(wall.hour)}:${two(wall.minute)}${wall.second ? `:${two(wall.second)}` : ''} (${zone ?? 'UTC'})`
+}
+
 const offset = (ms: number, zone: string) => {
   const wall = wallClock(ms, zone)
   return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - Math.floor(ms / 1000) * 1000

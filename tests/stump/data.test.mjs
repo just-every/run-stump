@@ -323,6 +323,7 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const asked = await app.mcp(agent.token, 'stump.calendar.plan', { ...release, clearance_id: cleared.clearance_id })
   const { summary } = (await app.json('owner', '/agents/api/approvals/' + asked.result._meta['com.runeditrun/approval'].id)).body.approval
   assert.match(JSON.stringify(summary), /Metricool/)
+  assert.match(summary.items[0], /, 08:30 \(Asia\/Kolkata\)/, 'the yes names each time on the clock the file was written for')
   assert.doesNotMatch(JSON.stringify(summary), /Buffer/, 'the owner is asked about the tool they know')
   const done = await act('stump.calendar.plan', release)
   assert.deepEqual([done.released, done.drafts, done.skipped.map(row => row.item_id)], [[ids[0]], [ids[2]], [ids[1]]])

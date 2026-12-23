@@ -108,8 +108,8 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   // An agent's first post waits for the owner, who reads every word, the Page and the time, and lets later posts go too.
   const asked1 = await yes(linked.planned, 'standing')
   assert.deepEqual([asked1.kind, asked1.recipients], ['stump.post', [`Everyone, on facebook ${PAGE.username}`]])
-  assert.match(asked1.text, /^Frost is due on Tuesday\. How to keep pipes from freezing: https:/); assert.match(asked1.items[0], /for 2027-01-11T10:00:00\.000Z/)
-  assert.match(asked1.after[0].name, /^Scheduled on facebook for /)
+  assert.match(asked1.text, /^Frost is due on Tuesday\. How to keep pipes from freezing: https:/); assert.match(asked1.items[0], /for Mon 11 Jan 2027, 10:00 \(UTC\)$/)
+  assert.match(asked1.after[0].name, /^Scheduled on facebook for Mon 11 Jan 2027, 10:00 \(UTC\)$/)
   const both =await plan(facebook, '2027-01-12T10:00:00Z', 'Two things to do before a frost: lag the outside tap, and find your stopcock.', [van, tap])
   const wrong = await plan(instagram, '2027-01-11T11:00:00Z', 'Lag the outside tap before the frost.', [[picture('tap.png', 'image/png', PNG), 'A lagged tap']])
   assert.match(wrong.planned.words, /takes JPEG only.*replaces/)

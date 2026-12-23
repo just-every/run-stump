@@ -118,7 +118,7 @@ test('the owner reads every word before the yes, and the approval then says what
   const at = new Date(Date.now() + 86_400_000).toISOString()
   const planned = pending(await send(thread, 'schedule', { at })), shown = await read(planned)
   assert.equal(shown.summary.text, parts.join('\n\n'))
-  assert.ok(shown.summary.items[0].includes(at) && shown.summary.recipients[0].includes(network.company.handle), JSON.stringify(shown.summary))
+  assert.ok(shown.summary.items[0].endsWith(`, ${at.slice(11, 19)} (UTC)`) && shown.summary.recipients[0].includes(network.company.handle), JSON.stringify(shown.summary))
   assert.match((await answer(planned, 'once')).body.approval.links[0].name, /^Scheduled on bluesky for /)
 
   // The network refuses the first; the approval says so and leads to the post in Stump. The next goes out, and it leads there.

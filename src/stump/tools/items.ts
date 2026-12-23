@@ -21,6 +21,7 @@ import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, m
 import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
+import { sayTime } from '../publish/time.ts'
 import { lookUpCeiling } from '../publish/x.ts'
 
 // stump.items.schedule and stump.items.media: schedule, publish, resume and
@@ -35,7 +36,7 @@ const timeZone = { type: 'string', minLength: 1, maxLength: 64 }
 const TOOL = 'stump.items.schedule'
 
 /** Include the resolved schedule so a change to the post or its time needs fresh approval. */
-const when = (plan: Plan) => `${new Date(plan.at).toISOString()} (${plan.zone})`
+const when = (plan: Plan) => sayTime(plan.at, plan.zone)
 const summary = async (ctx: ActionContext, plans: Plan[], verb: string, includeSchedule = false) => ({
   ...outgoingWords(plans.map(plan => ({ ...plan, ...(includeSchedule ? { when: when(plan) } : {}) }))),
   target: { name: `${verb} ${plans.length === 1 ? `on ${plans[0]!.account.network} ${shownHandle(plans[0]!.account)}` : `${plans.length} posts`}` },
@@ -322,7 +323,7 @@ export const itemTools: StumpTool[] = [{
         const row = await item(ctx, args.item_id)
         if (canVerifyBluesky(row)) {
           return { target: { id: row.id, name: 'Verify the scheduled Bluesky record' },
-            items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`] }
+            items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : sayTime(row.scheduled_at, row.time_zone)}`] }
         }
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary
         return { target: { id: row.id, name: args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' }, items: [row.id], ...money(await lookCost(ctx, row, args)) }
