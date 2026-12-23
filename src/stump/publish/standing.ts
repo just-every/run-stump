@@ -6,6 +6,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import type { AccountRow } from '../accounts/store.ts'
 import { KNOWN_REPLY } from './dispatch.ts'
+import { readers } from './evidence.ts'
 import type { FullItemRow } from './items.ts'
 import { textsOf } from './parts.ts'
 import type { DueItem } from './types.ts'
@@ -41,13 +42,14 @@ export async function sendKind(ctx: ActionContext, posts: Array<{ item: Pick<Ful
   return [COMMENT, REPLY, POST].find(kind => kinds.has(kind)) ?? null
 }
 
-export interface Outgoing { account: Pick<AccountRow, 'network' | 'handle'>; due: Pick<DueItem, 'format' | 'text' | 'parts'>; /** When it goes out, unless that is on the yes. */ when?: string }
+export interface Outgoing { account: Pick<AccountRow, 'network' | 'handle'>; due: Pick<DueItem, 'format' | 'text' | 'parts' | 'options'>; /** When it goes out, unless that is on the yes. */ when?: string }
 
 /** What goes out and from where, for the approval's first lines: the post itself in full, or each post under its account and time. */
 export function outgoingWords(posts: Outgoing[]): { text?: string; recipients?: string[] } {
   if (!posts.length) return {}
   const words = posts.map(({ due }) => textsOf(due).join('\n\n')), from = posts.map(({ account }) => `${account.network} ${shownHandle(account)}`)
+  const recipients = [...new Set(posts.map(({ account, due }, index) => `${readers(account.network, due.options)}, on ${from[index]}`))]
   // A picture may go out without a word; the approval's own line then says so and describes the picture.
-  if (posts.length === 1 && !words[0]) return { recipients: [`Everyone, on ${from[0]}`] }
-  return { text: posts.length === 1 ? words[0]! : words.map((text, index) => `${from[index]}${posts[index]!.when ? `, ${posts[index]!.when}` : ''}:\n${text}`).join('\n\n'), recipients: [...new Set(from.map(account => `Everyone, on ${account}`))] }
+  if (posts.length === 1 && !words[0]) return { recipients }
+  return { text: posts.length === 1 ? words[0]! : words.map((text, index) => `${from[index]}${posts[index]!.when ? `, ${posts[index]!.when}` : ''}:\n${text}`).join('\n\n'), recipients }
 }

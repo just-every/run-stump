@@ -9,8 +9,9 @@ import { unseen, type DueItem, type NetworkError, type Problem, type PublishCont
 // with content warnings, visibility, polls, media with alt text and threads
 // as reply chains, each sent with an Idempotency-Key (STUMP-PUBLISH-003).
 
-const visibility = (item: DueItem): Visibility | undefined => {
-  const value = item.options.visibility
+/** Everyone, as the approval says, unless the draft chose otherwise: left unsaid, each server applies a default of its own, and some hide the post from visitors. */
+const visibility = (item: DueItem): Visibility => {
+  const value = item.options.visibility ?? 'public'
   return value === 'followers' ? 'private' : value
 }
 
@@ -19,7 +20,7 @@ function drafts(item: DueItem): Array<Omit<StatusDraft, 'inReplyToId'>> {
   return textsOf(item).map((text, index) => ({
     text,
     ...(index === 0 && item.options.content_warning ? { spoilerText: item.options.content_warning } : {}),
-    ...(visibility(item) ? { visibility: visibility(item) } : {}),
+    visibility: visibility(item),
     ...(index === 0 && poll ? { poll: { options: poll.options, expiresInSeconds: poll.expires_in ?? (poll.duration_minutes ?? 1440) * 60, ...(poll.multiple ? { multiple: true } : {}) } } : {}),
     ...(index === 0 && item.media.length ? { mediaIds: item.media.map(media => media.id), mediaDescriptions: item.media.map(media => media.alt) } : {}),
   }))

@@ -16,6 +16,12 @@ const enc = new TextEncoder()
 const hex = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new Uint8Array(bytes)))].map(byte => byte.toString(16).padStart(2, '0')).join('')
 const EXCERPT = 120
 
+/** Who will see a post: everyone, unless a draft for a server that speaks Mastodon's API chose otherwise. */
+export function readers(network: string, { visibility }: DueItem['options']) {
+  if (network !== 'mastodon') return 'Everyone'
+  return visibility === 'unlisted' ? 'Everyone with the link or who follows the account' : visibility === 'private' || visibility === 'followers' ? 'Followers only' : 'Everyone'
+}
+
 /** One planned post as the approval shows and binds it. */
 async function approvalDetails(item: { id: string; revision: number }, accountId: string, due: DueItem) {
   const media = await Promise.all(due.media.map(async file => ({ id: file.id, sha256: await hex(file.bytes), alt: file.alt ?? null })))
@@ -23,9 +29,9 @@ async function approvalDetails(item: { id: string; revision: number }, accountId
   const words = textsOf(due).join(' / ').replace(/\s+/g, ' ').trim()
   const excerpt = words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1)}…` : words
   const images = media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}` : ''
-  const { poll, link, content_warning, visibility } = due.options
+  const { poll, link, content_warning } = due.options, seenBy = readers(due.network, due.options)
   const beside = [...(due.reply_to ? [`answers ${due.reply_to.url}`] : []), ...(poll ? [`poll: ${poll.options.join(' | ')}`] : []), ...(link ? [`link card to ${link.url}`] : []),
-    ...(content_warning ? [`content warning: ${content_warning}`] : []), ...(visibility ? [`visible to ${visibility}`] : []), ...media.map(file => file.alt ? `image described as "${file.alt}"` : 'image without a description')]
+    ...(content_warning ? [`content warning: ${content_warning}`] : []), ...(seenBy === 'Everyone' ? [] : [`seen by ${seenBy.toLowerCase()}`]), ...media.map(file => file.alt ? `image described as "${file.alt}"` : 'image without a description')]
   return { content, post: [`${excerpt ? `"${excerpt}"` : 'No words'}${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})`, ...beside].join(' · ') }
 }
 
