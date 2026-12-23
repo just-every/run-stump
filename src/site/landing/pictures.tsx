@@ -20,7 +20,7 @@ export function Steps() {
     </li>
     <li className="lp-card lp-step">
       <div className="lp-step-head"><span className="lp-num" aria-hidden="true">2</span><p className="lp-step-title">Handed off</p></div>
-      <p className="lp-step-main">Field Notes Forum · Nadia posts by hand</p>
+      <p className="lp-step-main">Nadia posts by hand in Field Notes Forum</p>
       <p className="lp-step-quiet">Disclosure: I work on Juniper Calendar.</p>
       <p className="lp-step-foot"><Tick />Posted · link recorded</p>
     </li>
