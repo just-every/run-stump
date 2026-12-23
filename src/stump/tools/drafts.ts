@@ -17,6 +17,7 @@ import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
 import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting/review-links.ts'
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
+import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { threadPartsView } from '../publish/parts.ts'
@@ -42,6 +43,17 @@ const reviewTarget = { item_id: id, account_id: id }
 const reviewFields = { ...reviewTarget, revision: revisionNumber }
 const decisionFields = { ...reviewFields, review_id: id, step: revisionNumber }
 const decisionRequired = ['item_id', 'revision', 'review_id', 'step']
+/** Whoever lets an agent answer a review reads the post it answers for, never an id. A comment stays with the words, which a closed request no longer keeps. */
+const decisionSummary = (verb: string) => async (args: Args, ctx: ActionContext) => {
+  const row = await readItem(ctx, args.item_id), accountId = args.account_id ?? row.account_id
+  const account = accountId ? await readAccount(ctx.db, String(accountId)) : null
+  const { results: pictures } = await ctx.db.prepare('SELECT alt FROM stump_media WHERE item_id=? ORDER BY created_at,rowid').bind(row.id).all<{ alt: string | null }>()
+  return { target: { id: String(row.id), name: verb },
+    text: [itemText(row), ...pictures.map(({ alt }) => alt ? `Image: ${alt}` : 'Image without a description'), ...(args.comment ? [`Comment: ${args.comment}`] : [])].filter(Boolean).join('\n\n'),
+    items: [...(account ? [`On ${account.network} ${shownHandle(account)}`] : []), `Revision ${args.revision}, step ${args.step}`] }
+}
+/** What an item says, cut to name it, and saying so where it is cut. */
+const named = (row: Parameters<typeof itemText>[0]) => { const words = itemText(row); return words.length > 80 ? `${words.slice(0, 80)}…` : words }
 const ids = (max: number) => ({ type: 'array', minItems: 1, maxItems: max, items: id })
 
 const writeFields = {
@@ -278,12 +290,12 @@ export const draftTools: StumpTool[] = [{
       classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => submitReview(ctx, args),
     },
     sign_off: {
-      roles: CONTRIBUTORS, properties: decisionFields, required: decisionRequired,
+      roles: CONTRIBUTORS, properties: decisionFields, required: decisionRequired, summary: decisionSummary('Sign off'),
       classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => decideReview(ctx, args),
     },
     request_changes: {
       roles: CONTRIBUTORS, properties: { ...decisionFields, comment: { type: 'string', minLength: 1, maxLength: 2000 } },
-      required: [...decisionRequired, 'comment'],
+      required: [...decisionRequired, 'comment'], summary: decisionSummary('Request changes'),
       classify: () => standard(), target: itemTarget, revision: itemRevision, run: (args, ctx) => decideReview(ctx, args),
     },
     mark_ready: {
@@ -295,7 +307,7 @@ export const draftTools: StumpTool[] = [{
         if (flag) await refuseAct(ctx, 'stump.drafts.revise', 'mark_ready', { rule: 'D-2', source: 'STUMP-TRUTH-002' }, { item_id: String(row.id), flag: flag.code, because: flag.because ?? null })
         return standard()
       },
-      summary: async (args, ctx) => { const row = await readItem(ctx, args.item_id); return { target: { id: String(row.id), name: `Mark ready: ${itemText(row).slice(0, 80)}` } } },
+      summary: async (args, ctx) => { const row = await readItem(ctx, args.item_id); return { target: { id: String(row.id), name: `Mark ready: ${named(row)}` } } },
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
@@ -359,7 +371,7 @@ export const draftTools: StumpTool[] = [{
         const row = await readItem(ctx, args.item_id)
         const rest = await remainder(ctx, row, args)
         return rest ? { target: { id: String(row.id), name: `Cancel ${rest.unsent.length} unsent on Bluesky @${rest.account.handle} after ${rest.last.network_id} (revision ${row.revision})` },
-          items: rest.unsent } : { target: { id: String(row.id), name: `Discard: ${itemText(row).slice(0, 80)}` } }
+          items: rest.unsent } : { target: { id: String(row.id), name: `Discard: ${named(row)}` } }
       },
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
