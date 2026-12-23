@@ -82,8 +82,10 @@ export async function fetchPictures(env: StumpEnv, now: number, authority: D1Sql
           .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.options, ...values))
         next.push({ ...picture, state: 'attached' })
       }
-      const saved = await db.batch([...inserts, db.prepare(`UPDATE stump_items SET options=? WHERE id=? AND revision=? AND options=? AND (${allowed})`).bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.options, ...values)])
-      if (saved.at(-1)!.meta.changes) { pictures = next; touched.push(row.id) }
+      const saved = await db.batch([...inserts, db.prepare(`UPDATE stump_items SET options=? WHERE id=? AND revision=? AND options=? AND (${allowed})`).bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.options, ...values),
+        // Whoever signed the post off had not seen these pictures, so it asks for sign-off again.
+        ...(inserts.length ? [db.prepare('DELETE FROM stump_item_signoff WHERE item_id=? AND changes()=1').bind(row.id)] : [])])
+      if (saved[inserts.length]!.meta.changes) { pictures = next; touched.push(row.id) }
     }
     status.attached += pictures.filter(picture => picture.state === 'attached').length
     status.waiting += pictures.filter(picture => !picture.state).length
