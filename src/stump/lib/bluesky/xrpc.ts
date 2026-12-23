@@ -9,7 +9,7 @@
 //   DPoP and token refresh for OAuth sessions: see oauth.ts and dpop-send.ts
 
 import { dpopSend, type NonceBox } from './dpop-send.ts';
-import { fail, ok, type Result } from './errors.ts';
+import { fail, ok, type NetworkError, type Result } from './errors.ts';
 import { send, type HttpDeps, type RawRequest, type RawResponse } from './http.ts';
 import { refreshOAuth, type OAuthClientConfig } from './oauth.ts';
 import { refreshSession } from './session.ts';
@@ -32,8 +32,10 @@ export interface TransportConfig extends HttpDeps {
   pdsUrl: string;
   auth: BlueskyAuth | null;
   oauthClient?: OAuthClientConfig;
-  /** Called with the new session whenever tokens change. Persist it before the next call. */
-  onAuthChange?: (auth: BlueskyAuth) => void | Promise<void>;
+  /** Called with the new session whenever tokens change. Persist it before the next call. A session it returns is used instead. */
+  onAuthChange?: (auth: BlueskyAuth) => void | BlueskyAuth | Promise<void | BlueskyAuth>;
+  /** Asked when the server refuses the refresh token: the session another call has just saved, or null. */
+  renewed?: () => Promise<BlueskyAuth | null>;
 }
 
 export interface Transport {
@@ -54,20 +56,28 @@ export function createTransport(config: TransportConfig): Transport {
   const now = config.now ?? Date.now;
   const pdsNonce: NonceBox = { value: isOAuth(auth) ? auth.nonces.pds : null };
 
+  /** The refresh token was refused. Where another call has just used it, its session goes on here. */
+  const refusedRefresh = async (error: NetworkError): Promise<Result<true>> => {
+    const session = error.kind === 'auth_revoked' ? await config.renewed?.() : null;
+    if (!session) return fail(error);
+    auth = session;
+    return ok(true);
+  };
+
   const doRefresh = async (): Promise<Result<true>> => {
     if (!auth) return fail({ kind: 'auth_revoked', code: 'no_session', message: 'No session to refresh', outcomeUnknown: false });
     if (auth.kind === 'password') {
       const res = await refreshSession(config, config.pdsUrl, auth.refreshJwt);
-      if (!res.ok) return fail(res.error);
+      if (!res.ok) return refusedRefresh(res.error);
       auth = res.value.auth satisfies PasswordAuth;
     } else {
       if (!config.oauthClient) return fail({ kind: 'validation', code: 'oauth_client_missing', message: 'Refreshing an OAuth session needs the OAuth client configuration', outcomeUnknown: false });
       const res = await refreshOAuth(config, config.oauthClient, auth);
-      if (!res.ok) return fail(res.error);
+      if (!res.ok) return refusedRefresh(res.error);
       auth = { ...res.value, nonces: { authServer: res.value.nonces.authServer, pds: pdsNonce.value } };
     }
     try {
-      await config.onAuthChange?.(auth);
+      auth = await config.onAuthChange?.(auth) || auth;
     } catch (err) {
       // The caller could not keep the new session, so nothing more is sent with it.
       return fail({ kind: 'forbidden', code: 'session_not_kept', message: err instanceof Error ? err.message : 'The new session was not kept', outcomeUnknown: false });

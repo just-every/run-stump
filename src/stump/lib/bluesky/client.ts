@@ -29,7 +29,9 @@ export interface BlueskyClientConfig {
   /** Needed to refresh or revoke an OAuth session. */
   oauthClient?: OAuthClientConfig;
   /** Persist the new session whenever tokens change. */
-  onAuthChange?: (auth: BlueskyAuth) => void | Promise<void>;
+  onAuthChange?: (auth: BlueskyAuth) => void | BlueskyAuth | Promise<void | BlueskyAuth>;
+  /** The session another call has just saved, asked for when the refresh token is refused. */
+  renewed?: () => Promise<BlueskyAuth | null>;
   /** Server that answers resolveHandle for mentions. Default: the PDS. */
   handleResolverUrl?: string;
   timeoutMs?: number;
@@ -90,7 +92,7 @@ export function createBlueskyClient(config: BlueskyClientConfig): BlueskyClient 
   if (config.timeoutMs !== undefined) deps.timeoutMs = config.timeoutMs;
   if (config.now) deps.now = config.now;
   const now = config.now ?? Date.now;
-  const transport = createTransport({ ...deps, pdsUrl, auth: config.auth, ...(config.oauthClient ? { oauthClient: config.oauthClient } : {}), ...(config.onAuthChange ? { onAuthChange: config.onAuthChange } : {}) });
+  const transport = createTransport({ ...deps, pdsUrl, auth: config.auth, ...(config.oauthClient ? { oauthClient: config.oauthClient } : {}), ...(config.onAuthChange ? { onAuthChange: config.onAuthChange } : {}), ...(config.renewed ? { renewed: config.renewed } : {}) });
   const resolverUrl = (config.handleResolverUrl ?? pdsUrl).replace(/\/+$/, '');
   const did = (): string => transport.auth()!.did;
 

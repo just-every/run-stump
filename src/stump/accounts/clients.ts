@@ -65,6 +65,12 @@ export async function blueskyFor(env: StumpEnv, db: D1Database, row: AccountRow,
   if (notReady(creds)) return creds
   if (creds.network !== 'bluesky') throw new Error('Not a Bluesky account')
   let held = row.credentials
+  const renewed = async () => {
+    const live = await renewedMeanwhile(env, db, row, held)
+    if (live?.creds.network !== 'bluesky') return null
+    held = live.sealed
+    return live.creds.auth
+  }
   const client = createBlueskyClient({
     fetch: stumpFetch(env, undefined, { named: [creds.pds_url] }), pdsUrl: creds.pds_url, auth: creds.auth, oauthClient: blueskyOAuthClient(env),
     // Refresh tokens are single use: keep each new session before the next call. A session the account no
@@ -73,29 +79,32 @@ export async function blueskyFor(env: StumpEnv, db: D1Database, row: AccountRow,
       const expires = auth.kind === 'password' ? auth.refreshExpiresAtMs : auth.expiresAtMs
       const kept = await saveCredentials(db, env, row.id, { ...creds, auth }, expires, now(), held)
       if (!kept) {
+        const session = await renewed()
+        if (session) return session
         await createBlueskyClient({ fetch: stumpFetch(env, undefined, { named: [creds.pds_url] }), pdsUrl: creds.pds_url, auth, oauthClient: blueskyOAuthClient(env) }).disconnect()
         throw new Error(`${shownHandle(row)} was disconnected or reconnected while its session refreshed.`)
       }
       held = kept
     },
+    renewed,
   })
   return { ok: true, credentials: creds, client }
 }
 
 const RENEWAL_WAITS = [0, 200, 800, 1500]
 /**
- * The access another call saved while this one refreshed too, or null. X's refresh token works once, so of two calls
- * that need it at the same minute X refuses the second, whose answer can arrive before the first has saved. Only a
- * renewal counts: a disconnect or a reconnect moves the account's revision.
+ * The access another call saved while this one refreshed too, or null. A refresh token works once, so of two calls
+ * that need it at the same minute the network refuses the second, whose answer can arrive before the first has saved.
+ * Only a renewal counts: a disconnect or a reconnect moves the account's revision.
  */
-async function renewedMeanwhile(env: StumpEnv, db: D1Database, row: AccountRow) {
+async function renewedMeanwhile(env: StumpEnv, db: D1Database, row: AccountRow, held = row.credentials) {
   for (const wait of RENEWAL_WAITS) {
     if (wait) await new Promise(resolve => setTimeout(resolve, wait))
     const live = await readAccount(db, row.id)
     if (live?.state !== 'connected' || live.revision !== row.revision) return null
-    if (live.credentials === row.credentials) continue
+    if (live.credentials === held) continue
     const creds = await credentials(env, live)
-    return notReady(creds) || creds.network !== 'x' ? null : creds
+    return notReady(creds) ? null : { creds, sealed: live.credentials }
   }
   return null
 }
@@ -112,7 +121,7 @@ export async function xFor(env: StumpEnv, db: D1Database, row: AccountRow, now: 
   const fresh = await ensureFreshXTokens({ fetch, keys, tokens: creds.tokens, now })
   if (!fresh.ok) {
     const renewed = fresh.error.kind === 'auth_revoked' && creds.tokens.refreshToken ? await renewedMeanwhile(env, db, row) : null
-    if (renewed) return open(renewed)
+    if (renewed?.creds.network === 'x') return open(renewed.creds)
     // X refused the refresh (or no refresh token is held): the grant expired or was revoked.
     if (fresh.error.kind === 'auth_revoked') return refused(env, db, row, fresh.error.message, now())
     return { ok: false, code: 'not_connected', message: fresh.error.message }
@@ -120,7 +129,7 @@ export async function xFor(env: StumpEnv, db: D1Database, row: AccountRow, now: 
   const current = fresh.value.refreshed ? { ...creds, tokens: fresh.value.tokens } : creds
   if (fresh.value.refreshed && !await saveCredentials(db, env, row.id, current, Date.parse(fresh.value.tokens.expiresAt), now(), row.credentials)) {
     const renewed = await renewedMeanwhile(env, db, row)
-    if (renewed) return open(renewed)
+    if (renewed?.creds.network === 'x') return open(renewed.creds)
     // The account was disconnected or reconnected during the refresh: the new grant goes back to X and nothing is sent.
     const tokens = fresh.value.tokens
     if (tokens.refreshToken) await revokeXToken({ fetch, keys, token: tokens.refreshToken, tokenTypeHint: 'refresh_token' })
