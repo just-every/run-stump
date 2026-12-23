@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.59 — 2026-12-23
+
+You can now let the agent on your own computer into Stump with a key you make in the browser. You need no Business account and no mail set-up, and it works on a local copy too. A key either only looks, or looks and works under your answers. You choose for how many days it lasts, see when it was last used, and stop it at once while your other keys go on. Your agent can list what waits for your yes and give you the link.
+
+Stump now tells you when a post needs you. When a network refuses a post, does not confirm it, or Stump holds it, the people who can act get one mail that says what happened and what to press. The same goes for an account that must be connected again and for a request to post whose time is near. Nothing is mailed while publishing is paused, and each person can turn the mail off. No mail quotes a post, a customer or a network's own message. Without mail set up nobody is told: Today says so, and your agent can read the same list.
+
+A yes for the queue now holds while other posts fill it. It names the account's posting times, and asks again when those or the post change.
+
+Restoring is safer. Given two backups, Stump refuses the older one when the later one records something that was stopped since: a pause, a blocked author, a removed teammate, a yes taken back. It says to restore the later one alone.
+
+Approvals show more of what goes out: the link card, a poll's length, a thread's number of posts, the time on the clock of its own zone, who will see a Mastodon post, and what leaves for Orbit or Vane. Stump looks for a post it is not sure of before it sends it again. It also works with servers that speak Mastodon's API but are not Mastodon. If you hand a post to a person, for a LinkedIn page for example, they now get the words to copy and the picture.
+
+Nobody has tried this version with a real account at any network, or sent a real mail with it. The tests used stand-ins for the networks and the mail provider. So look at the first post on each account yourself, and check that the first mail arrives. Stump still sends no mail when a hand-off is due or a reply comes in.
+
+Make a backup before you update. There are three database migrations, and they only add. A few requests that wait for your yes have to be asked again, because the approval now shows more. If your Stump is paired with a Business, the owner signs in once more before deciding anything. After the update, the first mail may name posts from the last three days that are still open. You can go back to v0.1.58 on the same data: it opens nothing for a key and sends no such mail.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ. When X answers a read with an error, Stump gives the reserved amount back, and X may still have charged for it.
+
+See [let your own agent in](docs/agents.md#let-your-own-agent-in), [when a post needs you](docs/notices.md), [backups and erasure](docs/data.md) and [the way back](docs/adapt-stump.md#go-back-from-v0159-to-v0158).
+
+Take rer 0.2.282 and the new frozen lock. Three migrations, 0776, 0777 and 0778, applied in order before the new Worker serves; no new binding, secret or scheduled job. The shared agent door changed. Follow OPERATIONS.md and docs/adapt-stump.md. Read docs/agents.md, docs/notices.md, docs/data.md, docs/handoffs.md and docs/accounts.md for the changed steps. Decide first, with the owner, which waiting requests get their yes before the update. Block affected reads and writes externally even under Stop. Pause all, suspend jobs, drain, reconcile and back up. RELEASE.json has every changed answer and the whole way back. For supported recovery keep signed v0.1.58 with rer 0.2.278 isolated and read-only on retained stores through return.
+
 ## 0.1.58 — 2026-12-23
 
 Your agent can now bring your company in from Metricool, Later, a spreadsheet or any other tool. It writes what that tool gives you into one file, and Stump shows you the whole move before anything is written. Planned posts, drafts, pictures and past posts with their results come across under the old tool's name. Nothing goes out until you confirm that the old tool no longer holds it. Send a newer file later and only what changed is changed.

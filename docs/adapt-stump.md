@@ -328,6 +328,32 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.59 to v0.1.58
+
+v0.1.59 adds three migrations and no binding, secret or scheduled job:
+`0776_business_open.sql`, `0777_stump_inbox_waiting.sql` and
+`0778_stump_notices.sql`. They only add tables and an index, so v0.1.58 opens the
+same store. Leave them applied.
+
+1. Pause publishing and let posts in progress settle.
+2. Stop the keys at `/agents/keys`, or leave them. v0.1.58 opens nothing for a
+   key and holds a post one scheduled.
+3. Answer or decline what waits. A queue request made on v0.1.59 names the
+   account's slots, so v0.1.58 refuses the yes and it is asked again.
+4. Serve v0.1.58, look at the calendar and resume publishing. Give a held post
+   its time yourself.
+5. Look at **Today** each day. v0.1.58 mails nobody when a post fails.
+
+When v0.1.59 serves again, a key that was not stopped works until its end date.
+What was told is not told again, and what failed meanwhile is told once, as far
+back as three days.
+
+To rehearse both ways on disposable storage, build this checkout and v0.1.58,
+then run `node tests/stump/own-keys-return.mjs /path/to/built-v0.1.58`. It takes
+people, roles, a waiting yes, a scheduled post, a queue, a key and a paired
+Business through the update, back and forward again, and counts what the network
+and the owner's mailbox were sent.
+
 ## Go back from v0.1.58 to v0.1.57
 
 v0.1.58 adds no migration, binding, secret or scheduled job. Both releases open
