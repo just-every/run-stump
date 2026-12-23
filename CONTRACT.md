@@ -2383,6 +2383,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 3. A draft request that calls the AI provider, and a supplier query, compute external with the provider.
 4. A hand-off link check and a venue rule-page fetch compute external with the venue as counterparty.
 5. An argument or item text calling the post internal leaves external in place.
+6. Where company policy lets agents send but no rule names external, the first post, reply or comment of an agent waits for the owner with its exact words. The owner answers for that one or for all later ones of its kind, sees the lasting yeses under Settings, Agents and can take each back; a post already scheduled on a yes that was taken back is held.
 
 #### STUMP-SURFACE-004 — Network spend and paid listings compute money
 
@@ -2469,7 +2470,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 **Acceptance.**
 1. Under the held company policy, an agent schedules a post; the named approver approves the saved revision, and it publishes once at its time.
 2. Editing the text after approval needs a new approval, and the old revision never posts. The answer to the save says the post left the schedule, the time it had and how to schedule it again.
-3. Under the all-autonomous company policy, the same publication runs without a person's approval, and its ledger entry reads "<agent> for <person>".
+3. Under a company policy that lets sends outside the company run by name, the same publication runs without a person's approval, and its ledger entry reads "<agent> for <person>".
 4. After a person approves an agent's prepared post, the ledger shows the person as approver and the agent as preparer.
 5. An agent's edit to an approved item that carries a stale expected revision returns `revision_conflict`, and the approved revision stays the one that publishes.
 
