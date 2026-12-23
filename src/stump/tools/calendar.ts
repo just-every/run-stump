@@ -95,9 +95,11 @@ async function releasable(ctx: ActionContext, args: Args) {
   const lines: Array<{ at: number; line: string }> = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
+  let waiting = 0
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
     if (!row || !waitingUpdate(row)) continue
+    waiting++
     // A post the release will skip as already out is no part of what it is weighed or approved for.
     let cleared: Awaited<ReturnType<typeof clearance>>
     try { cleared = await clearance(ctx, row, args); lines.push({ at: row.scheduled_at ?? Infinity, line: cleared.line }) }
@@ -109,6 +111,8 @@ async function releasable(ctx: ActionContext, args: Args) {
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
   }
+  // Nobody is asked for a yes that would change nothing.
+  if (!waiting) refuse('invalid_state', { reason: 'None of these posts waits for its removal from an old tool.', next: 'A post held for another reason, such as a reconnected account, goes back with stump.items.schedule at the time you choose.' })
   // Whoever is asked reads the posts in the order they go out, drafts last.
   const items = lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line)
   posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
