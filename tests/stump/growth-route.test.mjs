@@ -77,7 +77,7 @@ test('an eligible exact delivery publishes through the connected account and rea
   const setRules = (venue_id, rules) => act('stump.venues.rules', { action: 'set', venue_id, rules })
   const makeVenue = (name, url, fields = {}) => act('stump.venues.manage', { action: 'create', kind: 'forum', name, url, status: 'ready', ...fields })
   assert.equal((await app.json('owner', '/agents/api/policy', { document: {
-    schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'growth', class: '*', do: 'autonomous' }], spend: { none: true },
+    schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'sends', class: 'external', do: 'autonomous' }, { id: 'growth', class: '*', do: 'autonomous' }], spend: { none: true },
   } }, 'PUT')).status, 200)
   const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic growth agent' })).body
   const agent = (tool, args) => app.mcp(token, tool, args)
@@ -137,6 +137,16 @@ test('an eligible exact delivery publishes through the connected account and rea
   assert.deepEqual(seen.slice(0, 3).map(entry => entry[2]), [
     '/xrpc/com.atproto.repo.createRecord', '/xrpc/com.atproto.repo.getRecord', '/xrpc/app.bsky.actor.getProfile',
   ])
+
+  // A Mastodon server has its own address. One recorded without its platform is known by the account connected there, and only there.
+  await app.db.prepare(`INSERT INTO stump_accounts(id,network,handle,instance,owner_kind,state,credentials,network_user_id,created_at,updated_at)
+    VALUES('synthetic-mastodon','mastodon','growth@social.example','https://social.example','company','connected','synthetic','7',?,?)`).bind(now, now).run()
+  for (const [host, code] of [['social.example', 'route_publish'], ['elsewhere.example', 'route_unavailable']]) {
+    const server = await makeVenue(host, `https://${host}`)
+    await setRules(server.id, { posting: sourced('api'), ai_text: sourced('allowed') })
+    const answer = await action(PREPARE, request(server, { format: 'post', account_id: 'synthetic-mastodon' }))
+    assert.equal(answer.body.code, code, JSON.stringify(answer.body))
+  }
 
   const forbidden = await makeVenue('Synthetic no promotion', 'https://synthetic-no-promotion.example')
   await setRules(forbidden.id, { posting: sourced('members_only'), self_promotion: sourced('banned') })

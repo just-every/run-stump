@@ -39,6 +39,12 @@ test('first-run setup goes on to Stump\'s steps, and the company site names the 
   assert.equal(read.status, 200)
   assert.equal(read.body.result.name, 'Synthetic Clinic Co')
   assert.equal(read.body.result.url, SITE)
+  // The words of a page come back once its domain is recorded as the company's own; another site's page stays with the venue tool.
+  assert.equal(read.body.result.text, null)
+  assert.match(read.body.result.next, /set_rules/)
+  const domains = own_domains => app.action('owner', 'stump.links.manage', { action: 'set_rules', own_domains, mediums: { published: 'social', handoff: 'community' } })
+  assert.equal((await domains(['synthetic-stump-1.example'])).status, 200)
+  assert.match((await app.action('owner', 'stump.brand.manage', { action: 'site_read', url: SITE })).body.result.text, /Recurring bookings for clinics/)
   const unreachable = await app.action('owner', 'stump.brand.manage', { action: 'site_read', url: 'https://synthetic-stump-2.example/' })
   assert.equal(unreachable.body.code, 'source_unreadable')
   // Only public web pages are read: a private address, directly or after a redirect, is refused before any request reaches it.

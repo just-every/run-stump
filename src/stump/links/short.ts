@@ -32,6 +32,13 @@ function linkView(row: LinkRow, origin: string) {
   return { ...row, short_url: new URL(`${SHORT_PATH}${row.code}`, origin).href }
 }
 
+/** What to know before a short link goes in a post, where this Stump runs at an address only its own computer can open; null anywhere else. */
+export function onlyHere(origin: string): string | null {
+  const host = new URL(origin).hostname
+  if (host !== 'localhost' && !host.endsWith('.localhost') && host !== '[::1]' && !/^127\./.test(host)) return null
+  return `Short links here start with ${origin}, which opens only on the computer Stump runs on. In a post for the public one is a dead link. They work once Stump is deployed at a public address, or in a rehearsal on this computer.`
+}
+
 async function checkedDestination(ctx: ActionContext, input: string): Promise<string> {
   const url = URL.parse(input)
   if (!/^https?:\/\//i.test(input) || !url || url.username || url.password) {
@@ -69,7 +76,8 @@ export async function createShortLink(ctx: ActionContext, input: string) {
       VALUES (?, 1, ?, ?, ?, ?, ?)`).bind(code, destination, contentOf(new URL(destination)), ctx.person.id, ctx.agent?.id ?? null, at),
   ])
   ctx.emit('links.shortened', `stump://links/${code}`)
-  return linkView({ code, destination, clicks: 0, preview_hits: 0 }, ctx.env.AUTH_ORIGIN)
+  const warning = onlyHere(ctx.env.AUTH_ORIGIN)
+  return { ...linkView({ code, destination, clicks: 0, preview_hits: 0 }, ctx.env.AUTH_ORIGIN), ...(warning ? { warning } : {}) }
 }
 
 export async function changeShortDestination(ctx: ActionContext, code: string, input: string) {

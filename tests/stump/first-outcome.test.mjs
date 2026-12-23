@@ -3,7 +3,7 @@ import { test } from 'node:test'
 import { APP_PASSWORD, RELEASE, RULES, serveTestNetwork } from '../../scripts/stump/test-network.mjs'
 import { stump } from './instance.mjs'
 
-const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'sends', class: 'external', do: 'autonomous' }, { id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
 
 test('an agent new to Stump finds a venue, reads its rules, publishes a checked post and reads its counted click', async t => {
   const network = await serveTestNetwork()
@@ -72,7 +72,10 @@ test('an agent new to Stump finds a venue, reads its rules, publishes a checked 
   await act('links.manage', 'set_rules', { own_domains: ['stump-test.example'], mediums: { published: 'social', handoff: 'community' } })
   const direct = (await check()).link_results
   assert.equal(direct.status, 'not_counted')
+  // On a Stump that only its own computer can open, a short link would be dead for the public, and every answer that offers one says so.
+  assert.match(direct.warning, /opens only on the computer Stump runs on/)
   const short = await act('links.manage', 'shorten', { destination: direct.shorten[0].destination })
+  assert.equal(short.warning, direct.warning)
   const saved = await act('drafts.revise', 'save', { item_id: draft.id, expected_revision: draft.revision, text: draft.text.replace(direct.shorten[0].original, short.short_url) })
   const checked = await check()
   assert.deepEqual([checked.passed, checked.link_results.status, checked.link_results.by], [true, 'counted', ['short_link']])

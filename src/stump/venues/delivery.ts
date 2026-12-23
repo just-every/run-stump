@@ -30,18 +30,22 @@ export interface Delivery {
 
 const handle = (value: string) => value.replace(/^@/, '').toLowerCase()
 
-function venueNetwork(venue: VenueRow) {
+/** The network a venue is on. A Mastodon server has an address of its own, so one with no platform on record is known by a connected account there. */
+function venueNetwork(venue: VenueRow, accounts: ReadonlyArray<Pick<AccountRow, 'network' | 'instance'>>) {
   const host = venue.url ? new URL(venue.url).hostname.replace(/^www\./, '') : ''
   if (host === 'bsky.app') return 'bluesky'
   if (['x.com', 'twitter.com', 'mobile.twitter.com', 'mobile.x.com'].includes(host)) return 'x'
   if (host === 'linkedin.com' || host.endsWith('.linkedin.com')) return 'linkedin'
   const details = JSON.parse(venue.details) as { network?: string }
-  return (venue.platform ?? details.network)?.toLowerCase() === 'mastodon' ? 'mastodon' : null
+  const recorded = venue.platform ?? details.network
+  if (recorded) return recorded.toLowerCase() === 'mastodon' ? 'mastodon' : null
+  const origin = venue.url && new URL(venue.url).origin
+  return origin && accounts.some(account => account.network === 'mastodon' && account.instance && new URL(account.instance).origin === origin) ? 'mastodon' : null
 }
 
 /** An API grant is usable only for the account and destination it can actually reach. */
 function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
-  if (account.network !== venueNetwork(venue) || !venue.url) return false
+  if (account.network !== venueNetwork(venue, [account]) || !venue.url) return false
   const home = new URL(venue.url)
   if (delivery.format === 'reply' && delivery.target && account.network !== 'bluesky') {
     if (account.network === 'x') return /^\/[^/]+\/status(?:es)?\/\d{1,19}\/?$/.test(delivery.target.pathname)
@@ -68,8 +72,8 @@ function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
 }
 
 function unreachable(venue: VenueRow, delivery: Destination, account: AccountRow) {
-  const network = venueNetwork(venue)
-  if (!network) return `Stump has no connection that posts at ${venue.name}. It posts to Bluesky, Mastodon, X and LinkedIn addresses.`
+  const network = venueNetwork(venue, [account])
+  if (!network) return `Stump has no connection that posts at ${venue.name}. It posts to Bluesky, X and LinkedIn addresses, and to the Mastodon server of a connected account.`
   if (network === account.network && account.network_user_id && !delivery.target) {
     return `Account ${account.handle} posts to its own profile, and the venue's recorded address is another page. Record a venue at that profile or at the network itself, with its rules.`
   }
@@ -120,7 +124,7 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
     return manual(isReply ? 'Write and post the reply' : 'Write and post the submission',
       writing.because, 'ai_text', writing.source_url ?? null, writing.read_at ?? null)
   }
-  const network = venueNetwork(venue)
+  const network = venueNetwork(venue, (await ctx.db.prepare("SELECT network,instance FROM stump_accounts WHERE network='mastodon' AND state<>'disconnected'").all<Pick<AccountRow, 'network' | 'instance'>>()).results)
   if (network === 'linkedin' && isReply) {
     if (!delivery.target || !/^\/(?:feed\/update\/urn:li:|posts\/)/.test(delivery.target.pathname)) {
       refuse('invalid_arguments', { field: 'thread_url', reason: 'Give the LinkedIn post the reply answers.' })
