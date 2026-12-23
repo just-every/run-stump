@@ -11,6 +11,12 @@ Disconnecting an account takes every post queued on it off the schedule and list
 
 Some networks end an account's access on a date that only its owner can move, such as LinkedIn for most apps. The account shows that date and reads as expired once it passes. A post scheduled for later than that is accepted with a warning. It goes out at its time if the owner has reconnected by then, and is held if not.
 
+## When an account stops working
+
+An account the network refuses reads **expired** in **Settings › Accounts**, with the reason, and Stump sends nothing on it. Whoever owns it presses **Reconnect** and signs in again, or types a new app password where the server has no consent screen. Do not disconnect it first: that takes its posts off the schedule.
+
+Reconnecting sends nothing by itself. A post Stump was already holding stays held until someone schedules it again, at its own time or a new one.
+
 ## Your own network apps
 
 Stump runs with your company's own developer apps and keys, so nothing depends on anyone else's accounts.

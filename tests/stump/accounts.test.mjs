@@ -323,7 +323,7 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   const sent = await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: now.id, account_id: account.id })
   x.refuse = false
   assert.equal(sent.body.result.outcome, 'held')
-  const step = 'Reconnect @synthetic_co in Settings, Accounts: its access was revoked at the network.'
+  const step = 'Reconnect @synthetic_co in Settings, Accounts: its access was revoked at the network. Then schedule this post again: it does not go out by itself.'
   assert.deepEqual([sent.body.result.item.state, sent.body.result.item.hold.reason], ['held', step])
   const listed = (await app.action('owner', 'stump.accounts.connect', { action: 'list' })).body.result.items.find(item => item.id === account.id)
   assert.equal(listed.state, 'expired'); assert.match(listed.state_reason, /revoked/); assert.ok(listed.reconnect_url.endsWith(`reconnect=${account.id}`))

@@ -284,7 +284,10 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
     ])
   }
   ctx.emit('account.connected', `stump://accounts/${id}`, { network: connection.network })
-  return { account: accountView((await readAccount(ctx.db, id))!) }
+  // Reconnecting sends nothing by itself: what waited on it is named here, for a person to schedule again.
+  const waiting = kept ? (await ctx.db.prepare("SELECT id,scheduled_at FROM stump_items WHERE account_id=? AND state='held' AND json_extract(hold,'$.kind')='reconnect' ORDER BY scheduled_at,id")
+    .bind(id).all<{ id: string; scheduled_at: number | null }>()).results : []
+  return { account: accountView((await readAccount(ctx.db, id))!), still_held: waiting.map(item => ({ item_id: item.id, scheduled_at: item.scheduled_at === null ? null : new Date(item.scheduled_at).toISOString() })) }
 }
 
 async function exchange(ctx: ActionContext, connection: ConnectionRow, pending: Pending, input: CompleteInput): Promise<Connected> {
