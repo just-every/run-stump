@@ -26,9 +26,13 @@ const two = (n: number) => String(n).padStart(2, '0')
 /** An instant as a person in the zone reads it off the wall, with the zone named: "Wed 6 Jan 2027, 07:30 (Australia/Adelaide)". */
 export function wallTime(ms: number, zone: string): string {
   const { weekday, day, month, year, hour, minute } = wallClock(ms, zone)
-  return `${weekday[0]!.toUpperCase()}${weekday.slice(1)} ${day} ${MONTHS[month - 1]} ${year}, ${two(hour)}:${two(minute)} (${zone})`
+  // Clocks that go back read the same time twice that night, so which of the two is said.
+  const back = offset(ms - DAY / 2, zone) - offset(ms + DAY / 2, zone), here = offset(ms, zone)
+  const twice = back <= 0 ? '' : offset(ms - back, zone) === here + back ? ', the second time that day' : offset(ms + back, zone) === here - back ? ', the first time that day' : ''
+  return `${weekday[0]!.toUpperCase()}${weekday.slice(1)} ${day} ${MONTHS[month - 1]} ${year}, ${two(hour)}:${two(minute)}${twice} (${zone})`
 }
 
+const DAY = 86_400_000
 const offset = (ms: number, zone: string) => {
   const wall = wallClock(ms, zone)
   return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - Math.floor(ms / 1000) * 1000
