@@ -175,6 +175,8 @@ export function parseBufferAnswers(root: unknown, limits: Partial<ImportLimits> 
     if (leftOut.includes('link')) warn('link_attachment', `${label} has a link beside its text (${cardUrl}) that its network will not show from Stump. Put it in the text.`, id);
     const files = assets.map(({ asset, part }) => /^(video|document|application)/.exec(text(asset.mimeType) ?? text(asset.type) ?? '')?.[1]?.replace('application', 'document') ?? (part ? 'picture on a later part' : null)).filter(file => file !== null);
     if (files.length) warn('media_not_imported', `${label} has a ${[...new Set(files)].join(' and a ')}, which Stump does not post. It arrives held, without it.`, id);
+    const bare = assets.flatMap(({ asset, part }, index) => !part && isObj(asset.image) && !text(asset.image.altText) ? [index + 1] : []);
+    if (bare.length) warn('alt_text_missing', `${label} has no description of its picture${assets.length > 1 ? ` ${bare.join(', ')}` : ''}. Stump does not send it until someone adds one.`, id);
     if (post.schedulingType === 'notification') warn('notification_post', `${label} only reminds a person in Buffer. Released here, Stump sends it itself.`, id);
     const row: JsonObject = {
       format: thread.length > 1 ? 'thread' : 'post', state: status === 'scheduled' ? 'paused' : 'draft', network: channel.network, channel_key: channelTargetId(channel.id), text: body, scheduled_at: status === 'scheduled' ? due : null,
