@@ -32,12 +32,12 @@ export function Steps() {
   </ol>
 }
 
-/** Venues: each place with its kind, and the route its rules allow. */
+/** Venues: each place with its kind and status, and the route its rules allow once it is past a candidate. */
 export function Venues() {
-  const rows: Array<[string, string, string]> = [['Field Notes Forum', 'Forum', 'Hand off with brief'], ['The Dispatch Roundup', 'Newsletter', 'Pitch'], ['Hacker News', 'Forum', 'Hand off with brief'], ['Workshop Radio', 'Podcast', 'Candidate']]
+  const rows: Array<[name: string, kind: string, status: string, route?: string]> = [['Field Notes Forum', 'Forum', 'Ready', 'Hand off with brief'], ['The Dispatch Roundup', 'Newsletter', 'Editorial', 'Pitch'], ['Hacker News', 'Forum', 'Ready', 'Hand off with brief'], ['Workshop Radio', 'Podcast', 'Candidate']]
   return <div className="lp-card lp-feature">
     <p className="lp-card-title">Venues</p>
-    <ul className="lp-rows">{rows.map(([name, kind, chip]) => <li key={name}><span className="lp-row-text"><span className="lp-row-name">{name}</span><span className="lp-row-meta">{kind}</span></span><span className="lp-chip">{chip}</span></li>)}</ul>
+    <ul className="lp-rows">{rows.map(([name, kind, status, route]) => <li key={name}><span className="lp-row-text"><span className="lp-row-name">{name}</span><span className="lp-row-meta">{kind} · <span className="lp-row-status">{status}</span></span></span>{route ? <span className="lp-chip">{route}</span> : null}</li>)}</ul>
   </div>
 }
 
@@ -58,7 +58,7 @@ export const NETWORK_NEEDS: Array<[network: string, needs: string]> = [
   ['X', 'Your own X app, paid per post'],
   ['LinkedIn', 'Personal profiles, your own app'],
   ['Facebook', 'A Page, your own Meta app'],
-  ['Instagram', 'Professional account, same Meta app'],
+  ['Instagram', 'Professional account and a picture, same Meta app'],
 ]
 
 export function Networks() {
@@ -69,7 +69,7 @@ export function Networks() {
   </div>
 }
 
-/** A hand-off's brief, for a venue that takes no AI-written text. */
+/** A hand-off's brief, for a venue that takes no AI-written text: the member has written their own words. */
 export function Handoff() {
   return <div className="lp-card lp-feature">
     <p className="lp-card-title">Post in: Field Notes Forum</p>
@@ -78,6 +78,8 @@ export function Handoff() {
     <div className="lp-hairline" />
     <p className="lp-small">Facts: Juniper Calendar exports bookings as CSV. (export bookings)</p>
     <p className="lp-small">Disclosure: I work on Juniper Calendar.</p>
+    <p className="lp-label">Your own words</p>
+    <p className="lp-words">I work on Juniper Calendar. On day one, give a cover dispatcher the week’s bookings and who to call.</p>
     <div className="lp-pills"><Pill>Copy your words</Pill><Pill kind="outline">Record the link</Pill></div>
   </div>
 }
@@ -86,7 +88,7 @@ export function Handoff() {
 export function Inbox() {
   return <div className="lp-card lp-feature">
     <p className="lp-card-title">What should go in a cover dispatcher’s handover?</p>
-    <ul className="lp-chips lp-chips--quiet"><li>asks a question</li><li>matches handover</li><li>fits Juniper Calendar</li></ul>
+    <ul className="lp-chips lp-chips--quiet"><li>asks a question</li><li>matches cover dispatcher, handover</li><li>fits Juniper Calendar</li></ul>
     <Pill>Hand off with brief</Pill>
     <div className="lp-hairline" />
     <div className="lp-reply"><div><p className="lp-reply-who">@tomas_reed replied on X</p><p className="lp-small">Does the CSV include the crew assigned to each visit?</p></div><Pill kind="outline">Reply</Pill></div>
@@ -109,10 +111,12 @@ export function Ledger() {
   </div>
 }
 
-/** Compose's Checks panel. */
+/** A teammate's post above Compose's Checks panel. */
 export function Checks() {
-  const checks: Array<[string, string?]> = [['1 claim matched', 'Juniper Calendar exports bookings as CSV. · export bookings'], ['Disclosure · in place', 'I work on Juniper Calendar.'], ['No near-duplicates']]
+  const checks: Array<[string, string?]> = [['1 claim matched', 'Juniper Calendar exports bookings as CSV. · export bookings'], ['Disclosure · in place'], ['No near-duplicates']]
   return <div className="lp-card lp-feature">
+    <p className="lp-label">Nadia Flores · LinkedIn</p>
+    <p className="lp-words">I work on Juniper Calendar. Juniper Calendar exports bookings as CSV.</p>
     <ul className="lp-checks">{checks.map(([title, detail]) => <li key={title}><Tick /><div><p className="lp-check-title">{title}</p>{detail ? <p className="lp-row-meta">{detail}</p> : null}</div></li>)}</ul>
   </div>
 }
@@ -120,7 +124,7 @@ export function Checks() {
 /** The install doc's first line, with its Copy button. */
 export function Terminal() {
   return <div className="lp-terminal" data-copy-scope>
-    <p className="lp-command"><span className="lp-prompt" aria-hidden="true">&gt; </span><code>curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump</code></p>
+    <p className="lp-command"><span className="lp-prompt" aria-hidden="true">&gt; </span><code>curl -fsSL https://runeditrun.com<wbr />/install.sh | sh -s -- dev just-every/run-stump</code></p>
     <span className="lp-tip">
       <button type="button" className="lp-copy" data-copy aria-label="Copy command" hidden>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.75" /><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" /></svg>
