@@ -1,0 +1,80 @@
+import { NETWORK_NAMES } from '../accounts/apps.ts'
+import type { Matter } from './matters.ts'
+
+// The words for what needs a person, the same in the mail, the tool and Today.
+// A mail can be forwarded and is stored by others, so nothing here quotes a
+// post, a customer or a network's own message: accounts, times and codes only.
+
+const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`
+
+/** "Wed 23 Dec, 09:00 (America/New_York)": the time as the account's own calendar shows it. */
+export function clock(ms: number, zone: string): string {
+  const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
+    .formatToParts(new Date(ms)).map(part => [part.type, part.value]))
+  return `${parts.weekday} ${parts.day} ${parts.month}, ${parts.hour}:${parts.minute} (${zone})`
+}
+
+const networkOf = (network: string | null) => network ? (NETWORK_NAMES as Record<string, string>)[network] ?? network : 'the network'
+const accountOf = (matter: Pick<Matter, 'account' | 'network'>) => matter.account ? `${matter.account} on ${networkOf(matter.network)}` : matter.network ? networkOf(matter.network) : 'no account'
+const because = (code: string | null) => code ? ` (${code.replace(/[_.]+/g, ' ')})` : ''
+
+export interface MatterWords { title: string; what: string; press: string; link: string }
+
+export function matterWords(matter: Matter, now: number): MatterWords {
+  const where = accountOf(matter), network = networkOf(matter.network), timed = matter.due === null ? '' : `, due ${clock(matter.due, matter.zone)}`
+  switch (matter.kind) {
+    case 'failed': return { title: `Not posted: ${where}${timed}`, what: `${network} did not take this post${because(matter.code)}. It does not go out by itself.`,
+      press: 'Open the post, change it if it needs it, pick a new time and press Schedule.', link: 'Open the post' }
+    case 'partly_posted': return { title: `Only partly posted: ${where}${timed}`, what: `The first part is out on ${network} and the rest is not${because(matter.code)}. The rest does not go out by itself.`,
+      press: 'Open the post and press Post the rest.', link: 'Open the post' }
+    case 'uncertain': return { title: `Not confirmed: ${where}${timed}`, what: `${network} never answered, so this post may or may not be out. Stump does not send it again by itself.`,
+      press: matter.code === 'cut_off' ? 'Look at the account. If the post is not there, write it again as a new post: this one stays as it is.'
+        : matter.network === 'bluesky' ? 'Open the post and press Look for it on Bluesky.' : 'Look at the account first. Then open the post and press It is there or It is not there.', link: 'Open the post' }
+    case 'held': return { title: `Held: ${where}${timed}`, what: `${matter.step ?? `Stump stopped this post before it went out${because(matter.code)}.`} It does not go out by itself.`,
+      press: 'Open the post, mend what stopped it, pick a new time and press Schedule.', link: 'Open the post' }
+    case 'reconnect': {
+      const held = matter.held ? `${count(matter.held, 'post is', 'posts are')} held and ${matter.held === 1 ? 'does' : 'do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.` : ''
+      const scheduled = matter.scheduled ? `${count(matter.scheduled, 'post is', 'posts are')} still scheduled${matter.held || matter.due === null ? '' : `, the first for ${clock(matter.due, matter.zone)}`}: ${matter.scheduled === 1 ? 'it goes' : 'they go'} out on time if you connect the account before then.` : ''
+      return { title: `Connect again: ${where}`, what: [matter.step ?? 'The account no longer lets Stump post.', held, scheduled].filter(Boolean).join(' '),
+        press: matter.held ? 'Connect the account again, then schedule each held post again.' : 'Connect the account again.', link: 'Connect the account' }
+    }
+    case 'approval': {
+      const posts = matter.scheduled > 1 ? `${matter.scheduled} posts` : 'a post', late = matter.due !== null && matter.due <= now
+      return { title: `Waiting for a yes: ${posts}${matter.account || matter.network ? ` for ${where}` : ''}${timed}`,
+        what: `${matter.asked_by ?? 'An agent'} asked to publish ${posts}. ${matter.due === null ? 'Nothing goes out until someone says yes.' : late ? 'Its time has passed without an answer, so it did not go out.' : 'Without a yes before that time it does not go out.'}`,
+        press: late ? 'Decline it, or ask the agent to propose a new time.' : 'Open the request, read it, then press Approve or Decline.', link: 'Open the request' }
+    }
+  }
+}
+
+/** What goes out without anyone doing anything, in the day ahead. */
+export interface GoingOut { posts: number; next: { at: number; zone: string; account: string | null; network: string | null } | null; paused: 'all' | 'some' | null }
+
+export function goingOutWords(out: GoingOut): string {
+  if (out.paused === 'all') return 'Publishing is paused, so nothing goes out until someone resumes it.'
+  const some = out.paused === 'some' ? ' Some accounts are paused, and their posts wait.' : ''
+  if (!out.posts || !out.next) return `No other post is scheduled for the next 24 hours.${some}`
+  return `${count(out.posts, 'other post goes', 'other posts go')} out in the next 24 hours, the next for ${accountOf(out.next)} at ${clock(out.next.at, out.next.zone)}.${some}`
+}
+
+/** A mail names this many; the rest are counted, and the link shows them all. */
+export const NAMED = 10
+
+export interface NoticeMail { subject: string; text: string; html: string }
+
+export function noticeMail(input: { product: string; accent: string; origin: string; matters: Matter[]; out: GoingOut; now: number; escape(value: string): string }): NoticeMail {
+  const { product, matters, origin, escape } = input
+  const words = matters.slice(0, NAMED).map(matter => ({ ...matterWords(matter, input.now), url: matter.url })), more = matters.length - words.length
+  const one = words[0]!, today = `${origin}/app`, settings = `${origin}/app/settings/team#your-mail`
+  const heading = matters.length === 1 ? one.title : `${matters.length} things need you in ${product}`
+  const subject = `${product}: ${matters.length === 1 ? one.title : `${matters.length} things need you, first: ${one.title}`}`.replace(/[\r\n\t]+/g, ' ')
+  const rest = more > 0 ? `And ${more} more. See them all on Today: ${today}` : null
+  const why = `You get this mail because you can act on it. Each of these is told once. To stop these mails for yourself, open ${settings}`
+  const text = [heading, ...words.map((item, index) => `${matters.length > 1 ? `${index + 1}. ${item.title}\n` : ''}${item.what}\nWhat to press: ${item.press}\n${item.url}`),
+    ...(rest ? [rest] : []), `Still going out: ${goingOutWords(input.out)}`, why].join('\n\n')
+  const button = `display:inline-block;padding:10px 18px;border-radius:8px;border:2px solid ${input.accent};color:#172033;font-weight:bold;text-decoration:none`
+  const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(heading)}</title></head><body style="margin:0;font-family:Arial,sans-serif;background:#fff;color:#172033"><main style="max-width:480px;margin:0 auto;padding:32px 24px"><h1 style="font-size:22px">${escape(heading)}</h1>${words.map(item =>
+    `<section style="margin:0 0 28px">${matters.length > 1 ? `<h2 style="font-size:16px;margin:0 0 8px">${escape(item.title)}</h2>` : ''}<p style="margin:0 0 8px">${escape(item.what)}</p><p style="margin:0 0 12px">${escape(item.press)}</p><a href="${escape(item.url)}" style="${button}">${escape(item.link)}</a></section>`).join('')
+  }${rest ? `<p>And ${more} more. <a href="${escape(today)}">See them all on Today</a>.</p>` : ''}<h2 style="font-size:16px;margin:0 0 8px">Still going out</h2><p>${escape(goingOutWords(input.out))}</p><p style="font-size:13px;color:#475569">You get this mail because you can act on it. Each of these is told once. <a href="${escape(settings)}">Stop these mails for yourself</a>.</p></main></body></html>`
+  return { subject: subject.length > 200 ? `${subject.slice(0, 199)}…` : subject, text, html }
+}

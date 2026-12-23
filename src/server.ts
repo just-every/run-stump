@@ -23,6 +23,7 @@ import { readCapped } from './stump/http/body.ts'
 import { REVIEW_PATH } from './stump/drafting/review-links.ts'
 import { reviewPage } from './stump/drafting/review-page.tsx'
 import { publishDue } from './stump/publish/tick.ts'
+import { tellPeople } from './stump/notices/send.ts'
 import { tickHandoffs } from './stump/handoffs/refresh.ts'
 import { pollDueRulePages } from './stump/venues/review.ts'
 import { pollDueChangelogs } from './stump/changelogs/feeds.ts'
@@ -65,9 +66,13 @@ const worker: ExportedHandler<Bindings> = {
   async scheduled(controller, env) {
     const bindings = runtimeBindings(env), now = controller.scheduledTime
     try {
-      await expireLapsedAccounts(bindings, now)
-      await dropLapsedChoices(bindings.DB, now)
-      await publishDue(bindings, now)
+      try {
+        await expireLapsedAccounts(bindings, now)
+        await dropLapsedChoices(bindings.DB, now)
+        await publishDue(bindings, now)
+      }
+      // What just failed or is held reaches the people who can act (src/stump/notices/send.ts), also when the step before it broke.
+      finally { await tellPeople(bindings, now) }
     }
     finally {
       // Hand-offs never wait in silence: review dates, rule changes and lapses (src/stump/handoffs/lapse.ts).

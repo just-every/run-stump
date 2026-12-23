@@ -1,6 +1,7 @@
 import { shownHandle } from '../accounts/handle.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
+import { noticeSummary } from '../notices/list.ts'
 import { EDITORS } from '../people/roles.ts'
 
 export const CALENDAR_STATES = ['scheduled', 'handed_off', 'uncertain', 'posted'] as const
@@ -31,7 +32,9 @@ export interface CalendarEntry {
 }
 
 /** `paused`: what a Pause covers now, all publishing (account_id null) or one account, so reading the calendar also says whether anything goes out. */
-export interface CalendarRange { items: CalendarEntry[]; next_offset: number | null; paused: Array<{ scope: string; account_id: string | null }> }
+export interface CalendarRange { items: CalendarEntry[]; next_offset: number | null; paused: Array<{ scope: string; account_id: string | null }>
+  /** How many things need the caller now, and whether a mail tells anybody about them (src/stump/notices/). */
+  needs_you: Awaited<ReturnType<typeof noticeSummary>> }
 
 function day(value: unknown, field: string) {
   const ms = Date.parse(`${String(value)}T00:00:00.000Z`)
@@ -100,6 +103,7 @@ export async function calendarRange(args: Args, ctx: ActionContext): Promise<Cal
       can_reschedule: row.state === 'scheduled' && account_state === 'connected' && EDITORS.includes(ctx.person.role)
         && (owner_kind === 'company' || owner_person_id === ctx.person.id),
     })),
+    needs_you: await noticeSummary(ctx),
     next_offset: results.length > limit ? offset + limit : null,
     // A poster sees only the Pause over all publishing and over their own accounts (STUMP-TEAM-001).
     paused: (await ctx.db.prepare(`SELECT scope,account_id FROM stump_pause WHERE ?1 IS NULL OR scope='all'

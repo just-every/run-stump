@@ -588,6 +588,12 @@
       "name": "0776_stump_audience.sql",
       "sha256": "25ad06cef4044d4ad08f5f91d9f213726566d5c91cdb9819cf838be054ac20d9",
       "sql": "-- The follower count a request to post states: the network's own count, held\n-- still until it has moved a real step (src/stump/publish/audience.ts). Null\n-- until the network reports a count again, and follower_count speaks for it.\nALTER TABLE stump_accounts ADD COLUMN audience INTEGER;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0777_stump_notices.sql",
+      "sha256": "aa32eec8bfeb2b07e6d384fb4487c7c374da2b8e7fa5249ed2a259a865a7e160",
+      "sql": "-- What each person has been told by mail about posts that need them (src/stump/notices/).\n-- Rows hold ids and times only: never a post's words, an address or a mail's text.\nCREATE TABLE stump_notices (\n  event TEXT NOT NULL,\n  person_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK(kind IN ('failed', 'partly_posted', 'uncertain', 'held', 'reconnect', 'approval')),\n  subject_id TEXT NOT NULL,\n  mail_id TEXT NOT NULL,\n  -- sending: claimed, before the provider answered. A run that ended there never sends it again.\n  state TEXT NOT NULL CHECK(state IN ('sending', 'sent', 'unconfirmed')),\n  told_at INTEGER NOT NULL,\n  PRIMARY KEY(event, person_id)\n);\nCREATE INDEX stump_notices_mail ON stump_notices(mail_id);\n\n-- A person's own choice about these mails, and when the next one may go. No row: mail is on.\nCREATE TABLE stump_notice_people (\n  person_id TEXT PRIMARY KEY,\n  mail INTEGER NOT NULL DEFAULT 1 CHECK(mail IN (0, 1)),\n  last_at INTEGER,\n  refusals INTEGER NOT NULL DEFAULT 0,\n  refused_code TEXT,\n  next_at INTEGER\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

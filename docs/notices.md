@@ -1,0 +1,39 @@
+Stump sends you a mail when a post needs you, so you can close the browser once your posts are scheduled.
+
+## What you hear of, and when
+
+| What happened | When the mail goes |
+| --- | --- |
+| The network refused a post, or took only part of a thread | Within a minute or two |
+| The network never answered, so the post may or may not be out | After five minutes, if it is still not confirmed. A send that was cut off is told after fifteen |
+| Stump stopped a post before it went out: a check, a missed time, a sign-off, a limit that needs a person | Within a minute or two |
+| An account must be connected again while posts wait on it | Within a minute or two of Stump finding out, in one mail however many posts wait |
+| An agent asked to publish and nobody has said yes | A day before the post is due. A request for a nearer time, or with no time, is told ten minutes after it was made, and at once when the post is due within the hour |
+
+A post that waits for a network's limit and is tried again by itself is not a mail. Nor is a request that is no post, such as a change to access: those wait on **Today**.
+
+After one mail, the next waits fifteen minutes and gathers what happened in between, unless a yes is needed within the hour.
+
+## What it says
+
+Each mail says what happened, what to press, with a link, and what still goes out in the next day. It names accounts, times and error codes. It never quotes a post, a customer or the network's own message: open the link to read those.
+
+Each thing is told once. When the mail provider refuses a mail, Stump tries again, first after five minutes and then up to an hour apart. When the provider's answer is lost, the mail may have arrived, so Stump does not send it again; the list shows it as unconfirmed.
+
+## Who gets it
+
+The people who can act on it: for a company account the owner, admins and editors, for a personal account the person it belongs to. Only an owner or admin can connect a company account again, or settle a post that was not confirmed, so only they are told, with the person who scheduled the unconfirmed post. A request for a yes goes to the people your agent rules name.
+
+## Turn it off for yourself
+
+Open **Settings › Team** and choose **Stop these mails** under **Your mail**. It changes only your own mail, and an agent cannot change it for you. When you turn it on again you are told what is still open from the last three days.
+
+## When no mail is set up
+
+Stump uses the same mail as sign-in and invitations: see [Deploy](/docs/deploy). With `MAIL_PROVIDER=none`, and on your own computer, **nobody is told**. Today says so, and so does the agent's daily read. Then your agent can read the same list and tell you itself:
+
+```json
+{"name": "stump.calendar.notices", "arguments": {"action": "list"}}
+```
+
+It answers `items`, each with `title`, `what`, `press`, `url`, the network's own `reason` and `told` (`sent`, `unconfirmed` or `not_told`), and `mail`, which says whether anybody is told at all.

@@ -1,0 +1,184 @@
+import { matchesRef } from '../../modules/agent-door/people.ts'
+import type { Runtime } from '../../modules/agent-door/types.ts'
+import { shownHandle } from '../accounts/handle.ts'
+import { readableView, reconnectUrl, type AccountRow } from '../accounts/store.ts'
+import { agentDoorTrust, stumpPeople } from '../agent-door/index.ts'
+import type { StumpEnv } from '../env.ts'
+import { ADMINS, EDITORS } from '../people/roles.ts'
+import { listPeople, type StumpPerson } from '../people/store.ts'
+import { parseAt, validZone } from '../publish/time.ts'
+
+// What needs a person now, read from the records themselves each time: posts
+// that failed, are not confirmed or are held for good, accounts that must be
+// connected again while posts wait on them, and agents' requests to post that
+// wait for a yes. The mail (send.ts), the tool and Today all read this one list.
+
+export type MatterKind = 'failed' | 'partly_posted' | 'uncertain' | 'held' | 'reconnect' | 'approval'
+
+export interface Matter {
+  /** Names this one happening, the same on every read: a post that fails again later is a new one. */
+  event: string
+  kind: MatterKind
+  subject_id: string
+  /** The account and network in words, or null when the item has none. */
+  account: string | null
+  network: string | null
+  /** When it happened or was asked; null when that is not known. */
+  at: number | null
+  /** The post's time, or the earliest of the posts that wait; null when there is none or it is not known. */
+  due: number | null
+  zone: string
+  /** A code, safe to put in a mail. The full reason can hold a network's own words, so only a signed-in reader gets it. */
+  code: string | null
+  reason: string | null
+  /** Stump's own words about a hold, with nothing from a network or a post in them. */
+  step: string | null
+  /** For `reconnect` the posts held and still scheduled on the account, for `approval` the posts asked about. */
+  held: number
+  scheduled: number
+  /** A request to post that names no time goes out as soon as someone says yes. */
+  asked_by: string | null
+  url: string
+  /** The people who can act on it. */
+  people: string[]
+}
+
+const MINUTE = 60_000, HOUR = 60 * MINUTE, DAY = 24 * HOUR
+/** A lost answer is often found within minutes, so it is only called unconfirmed after this. */
+const SETTLES = 5 * MINUTE
+/** A send that has not ended by now was cut off: nothing else moves it on. */
+const CUT_OFF = 15 * MINUTE
+
+interface ItemMatterRow {
+  id: string; state: string; network: string | null; account_id: string | null; hold: string | null; error: string | null; scheduled_at: number | null
+  time_zone: string | null; slot_zone: string | null; handle: string | null; display_name: string | null; owner_kind: string | null; owner_person_id: string | null
+  move: string; moved: number
+}
+
+const parse = <T,>(value: string | null): T | null => value ? JSON.parse(value) as T : null
+const safeCode = (value: unknown) => typeof value === 'string' && /^[A-Za-z][A-Za-z0-9_.-]{0,59}$/.test(value) ? value : null
+export const zoneOf = (...zones: Array<unknown>) => zones.find((zone): zone is string => typeof zone === 'string' && validZone(zone)) ?? 'UTC'
+export const accountWords = (row: { network: string; handle: string; display_name?: string | null }) =>
+  ['linkedin', 'facebook'].includes(row.network) ? row.display_name || row.handle : shownHandle(row)
+
+/** Who can act on a post: the account's own person, or the company's editors. A send nobody confirmed is settled by an admin or the hold's owner. */
+function actors(people: StumpPerson[], row: { owner_kind: string | null; owner_person_id: string | null }, roles: readonly string[], also: string | null = null) {
+  return people.filter(person => row.owner_kind === 'person' ? person.id === row.owner_person_id : roles.includes(person.role) || person.id === also).map(person => person.id)
+}
+
+/** Posts that ended or stopped by themselves. A hold that is tried again by itself, and one a person placed, need nobody. */
+async function itemMatters(env: StumpEnv, people: StumpPerson[], now: number, since: number): Promise<Matter[]> {
+  const rows = (await env.DB.prepare(`SELECT i.id,i.state,i.network,i.account_id,i.hold,i.error,i.scheduled_at,i.time_zone,s.time_zone AS slot_zone,
+      a.handle,a.display_name,a.owner_kind,a.owner_person_id,h.id AS move,h.at AS moved
+    FROM stump_items i JOIN stump_item_history h ON h.id=(SELECT id FROM stump_item_history WHERE item_id=i.id AND to_state=i.state ORDER BY at DESC,rowid DESC LIMIT 1)
+    LEFT JOIN stump_accounts a ON a.id=i.account_id LEFT JOIN stump_queue_slots s ON s.account_id=i.account_id
+    WHERE h.at>=?1 AND (i.state IN ('failed','partly_posted') OR (i.state='uncertain' AND h.at<=?2) OR (i.state='posting' AND h.at<=?3)
+      OR (i.state='held' AND h.from_state IN ('scheduled','posting','paused') AND (h.person_id IS NULL OR h.agent_id IS NOT NULL)
+        AND json_extract(i.hold,'$.next_attempt_at') IS NULL AND COALESCE(json_extract(i.hold,'$.kind'),'') NOT IN ('reconnect','import','restore')))
+    ORDER BY h.at,i.id LIMIT 500`).bind(since, now - SETTLES, now - CUT_OFF).all<ItemMatterRow>()).results
+  return rows.map(row => {
+    const hold = parse<{ owner_id?: string; reason?: string; kind?: string; code?: string }>(row.hold), error = parse<{ code?: string; message?: string }>(row.error)
+    const kind = row.state === 'posting' ? 'uncertain' : row.state as 'failed' | 'partly_posted' | 'uncertain' | 'held'
+    return {
+      event: `item:${row.move}`, kind, subject_id: row.id, account: row.handle && row.network ? accountWords({ network: row.network, handle: row.handle, display_name: row.display_name }) : null, network: row.network,
+      at: row.moved, due: row.scheduled_at, zone: zoneOf(row.time_zone, row.slot_zone),
+      // A Bluesky thread cut off mid-send can be looked up part by part; any other cut-off send keeps its state (tools/items.ts verifiable).
+      code: row.state === 'posting' ? hold?.kind === 'bluesky_thread' ? 'interrupted' : 'cut_off' : safeCode(kind === 'held' ? hold?.code : error?.code), reason: (kind === 'failed' || kind === 'partly_posted' ? error?.message : hold?.reason) ?? null,
+      step: kind === 'held' && ['overdue', 'signoff', 'check'].includes(hold?.kind ?? '') ? hold?.reason ?? null : null,
+      held: 0, scheduled: 0, asked_by: null, url: `${env.AUTH_ORIGIN}/app/compose?item=${encodeURIComponent(row.id)}`,
+      people: kind === 'uncertain' ? actors(people, row, ADMINS, hold?.owner_id ?? null) : actors(people, row, EDITORS),
+    }
+  })
+}
+
+/** One matter for each account that must be connected again, however many posts wait on it. A new connection that ends later is a new one. */
+async function accountMatters(env: StumpEnv, people: StumpPerson[]): Promise<Matter[]> {
+  type Row = AccountRow & { held: number; scheduled: number; first: number | null; since: number | null; slot_zone: string | null; item_zone: string | null }
+  const waits = "(i.state='scheduled' OR (i.state='held' AND json_extract(i.hold,'$.kind')='reconnect'))"
+  const rows = (await env.DB.prepare(`SELECT a.*,s.time_zone AS slot_zone,w.held,w.scheduled,w.first,w.item_zone,
+      (SELECT MIN(h.at) FROM stump_item_history h JOIN stump_items i ON i.id=h.item_id WHERE i.account_id=a.id AND i.state='held' AND h.to_state='held' AND h.at>=COALESCE(a.connected_at,0)
+        AND json_extract(i.hold,'$.kind')='reconnect') AS since
+    FROM (SELECT i.account_id,SUM(i.state='held') AS held,SUM(i.state='scheduled') AS scheduled,MIN(i.scheduled_at) AS first,MIN(i.time_zone) AS item_zone
+      FROM stump_items i WHERE i.state IN ('scheduled','held') AND i.account_id IS NOT NULL AND ${waits} GROUP BY i.account_id) w
+    JOIN stump_accounts a ON a.id=w.account_id LEFT JOIN stump_queue_slots s ON s.account_id=a.id
+    WHERE a.state<>'disconnected' ORDER BY a.id`).all<Row>()).results
+  const found: Matter[] = []
+  for (const row of rows) {
+    const view = await readableView(env, row)
+    if (view.state !== 'expired') continue
+    found.push({
+      event: `account:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnect', subject_id: row.id, account: accountWords(row), network: row.network,
+      at: row.since, due: row.first, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: view.state_reason, step: view.state_reason,
+      held: row.held, scheduled: row.scheduled, asked_by: null, url: reconnectUrl(env, row.id), people: actors(people, row, ADMINS),
+    })
+  }
+  return found
+}
+
+/** The actions that put a post out once somebody says yes. */
+const SENDS: Record<string, readonly string[]> = {
+  'stump.items.schedule': ['schedule', 'publish', 'resume', 'resolve', 'schedule_master'],
+  'stump.calendar.plan': ['queue', 'release_import'],
+  'stump.inbox.reply': ['reply'],
+}
+interface Asked {
+  tool: string; args?: Record<string, unknown>; approvers: string[]; expires_at: string; withdrawn?: string
+  principal: { person: { id: string }; agent: { name: string } }
+}
+interface AskedItem { id: string; state: string; network: string | null; scheduled_at: number | null; time_zone: string | null; slot_zone: string | null; handle: string | null; display_name: string | null; account_id: string | null }
+
+async function approvalMatters(env: StumpEnv, people: StumpPerson[], now: number): Promise<Matter[]> {
+  const rows = (await env.DB.prepare(`SELECT p.id,p.saved,p.approvals,(SELECT a.at FROM agent_door_audit a WHERE a.id=json_extract(p.saved,'$.decision_id')) AS asked
+    FROM agent_door_approvals p WHERE p.state='pending' AND json_extract(p.saved,'$.tool') IN (SELECT value FROM json_each(?)) AND json_extract(p.saved,'$.expires_at')>? LIMIT 500`)
+    .bind(JSON.stringify(Object.keys(SENDS)), new Date(now).toISOString()).all<{ id: string; saved: string; approvals: string; asked: string | null }>()).results
+  if (!rows.length) return []
+  // The door's own rule for who may answer (Base modules/agent-door/people.ts), asked for each person on the team.
+  const door = stumpPeople(env), rt = { options: { trust: agentDoorTrust(env), people: door } } as unknown as Runtime
+  const answerers = (await Promise.all(people.map(person => door.person(person.id)))).filter(person => !!person?.active)
+  const found: Matter[] = []
+  for (const row of rows) {
+    const saved = JSON.parse(row.saved) as Asked, args = saved.args ?? {}, action = String(args.action ?? '')
+    if (saved.withdrawn || !SENDS[saved.tool]?.includes(action)) continue
+    const answered = new Set((JSON.parse(row.approvals) as Array<{ ref: string }>).map(mark => mark.ref)), refs = saved.approvers.filter(ref => !answered.has(ref))
+    const [where, ...values] = typeof args.master_id === 'string' ? ['i.master_id=?', args.master_id]
+      : Array.isArray(args.item_ids) ? ['i.id IN (SELECT value FROM json_each(?))', JSON.stringify(args.item_ids)] : ['i.id=?', String(args.item_id ?? '')]
+    const items = (await env.DB.prepare(`SELECT i.id,i.state,i.scheduled_at,i.time_zone,s.time_zone AS slot_zone,a.id AS account_id,a.network,a.handle,a.display_name FROM stump_items i
+      LEFT JOIN stump_accounts a ON a.id=COALESCE(?,i.account_id) LEFT JOIN stump_queue_slots s ON s.account_id=a.id WHERE ${where} ORDER BY i.scheduled_at,i.id`)
+      .bind(typeof args.account_id === 'string' ? args.account_id : null, ...values).all<AskedItem>()).results
+    const open = items.filter(item => !['posted', 'cancelled', 'posting'].includes(item.state))
+    if (items.length && !open.length) continue
+    const first = open[0], accounts = new Map(open.filter(item => item.handle && item.network).map(item => [item.account_id, item]))
+    const one = accounts.size === 1 ? [...accounts.values()][0]! : null
+    const zone = zoneOf(args.time_zone, first?.time_zone, first?.slot_zone)
+    // Only a call that carries a time, or puts a post back on the one it has, has a moment to meet; any other goes out on the yes.
+    const at = typeof args.at === 'string' ? parseAt(args.at, zone)
+      : ['resume', 'release_import'].includes(action) ? open.map(item => item.scheduled_at).find(time => time !== null && time > now) ?? null : null
+    const may = await Promise.all(answerers.map(async person => (await Promise.all(refs.map(ref => matchesRef(rt, person!, saved.principal.person.id, ref)))).some(Boolean) ? person!.id : null))
+    found.push({
+      event: `approval:${row.id}`, kind: 'approval', subject_id: row.id, account: one ? accountWords(one as { network: string; handle: string; display_name: string | null }) : null, network: one?.network ?? null,
+      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: open.length, asked_by: saved.principal.agent.name,
+      url: `${env.AUTH_ORIGIN}/agents/approvals/${encodeURIComponent(row.id)}`, people: may.filter((id): id is string => id !== null),
+    })
+  }
+  return found
+}
+
+/** Everything that needs somebody, oldest first; `since` bounds how far back a post that ended is still named. */
+export async function openMatters(env: StumpEnv, now: number, since: number): Promise<{ matters: Matter[]; people: StumpPerson[] }> {
+  const people = (await listPeople(env.DB)).filter(person => person.status === 'active')
+  const matters = [...await accountMatters(env, people), ...await itemMatters(env, people, now, since), ...await approvalMatters(env, people, now)]
+  return { matters, people }
+}
+
+/**
+ * Whether a waiting yes is near enough to mail about. A day ahead, because a person who reads mail once a day must still
+ * have a turn; and not in the first minutes, because the person is often at the approval already. A request with no time
+ * goes out on the yes, so only the asking counts.
+ */
+export function yesIsDue(matter: Matter, now: number): boolean {
+  const settled = matter.at === null || now - matter.at >= 10 * MINUTE
+  if (matter.due === null) return settled
+  const left = matter.due - now
+  return left > -DAY && left <= DAY && (settled || left <= HOUR)
+}
+export { DAY, HOUR, MINUTE }

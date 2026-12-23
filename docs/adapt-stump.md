@@ -328,6 +328,23 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Add and reverse the mail about posts that need someone
+
+Migration `0777_stump_notices.sql` adds two tables and changes none: what each
+person was told, as ids and times, and whether they want the mail. Apply it
+before serving the new Worker. It uses the installation's own mail settings; no
+binding, secret or scheduled job is added. On its first run the new Worker mails
+what is still open from the last three days, and every account that must be
+connected again while posts wait on it.
+
+Migration `0776_stump_audience.sql` adds one empty column to accounts: the
+follower count a request to post states. A request that waited through the
+upgrade can be asked once more.
+
+An older build ignores both. It sends no such mail and states the exact follower
+count again. Keep the tables, the column and the migration records: after the
+return, nothing already told is told again.
+
 ## Add and reverse Facebook and Instagram
 
 Migration `0775_stump_meta.sql` adds four tables and changes none: the Meta app
