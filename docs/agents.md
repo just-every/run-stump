@@ -107,7 +107,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason; cancels its draft too), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
-| `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
+| `stump.inbox.read` | `poll` (account_id, optional entry_id for one published Bluesky post; without it the account's newest posts), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone): one approval covers the post on all its accounts, and names any that stays behind and why |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt). Both are a save: see [After a save](#after-a-save) |

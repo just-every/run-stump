@@ -4,6 +4,7 @@
 // thread post), read once, so the person sees what was answered. Each post arrives once however often the inbox is read;
 // a cursor carries each read on from the last, and a backlog bigger than one read
 // drains over the next ones without reading (or paying for) a post twice.
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
@@ -32,13 +33,33 @@ function stopped(error: XError) {
   return { kind: error.kind, status: error.status, message: error.message, reset_at: error.resetAt }
 }
 
+/** How many of a Bluesky account's newest posts one read without an entry covers, and how old they may be. */
+const RECENT_POSTS = 10
+const RECENT_FOR = 30 * 86_400_000
+
+/** Replies to the account's newest confirmed posts. A post Bluesky does not return is named in `unread`, and the others are still read. */
+async function pollRecentBluesky(ctx: ActionContext, account: AccountRow) {
+  const posts = (await ctx.db.prepare(`SELECT id FROM stump_ledger WHERE account_id=? AND network='bluesky' AND route='published' AND state='posted' AND confirmation='network'
+    AND url IS NOT NULL AND network_id IS NOT NULL AND posted_at>? ORDER BY posted_at DESC LIMIT ${RECENT_POSTS}`).bind(account.id, ctx.now() - RECENT_FOR).all<{ id: string }>()).results
+  let reads = 0, added = 0
+  const unread: Array<{ entry_id: string; code: string }> = []
+  for (const { id } of posts) {
+    try { const read = await pollBlueskyReplies(ctx, account, id); reads += read.reads; added += read.added }
+    catch (error) {
+      if (!(error instanceof ToolRefusal) || error.code === 'rate_limited' && !reads) throw error
+      unread.push({ entry_id: id, code: error.code })
+      if (error.code === 'rate_limited') break
+    }
+  }
+  return { account_id: account.id, entry_ids: posts.map(post => post.id), unread, reads, charge_usd: 0, added, offered: 0 }
+}
+
 /** Reads the account's new mentions and replies, stores each once, and offers engagers to Orbit. */
 export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId?: string) {
   if (account.network !== 'x' && account.network !== 'bluesky') refuse('network_unsupported', { network: account.network })
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   if (account.network === 'bluesky') {
-    if (!entryId) refuse('invalid_arguments', { field: 'entry_id', reason: 'Choose the published Bluesky ledger entry to read replies to.' })
-    return pollBlueskyReplies(ctx, account, entryId)
+    return entryId ? pollBlueskyReplies(ctx, account, entryId) : pollRecentBluesky(ctx, account)
   }
   if (entryId) refuse('invalid_arguments', { field: 'entry_id', reason: 'An X poll reads the account’s mentions.' })
   const db = ctx.db, now = ctx.now()

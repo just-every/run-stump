@@ -39,12 +39,12 @@ const NO_MESSAGES = { dm: NO_DM, direct_message: NO_DM, send_dm: NO_DM, message:
 
 export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.read', title: 'Read the inbox',
-  description: 'Read replies to a published Bluesky post by ledger entry ID, or read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
+  description: 'Nothing arrives in the inbox by itself: poll an account, then list it. poll reads the replies to a Bluesky account\'s newest posts, or to one post by ledger entry ID, or the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table. list shows them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
   scope: 'stump:inbox', classes: ['standard', 'money', 'sensitive'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003', 'STUMP-SURFACE-015'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     poll: {
       roles: EDITORS,
-      properties: { account_id: id, entry_id: { ...id, description: 'Published Bluesky ledger entry to read replies to.' } }, required: ['account_id'],
+      properties: { account_id: id, entry_id: { ...id, description: 'One published Bluesky ledger entry to read replies to. Without it a Bluesky poll covers the account\'s 10 newest posts of the last 30 days.' } }, required: ['account_id'],
       // Policy weighs the most one read can cost before it runs; the answer carries what it did cost.
       async classify(args, ctx) {
         const row = await account(ctx, args)

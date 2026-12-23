@@ -1,6 +1,8 @@
-The inbox holds the replies to and mentions of your connected X accounts, the company's and your people's, so you answer the people who engaged with you first.
+The inbox holds the replies to and mentions of your connected X accounts and the replies to your Bluesky posts, the company's and your people's, so you answer the people who engaged with you first.
 
 ## What arrives
+
+Stump reads an account when you press the read button in Inbox or an agent calls `stump.inbox.read` with `poll`. Nothing arrives in between, so make it part of the day. For the agent, one `poll` of a Bluesky account covers its 10 newest posts of the last 30 days; an `entry_id` reads one older post.
 
 Replies, mentions and quotes, each with its thread, author and link, rendered as text. On X, mentions are read at X's metered price from your [price table](/docs/networks).
 
