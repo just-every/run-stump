@@ -30,11 +30,13 @@ export function storeZone(zone: string): void {
 }
 
 const pad = (value: number) => String(value).padStart(2, '0')
-/** The next whole hour as a wall-clock "YYYY-MM-DDTHH:00" in `zone`. */
-export function nextHour(zone: string, now = Date.now()): string {
-  const wall = wallClock(now + 3_600_000, zone)
-  return `${wall.year}-${pad(wall.month)}-${pad(wall.day)}T${pad(wall.hour)}:00`
+/** An instant as a wall-clock "YYYY-MM-DDTHH:mm" in `zone`. */
+export function wallText(at: number, zone: string): string {
+  const wall = wallClock(at, zone)
+  return `${wall.year}-${pad(wall.month)}-${pad(wall.day)}T${pad(wall.hour)}:${pad(wall.minute)}`
 }
+/** The next whole hour as a wall-clock "YYYY-MM-DDTHH:00" in `zone`. */
+export const nextHour = (zone: string, now = Date.now()): string => `${wallText(now + 3_600_000, zone).slice(0, -2)}00`
 
 /** The instant a wall-clock "YYYY-MM-DDTHH:mm" names in `zone`, or NaN. */
 export const instantIn = (value: string, zone: string): number => parseAt(value, zone) ?? Number.NaN
