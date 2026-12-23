@@ -259,6 +259,11 @@ test('a hand-off never waits in silence: a hold runs its lapse at its review dat
   assert.deepEqual([other.body.code, other.body.fields], ['variant_mismatch', ['person_id']])
   const own = ok(await hand(await photo(sam.id)))
   assert.deepEqual([own.state, own.draft_text], ['open', 'Forty tiles, one wrong on purpose.'])
+  // Stump publishes to a member's LinkedIn profile and to no page, so a page goes the same way.
+  const page = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', status: 'ready', kind: 'own_channel', name: 'Synthetic page', url: 'https://www.linkedin.com/company/synthetic-studio/' }))
+  ok(await app.action('owner', 'stump.venues.members', { action: 'add', venue_id: page.id, person_id: sam.id, handle: 'synthetic-studio' }))
+  const update = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', venue_id: page.id, person_id: sam.id, product_id: product.id, text: 'We are looking for a joiner in spring.' }))
+  assert.equal(ok(await app.action('owner', 'stump.handoffs.prepare', { action: 'prepare', venue_id: page.id, person_id: sam.id, product_id: product.id, due_at: new Date(week(2)).toISOString(), lapse: 'expire', item_id: update.id })).state, 'open')
 })
 
 

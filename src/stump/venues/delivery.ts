@@ -117,7 +117,9 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   }
   const network = venueNetwork(venue, (await ctx.db.prepare("SELECT network,instance FROM stump_accounts WHERE network='mastodon' AND state<>'disconnected'").all<Pick<AccountRow, 'network' | 'instance'>>()).results)
   // The company's own channel where Stump has no way to publish needs no rule from anybody: a person posts there because Stump cannot.
-  if (venue.kind === 'own_channel' && !network && !posting.open && !posting.source_url) {
+  // On LinkedIn it publishes to a member's profile and to no page.
+  const unpublished = !network || network === 'linkedin' && /^\/(?:company|school|showcase)\//.test(new URL(venue.url!).pathname)
+  if (venue.kind === 'own_channel' && unpublished && !posting.open && !posting.source_url) {
     return manual(isReply ? 'Post the reply by hand' : 'Post it by hand', `Stump does not publish to ${venue.name}.`, 'posting', null, null)
   }
   if (!posting.open && delivery.exact && !posting.source_url && (writing.open || !writing.source_url)) {
