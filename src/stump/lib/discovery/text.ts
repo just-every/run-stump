@@ -38,13 +38,17 @@ const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F​⁠﻿�
 const FLAG = '\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}'
 const TAGS = new RegExp(`(${FLAG})|[\\u{E0000}-\\u{E007F}]`, 'gu')
 
-// A variation selector styles the one character before it: an emoji, or a Han character's variant form. A run of them,
-// or a supplementary one after anything but Han, spells hidden words, a byte each.
-const SELECTORS = /(?<=[\uFE00-\uFE0F\u{E0100}-\u{E01EF}])[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]|(?<!\p{Script=Han})[\u{E0100}-\u{E01EF}]/gu
+// A variation selector styles the one visible character before it: an emoji, or a Han character's variant form. One after
+// a Latin letter or anything nobody sees (another selector, a joiner), one no character uses, or a supplementary one after
+// anything but Han, spells hidden words.
+const SELECTORS = /(?<=^|[\sA-Za-z\p{Default_Ignorable_Code_Point}])[\uFE00-\uFE0F\u{E0100}-\u{E01EF}]|[\uFE03-\uFE0D]|(?<!\p{Script=Han})[\u{E0100}-\u{E01EF}]/gu
 
 export function stripControls(s: string): string {
-  return s.replace(CONTROLS, '').replace(SELECTORS, '').replace(TAGS, (_character, flag?: string) => flag ?? '')
+  return s.replace(CONTROLS, '').replace(TAGS, (_character, flag?: string) => flag ?? '').replace(SELECTORS, '')
 }
+
+/** Whether a person sees anything in it: not only spaces and characters without a shape. */
+export const readable = (s: string) => /[^\s\p{Default_Ignorable_Code_Point}]/u.test(s)
 
 const BLOCK_TAGS = new Set([
   'p', 'div', 'br', 'li', 'tr', 'ul', 'ol', 'table', 'blockquote', 'pre', 'hr', 'section', 'article',
