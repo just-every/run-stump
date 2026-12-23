@@ -420,7 +420,7 @@ export const draftTools: StumpTool[] = [{
 }, {
   name: 'stump.drafts.check', title: 'Check drafts',
   description: 'Inspect an outside-thread reply with answer_review. An independent agent with editor authority can use decide_answer under company policy. Explain the exact decision or withdrawal. Only the member posts. Run the claim, limit, disclosure, vote-request and near-duplicate checks on an item (link_results says whether the clicks or visits from the post can be counted, and how to fix that before it goes out), count a text the way each network counts, back an unmatched claim with a claim on record, and change how many days a near-duplicate is held against earlier posts, for the whole company, with set_duplicate_window (days 1 to 365, 30 until changed; owner, admin or editor).',
-  scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-VENUE-002', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
+  scope: 'stump:drafts', classes: ['standard', 'live'], clauses: ['STUMP-BRAND-004', 'STUMP-DRAFT-005', 'STUMP-VENUE-002', 'STUMP-TRUTH-002', 'STUMP-TRUTH-004'],
   actions: {
     answer_review: {
       roles: CONTRIBUTORS, read: true, properties: { item_id: id }, required: ['item_id'],
@@ -492,7 +492,9 @@ export const draftTools: StumpTool[] = [{
     },
     set_duplicate_window: {
       roles: EDITORS, properties: { days: { type: 'integer', ...WINDOW_DAYS } }, required: ['days'],
-      classify: () => standard(),
+      // A shorter window lets the same words go out sooner on every account, so company policy decides it as a change to what publishes.
+      classify: async (args, ctx) => Number(args.days) < (await loadBrand(ctx.db)).window_days ? [{ class: 'live', facts: { measure: 1, service: 'the repeat check' } }] : standard(),
+      summary: async (args, ctx) => ({ target: { name: `Repeat check for every account: hold the same words for ${Number(args.days)} days instead of ${(await loadBrand(ctx.db)).window_days}` } }),
       async run(args, ctx) {
         await ctx.db.prepare('UPDATE stump_drafting_settings SET duplicate_window_days=?,updated_by=?,updated_at=? WHERE id=1').bind(Number(args.days), ctx.person.id, ctx.now()).run()
         return { duplicate_window_days: Number(args.days) }

@@ -240,7 +240,7 @@ Before release the owner can choose **Withdraw clearance**. An authorized editor
 ## Plan from last year
 
 Call `stump.ledger.search` with `{"action":"search","account_id":"A","from":"2026-01-01","to":"2026-01-31","rank_by":"impressions","limit":10}`. `ranked` gives each post's number, who read it and when, `imported` names the tool the post came from, and `unmeasured` counts the posts with no such number, which are not poor results.
-To run a good one again, write it with `stump.drafts.write`. If it is held as a near-duplicate, schedule it as it is at a time further from the earlier one than the window, reword it, or have an editor agree a shorter window with `stump.drafts.check` `set_duplicate_window`.
+To run a good one again, write it with `stump.drafts.write`. If it is held as a near-duplicate, schedule it as it is at a time further from the earlier one than the window, reword it, or have an editor agree a shorter window with `stump.drafts.check` `set_duplicate_window`. A shorter window covers every post of the company, so company policy decides it as it decides Resume publishing. A longer one is everyday work.
 
 The window is counted between the two posts, so a post that comes round every week in the same words needs a window of 6 days. Give each its own time; one a day or two from another is still held.
 
