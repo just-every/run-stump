@@ -39,8 +39,9 @@ export const launchTools: StumpTool[] = [{
         return [{ class: 'standard', facts: { measure: 1 } }, { class: 'gated', facts: { measure: 1, provider: planned.venue.name, step: 'a maker posts' } }]
       },
       async summary(args, ctx) {
-        const planned = await plan(ctx, args)
-        return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a Show HN brief` }, items: [planned.product.name, String(args.demo_url)] }
+        const planned = await plan(ctx, args), brief = await showHnBrief(ctx, args, planned.venue)
+        return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a Show HN brief` }, items: [planned.product.name, String(args.demo_url),
+          brief.destination === 'signup_only' ? 'The link leads to a landing or signup page, so the brief is held' : 'Given as something people can try at the link', `Lapses ${new Date(planned.due).toISOString()}`] }
       },
       async run(args, ctx) {
         const launch = { ...args, lapse: 'expire', recommends: true }
