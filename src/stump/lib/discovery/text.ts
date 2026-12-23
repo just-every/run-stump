@@ -34,8 +34,12 @@ export function decodeEntities(s: string): string {
 // eslint-disable-next-line no-control-regex
 const CONTROLS = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F-\u009F​⁠﻿‪-‮⁦-⁩]/g
 
+// Unicode tag characters spell words no person sees and a model reads. Only the flags of England, Scotland and Wales are made of them.
+const FLAG = '\u{1F3F4}\u{E0067}\u{E0062}(?:\u{E0065}\u{E006E}\u{E0067}|\u{E0073}\u{E0063}\u{E0074}|\u{E0077}\u{E006C}\u{E0073})\u{E007F}'
+const TAGS = new RegExp(`(${FLAG})|[\\u{E0000}-\\u{E007F}]`, 'gu')
+
 export function stripControls(s: string): string {
-  return s.replace(CONTROLS, '')
+  return s.replace(CONTROLS, '').replace(TAGS, (_character, flag?: string) => flag ?? '')
 }
 
 const BLOCK_TAGS = new Set([

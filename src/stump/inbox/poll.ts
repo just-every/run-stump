@@ -10,6 +10,7 @@ import { xPrices } from '../accounts/apps.ts'
 import { xFor } from '../accounts/clients.ts'
 import { needsReconnect, type AccountRow } from '../accounts/store.ts'
 import { fetchXMentions, getXPost, quoteXRead, sumCharges, type XError, type XMention, type XPostReadback, type XPriceTable } from '../lib/x/index.ts'
+import { stripControls } from '../lib/discovery/text.ts'
 import { recordCall } from '../publish/parts.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
 import { offerInboxEngager } from '../stack/index.ts'
@@ -105,8 +106,8 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId
     const engaged = engagedFirst(post, { userId, handle }, own), parent = kind === 'thread' ? post.inReplyToPostId : parentOf(post)
     const parentOwn = kind !== 'thread' && isOwnParent(post)
     return {
-      id: crypto.randomUUID(), account_id: account.id, network: 'x', network_id: post.id, kind: kind === 'thread' ? 'thread' : kindOf(post, parentOwn), url: post.url, text: post.text,
-      author_id: post.authorId, author_handle: post.authorUsername, author_name: profile?.name ?? null, author_bio: profile?.description ?? null, author_public_email: publicEmailOf(profile), conversation_id: post.conversationId,
+      id: crypto.randomUUID(), account_id: account.id, network: 'x', network_id: post.id, kind: kind === 'thread' ? 'thread' : kindOf(post, parentOwn), url: post.url, text: stripControls(post.text),
+      author_id: post.authorId, author_handle: post.authorUsername, author_name: profile?.name == null ? null : stripControls(profile.name), author_bio: profile?.description == null ? null : stripControls(profile.description), author_public_email: publicEmailOf(profile), conversation_id: post.conversationId,
       parent_network_id: parent, parent_url: parent ? `https://x.com/${parentOwn ? handle : 'i'}/status/${parent}` : null, parent_own: parentOwn ? 1 : 0,
       engaged_first: engaged ? 1 : 0, engagement: engaged ? engagementOf(post.text) : null,
       occurred_at: post.createdAt ? Date.parse(post.createdAt) || now : now, received_at: now, reply_item_id: null, offer_id: null,

@@ -1,6 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
+import { stripControls } from '../lib/discovery/text.ts'
 import { parseAt } from '../publish/time.ts'
 
 export const REVIEW_PATH = '/review/'
@@ -136,6 +137,6 @@ export async function recordReviewComment(db: D1Database, id: string, name: stri
   const saved = await db.prepare(`INSERT INTO stump_draft_review_events(id,link_id,kind,at,reviewer_name,comment)
     SELECT ?,l.id,'outside_comment',?,?,? FROM stump_draft_review_links l WHERE ${activeLink} AND l.allow_comments=1
       AND (SELECT COUNT(*) FROM stump_draft_review_events e WHERE e.link_id=l.id AND e.kind='outside_comment')<${COMMENTS_PER_LINK}`)
-    .bind(crypto.randomUUID(), now, name, comment, id, now).run()
+    .bind(crypto.randomUUID(), now, stripControls(name), stripControls(comment), id, now).run()
   return saved.meta.changes === 1
 }

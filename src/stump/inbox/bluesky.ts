@@ -4,6 +4,7 @@ import type { AccountRow } from '../accounts/store.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
 import { isRecordCid, parseAtUri, parsePostValue, webUrlFor } from '../lib/bluesky/post.ts'
 import { rateLimitRetryAt } from '../lib/discovery/http.ts'
+import { stripControls } from '../lib/discovery/text.ts'
 import { publicFetch } from '../net/fetch.ts'
 import { engagementOf } from './engagement.ts'
 import type { InboxRow } from './store.ts'
@@ -153,8 +154,8 @@ export async function pollBlueskyReplies(ctx: ActionContext, account: AccountRow
         SELECT 1 FROM stump_ledger l JOIN stump_accounts a ON a.id=l.account_id WHERE l.id=? AND l.account_id=? AND l.network_id=?
           AND l.state='posted' AND l.confirmation='network' AND a.state='connected' AND a.network_user_id=?)
       ON CONFLICT(account_id,network_id) DO NOTHING`)
-      .bind(crypto.randomUUID(), account.id, post.uri, url, record.text, post.author.did, post.author.handle,
-        typeof post.author.displayName === 'string' ? post.author.displayName : null, record.reply!.root.uri, source.network_id, source.url,
+      .bind(crypto.randomUUID(), account.id, post.uri, url, stripControls(record.text), post.author.did, post.author.handle,
+        typeof post.author.displayName === 'string' ? stripControls(post.author.displayName) : null, record.reply!.root.uri, source.network_id, source.url,
         engagementOf(record.text), Date.parse(post.indexedAt) || now, now, source.id, account.id, source.ledger_uri, account.network_user_id))
   const results = await db.batch([...inserts, cursor(posts.length, null)])
   const added = results.slice(0, -1).reduce((total, result) => total + result.meta.changes, 0)
