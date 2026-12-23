@@ -312,6 +312,11 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const done = await act('stump.calendar.plan', release)
   assert.deepEqual([done.released, done.drafts, done.skipped.map(row => row.item_id)], [[ids[0]], [ids[2]], [ids[1]]])
   assert.equal((await call('stump.drafts.revise', { action: 'get', item_id: ids[0] })).text, 'Cafe drill: soup is carrot.')
+
+  // Another list names a post the ledger already has: it is found by its address, not counted a second time.
+  const again = await preview(file([...past, { ...past[0], id: 'feed-3kseal', url: 'https://bsky.app/profile/did:plc:cafe/post/3kseal' }]))
+  assert.equal(again.counts.created, 0)
+  assert.match(again.existing.items.find(row => row.source_id.endsWith('feed-3kseal')).reason, /already on the ledger.*same address/)
 })
 
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {

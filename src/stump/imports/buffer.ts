@@ -18,6 +18,7 @@ import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePos
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { postKey, postsDraftId, postsQueuedId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
+import { postPlaces } from './post-places.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
 
@@ -58,8 +59,11 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
   const imported = (await db.prepare('SELECT id,state,substr(text,1,60) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string; state: string; words: string | null }>()).results
   const items = new Map(imported.map(row => [row.id, row.state])), words = new Map(imported.map(row => [row.id, row.words ?? '']))
   const entries = new Set((await db.prepare('SELECT id FROM stump_ledger WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string }>()).results.map(row => row.id))
+  // Every published post by its place on the network: the ones Stump sent itself are in the old tool's list or the network's archive too.
+  const placed = (await db.prepare("SELECT id,account_id,network,network_id,url FROM stump_ledger WHERE account_id IS NOT NULL AND route='published'").all<{ id: string; account_id: string; network: string; network_id: string | null; url: string | null }>()).results
+  const places = new Map(placed.flatMap(row => postPlaces(row.account_id, row.network, row.network_id, row.url).map(place => [place, row.id] as const)))
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
-  return { ours, accounts, slotted, items, words, entries }
+  return { ours, accounts, slotted, items, words, entries, places }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
@@ -152,6 +156,11 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     const p = record.payload as Record<string, Json>, account = p.channel_key === null ? { id: null, target: null } : accountFor.get(String(p.channel_key))
     if (!account) return { effects: [], rejection: `sent ${record.sourceId}: its channel is not imported` }
     if (!state.ours.has(record.sourceId) && state.entries.has(nativeId(record.sourceId))) return keep('ledger_entry', record.sourceId, nativeId(record.sourceId), String(p.text).slice(0, 80), 'This post is already on the ledger; the entry is kept as it is.')
+    if (account.id && !state.ours.has(record.sourceId)) {
+      const own = nativeId(record.sourceId), at = postPlaces(account.id, String(p.network), p.network_id, p.url), there = at.map(place => state.places.get(place)).find(id => id && id !== own)
+      if (there) return keep('ledger_entry', record.sourceId, there, String(p.text).slice(0, 80), `This post is already on the ledger (${there}), with the same address. The entry is kept as it is, and this file's text and results for it are left out.`)
+      for (const place of at) state.places.set(place, own)
+    }
     const values = (p.results ?? {}) as Record<string, number>
     return effect('ledger_entry', record, {
       id: nativeId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
