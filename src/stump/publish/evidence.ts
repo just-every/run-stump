@@ -1,4 +1,7 @@
+import type { ApprovalSummary } from '../../modules/agent-door/index.ts'
 import type { AccountRow } from '../accounts/store.ts'
+import { refuse } from '../actions/refusals.ts'
+import type { ActionContext } from '../actions/types.ts'
 import { publishedLinks } from '../links/evidence.ts'
 import { textsOf } from './parts.ts'
 import type { DueItem } from './types.ts'
@@ -25,6 +28,16 @@ async function approvalDetails(item: { id: string; revision: number }, accountId
 
 export async function approvalLine(item: { id: string; revision: number }, accountId: string, due: DueItem): Promise<string> {
   return (await approvalDetails(item, accountId, due)).post
+}
+
+/**
+ * A yes covers the posts it was shown, at their revisions. What runs was read again since, so a post
+ * saved in between is asked for again; commit then holds the write to the revision compared here.
+ */
+export async function asApproved(ctx: ActionContext, now: () => Promise<ApprovalSummary>) {
+  if (!ctx.approved) return
+  const said = await now(), posts = ({ target, items }: Readonly<ApprovalSummary>) => JSON.stringify([target, items])
+  if (posts(said) !== posts(ctx.approved)) refuse('approval_evidence_changed')
 }
 
 /** Bind a local short URL to the current redirect revision, including a

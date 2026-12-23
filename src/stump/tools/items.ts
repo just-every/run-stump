@@ -13,7 +13,7 @@ import { usdFromMicros } from '../lib/x/index.ts'
 import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
 import { canVerifyBluesky } from '../publish/bluesky.ts'
 import { sendable } from '../publish/tick.ts'
-import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
+import { approvalLine, asApproved, deliveryEvidence } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
@@ -144,6 +144,11 @@ async function heldLine(ctx: ActionContext, hold: MasterHold) {
   return `Not scheduled: ${account ? `${account.network} ${shownHandle(account)}` : `item ${row.id}`}, ${typeof hold.fields?.reason === 'string' ? hold.fields.reason : hold.reason}`
 }
 
+async function masterSummary(ctx: ActionContext, plan: MasterPlan) {
+  const said = await summary(plan.plans, 'Schedule every variant', true)
+  return { ...said, items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
+}
+
 async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: MasterHold) {
   if (hold.reason === 'signoff_required') return
   const reason = typeof hold.fields?.reason === 'string' ? hold.fields.reason : hold.reason
@@ -199,7 +204,11 @@ export const itemTools: StumpTool[] = [{
       async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
       async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'schedule', args)]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
-      async run(args, ctx) { return { item: await commit(ctx, await prepare(ctx, 'schedule', args)) } },
+      async run(args, ctx) {
+        const plan = await prepare(ctx, 'schedule', args)
+        await asApproved(ctx, () => summary([plan], 'Schedule a post', true))
+        return { item: await commit(ctx, plan) }
+      },
       outcome: itemOutcome,
     },
     publish: {
@@ -215,6 +224,7 @@ export const itemTools: StumpTool[] = [{
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const plan = await prepare(ctx, 'publish', args, { now: true })
+        await asApproved(ctx, () => summary([plan], 'Publish now'))
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
         await commit(ctx, plan)
@@ -248,6 +258,7 @@ export const itemTools: StumpTool[] = [{
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return { outcome: 'held', item: await itemView(ctx.db, row) }
         if (!plan) return sendNow(ctx, row.id, 'partly_posted')
+        await asApproved(ctx, () => summary([plan], 'Resume'))
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
         await commit(ctx, plan)
@@ -297,6 +308,7 @@ export const itemTools: StumpTool[] = [{
         if (decision !== 'retry') return { item: settled }
         // The owner chose to send it again: it goes out now, through every check.
         const plan = await prepare(ctx, 'resolve', { item_id: row.id }, { now: true })
+        if (plan.item.revision !== row.revision) refuse('revision_conflict', { item_id: row.id, current_revision: plan.item.revision })
         await commit(ctx, plan)
         return sendNow(ctx, row.id, 'scheduled')
       },
@@ -306,14 +318,12 @@ export const itemTools: StumpTool[] = [{
       roles: EDITORS,
       properties: { master_id: id, at, time_zone: timeZone }, required: ['master_id', 'at'],
       async classify(args, ctx) { const plan = await masterPlan(ctx, args); return scheduleClasses(plan.plans, plan.held.length) },
-      async summary(args, ctx) {
-        const plan = await masterPlan(ctx, args), said = await summary(plan.plans, 'Schedule every variant', true)
-        return { ...said, items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
-      },
+      async summary(args, ctx) { return masterSummary(ctx, await masterPlan(ctx, args)) },
       async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },
       target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
       async run(args, ctx) {
         const plan = await masterPlan(ctx, args)
+        await asApproved(ctx, () => masterSummary(ctx, plan))
         for (const hold of plan.held) {
           const row = await readItem(ctx.db, hold.item_id)
           if (row) await holdMasterVariant(ctx, row, hold)

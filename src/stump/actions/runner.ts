@@ -1,4 +1,4 @@
-import type { JsonSchema, JsonSchemaObject, ToolContext, ToolDefinition } from '../../modules/agent-door/index.ts'
+import type { ApprovalSummary, JsonSchema, JsonSchemaObject, ToolContext, ToolDefinition } from '../../modules/agent-door/index.ts'
 import { schemaProblems, validateSchema } from '../../modules/agent-door/json-schema.ts'
 import { BANNED_ACTS, refuse, refuseAct } from './refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from './types.ts'
@@ -107,6 +107,9 @@ export async function runAsPerson(tool: StumpTool, input: Args, ctx: ActionConte
   return action.run(args, ctx)
 }
 
+/** The summary last computed for a call's arguments: at an approved run, the one compared with the approver's. */
+const summaries = new WeakMap<Args, ApprovalSummary>()
+
 /** The MCP door: the Base agent door runs this definition through its policy, approval, idempotency, Pause and audit. */
 export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise<ActionContext>): ToolDefinition {
   const actions = Object.values(tool.actions)
@@ -125,14 +128,17 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
     async classify(args, toolContext, completed) { const { ctx, action } = await resolved(args, toolContext); return action.classify(args, ctx, completed) },
     async summary(args, toolContext) {
       const { ctx, action } = await resolved(args, toolContext)
-      return action.summary ? action.summary(args, ctx) : { target: { name: `${tool.name} ${String(args.action)}` } }
+      const said = action.summary ? await action.summary(args, ctx) : { target: { name: `${tool.name} ${String(args.action)}` } }
+      summaries.set(args, said)
+      return said
     },
     async target(args, toolContext) { const { ctx, action } = await resolved(args, toolContext); return action.target ? action.target(args, ctx) : null },
     ...(tool.standing ? { standing: { words: tool.standing, async kind(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.kind ? action.kind(args, ctx) : null } } } : {}),
     ...(governs ? { async authority(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.authority ? action.authority(args, ctx) : null } } : {}),
     ...(actions.some(action => action.revision) ? { async revision(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.revision ? action.revision(args, ctx) : null } } : {}),
     async run(args, toolContext) {
-      const { ctx, action } = await resolved(args, toolContext), result = await action.run(args, ctx)
+      const { ctx, action } = await resolved(args, toolContext), approved = ctx.approvers.length ? summaries.get(args) : undefined
+      const result = await action.run(args, approved ? { ...ctx, approved } : ctx)
       return { result, ...(action.outcome ? { resources: action.outcome(result, ctx) } : {}) }
     },
   }

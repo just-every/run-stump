@@ -29,6 +29,8 @@ export interface ActionContext {
   readonly door: 'person' | 'mcp' | 'embedded'
   /** People who approved this exact call under the company policy. */
   readonly approvers: readonly Readonly<{ id: string; name: string }>[]
+  /** While an approved call runs: the summary those people said yes to, as it still read just before the run. */
+  readonly approved?: Readonly<ApprovalSummary>
   readonly operationId: string
   /** During the native run only. Appends the live bearer predicate to trusted SQL. */
   readonly bearerWrite?: (sql: string, ...values: unknown[]) => D1PreparedStatement

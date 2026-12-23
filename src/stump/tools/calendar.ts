@@ -8,13 +8,13 @@ import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { shownHold, waitingDraft, waitingUpdate } from '../imports/old-queue.ts'
 import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState } from '../items/state.ts'
 import { queueGuard } from '../publish/dispatch.ts'
-import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
+import { approvalLine, asApproved, deliveryEvidence } from '../publish/evidence.ts'
 import { itemOutcome } from '../publish/outcome.ts'
 import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { sendable } from '../publish/tick.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
-import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere } from '../publish/schedule.ts'
+import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
@@ -35,6 +35,8 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
+const queueSummary = async (plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
+  items: [await approvalLine(plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
 // Buffer has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
 async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
@@ -308,14 +310,15 @@ export const calendarTools: StumpTool[] = [{
       properties: { item_id: accountId, account_id: accountId }, required: ['item_id', 'account_id'],
       // A queued post goes out in public at its slot and X charges for it, as any schedule does.
       async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...scheduleClasses([await queued(ctx, args)])] },
-      async summary(args, ctx) {
-        const plan = await queued(ctx, args)
-        return { ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` }, items: [await approvalLine(plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) }
-      },
+      async summary(args, ctx) { return queueSummary(await queued(ctx, args)) },
       async kind(args, ctx) { const plan = await queued(ctx, args); return sendKind(ctx, [{ item: plan.item, account_id: plan.account.id }]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }),
       revision: async (args, ctx) => (await readSchedulable(ctx, args.item_id)).revision,
-      async run(args, ctx) { return { item: await commit(ctx, await queued(ctx, args), { queued: true }) } },
+      async run(args, ctx) {
+        const plan = await queued(ctx, args)
+        await asApproved(ctx, () => queueSummary(plan))
+        return { item: await commit(ctx, plan, { queued: true }) }
+      },
       outcome: itemOutcome,
     },
     record_clearance: {
