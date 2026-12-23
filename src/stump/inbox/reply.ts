@@ -216,7 +216,14 @@ export async function runReply(ctx: ActionContext, args: Args) {
     itemId = (await createItem(ctx, { ...base, text: plan.text })).id
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   }
-  if (!plan.source) await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=?').bind(itemId, inbox.id).run()
+  if (!plan.source) {
+    // Two people can answer at once. The interaction takes one reply (D-4): the one that finds it already answered posts nothing.
+    const taken = await ctx.db.prepare('UPDATE stump_inbox_items SET reply_item_id=? WHERE id=? AND reply_item_id IS ?').bind(itemId, inbox.id, inbox.reply_item_id).run()
+    if (!taken.meta.changes) {
+      await cancel(ctx, await readItem(ctx.db, itemId), 'answered by another reply')
+      refuse('conflict', { inbox_item_id: inbox.id, item_id: (await readInboxItem(ctx.db, inbox.id))?.reply_item_id ?? null })
+    }
+  }
   ctx.emit('inbox.replied', `stump://inbox/items/${inbox.id}`, { item_id: itemId })
 
   const row = (await readItem(ctx.db, itemId))!
