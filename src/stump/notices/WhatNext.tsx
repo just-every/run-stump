@@ -1,0 +1,41 @@
+import { useState } from 'react'
+import { runAction } from '../ui/api.ts'
+import { networkWord, Outcome, useLoaded, useRun } from '../ui/kit.tsx'
+
+// On a post that did not simply go out: what happened, and the one or two
+// things a person can press about it. The mail about the post links here.
+
+interface Stopped { id: string; state: string; network: string | null; format: string; error: { message?: string } | null; hold: { reason?: string } | null }
+
+const STOPPED = ['failed', 'partly_posted', 'uncertain', 'held']
+const key = () => crypto.randomUUID()
+
+export function WhatNext({ itemId, state, may, onDone }: { itemId: string; state: string; may: boolean; onDone(): void }) {
+  return STOPPED.includes(state) ? <Next key={`${itemId}-${state}`} itemId={itemId} may={may} onDone={onDone} /> : null
+}
+
+function Next({ itemId, may, onDone }: { itemId: string; may: boolean; onDone(): void }) {
+  const { data: item, refresh } = useLoaded(() => runAction<Stopped>('stump.drafts.revise', { action: 'get', item_id: itemId }))
+  const [address, setAddress] = useState(''), { busy, message, run } = useRun()
+  if (!item) return null
+  const network = networkWord(item.network) || 'the network', why = (item.state === 'held' ? item.hold?.reason : item.error?.message ?? item.hold?.reason) ?? null
+  // The answer's own state decides the words: a press is not a post that went out.
+  async function press(args: Record<string, unknown>, failed = 'It is still not out.') {
+    if (await run(() => runAction<{ item: { state: string } }>('stump.items.schedule', { item_id: itemId, ...args, idempotency_key: key() }), ({ item }) => item.state === 'posted' ? 'Posted.' : failed)) { onDone(); void refresh() }
+  }
+  const settle = (decision: 'posted' | 'not_posted') => press({ action: 'resolve', decision, ...(decision === 'posted' && address.trim() ? { url: address.trim() } : {}) }, decision === 'posted' ? 'Part of it is confirmed.' : 'Recorded. Pick a new time to send it again.')
+  return <div className="st-form" role="group" aria-label="What happened and what to press">
+    <p className="st-meta">{item.state === 'failed' ? `Not posted. ${network} did not take it.` : item.state === 'partly_posted' ? `Only the first part is out on ${network}.`
+      : item.state === 'uncertain' ? `${network} never answered, so this post may or may not be out. Look at the account first.` : 'Held. It does not go out by itself.'}{why ? ` ${why}` : ''}</p>
+    {!may ? null : item.state === 'partly_posted' ? <div className="st-actions"><button className="st-button primary" type="button" disabled={busy} onClick={() => void press({ action: 'resume' })}>Post the rest</button></div>
+      : item.state === 'uncertain' && item.network === 'bluesky' ? <div className="st-actions"><button className="st-button primary" type="button" disabled={busy} onClick={() => void settle('posted')}>Look for it on Bluesky</button></div>
+        : item.state === 'uncertain' ? <>
+          <label className="st-field">Its address on {network}<input type="url" value={address} onChange={event => setAddress(event.target.value)} /></label>
+          <div className="st-actions">
+            <button className="st-button primary" type="button" disabled={busy} onClick={() => void settle('posted')}>It is there</button>
+            <button className="st-button" type="button" disabled={busy} onClick={() => void settle('not_posted')}>It is not there</button>
+          </div>
+        </> : null}
+    <Outcome message={message} />
+  </div>
+}

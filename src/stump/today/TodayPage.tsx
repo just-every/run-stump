@@ -11,6 +11,7 @@ import { Icon } from '../ui/icons.tsx'
 import { Chip, Empty, PanelTitle, Parts, useLoaded } from '../ui/kit.tsx'
 import { JOB_WORDS, chipsFor, jobOf } from '../watches/finding-view.ts'
 import type { FindingList, WatchList } from '../watches/ui-types.ts'
+import { loadNotices, NeedsYou, needsYou } from '../notices/NeedsYou.tsx'
 import { approvalRows, dayOf, dueToday, findingChips, goingOut, heldRows, worthAnswering, type Day, type Dest, type WaitingApproval } from './sections.ts'
 
 // Today (SPEC §4.2): what needs this person today, each row opening the screen
@@ -116,6 +117,7 @@ export function TodayPage() {
   const day = now === null ? null : dayOf(now)
   const work = useLoaded(loadWork)
   const findings = useLoaded(loadFindings)
+  const notices = useLoaded(loadNotices)
   const week = useLoaded(async () => day ? loadWeek(day) : null)
   const weekRefresh = week.refresh
   useEffect(() => { if (day) void weekRefresh() }, [day?.week, weekRefresh])
@@ -141,8 +143,8 @@ export function TodayPage() {
   const [focal, ...moreDue] = due?.rows ?? []
   const shownHeld = held ? allHeld ? held : held.slice(0, heldLimit) : []
   // Everything has answered once before the panels show, so a quiet day opens on its empty state and never flashes four empty panels.
-  const ready = !!day && !!work.data && (!reader || findings.data !== null || !!findings.error) && (week.data !== null || !!week.error)
-  const quiet = ready && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !findings.data?.items.length
+  const ready = !!day && !!work.data && (!reader || findings.data !== null || !!findings.error) && (week.data !== null || !!week.error) && (notices.data !== null || !!notices.error)
+  const quiet = ready && !(notices.data && needsYou(notices.data).length) &&!!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !findings.data?.items.length
   // This week shows once the ledger has something to count.
   const counted = !!week.data && (week.data.posted > 0 || week.data.handed > 0)
 
@@ -150,6 +152,7 @@ export function TodayPage() {
     <section className="st-page st-today" aria-labelledby="today-title">
       <h1 id="today-title">Today</h1>
       <p className="st-lead">{now === null ? ' ' : new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(now))}</p>
+      {ready || work.error ? <><Failed error={notices.error} />{notices.data ? <NeedsYou list={notices.data} /> : null}</> : null}
       {ready || work.error ? <div className={counted ? 'st-today-grid' : 'st-today-grid solo'}>
         {quiet && work.data ? <div className="st-today-main"><Quiet role={work.data.who.person.role as Role} venues={work.data.venues.size} product={[...work.data.products.values()][0] ?? null} /></div> : <div className="st-today-main">
           <section className="st-panel focus" aria-labelledby="today-due">

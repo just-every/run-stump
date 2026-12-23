@@ -15,6 +15,7 @@ import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, sp
 import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { itemView } from '../stump/drafting/items.ts'
 import { AnswerControls } from '../stump/drafting/AnswerReview.tsx'
+import { WhatNext } from '../stump/notices/WhatNext.tsx'
 import { ReviewControls } from '../stump/signoff/ReviewControls.tsx'
 import type { SignoffStatus } from '../stump/signoff/store.ts'
 import type { SourceRef } from '../stump/drafting/records.ts'
@@ -340,6 +341,7 @@ function ComposePage() {
       select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
       onSave={next => void saveVariant(variant, next)} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
       {({ open, onOpen, dirty }) => <>
+        {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules} onDone={() => void refresh()} />}
         {alone && alone.state === 'draft' && alone.revisions.length > 1 ? <RevisionHistory itemId={alone.item_id} revisions={alone.revisions}
           disabled={busy || dirty} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
             ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
