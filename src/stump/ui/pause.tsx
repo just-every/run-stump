@@ -14,6 +14,15 @@ const key = () => crypto.randomUUID()
 /** Roles that may pause and resume (tools/calendar.ts EDITORS). */
 export const mayPause = (role: string | undefined) => role === 'owner' || role === 'admin' || role === 'editor'
 
+/** Reads a screen's posts again once publishing is paused or resumed: the press moves them. */
+export function useAfterPause(refresh: () => unknown) {
+  useEffect(() => {
+    const listen = () => void refresh()
+    window.addEventListener(CHANGED, listen)
+    return () => window.removeEventListener(CHANGED, listen)
+  }, [refresh])
+}
+
 export function usePause() {
   const loaded = useLoaded(async () => ({
     state: await runAction<PauseState>('stump.calendar.pause', { action: 'state' }),

@@ -2,6 +2,7 @@ import { useState, type CSSProperties, type FormEvent } from 'react'
 import { ActionError, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Outcome, Parts, SelectField, useLoaded, useRun } from '../ui/kit.tsx'
+import { useAfterPause } from '../ui/pause.tsx'
 import { periodOf } from '../venues/period.ts'
 import type { CalendarEntry, CalendarRange, CalendarState } from './range.ts'
 
@@ -106,6 +107,7 @@ function CalendarPeriod({ start, end, view, filters, setFilter }: {
   filters: Partial<Record<Filter, string>>; setFilter(field: Filter, value: string): void
 }) {
   const { data, error, refresh } = useLoaded(() => loadRange(dateOf(start), dateOf(end)))
+  useAfterPause(refresh)
   const { busy, message, run } = useRun()
   const [editing, setEditing] = useState<CalendarEntry | null>(null)
   const [nextOpen, setNextOpen] = useState<string | null>(null)

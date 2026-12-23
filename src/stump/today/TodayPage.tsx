@@ -9,6 +9,7 @@ import { actionName, approvals, principal, reviews, toolTitles } from '../agent-
 import { me, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Chip, Empty, PanelTitle, Parts, useLoaded } from '../ui/kit.tsx'
+import { useAfterPause } from '../ui/pause.tsx'
 import { JOB_WORDS, chipsFor, jobOf } from '../watches/finding-view.ts'
 import type { FindingList, WatchList } from '../watches/ui-types.ts'
 import { approvalRows, dayOf, dueToday, findingChips, goingOut, heldRows, worthAnswering, type Day, type Dest, type WaitingApproval } from './sections.ts'
@@ -117,6 +118,7 @@ export function TodayPage() {
   useEffect(() => { setNow(Date.now()) }, [])
   const day = now === null ? null : dayOf(now)
   const work = useLoaded(loadWork)
+  useAfterPause(work.refresh)
   const findings = useLoaded(loadFindings)
   const week = useLoaded(async () => day ? loadWeek(day) : null)
   const weekRefresh = week.refresh
