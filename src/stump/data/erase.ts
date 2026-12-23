@@ -173,6 +173,8 @@ export interface Scope {
   contact: { id: string; name: string; addresses: string[] } | null
   pitches: string[]
   venues: string[]
+  /** Venues of the same name at another publication, left as they are and named in the answer. */
+  same_name_venues: string[]
   findings: string[]
   deliveries: number
   offers: string[]
@@ -188,18 +190,22 @@ const namePattern = (name: string) => new RegExp(`(^|[^\\p{L}\\p{N}])${escape(na
 
 export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Scope> {
   const db = ctx.db
-  const scope: Scope = { subject, contact: null, pitches: [], venues: [], findings: [], deliveries: 0, offers: [], inbox: { authors: {}, items: [], offers: [] }, sent: [], other: {}, entries: [] }
+  const scope: Scope = { subject, contact: null, pitches: [], venues: [], same_name_venues: [], findings: [], deliveries: 0, offers: [], inbox: { authors: {}, items: [], offers: [] }, sent: [], other: {}, entries: [] }
   // The company's posts on the ledger that could name the person: what went out, published or handed off, and is not yet gone.
   const entries = (await db.prepare(`SELECT l.id,l.network,l.account_id,l.network_id,l.route,l.person_id,l.legal_hold,l.text,l.url,i.reply_to,i.recipient FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id
     WHERE l.route IN ('published','handed_off') AND l.state IN ('posted','uncertain') ORDER BY l.posted_at,l.id`)
     .all<Named & { text: string | null; url: string | null; reply_to: string | null; recipient: string | null }>()).results
   let names: (entry: typeof entries[number]) => boolean
   if (subject.kind === 'journalist') {
-    const contact = await db.prepare("SELECT id,name,json_extract(contact_route,'$.kind') AS kind,json_extract(contact_route,'$.value') AS address FROM stump_press_contacts WHERE id=?")
-      .bind(subject.contact_id).first<{ id: string; name: string; kind: string | null; address: string | null }>()
+    const contact = await db.prepare("SELECT id,name,publication,json_extract(contact_route,'$.kind') AS kind,json_extract(contact_route,'$.value') AS address FROM stump_press_contacts WHERE id=?")
+      .bind(subject.contact_id).first<{ id: string; name: string; publication: string | null; kind: string | null; address: string | null }>()
     if (!contact) refuse('not_found', { contact_id: subject.contact_id })
     scope.contact = { id: contact.id, name: contact.name, addresses: contact.address !== null && (contact.kind === 'email' || contact.kind === 'phone') ? [contact.address] : [] }
-    scope.venues = (await db.prepare("SELECT id FROM stump_venues WHERE kind='journalist' AND lower(trim(name))=lower(trim(?)) ORDER BY id").bind(contact.name).all<{ id: string }>()).results.map(row => row.id)
+    // Two journalists can share a name: a venue at another publication than the contact's is someone else's.
+    const same = (await db.prepare("SELECT id,json_extract(details,'$.publication') AS publication FROM stump_venues WHERE kind='journalist' AND lower(trim(name))=lower(trim(?)) ORDER BY id").bind(contact.name).all<{ id: string; publication: string | null }>()).results
+    const elsewhere = (venue: typeof same[number]) => !!contact.publication && !!venue.publication && foldName(venue.publication) !== foldName(contact.publication)
+    scope.venues = same.filter(venue => !elsewhere(venue)).map(venue => venue.id)
+    scope.same_name_venues = same.filter(elsewhere).map(venue => venue.id)
     // Pitches to the contact, everything aimed at their venue, and imported entries that name them.
     const marks = scope.venues.map(() => '?').join(',')
     const pitches = new Set((await db.prepare(`SELECT id FROM stump_items WHERE json_extract(recipient,'$.contact_id')=?${scope.venues.length ? ` OR venue_id IN (${marks})` : ''}`)
@@ -401,5 +407,5 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   // A pitch's flags quote its sentences: checked again, they hold the text as it is now.
   await recheckItems(db, scope.pitches, now)
   ctx.emit('person.erased', `stump://erasures/${id}`, { kind: scope.subject.kind })
-  return { erasure_id: id, kind: scope.subject.kind, removed: counts, deletion_requests, sent_to_seeds }
+  return { erasure_id: id, kind: scope.subject.kind, removed: counts, deletion_requests, sent_to_seeds, ...(scope.same_name_venues.length ? { same_name_venues: scope.same_name_venues } : {}) }
 }
