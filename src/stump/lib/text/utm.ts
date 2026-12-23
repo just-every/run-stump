@@ -28,6 +28,8 @@ export interface LinkContext {
   replaceCampaign?: boolean
   /** The item (or its id); becomes utm_content. */
   content: string
+  /** Paths of the company's short links. The redirect drops a query, so tags there would only cost characters. */
+  shortPaths?: readonly string[]
 }
 
 export interface TaggedLink {
@@ -101,6 +103,7 @@ export function tagUrl(url: string, rules: LinkRules, ctx: LinkContext): TaggedL
   const noFragment = hashAt === -1 ? url : url.slice(0, hashAt)
   const queryAt = noFragment.indexOf('?')
   const base = queryAt === -1 ? noFragment : noFragment.slice(0, queryAt)
+  if (ctx.shortPaths?.some(path => base.endsWith(path))) return { original: url, tagged: url, own: true, changed: false, kept: [] }
   const tagKey = (pair: string) => safeDecode((pair.split('=')[0] ?? '').replace(/\+/g, ' ')).toLowerCase()
   const originalQuery = queryAt === -1 ? '' : noFragment.slice(queryAt + 1)
   const campaign = tagValue(ctx.campaign)

@@ -62,9 +62,19 @@ async function checkedDestination(ctx: ActionContext, input: string): Promise<st
   return url.href
 }
 
+const codesIn = (text: string) => [...new Set([...text.matchAll(new RegExp(`${SHORT_PATH}(${SHORT_CODE})(?![0-9a-z])`, 'g'))].map(match => match[1]))]
+
+/** The paths of this company's own short links in a text. Their tags are on the destination. */
+export async function shortPaths(db: D1Database, text: string): Promise<string[]> {
+  const codes = codesIn(text)
+  if (!codes.length) return []
+  return (await db.prepare('SELECT code FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(codes)).all<{ code: string }>()).results.map(row => SHORT_PATH + row.code)
+}
+
 /** Where the short links in a text lead now, so a check reads what a reader reaches. */
 export async function shortDestinations(db: D1Database, text: string): Promise<string[]> {
-  const codes = [...new Set([...text.matchAll(new RegExp(`${SHORT_PATH}(${SHORT_CODE})(?![0-9a-z])`, 'g'))].map(match => match[1]))]
+  const codes = codesIn(text)
   if (!codes.length) return []
   return (await db.prepare(`SELECT ${latestDestination} AS destination FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))`)
     .bind(JSON.stringify(codes)).all<{ destination: string }>()).results.map(row => row.destination)

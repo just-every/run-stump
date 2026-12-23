@@ -1,5 +1,6 @@
 import { tagLinks, type Route, type TagResult } from '../lib/text/index.ts'
 import { readRules, type StoredRules } from './rules.ts'
+import { shortPaths } from './short.ts'
 
 export interface TagInput {
   /** The text of the item, before it goes out or to a person. */
@@ -31,7 +32,7 @@ export async function tagOwnLinksDetailed(db: D1Database, input: TagInput, rules
   if (rules === undefined) rules = await readRules(db)
   if (!rules) return { text: input.text, links: [], rules_set: false }
   return { ...tagLinks(input.text, rules, { source: input.source, route: input.route, campaign: input.campaign ?? '',
-    replaceCampaign: input.replaceCampaign, content: input.content }), rules_set: true }
+    replaceCampaign: input.replaceCampaign, content: input.content, shortPaths: await shortPaths(db, input.text) }), rules_set: true }
 }
 
 /** Free-form campaign tags keep the link author's existing UTM. A workspace takes precedence. */

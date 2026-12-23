@@ -44,6 +44,9 @@ test('reopening a published post counts its tagged redirects by revision and rea
   assert.notEqual(content, item_id)
   const destination = 'https://fern.example/?utm_source=bluesky&utm_medium=social&utm_content=' + content
   const { code, short_url } = await act('links.manage', 'shorten', { destination })
+  // The short link carries its tags on the destination. More tags on the link itself would only use up the post.
+  const own = 'https://go.fern.example/s/' + code
+  assert.equal((await act('links.manage', 'preview', { text: own, route: 'published', source: 'bluesky', campaign: 'launch', content })).links[0].tagged, own)
   await act('drafts.revise', 'save', { item_id, text: 'Export your calendar with event notes. ' + short_url })
   assert.equal((await act('items.schedule', 'publish', { item_id, account_id })).outcome, 'posted')
   const { items: [entry] } = await act('ledger.search', 'search', { account_id })
