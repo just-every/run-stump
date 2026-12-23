@@ -133,7 +133,7 @@ const nextText = (args: Args) => {
 export const draftTools: StumpTool[] = [{
   name: 'stump.drafts.write', title: 'Draft posts, threads, replies and pitches',
   description: 'Draft a post, thread, reply or pitch for a person on the team, by hand or through the company\'s AI provider in that person\'s voice; draft from a source such as a changelog entry for several accounts and venues; or open one master post as a variant per account. Use each returned utm_content as content for link previews.',
-  scope: 'stump:drafts', classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-010', 'STUMP-DRAFT-001', 'STUMP-DRAFT-002', 'STUMP-DRAFT-006', 'STUMP-DRAFT-011', 'STUMP-DRAFT-007', 'STUMP-BRAND-002'],
+  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-010', 'STUMP-DRAFT-001', 'STUMP-DRAFT-002', 'STUMP-DRAFT-006', 'STUMP-DRAFT-011', 'STUMP-DRAFT-007', 'STUMP-BRAND-002'],
   actions: {
     create: {
       // The person defaults to the one drafting (an agent's own person); a personal account's draft speaks for its owner.
@@ -177,7 +177,7 @@ export const draftTools: StumpTool[] = [{
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
   description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post. A save, aim, restore or save_master is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step.',
-  scope: 'stump:drafts', classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
+  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
   actions: {
     get: {
       roles: EVERYONE, read: true, properties: { item_id: id }, required: ['item_id'],
@@ -494,7 +494,7 @@ export const draftTools: StumpTool[] = [{
 }, {
   name: 'stump.drafts.preview', title: 'Preview items',
   description: 'Preview an item or each master variant, including its utm_content and tagged_text, or list the accounts a person can draft for.',
-  scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-004'],
+  scope: 'stump:drafts', untrusted: true, classes: ['standard'], clauses: ['STUMP-DRAFT-004'],
   actions: {
     master: {
       roles: EVERYONE, read: true, properties: { master_id: id }, required: ['master_id'],
@@ -541,7 +541,7 @@ export const draftTools: StumpTool[] = [{
 }, {
   name: 'stump.drafts.share', title: 'Share draft previews',
   description: 'Create or revoke a link to one saved item revision for outside review, or read its links and review history.',
-  scope: 'stump:drafts', classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-014'],
+  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-014'],
   actions: {
     create: {
       roles: CONTRIBUTORS, properties: { item_id: id, revision: revisionNumber, expires_at: { type: 'string', maxLength: 40 }, allow_comments: { type: 'boolean' } },

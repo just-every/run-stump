@@ -108,7 +108,7 @@ export const findingsTools: StumpTool[] = [{
 }, {
   name: 'stump.mentions.report', title: 'Report mentions and share of voice',
   description: 'Read weekly company and competitor mentions and share of voice, optionally filtered by source, venue and product. List the findings behind any week in the report.',
-  scope: 'stump:mentions', classes: ['standard'], clauses: ['STUMP-WATCH-008'],
+  scope: 'stump:mentions', untrusted: true, classes: ['standard'], clauses: ['STUMP-WATCH-008'],
   actions: {
     report: {
       roles: READERS, read: true, properties: filterFields,

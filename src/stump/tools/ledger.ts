@@ -43,7 +43,7 @@ async function history(args: Args, ctx: ActionContext) {
 export const ledgerTools: StumpTool[] = [{
   name: 'stump.ledger.search', title: 'Search the ledger',
   description: 'Search published, handed-off and imported posts, find the best past posts of an account and period with search rank_by, read an entry with its versions, tagged link clicks, Vane visits and signup visits, and first-week Bluesky or Mastodon performance, read venue or person history, and export a filtered view as CSV.',
-  scope: 'stump:ledger', classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002', 'STUMP-LEDGER-003', 'STUMP-LINK-003'],
+  scope: 'stump:ledger', untrusted: true, classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002', 'STUMP-LEDGER-003', 'STUMP-LINK-003'],
   actions: {
     search: searchAction,
     get: {
@@ -76,7 +76,7 @@ export const ledgerTools: StumpTool[] = [{
 }, {
   name: 'stump.ledger.correct', title: 'Correct the ledger',
   description: 'Add a corrected version of a ledger entry (the earlier versions stay readable), mark a post removed with the reason (a post a company account published is deleted at its network, unless an entry for that post is under legal hold; an entry whose network id was corrected is marked removed without a delete; once it is removed, a corrected version no longer counts as a repeat of it, so save the held one again), or put a legal hold on an entry.',
-  scope: 'stump:ledger', classes: ['standard', 'destructive', 'external'], clauses: ['STUMP-LEDGER-001'],
+  scope: 'stump:ledger', untrusted: true, classes: ['standard', 'destructive', 'external'], clauses: ['STUMP-LEDGER-001'],
   actions: {
     correct: {
       roles: EDITORS,

@@ -143,6 +143,12 @@ test('an installation archive keeps outside review history without the signed li
   assert.equal((await open(path)).status, 200)
   assert.equal((await comment(path)).status, 303)
   const originalHistory = ok(await share({ action: 'list', item_id: item.id })).history
+  // An agent reads the outside comment marked as someone else's words, wherever it meets it.
+  for (const [tool, action] of [['stump.drafts.share', 'list'], ['stump.drafts.revise', 'get']]) {
+    const read = await app.mcp(issued.body.token, tool, { action, item_id: item.id })
+    assert.match(JSON.stringify(read.result.structuredContent), /Use a shorter first sentence/)
+    assert.equal(read.result._meta['com.runeditrun/untrusted'], true, tool)
+  }
 
   document.rules.push({ id: 'share', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' })
   assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)

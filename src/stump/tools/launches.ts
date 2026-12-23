@@ -18,7 +18,7 @@ const properties = {
 export const launchTools: StumpTool[] = [{
   name: 'stump.launches.kit', title: 'Prepare a Show HN hand-off',
   description: 'Give a named maker their demo link and product facts for Show HN. The maker confirms whether people can try the demo or the link only leads to a landing or signup page. The maker writes and submits their own post and replies.',
-  scope: 'stump:launches', classes: ['standard', 'gated'], clauses: ['STUMP-LAUNCH-003'],
+  scope: 'stump:launches', untrusted: true, classes: ['standard', 'gated'], clauses: ['STUMP-LAUNCH-003'],
   actions: {
     comments: {
       roles: EVERYONE, read: true, properties: { handoff_id: id }, required: ['handoff_id'],

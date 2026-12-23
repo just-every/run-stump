@@ -30,7 +30,7 @@ async function originOf(raw: string, ctx: ActionContext): Promise<string> {
 export const stackTools: StumpTool[] = [{
   name: 'stump.stack.connect', title: 'Connect Orbit, Vane and changelog feeds',
   description: 'Connect Orbit or Vane using a sealed secret and optionally a separate Vane Stats API key and signup goal for post traffic, or connect public RSS and Atom changelog feeds for drafting from their releases.',
-  scope: 'stump:stack', classes: ['security', 'external', 'standard'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-STACK-008', 'STUMP-LINK-003'],
+  scope: 'stump:stack', untrusted: true, classes: ['security', 'external', 'standard'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-STACK-008', 'STUMP-LINK-003'],
   actions: {
     connect_feed: {
       roles: ADMINS,
@@ -122,7 +122,7 @@ export const stackTools: StumpTool[] = [{
 }, {
   name: 'stump.stack.send', title: 'Send to Orbit and Vane',
   description: 'List what is waiting to go to Orbit (engagers: public handle and post link) and Vane (annotations for posts), and send one. A send records what the seed answered.',
-  scope: 'stump:stack', classes: ['standard', 'sensitive'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-SURFACE-015'],
+  scope: 'stump:stack', untrusted: true, classes: ['standard', 'sensitive'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-SURFACE-015'],
   actions: {
     offers: {
       roles: EDITORS, read: true,

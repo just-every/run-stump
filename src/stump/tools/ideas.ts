@@ -23,7 +23,7 @@ const revision = async (args: Args, ctx: ActionContext) => (await readIdea(ctx, 
 export const ideaTools: StumpTool[] = [{
   name: 'stump.ideas.manage', title: 'Manage the ideas backlog',
   description: 'Capture an idea or save a Listening finding, filter and shape ideas, and turn one into a Compose draft or a master with variants.',
-  scope: 'stump:ideas', classes: ['standard'], clauses: ['STUMP-DRAFT-012'],
+  scope: 'stump:ideas', untrusted: true, classes: ['standard'], clauses: ['STUMP-DRAFT-012'],
   actions: {
     create: { ...write, properties: { ...fields, finding_id: id }, run: createIdea },
     get: { ...read, properties: { idea_id: id }, required: ['idea_id'], target, run: (args, ctx) => readIdea(ctx, String(args.idea_id)) },
