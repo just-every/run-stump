@@ -19,6 +19,9 @@ import { approvalRows, dayOf, dueToday, findingChips, goingOut, heldRows, worthA
 
 const page = <T,>(tool: string, args: Record<string, unknown>) => runAction<{ items: T[]; total: number }>(tool, args)
 
+/** A post its network refused is news for a week; after that the ledger and Compose keep it. */
+const lately = (item: ItemRecord) => Date.now() - Date.parse(String(item.updated_at)) < 7 * 86_400_000
+
 async function loadWork() {
   const who = await me()
   const reader = READERS.includes(who.person.role as Role)
@@ -43,7 +46,7 @@ async function loadWork() {
   const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
   return {
     waiting, unanswered: (inbox?.items ?? []).filter(item => item.may_reply), olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
-    who, queue: queue.items, items: [...held.items, ...uncertain.items, ...failed.items, ...partly.items, ...drafts.items, ...scheduled.items, ...paused.items],
+    who, queue: queue.items, items: [...held.items, ...uncertain.items, ...[...failed.items, ...partly.items].filter(lately), ...drafts.items, ...scheduled.items, ...paused.items],
     accounts: new Map(accounts.items.map(account => [account.id, account])),
     venues: new Map((venues?.items ?? []).map(venue => [venue.id, venue.name])),
     products: new Map(products.items.map(product => [product.id, product.name])),
