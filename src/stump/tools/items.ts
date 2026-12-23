@@ -285,6 +285,8 @@ export const itemTools: StumpTool[] = [{
           if (args.decision !== 'posted') refuse('outcome_unconfirmed', { item_id: row.id, reason: 'Bluesky has not confirmed a failed send. Check the scheduled record before trying again.' })
           return [{ class: 'standard', facts: { measure: 1 } }]
         }
+        // Looking for the account's own lost post sends nothing and claims nothing: Meta's list decides. An address somebody gives does claim something.
+        if (args.decision === 'posted' && !args.url && (row.network === 'facebook' || row.network === 'instagram')) return [{ class: 'standard', facts: { measure: 1 } }]
         const gated = { class: 'gated' as const, facts: { measure: 1, provider: row.network ?? 'network', step: 'uncertain_outcome' } }
         const look = await lookCost(ctx, row, args)
         if (args.decision !== 'retry') return [gated, ...(look > 0 ? [{ class: 'money' as const, facts: { measure: usdFromMicros(look), currency: 'usd', counterparty: 'x' } }] : [])]

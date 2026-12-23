@@ -17,7 +17,7 @@ const DAYS = [['mon', 'Mon'], ['tue', 'Tue'], ['wed', 'Wed'], ['thu', 'Thu'], ['
 const PRICE_LABELS = [['post', 'Post'], ['post_with_url', 'Post with a link'], ['read', 'Post read'], ['owned_read', 'Own post read']] as const
 
 type Prices = Record<'post' | 'post_with_url' | 'read' | 'owned_read', number>
-interface App { network: string; name: string; state: 'not_needed' | 'not_created' | 'connected'; steps: string[]; callback_urls: string[]; data_deletion_url?: string; deauthorize_url?: string; scopes: string[]
+interface App { network: string; name: string; state: 'not_needed' | 'not_created' | 'connected'; steps: string[]; callback_urls: string[]; data_deletion_url?: string; deauthorize_url?: string; warning?: string; scopes: string[]
   keys: { client_id: string; client_secret: string; updated_at: string } | null; prices?: Prices }
 interface Account { id: string; network: string; handle: string; state: string }
 interface Slots { account_id: string; time_zone: string | null; slots: Array<{ days: string[]; times: string[] }>; upcoming: Array<{ at: string; taken: boolean }> }
@@ -132,6 +132,7 @@ function AppRow({ app, admin, onSaved }: { app: App; admin: boolean; onSaved(): 
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     {open ? <div className="st-pub-detail">
+      {app.warning ? <p role="note">{app.warning}</p> : null}
       <ol>{app.steps.map(step => <li key={step}>{step}</li>)}</ol>
       <div className="st-meta">Callback URL</div>
       {app.callback_urls.map(url => <div className="st-secret" key={url}>{url}</div>)}

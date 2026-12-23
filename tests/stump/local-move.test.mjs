@@ -98,6 +98,14 @@ test('a Facebook Page and an Instagram account move from Buffer, take one post f
   await until('2027-01-14T10:00:00Z')
   const made = [...network.media.values()].at(-1), addresses = { [dropped]: `https://www.facebook.com/${PAGE.username}/posts/122999`, [lost]: `https://www.instagram.com/p/C${made.id.slice(-6)}/` }
   const settle = async id => refusal('items.schedule', { action: 'resolve', item_id: id, decision: 'posted', url: addresses[id] })
+  // Under a policy that asks first for all but everyday work, an agent may look for its lost post. Sending it again still waits for the owner.
+  const cautious = { ...document, rules: [{ id: 'everyday', class: 'standard', do: 'autonomous' }, { id: 'rest', class: '*', do: 'approval', approver: ['role:owner'], wait: 'P1D' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: cautious }, 'PUT')).status, 200)
+  const look = more => app.mcp(token, 'stump.items.schedule', { action: 'resolve', item_id: dropped, idempotency_key: randomUUID(), ...more })
+  assert.equal((await look({ decision: 'posted' })).error?.code, 'outcome_unconfirmed')
+  for (const more of [{ decision: 'posted', url: addresses[dropped] }, { decision: 'retry' }]) assert.ok((await look(more)).result?._meta?.['com.runeditrun/approval'], JSON.stringify(more))
+  const unsettled = (await act('ledger.search', { action: 'search', q: 'A tap that drips' })).items[0]
+  assert.equal((await refusal('inbox.read', { action: 'poll', account_id: facebook, entry_id: unsettled.id })).code, 'outcome_unconfirmed')
   for (const id of [dropped, lost]) {
     assert.equal((await item(id)).state, 'uncertain')
     assert.equal((await settle(id)).code, 'outcome_unconfirmed', 'a list that cannot be read proves nothing')

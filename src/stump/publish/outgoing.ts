@@ -3,6 +3,9 @@ import { tagOwnLinks } from '../links/index.ts'
 import { campaignLinkTags } from '../links/tag.ts'
 import type { DueItem } from './types.ts'
 
+/** An address in an Instagram caption or comment cannot be tapped: it goes out as written, short enough to read and type. */
+export const untappable = (network: string | null) => network === 'instagram'
+
 /**
  * An item as it leaves for its network: every part of its text, and its link
  * card, passed through the company's link tagging with route published and the
@@ -11,6 +14,7 @@ import type { DueItem } from './types.ts'
  * measured on what actually goes out.
  */
 export async function outgoing(db: D1Database, item: DueItem, campaign: string | null, label: string | null): Promise<DueItem> {
+  if (untappable(item.network)) return item
   const campaignTags = await campaignLinkTags(db, 'item', item.id, campaign)
   const tag = (text: string) => tagOwnLinks(db, { text, route: 'published', source: item.network, ...campaignTags, content: label ?? item.id })
   const link = item.options.link
@@ -36,6 +40,6 @@ export async function previewText(db: D1Database, item: { id: string; state: str
     .bind(item.id).first<{ original: string | null }>()
   if (posted && posted.original !== null) return { sent_text: posted.original, tagged_text: posted.original }
   const campaignTags = await campaignLinkTags(db, 'item', item.id, item.campaign)
-  const tagged_text = await tagOwnLinks(db, { text: item.text, route: 'published', source: item.network ?? '', ...campaignTags, content: item.utm_content })
+  const tagged_text = untappable(item.network) ? item.text : await tagOwnLinks(db, { text: item.text, route: 'published', source: item.network ?? '', ...campaignTags, content: item.utm_content })
   return { tagged_text, sent_text: sending ? tagged_text : null }
 }

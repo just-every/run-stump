@@ -54,6 +54,7 @@ export const facebookPublisher: Publisher = {
     let id: string | null = (await postedParts(ctx, item))[0]?.network_id ?? null
     // Sent before and not on record: look on the Page before sending anything again.
     const before = id ? null : await sendsOf(ctx, item)
+    let sentNow = false
     if (before) {
       const look = await findSent(ctx, item, read, before)
       if (look.error) return metaFault(ctx, item, look.error)
@@ -62,6 +63,7 @@ export const facebookPublisher: Publisher = {
     }
     if (!id) {
       const at = ctx.now(), sent = await send(page, item, commentId)
+      sentNow = true
       if (sent.ok) {
         id = sent.value
         await savePart(ctx, item, { part: 0, network_id: sent.value, url: commentId ? answerUrl(item, sent.value) : facebookPostUrl(sent.value), ref: null, text: null })
@@ -72,7 +74,8 @@ export const facebookPublisher: Publisher = {
         if (!id) return repeat && before?.lost ? { state: 'uncertain', error: metaError(sent.error) } : metaFault(ctx, item, sent.error)
       }
     }
-    return confirm(page, item, id, commentId)
+    const outcome = await confirm(page, item, id, commentId)
+    return outcome.state === 'posted' && !sentNow ? { ...outcome, found: true } : outcome
   },
 
   async find(item, ctx) {
@@ -93,7 +96,7 @@ export const facebookPublisher: Publisher = {
     return readBackAt(ctx, url, item, item ? published(page, item, comment) : since => recentPagePosts(page.api, page.creds.page_id, since), async id => {
       if (!comment) return readPagePost(page.api, id)
       const back = await readPageComment(page.api, id)
-      return back.ok ? { ok: true, value: { text: back.value.text } } : back
+      return back.ok ? { ok: true, value: { text: back.value.text, createdAt: back.value.createdAt } } : back
     })
   },
 
@@ -105,11 +108,11 @@ async function confirm({ ctx, api }: MetaAccount, item: DueItem, id: string, com
   await call(ctx, item.id, 'read')
   if (commentId) {
     const back = await readPageComment(api, id)
-    return back.ok ? { state: 'posted', url: answerUrl(item, id), network_id: id, posted_at: ctx.now(), text: back.value.text } : unread(back.error)
+    return back.ok ? { state: 'posted', url: answerUrl(item, id), network_id: id, posted_at: back.value.createdAt ?? ctx.now(), text: back.value.text } : unread(back.error)
   }
   const back = await readPagePost(api, id)
   if (!back.ok) return unread(back.error)
   await savePart(ctx, item, { part: 0, network_id: id, url: back.value.url, ref: null, text: null })
-  return { state: 'posted', url: back.value.url, network_id: id, posted_at: ctx.now(), text: back.value.text }
+  return { state: 'posted', url: back.value.url, network_id: id, posted_at: back.value.createdAt ?? ctx.now(), text: back.value.text }
 }
 const unread = (error: Parameters<typeof metaError>[0]): PublishOutcome => ({ state: 'uncertain', error: { code: 'readback_failed', message: metaError(error).message } })

@@ -64,11 +64,11 @@ export const metaUnread = (message: string): Unseen => ({ ok: false, message, un
  * of one this access may not see, and may list a new one late, so only the account's own complete list, read after that,
  * says a post is not there. Every other answer leaves its outcome open.
  */
-export async function readBackAt(ctx: PublishContext, url: string, item: DueItem | undefined, read: ReadSince, one: (id: string) => Promise<MetaOutcome<{ text: string; url?: string }>>): Promise<ReadBack> {
+export async function readBackAt(ctx: PublishContext, url: string, item: DueItem | undefined, read: ReadSince, one: (id: string) => Promise<MetaOutcome<{ text: string; url?: string; createdAt: number | null }>>): Promise<ReadBack> {
   const saved = item && (await postedParts(ctx, item)).find(part => part.url === url)
   if (saved) {
     const back = await one(saved.network_id)
-    if (back.ok) return { ok: true, url: back.value.url || url, network_id: saved.network_id, text: back.value.text }
+    if (back.ok) return { ok: true, url: back.value.url || url, network_id: saved.network_id, text: back.value.text, posted_at: back.value.createdAt }
     if (back.error.kind !== 'not_found') return metaUnread(back.error.message)
   }
   const sends = item ? await sendsOf(ctx, item) ?? { first: item.scheduled_at, last: item.scheduled_at, lost: true } : null
@@ -83,5 +83,5 @@ export async function readBackAt(ctx: PublishContext, url: string, item: DueItem
   // Meta names nobody as its author: the address says which one is meant, and its words have to be the item's.
   if (post.own === false && !same(post.text, item?.text ?? '')) return { ok: false, message: `${url} has other words than this item, and Meta does not say who wrote it.` }
   if (!saved && item && !await claimPart(ctx, item, { part: 0, network_id: post.id, url: post.url, ref: null, text: post.text }, [post.id], { network: item.network, act: 'found', units: 1, usd_micro: 0 })) return { ok: false, message: `${url} is already recorded for another item.` }
-  return { ok: true, url: post.url, network_id: post.id, text: post.text }
+  return { ok: true, url: post.url, network_id: post.id, text: post.text, posted_at: post.createdAt }
 }

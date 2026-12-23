@@ -41,7 +41,8 @@ export interface NetworkError { code: string; message: string }
  * parts that went out; held waits for its next attempt time or for a person.
  */
 export type PublishOutcome =
-  | { state: 'posted'; url: string; network_id: string; posted_at: number; text: string; followers?: number | null }
+  /** found: an earlier send had gone out, and this look sent nothing. */
+  | { state: 'posted'; url: string; network_id: string; posted_at: number; text: string; followers?: number | null; found?: boolean }
   | { state: 'partly_posted'; url: string; network_id: string; posted_parts: number; error: NetworkError }
   | { state: 'failed'; error: NetworkError }
   | { state: 'uncertain'; error: NetworkError; bluesky_attempt?: PostAttempt }
@@ -85,7 +86,8 @@ export interface Publisher {
 export interface RemoveEntry { network: string; account_id: string; network_id: string }
 export interface RemoveOutcome { outcome: 'deleted' | 'not_found' | 'failed'; error?: string }
 
-export type ReadBack = { ok: true; url: string; network_id: string; text: string | null; followers?: number | null } | Unseen
+/** posted_at: when the network says it went out, where it says so. */
+export type ReadBack = { ok: true; url: string; network_id: string; text: string | null; followers?: number | null; posted_at?: number | null } | Unseen
 
 /** A post the network did not show. unread: the read itself failed, so this says nothing about whether the post is up. */
 export interface Unseen { ok: false; message: string; unread?: true }

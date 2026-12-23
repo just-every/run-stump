@@ -458,10 +458,12 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
       ])
       return itemView(ctx.db, (await readItem(ctx.db, row.id))!)
     }
+    // The network's own time where it gives one: a post found an hour later did not go out an hour later.
+    const posted_at = back.posted_at ?? now
     await ctx.db.batch([
-      ...moveItem(mover(ctx), row, 'posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, posted_at: now, hold: null, error: null }),
+      ...moveItem(mover(ctx), row, 'posted', back.posted_at ? `found on the network, posted ${new Date(posted_at).toISOString()}` : 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, posted_at, hold: null, error: null }),
       ...await recordOutcome(ctx.db, row, { state: 'posted', origin: ctx.env.AUTH_ORIGIN, url: back.url, network_id: back.network_id,
-        text: back.text ?? (row.parts ? (JSON.parse(row.parts) as string[]).join('\n\n') : row.text ?? ''), posted_at: now }, now),
+        text: back.text ?? (row.parts ? (JSON.parse(row.parts) as string[]).join('\n\n') : row.text ?? ''), posted_at }, now),
     ])
     await afterPosted(ctx.env, row.id, account.id, back.followers)
   } else {

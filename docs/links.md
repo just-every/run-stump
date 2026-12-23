@@ -11,7 +11,7 @@ Stump tags links to the company's own domains only, never links to other people'
 | Campaign | The post's campaign |
 | Content | The creative’s public label, or the hand-off’s short ID |
 
-You set your own domains and naming rules once.
+You set your own domains and naming rules once. An address in an Instagram caption or comment cannot be tapped, so it goes out as you wrote it, without tags.
 
 ## Branded short links
 

@@ -74,6 +74,11 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.deepEqual([posted.state, posted.confirmation], ['posted', 'person'])
 
   // The owner's one-off step at Meta: the company's app keys and one consent for each network. Two Pages came back, so they choose.
+  // An agent asking to connect first is told that the app is missing, not left waiting for a yes, and gets the pages to pass on.
+  assert.equal((await agent('accounts.connect', { action: 'start', network: 'instagram', owner: 'company' })).refused, 'app_not_set')
+  const pages = await done('accounts.connect', { action: 'list' })
+  assert.deepEqual([pages.accounts_url, pages.apps_url], [`${app.origin}/app/settings/accounts`, `${app.origin}/app/settings/publishing`])
+  assert.match(ok(await owner('setup.apps', { action: 'list' })).items.find(row => row.network === 'facebook').warning, /public address/)
   ok(await owner('setup.apps', { action: 'set', network: 'facebook', client_id: APP.id, client_secret: APP.secret }))
   const started = ok(await owner('accounts.connect', { action: 'start', network: 'facebook', owner: 'company' }))
   await consent(started)
@@ -146,10 +151,12 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.deepEqual([...network.comments.values()].filter(row => row.on === asked).map(row => row.text), ['We do, on Tuesdays and Fridays.'])
 
   // Wednesday. The owner pauses over a burst main; nothing goes out until they resume. Then Instagram is busy, and the post waits.
-  const quiet = await plan(facebook, '2027-01-13T10:00:00Z', 'Book your boiler service for February.'), pair = await plan(instagram, '2027-01-13T15:00:00Z', 'Before and after: a leaking joint in Eastport.', [van, tap])
+  const quiet = await plan(facebook, '2027-01-13T10:00:00Z', 'Book your boiler service for February.'), pair = await plan(instagram, '2027-01-13T15:00:00Z', 'Before and after: a leaking joint in Eastport. More at harbor.example/joints', [van, tap])
+  assert.match((await done('drafts.check', { action: 'run', item_id: pair.id })).link_results.message, /cannot be tapped/)
   at('2027-01-13T09:00:00Z'); ok(await owner('calendar.pause', { action: 'pause', scope: 'all' }))
   await until('2027-01-13T12:00:00Z')
   assert.equal((await item(quiet.id)).state, 'paused')
+  assert.deepEqual((await done('calendar.plan', { action: 'range', from: '2027-01-13', to: '2027-01-14' })).paused, [{ scope: 'all', account_id: null }])
   assert.equal((await agent('items.schedule', { action: 'publish', item_id: quiet.id, account_id: facebook })).refused, 'publishing_paused')
   const resumed = ok(await owner('calendar.pause', { action: 'resume', scope: 'all' }))
   assert.deepEqual([resumed.will_post.map(row => row.item_id), resumed.held_overdue.map(row => row.item_id)], [[pair.id], [quiet.id]])
@@ -161,6 +168,7 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   await until('2027-01-13T15:40:00Z')
   const carousel = await item(pair.id)
   assert.equal(carousel.state, 'posted', JSON.stringify(carousel.hold)); assert.equal(network.media.get(carousel.network_id).pictures.length, 2)
+  assert.match(network.media.get(carousel.network_id).caption, /More at harbor\.example\/joints$/, 'an address nobody can tap stays as it was written')
 
   // Thursday. Meta ends the sign-in: the post waits and says so, the owner signs in again, and it goes out once.
   await done('items.schedule', { action: 'schedule', item_id: quiet.id, account_id: facebook, at: '2027-01-14T10:00:00Z' })
@@ -170,6 +178,7 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.equal((await done('accounts.connect', { action: 'list' })).items.find(row => row.id === facebook).state, 'expired')
   network.expired = false
   await consent(ok(await owner('accounts.connect', { action: 'reconnect', account_id: facebook })))
+  assert.match((await item(quiet.id)).hold.reason, /is connected again\. Schedule this post again/)
   assert.equal((await done('items.schedule', { action: 'publish', item_id: quiet.id, account_id: facebook })).outcome, 'posted')
   assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Book your')).length, 1)
 
@@ -182,7 +191,10 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   now += 60_000; await again()
   assert.deepEqual([(await item(late.id)).state, (await item(late.id)).error.code], ['uncertain', 'not_shown_yet'])
   now += 300_000; await again()
-  assert.equal((await item(late.id)).state, 'posted'); assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Three signs')).length, 1)
+  // Found later, it still went out when Facebook says it did, and its history says that nothing was sent again.
+  const settled = await item(late.id)
+  assert.deepEqual([settled.state, (await entry(settled.network_id)).posted_at], ['posted', '2027-01-14T18:00:00.000Z']); assert.ok(settled.history.some(row => /^found on the network.*nothing was sent again$/.test(row.reason)), JSON.stringify(settled.history))
+  assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Three signs')).length, 1)
 
   // Friday. The owner deleted Tuesday's post on Facebook. Its results are unknown, not zero; the others carry Meta's own counts.
   network.posts.get(found.network_id).deleted = true
@@ -191,6 +203,9 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   const links = await read(first.network_id), pictures = await read(found.network_id), grams = await read(onInstagram.network_id)
   assert.deepEqual([counts(links), links.traffic.clicks], [[11, null, 1], 1])
   assert.deepEqual([counts(pictures), pictures.performance[0].likes], [[null, null, null], 11])
+  assert.match(pictures.performance_note, /may have been removed/); assert.equal(links.performance_note, undefined)
+  const missing = await agent('inbox.read', { action: 'poll', account_id: facebook, entry_id: (await entry(found.network_id)).id })
+  assert.equal(missing.refused, 'post_not_found'); assert.match(missing.words, /may have been removed/)
   assert.deepEqual(counts(grams), [23, null, 0])
 
   // Later the owner removes the app at Meta and asks for deletion. A request Meta did not sign changes nothing.

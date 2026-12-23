@@ -73,6 +73,8 @@ export const accountTools: StumpTool[] = [{
         if (args.person_id !== undefined && args.person_id !== ctx.person.id) {
           await refuseAct(ctx, 'stump.accounts.connect', 'start', NO_PERSONAS, { person_id: String(args.person_id), reason: 'A person connects only their own accounts, after they sign in.' })
         }
+        // Said before anyone is asked for a yes: without the app there is no sign-in to approve.
+        if (ctx.agent && (await appStates(ctx.db, ctx.env)).some(app => app.network === args.network && app.state === 'not_created')) refuse('app_not_set', { network: args.network })
       },
       classify: args => [security('network_connection'), gated(String(args.network), 'consent'), accounts(String(args.network))],
       summary: args => ({ target: { name: `Connect ${args.owner === 'company' ? 'the company\'s' : 'my'} ${String(args.network)} account` } }),
@@ -111,6 +113,8 @@ export const accountTools: StumpTool[] = [{
             .first<{ id: string; network: Network; account_id: string | null; completed_at: number | null; outcome: string | null }>() : null
         // Each network's readiness to connect, without the app's keys or steps (those are Admin work in stump.setup.apps).
         return { items, total: items.length, apps: await appStates(ctx.db, ctx.env),
+          // The pages a person opens to connect an account and to enter the company's app keys.
+          accounts_url: new URL('/app/settings/accounts', ctx.env.AUTH_ORIGIN).href, apps_url: new URL('/app/settings/publishing', ctx.env.AUTH_ORIGIN).href,
           ...(connection ? { connection: { id: connection.id, network: connection.network, account_id: connection.account_id, completed: connection.completed_at !== null,
             outcome: connection.outcome ? JSON.parse(connection.outcome) as Record<string, unknown> : null } } : {}) }
       },

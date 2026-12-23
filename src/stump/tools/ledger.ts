@@ -3,7 +3,7 @@ import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/typ
 import { correct, corrections, legalHold, markRemoved, removalClasses } from '../ledger/correct.ts'
 import { toCsv } from '../ledger/csv.ts'
 import { postTraffic } from '../ledger/traffic.ts'
-import { readPerformance } from '../ledger/performance.ts'
+import { missingCounts, readPerformance } from '../ledger/performance.ts'
 import { count, everything, one, page } from '../ledger/query.ts'
 import { METRICS, rankedPage } from '../ledger/rank.ts'
 import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
@@ -42,7 +42,7 @@ async function history(args: Args, ctx: ActionContext) {
 
 export const ledgerTools: StumpTool[] = [{
   name: 'stump.ledger.search', title: 'Search the ledger',
-  description: 'Search published, handed-off and imported posts, find the best past posts of an account and period with search rank_by, read an entry with its versions, tagged link clicks, Vane visits and signup visits, and first-week Bluesky or Mastodon performance, read venue or person history, and export a filtered view as CSV.',
+  description: 'Search published, handed-off and imported posts, find the best past posts of an account and period with search rank_by, read an entry with its versions, tagged link clicks, Vane visits and signup visits, and first-week performance on Bluesky, Mastodon, Facebook and Instagram (null is unknown, never zero; performance_note says why the newest reading is empty), read venue or person history, and export a filtered view as CSV.',
   scope: 'stump:ledger', untrusted: true, classes: ['standard'], clauses: ['STUMP-LEDGER-001', 'STUMP-LEDGER-002', 'STUMP-LEDGER-003', 'STUMP-LINK-003'],
   actions: {
     search: searchAction,
@@ -54,7 +54,8 @@ export const ledgerTools: StumpTool[] = [{
       async run(args, ctx) {
         const { entry } = await one(ctx, String(args.entry_id))
         const [performance, traffic] = await Promise.all([readPerformance(ctx.db, entry), postTraffic(ctx, entry)])
-        return { ...entry, performance, traffic }
+        const performance_note = await missingCounts(ctx.db, entry, performance)
+        return { ...entry, performance, ...(performance_note ? { performance_note } : {}), traffic }
       },
     },
     history: {

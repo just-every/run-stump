@@ -21,7 +21,7 @@ export const Route = createFileRoute('/app/ledger')({
   component: LedgerPage,
 })
 
-type FullEntry = LedgerEntry & { traffic: Awaited<ReturnType<typeof postTraffic>>; performance: PerformanceSnapshot[] | null }
+type FullEntry = LedgerEntry & { traffic: Awaited<ReturnType<typeof postTraffic>>; performance: PerformanceSnapshot[] | null; performance_note?: string }
 interface Page { items: LedgerEntry[]; total: number }
 type Filters = Partial<Record<'q' | 'network' | 'route' | 'state' | 'campaign' | 'from' | 'to' | 'venue_id' | 'person_id', string>>
 const STEP = 50
@@ -268,6 +268,7 @@ function PostPerformance({ entry }: { entry: FullEntry }) {
   return <section aria-label="First-week performance">
     <h3>First-week performance</h3>
     {!snapshots.length ? <p className="st-meta">No snapshots recorded.</p> : null}
+    {entry.performance_note ? <p className="st-meta">{entry.performance_note}</p> : null}
     {snapshots.length ? <ul className="st-snapshots" role="list">{snapshots.map(snapshot => <li key={snapshot.day}>
       <div className="st-name">Day {snapshot.day} <span className="st-meta">· <time dateTime={snapshot.read_at}>{when(snapshot.read_at)}</time></span></div>
       <div className="st-performance-counts">

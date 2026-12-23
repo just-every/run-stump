@@ -26,6 +26,8 @@ export async function pollMetaComments(ctx: ActionContext, account: AccountRow, 
   const { db } = ctx, now = ctx.now()
   const entry = await db.prepare(`SELECT id,network_id,url FROM stump_ledger WHERE id=? AND account_id=? AND network=? AND route='published' AND state='posted'
     AND confirmation='network' AND network_id IS NOT NULL AND url IS NOT NULL`).bind(entryId, account.id, network).first<{ id: string; network_id: string; url: string }>()
+  const open = entry ? null : await db.prepare("SELECT item_id FROM stump_ledger WHERE id=? AND account_id=? AND state='uncertain'").bind(entryId, account.id).first<{ item_id: string | null }>()
+  if (open) refuse('outcome_unconfirmed', { ...(open.item_id ? { item_id: open.item_id } : {}), account_id: account.id, entry_id: entryId, reason: 'Its comments can be read once the post is confirmed.' })
   if (!entry) refuse('not_found', { account_id: account.id, entry_id: entryId, reason: 'The inbox reads comments on a post Stump published from this account.' })
   const opened = await metaFor(ctx.env, db, account)
   if (!opened.ok) refuse(opened.code === 'app_not_set' ? 'app_not_set' : 'account_not_connected', { account_id: account.id, network, reason: opened.message })
@@ -43,6 +45,7 @@ export async function pollMetaComments(ctx: ActionContext, account: AccountRow, 
       await needsReconnect(db, ctx.env, account, kind === 'auth_expired' ? 'expired' : 'revoked', now)
       refuse('account_not_connected', { account_id: account.id, reason: message })
     }
+    if (kind === 'not_found') refuse('post_not_found', { account_id: account.id, network, url: entry.url, reason: 'Meta does not show the post to this account. It may have been removed, or this access may no longer see it. Open its address to find out.' })
     refuse(kind === 'rate_limited' ? 'rate_limited' : 'network_error', { network, status: null, retry_at: retryAt, message })
   }
   const comments = await strangers(ctx, account, network, read.value)
