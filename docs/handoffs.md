@@ -53,6 +53,8 @@ An agent prepares the link and sourced facts with `stump.launches.kit` and the `
 
 ## When a hand-off lapses
 
+Stump sends nobody a reminder: the hand-off waits in the person's **Hand-offs** list. For a post that belongs at a certain hour, put that hour in their calendar and set the due time later the same day.
+
 Every hand-off has a due date and a lapse action its creator chose: expire it, give it to another member of the venue, or move it to the venue's next open place. When it lapses, the action runs and is logged. A skip needs a reason and frees the venue's place for another post.
 
 A reassigned hand-off appears in the next eligible venue member's queue. If
