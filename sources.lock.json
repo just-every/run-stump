@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "a0e5d597730aa17c4ee279513d9f60d408dae8ae3d3c23dcc9beee3f30ec4a57",
+      "sha256": "8d773c457b5ef849aa12770dfcd72f119665d6f5ccf02afc57a6893be2acb5ba",
       "executable": false
     },
     "CLAUDE.md": {
@@ -1165,7 +1165,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "f202958e9b07e5fa08a22c7779f7e2731ee6bae377fc82600173156bdb799ca8",
+      "sha256": "0ae6618cc8eaa2979ee6aa3f4cdfcbe0f25f31481afd4a5c5946237d76d1d6f3",
       "executable": false
     },
     "rer-project.json": {
@@ -4313,7 +4313,7 @@
       "executable": false
     },
     "src/stump/data/residue.ts": {
-      "sha256": "746adfa8f41a00bce0aa3dc7bb2a695a4473a594026a8cd593f9be292cfd151d",
+      "sha256": "a152d053896124a12ea866dd0c836306da2c503ad280e872b428221146b1b8f1",
       "executable": false
     },
     "src/stump/data/tombstones.ts": {
