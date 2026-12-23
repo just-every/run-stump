@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
+import { wallTime as spoken } from '../../src/stump/publish/time.ts'
 import { stump, wallTime } from './instance.mjs'
 
 // X's OAuth 2.0 token, users and posts endpoints and Vane's annotation door at the network edge, in their published shapes.
@@ -335,6 +336,9 @@ test('a schedule approval shows the resolved time and refuses a changed account 
   const scheduled = await read()
   assert.deepEqual([scheduled.id, scheduled.revision, scheduled.state, scheduled.scheduled_at, scheduled.network_id], [draft.id, draft.revision, 'scheduled', resolved, null])
   assert.equal(x.posts.size, posts)
+  // The hour that comes twice when the clocks go back is told apart; no other hour is.
+  assert.deepEqual(['00:30', '01:30', '02:30'].map(time => spoken(Date.parse(`2027-10-31T${time}:00Z`), 'Europe/Berlin')),
+    ['02:30, the first time that day', '02:30, the second time that day', '03:30'].map(time => `Sun 31 Oct 2027, ${time} (Europe/Berlin)`))
 })
 
 test('a key an agent hands over through an approval rests sealed while it waits, and is gone once the owner decides', async () => {

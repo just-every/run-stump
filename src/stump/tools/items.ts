@@ -329,7 +329,7 @@ export const itemTools: StumpTool[] = [{
         const row = await item(ctx, args.item_id)
         if (canVerifyBluesky(row)) {
           return { target: { id: row.id, name: 'Verify the scheduled Bluesky record' },
-            items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`,
+            items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'an unknown time' : wallTime(row.scheduled_at, row.time_zone)}`,
               ...(args.url ? [`At ${String(args.url)}`] : [])] }
         }
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary

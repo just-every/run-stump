@@ -14,7 +14,7 @@ import { refusesOlderThanErasure } from '../../scripts/stump/later-backup.mjs'
 import { installation } from './paired.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
-import { stump } from './instance.mjs'
+import { stump, wallTime } from './instance.mjs'
 
 // Switching from Buffer through the import door, and erasing an engager. The network edge answers
 // Hacker News search (Algolia's published shape) with stories by the engager and by someone else.
@@ -357,6 +357,7 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const asked = await app.mcp(agent.token, 'stump.calendar.plan', { ...release, clearance_id: cleared.clearance_id })
   const { summary } = (await app.json('owner', '/agents/api/approvals/' + asked.result._meta['com.runeditrun/approval'].id)).body.approval
   assert.match(JSON.stringify(summary), /Metricool/)
+  assert.match(summary.items[0], /, 08:30 \(Asia\/Kolkata\)/, 'the yes names each time on the clock the file was written for')
   assert.doesNotMatch(JSON.stringify(summary), /Buffer/, 'the owner is asked about the tool they know')
   const done = await act('stump.calendar.plan', release)
   assert.deepEqual([done.released, done.drafts, done.skipped.map(row => row.item_id)], [[ids[0]], [ids[2]], [ids[1]]])
@@ -397,6 +398,9 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   // Reading whether publishing is paused changes nothing, so what governs changes to it does not hold it.
   assert.deepEqual((await app.mcp(agent.token, 'stump.calendar.pause', { action: 'state' })).result.structuredContent.paused, [])
   await policy([...document.rules, { id: 'review', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const both = await call({ ...release, item_ids: [...items].sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at)).map(item => item.id), clearance_id, idempotency_key: 'both' })
+  const order = (await app.json('owner', '/agents/api/approvals/' + both.result._meta['com.runeditrun/approval'].id)).body.approval.summary.items
+  assert.deepEqual(order.map(line => [next, next + 3600].findIndex(at => line.includes(`on ${wallTime(at * 1000, 'UTC')}`))), [0, 1], 'the owner reads the posts in the order they go out')
   const held = await call({ ...first, idempotency_key: 'reviewed' })
   const approval = held.result?.structuredContent?.approval ?? held.result?._meta?.['com.runeditrun/approval']
   assert.ok(approval?.id, held.error?.code)

@@ -23,13 +23,13 @@ export function wallClock(ms: number, zone: string): Wall {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const two = (n: number) => String(n).padStart(2, '0')
 
-/** An instant as a person in the zone reads it off the wall, with the zone named: "Wed 6 Jan 2027, 07:30 (Australia/Adelaide)". */
-export function wallTime(ms: number, zone: string): string {
-  const { weekday, day, month, year, hour, minute } = wallClock(ms, zone)
+/** An instant as a person in the zone reads it off the wall, with the zone named: "Wed 6 Jan 2027, 07:30 (Australia/Adelaide)". A record without a zone is read in UTC. */
+export function wallTime(ms: number, named: string | null | undefined): string {
+  const zone = named ?? 'UTC', { weekday, day, month, year, hour, minute, second } = wallClock(ms, zone)
   // Clocks that go back read the same time twice that night, so which of the two is said.
   const back = offset(ms - DAY / 2, zone) - offset(ms + DAY / 2, zone), here = offset(ms, zone)
   const twice = back <= 0 ? '' : offset(ms - back, zone) === here + back ? ', the second time that day' : offset(ms + back, zone) === here - back ? ', the first time that day' : ''
-  return `${weekday[0]!.toUpperCase()}${weekday.slice(1)} ${day} ${MONTHS[month - 1]} ${year}, ${two(hour)}:${two(minute)}${twice} (${zone})`
+  return `${weekday[0]!.toUpperCase()}${weekday.slice(1)} ${day} ${MONTHS[month - 1]} ${year}, ${two(hour)}:${two(minute)}${second ? `:${two(second)}` : ''}${twice} (${zone})`
 }
 
 const DAY = 86_400_000

@@ -8,6 +8,7 @@ import { handoffOrRefuse } from '../handoffs/model.ts'
 import { disclosureFor } from '../handoffs/brief.ts'
 import { LAPSES, type Lapse } from '../profile.ts'
 import { one } from '../handoffs/view.ts'
+import { wallTime } from '../publish/time.ts'
 
 // The hand-off queue (STUMP-HANDOFF-001 to -003): a brief and a draft for the
 // named member who posts by hand, the posted link recorded and checked, and
@@ -76,7 +77,7 @@ export const handoffTools: StumpTool[] = [{
           ? (await ctx.db.prepare('SELECT name,alt FROM stump_media WHERE item_id=? ORDER BY created_at,rowid').bind(planned.item.id).all<{ name: string; alt: string | null }>()).results : []
         const campaign = planned.item?.campaign ?? args.campaign
         return { ...(words && !planned.review ? { text: words } : {}), target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
-          `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`, `If it is not posted by then: ${LAPSED[args.lapse as Lapse]}`,
+          `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${wallTime(planned.due, null)}`, `If it is not posted by then: ${LAPSED[args.lapse as Lapse]}`,
           // The words are written with the member's connection in front when the check finds it missing.
           ...(planned.writes ? [`Opens with "${disclosureFor(planned.venue, planned.person, planned.brand, planned.product.name)}" unless the words already say it`] : []),
           ...pictures.map(picture => picture.alt ? `Picture ${picture.name}, described as "${picture.alt}"` : `Picture ${picture.name}, without a description`),

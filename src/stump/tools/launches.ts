@@ -5,6 +5,7 @@ import { showHnBrief } from '../handoffs/show-hn.ts'
 import { handoffOrRefuse } from '../handoffs/model.ts'
 import { showHnComments } from '../watches/show-hn.ts'
 import { one } from '../handoffs/view.ts'
+import { wallTime } from '../publish/time.ts'
 import { CONTRIBUTORS, EVERYONE } from '../people/roles.ts'
 
 const id = { type: 'string', minLength: 1, maxLength: 80 }
@@ -41,7 +42,7 @@ export const launchTools: StumpTool[] = [{
       async summary(args, ctx) {
         const planned = await plan(ctx, args), brief = await showHnBrief(ctx, args, planned.venue)
         return { target: { id: planned.venue.id, name: `Hand ${planned.person.display_name} a Show HN brief` }, items: [planned.product.name, String(args.demo_url),
-          brief.destination === 'signup_only' ? 'The link leads to a landing or signup page, so the brief is held' : 'Given as something people can try at the link', `Lapses ${new Date(planned.due).toISOString()}`] }
+          brief.destination === 'signup_only' ? 'The link leads to a landing or signup page, so the brief is held' : 'Given as something people can try at the link', `Lapses ${wallTime(planned.due, null)}`] }
       },
       async run(args, ctx) {
         const launch = { ...args, lapse: 'expire', recommends: true }

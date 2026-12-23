@@ -61,7 +61,7 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
     refuse('confirm_source_cleared', { item_id: row.id, reason: `Missing or changed ${source?.tool ?? 'import'} clearance.` })
   }
-  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
+  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : row.scheduled_at === null ? 'with no time' : `on ${wallTime(row.scheduled_at, row.time_zone)}`}: ${[post, ...links].join(' · ')}` }
 }
 
 /**
@@ -83,7 +83,7 @@ async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out; a draft stays a draft. */
 async function releasable(ctx: ActionContext, args: Args) {
   if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
-  const items: string[] = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
+  const lines: Array<{ at: number; line: string }> = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
   for (const id of args.item_ids as string[]) {
@@ -91,15 +91,18 @@ async function releasable(ctx: ActionContext, args: Args) {
     if (!row || !waitingUpdate(row)) continue
     // A post the release will skip as already out is no part of what it is weighed or approved for.
     let cleared: Awaited<ReturnType<typeof clearance>>
-    try { cleared = await clearance(ctx, row, args); items.push(cleared.line) }
+    try { cleared = await clearance(ctx, row, args); lines.push({ at: row.scheduled_at ?? Infinity, line: cleared.line }) }
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
     if (waitingDraft(row)) { drafts++; continue }
-    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: wallTime(row.scheduled_at, row.time_zone ?? 'UTC') }) })
+    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: wallTime(row.scheduled_at, row.time_zone) }) })
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
   }
+  // Whoever is asked reads the posts in the order they go out, drafts last.
+  const items = lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line)
+  posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
   return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }

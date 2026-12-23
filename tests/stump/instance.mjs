@@ -21,9 +21,9 @@ const secret = () => randomBytes(32).toString('hex')
 
 /** A time as an approval words it for the owner, on the zone's own clock: "Tue 19 Jan 2027, 09:00 (UTC)". */
 export function wallTime(at, zone) {
-  const form = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+  const form = new Intl.DateTimeFormat('en-US', { timeZone: zone, hourCycle: 'h23', weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' })
   const part = Object.fromEntries(form.formatToParts(new Date(at)).map(({ type, value }) => [type, value]))
-  return `${part.weekday} ${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute} (${zone})`
+  return `${part.weekday} ${part.day} ${part.month} ${part.year}, ${part.hour}:${part.minute}${part.second === '00' ? '' : `:${part.second}`} (${zone})`
 }
 
 /** `bindings` adds Worker bindings; `edge(request)` is the network edge: it answers an outbound request with a Response, or null to leave it undeclared (502); `db` is the installation's D1 for seeding what other lanes write; `checkout` serves another checkout's build; `clock()` optionally supplies a test time for sequential requests. */

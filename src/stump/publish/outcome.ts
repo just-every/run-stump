@@ -28,7 +28,7 @@ function words({ state, network, scheduled_at, time_zone, hold, error }: After):
     case 'failed': return notPosted(String(network), error)
     case 'held': return `Not posted. Stump is holding it${because}`
     case 'paused': return 'Not posted. Publishing is paused'
-    case 'scheduled': return `Scheduled on ${network} for ${wallTime(Date.parse(scheduled_at!), time_zone ?? 'UTC')}`
+    case 'scheduled': return `Scheduled on ${network} for ${scheduled_at === null ? 'an unknown time' : wallTime(Date.parse(scheduled_at), time_zone)}`
     default: return `Not posted. It is ${state.replace(/_/g, ' ')}`
   }
 }
