@@ -4,6 +4,9 @@ import { hostOf, publicByName, publicDns } from './address.ts'
 /** The header that carries a request's original origin to the network edge. */
 export const EDGE_ORIGIN_HEADER = 'x-stump-edge-origin'
 
+/** Who is asking. A Worker sends no user-agent of its own, and some servers (GoToSocial among them) refuse every request without one. */
+const USER_AGENT = 'Stump/0.1 (+https://github.com/just-every/run-stump)'
+
 /** The most any network answer may hold unless a caller sets its own cap: the largest feed Stump reads is 5 MB. */
 export const ANSWER_BYTES = 8 * 1024 * 1024
 
@@ -131,14 +134,16 @@ async function sendOnce(env: Pick<StumpEnv, 'STUMP_NETWORK_EDGE' | 'AUTH_LOCAL'>
  * with nothing sent. A read follows at most five redirects, each checked, and
  * drops its credentials when one leaves the origin; a write never follows one and
  * gets the redirect itself as its answer. Every answer is capped at ANSWER_BYTES,
- * or the caller's own cap. With STUMP_NETWORK_EDGE set in a local runtime, a
- * request to any non-loopback host goes to that origin with its method, path,
- * query, headers and body unchanged, and its original origin in x-stump-edge-origin.
+ * or the caller's own cap. A request that names no user-agent goes out as Stump's.
+ * With STUMP_NETWORK_EDGE set in a local runtime, a request to any non-loopback host
+ * goes to that origin with its method, path, query, headers and body unchanged, and
+ * its original origin in x-stump-edge-origin.
  */
 export function stumpFetch(env: Pick<StumpEnv, 'STUMP_NETWORK_EDGE' | 'AUTH_LOCAL'>, fetcher: typeof fetch = fetch, options: FetchOptions = {}): typeof fetch {
   const max = options.maxBytes ?? ANSWER_BYTES, local = namedLocal(env, options.named)
   return async (input, init) => {
     const first = new Request(input, init), reads = ['GET', 'HEAD'].includes(first.method)
+    if (!first.headers.has('user-agent')) first.headers.set('user-agent', USER_AGENT)
     let request = first, url = new URL(first.url)
     for (let hop = 0; ; hop++) {
       if (options.httpsOnly && url.protocol !== 'https:') throw new NotPublicError(url)
