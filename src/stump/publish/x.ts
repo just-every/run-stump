@@ -2,7 +2,7 @@ import { xFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { deleteXPost, findOwnXPosts, getXPost, publishXThread, quoteXPost, quoteXRead, quoteXThread, sameXText, uploadXMedia, validateXPost, X_FIND_POSTS, type XContext, type XError, type XPostInput, type XPriceTable } from '../lib/x/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { claimPart, HELD_ELSEWHERE, postedParts, recordCall, savePart, textsOf } from './parts.ts'
+import { claimPart, HELD_ELSEWHERE, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
 import { unseen, type DueItem, type NetworkError, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // X: posts, threads as reply chains, replies, polls and media with alt text
@@ -41,9 +41,6 @@ async function sendsOf(item: Pick<DueItem, 'id' | 'scheduled_at'>, ctx: PublishC
     .bind(item.id).first<{ first: number | null; lost: number | null; unsettled: number }>()
   return { first: row?.first ?? item.scheduled_at, lost: row?.lost ?? null, unsettled: row?.unsettled === 1 }
 }
-
-/** When X says a post went up, or null when it gives no time that can be so. */
-const upSince = (createdAt: string | null, ctx: PublishContext) => { const at = Date.parse(createdAt ?? ''); return at <= ctx.now() ? at : null }
 
 type Post = { id: string; url: string }
 /** post: it is up, and saved as this item's. unknown: X could not say. elsewhere: only posts another item holds show this text. */

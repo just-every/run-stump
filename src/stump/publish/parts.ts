@@ -58,6 +58,9 @@ export async function recordCall(ctx: Pick<PublishContext, 'db' | 'account' | 'n
     .bind(crypto.randomUUID(), call.network, ctx.account.id, call.item_id, call.act, call.units ?? 1, call.usd_micro ?? 0, ctx.now()).run()
 }
 
+/** When the network says a post went up, or null when it gives no time that can be so. */
+export const upSince = (createdAt: string | null | undefined, ctx: Pick<PublishContext, 'now'>) => { const at = Date.parse(createdAt ?? ''); return at <= ctx.now() ? at : null }
+
 /** The texts an item sends, one per post: a thread's parts, or the post or reply. */
 export const textsOf = (item: Pick<DueItem, 'format' | 'text' | 'parts'>): string[] => item.format === 'thread' ? item.parts ?? [] : [item.text ?? '']
 

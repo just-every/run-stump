@@ -2,7 +2,7 @@ import { mastodonFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { statusIdIn, type MastodonClient, type NetworkError as MastodonError, type Result, type StatusDraft, type ThreadItem, type ThreadPosted, type Visibility } from '../lib/mastodon/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { claimPart, partKey, postedParts, recordCall, savePart, textsOf } from './parts.ts'
+import { claimPart, partKey, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
 import { unseen, type DueItem, type NetworkError, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // Mastodon: statuses on the account's own instance at that instance's limits,
@@ -133,7 +133,9 @@ export const mastodonPublisher: Publisher = {
       if (seen.unknown) return stop(seen.unknown)
       if (!seen.post) break
     }
+    let sentNow = false, wentUp: number | null = null
     while (done.length < threadItems.length) {
+      sentNow = true
       const outcome = await client.publishThread(threadItems, done)
       for (const posted of outcome.posted.slice(done.length)) {
         await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'post' })
@@ -159,8 +161,9 @@ export const mastodonPublisher: Publisher = {
       if (!back.ok) return { state: 'uncertain', error: { code: 'readback_failed', message: back.error.message } }
       texts.push(back.value.sourceText ?? back.value.plainText)
       followers ??= back.value.accountFollowers
+      wentUp ??= upSince(back.value.createdAt, ctx)
     }
-    return { state: 'posted', ...first()!, posted_at: ctx.now(), text: texts.join('\n\n'), followers }
+    return { state: 'posted', ...first()!, posted_at: sentNow ? ctx.now() : wentUp ?? ctx.now(), text: texts.join('\n\n'), followers, ...(sentNow ? {} : { found: true }) }
   },
 
   async find(item, ctx) {
@@ -206,7 +209,7 @@ export async function mastodonReadBack(url: string, ctx: PublishContext) {
     const me = await opened.client.account()
     if (me.ok && me.value.id !== back.value.accountId) return { ok: false as const, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
   }
-  return { ok: true as const, url: back.value.url, network_id: back.value.id, text: back.value.sourceText ?? back.value.plainText, followers: back.value.accountFollowers }
+  return { ok: true as const, url: back.value.url, network_id: back.value.id, text: back.value.sourceText ?? back.value.plainText, posted_at: upSince(back.value.createdAt, ctx), followers: back.value.accountFollowers }
 }
 
 async function fault(ctx: PublishContext, e: MastodonError, postedCount: number, first: { url: string; network_id: string } | null = null): Promise<PublishOutcome> {
