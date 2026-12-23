@@ -39,6 +39,8 @@ export interface Matter {
   scheduled: number
   /** A request to post that names no time goes out as soon as someone says yes. */
   asked_by: string | null
+  /** When a request ends unanswered; null for everything else. */
+  ends: number | null
   url: string
   /** The people who can act on it. */
   people: string[]
@@ -78,7 +80,7 @@ async function itemMatters(env: StumpEnv, people: StumpPerson[], now: number, si
       OR (i.state='posting' AND h.at<=?3 AND json_extract(i.hold,'$.kind')='bluesky_thread')
       OR (i.state='held' AND h.from_state IN ('scheduled','posting','paused') AND (h.person_id IS NULL OR h.agent_id IS NOT NULL)
         AND json_extract(i.hold,'$.next_attempt_at') IS NULL AND COALESCE(json_extract(i.hold,'$.kind'),'') NOT IN ('reconnect','import','restore')))
-    ORDER BY h.at,i.id LIMIT 500`).bind(since, now - SETTLES, now - CUT_OFF).all<ItemMatterRow>()).results
+    ORDER BY h.at DESC,i.id LIMIT 500`).bind(since, now - SETTLES, now - CUT_OFF).all<ItemMatterRow>()).results.reverse()
   return rows.map(row => {
     const hold = parse<{ owner_id?: string; reason?: string; kind?: string; code?: string }>(row.hold), error = parse<{ code?: string; message?: string }>(row.error)
     const kind = row.state === 'posting' ? 'uncertain' : row.state as 'failed' | 'partly_posted' | 'uncertain' | 'held'
@@ -89,7 +91,7 @@ async function itemMatters(env: StumpEnv, people: StumpPerson[], now: number, si
       code: row.state === 'posting' ? 'interrupted' : safeCode(kind === 'held' ? hold?.code : error?.code), reason: (kind === 'failed' || kind === 'partly_posted' ? error?.message : hold?.reason) ?? null,
       // A network that kept a post past its time is quoted in that hold, so only the holds Stump words itself are named here.
       step: kind === 'held' && (['signoff', 'check'].includes(hold?.kind ?? '') || hold?.code === 'overdue') ? hold?.reason ?? null : null,
-      held: 0, scheduled: 0, asked_by: null, url: `${env.AUTH_ORIGIN}/app/compose?item=${encodeURIComponent(row.id)}`,
+      held: 0, scheduled: 0, asked_by: null, ends: null, url: `${env.AUTH_ORIGIN}/app/compose?item=${encodeURIComponent(row.id)}`,
       people: kind === 'uncertain' ? actors(people, row, ADMINS, hold?.owner_id ?? null) : actors(people, row, EDITORS),
     }
   })
@@ -113,13 +115,13 @@ async function accountMatters(env: StumpEnv, people: StumpPerson[]): Promise<Mat
     if (view.state === 'connected' && row.held) found.push({
       event: `reconnected:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnected', subject_id: row.id, account_id: row.id, account: accountWords(row), network: row.network,
       at: row.connected_at, due: null, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: null, step: null,
-      held: row.held, scheduled: 0, asked_by: null, url: `${env.AUTH_ORIGIN}/app`, people: actors(people, row, EDITORS),
+      held: row.held, scheduled: 0, asked_by: null, ends: null, url: `${env.AUTH_ORIGIN}/app`, people: actors(people, row, EDITORS),
     })
     if (view.state !== 'expired') continue
     found.push({
       event: `account:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnect', subject_id: row.id, account_id: row.id, account: accountWords(row), network: row.network,
       at: row.since, due: row.first, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: view.state_reason, step: view.state_reason,
-      held: row.held, scheduled: row.scheduled, asked_by: null, url: reconnectUrl(env, row.id), people: actors(people, row, ADMINS),
+      held: row.held, scheduled: row.scheduled, asked_by: null, ends: null, url: reconnectUrl(env, row.id), people: actors(people, row, ADMINS),
     })
   }
   return found
@@ -148,7 +150,8 @@ async function approvalMatters(env: StumpEnv, people: StumpPerson[], now: number
   const found: Matter[] = []
   for (const row of rows) {
     const saved = JSON.parse(row.saved) as Asked, args = saved.args ?? {}, action = String(args.action ?? '')
-    if (saved.withdrawn || !SENDS[saved.tool]?.includes(action)) continue
+    // Settling an unconfirmed post puts nothing out; only sending it again does.
+    if (saved.withdrawn || !SENDS[saved.tool]?.includes(action) || (action === 'resolve' && args.decision !== 'retry')) continue
     const answered = new Set((JSON.parse(row.approvals) as Array<{ ref: string }>).map(mark => mark.ref)), refs = saved.approvers.filter(ref => !answered.has(ref))
     const [where, ...values] = typeof args.master_id === 'string' ? ['i.master_id=?', args.master_id]
       : Array.isArray(args.item_ids) ? ['i.id IN (SELECT value FROM json_each(?))', JSON.stringify(args.item_ids)] : ['i.id=?', String(args.item_id ?? '')]
@@ -166,18 +169,18 @@ async function approvalMatters(env: StumpEnv, people: StumpPerson[], now: number
     const may = await Promise.all(answerers.map(async person => (await Promise.all(refs.map(ref => matchesRef(rt, person!, saved.principal.person.id, ref)))).some(Boolean) ? person!.id : null))
     found.push({
       event: `approval:${row.id}`, kind: 'approval', subject_id: row.id, account_id: one?.account_id ?? null, account: one ? accountWords(one as { network: string; handle: string; display_name: string | null }) : null, network: one?.network ?? null,
-      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: open.length, asked_by: saved.principal.agent.name,
+      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: open.length, asked_by: saved.principal.agent.name, ends: Date.parse(saved.expires_at),
       url: `${env.AUTH_ORIGIN}/agents/approvals/${encodeURIComponent(row.id)}`, people: may.filter((id): id is string => id !== null),
     })
   }
   return found
 }
 
-/** Everything that needs somebody, oldest first; `since` bounds how far back a post that ended is still named. */
+/** Everything that needs somebody, oldest first; `since` bounds how far back a post that ended is still named, the newest 500 of them. */
 export async function openMatters(env: StumpEnv, now: number, since: number): Promise<{ matters: Matter[]; people: StumpPerson[] }> {
   const people = (await listPeople(env.DB)).filter(person => person.status === 'active')
-  const matters = [...await accountMatters(env, people), ...await itemMatters(env, people, now, since), ...await approvalMatters(env, people, now)]
-  return { matters, people }
+  const matters = await Promise.all([accountMatters(env, people), itemMatters(env, people, now, since), approvalMatters(env, people, now)])
+  return { matters: matters.flat(), people }
 }
 
 /**
@@ -189,9 +192,11 @@ export function yesIsDue(matter: Matter, now: number): boolean {
   return yesDueAt(matter, now) <= now && (matter.due === null || matter.due - now > -DAY)
 }
 
-/** When a waiting yes is mailed about, at the earliest. */
+/** When a waiting yes is mailed about, at the earliest: before its post is due or the request ends, whichever is first. */
 export function yesDueAt(matter: Matter, now: number): number {
   const settled = matter.at === null ? now : matter.at + 10 * MINUTE
-  return matter.due === null ? settled : Math.max(matter.due - DAY, Math.min(settled, matter.due - HOUR))
+  if (matter.due === null) return settled
+  const last = Math.min(matter.due, matter.ends ?? matter.due)
+  return Math.max(last - DAY, Math.min(settled, last - HOUR))
 }
 export { DAY, HOUR, MINUTE }

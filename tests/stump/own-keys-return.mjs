@@ -145,8 +145,11 @@ test('a waiting yes, a scheduled post and a queue of v0.1.58 go through the upda
   assert.deepEqual(posted().toSorted(), ['A yes given after the update.', 'First of the queue.', 'The south gate opens at noon.'].toSorted())
   assert.equal(told(), 1, 'the first run tells what was open, once')
 
-  // Back on v0.1.58 the queue goes on, and nobody is mailed.
+  // Back on v0.1.58 the queue goes on, and nobody is mailed. A request for the queue made since is asked again there; any other goes on.
+  const more = [await write('A yes given on the way back.'), await write('Fourth of the queue.')], open = [await ask(SCHEDULE, more[0], { action: 'publish' }), await ask(PLAN, more[1], { action: 'queue' })]
   await app.restart(old)
+  assert.equal((await approve(app, open[0], { yes: 'once' })).approval.state, 'executed')
+  assert.equal((await approve(app, open[1], { yes: 'once' })).approval.code, 'approval_evidence_changed')
   reject = true; await until(Date.parse('2027-02-01T15:00:00Z')); reject = false
   assert.equal((await item(queue[1])).state, 'failed')
   assert.equal(told(), 1)
@@ -155,5 +158,5 @@ test('a waiting yes, a scheduled post and a queue of v0.1.58 go through the upda
   await app.restart(process.cwd())
   await until(Date.parse('2027-02-02T10:00:00Z'))
   assert.equal(told(), 2)
-  assert.deepEqual([posted().length, posted().filter(text => text === 'Third of the queue.').length], [4, 1])
+  assert.deepEqual([posted().length, posted().filter(text => text === 'Third of the queue.').length], [5, 1])
 })

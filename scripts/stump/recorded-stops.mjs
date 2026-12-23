@@ -26,6 +26,9 @@ const STOPS = {
   stump_accounts: row => row.state === 'disconnected' ? [['a disconnected account', row.id]] : [],
   stump_venues: row => row.status === 'excluded' || row.excluded !== null ? [['an excluded venue', row.id]] : [],
   stump_notice_people: row => row.mail === 0 ? [['mail somebody turned off', row.person_id]] : [],
+  stump_changelog_feeds: row => row.connected === 0 ? [['a changelog no longer read', row.id]] : [],
+  stump_watches: row => row.muted === 1 ? [['a muted watch', row.id]] : [],
+  stump_claims: row => row.retired_at === null ? [] : [['a retired claim', row.id]],
 }
 
 // A post is a plan while it waits for its time. Only discarding one of those calls something off.
@@ -33,14 +36,26 @@ const PLANNED = ['scheduled', 'paused', 'held']
 
 const STRICT = { autonomous: 0, review: 1, approval: 2, blocked: 3 }
 const SCOPE = ['class', 'seed', 'specialist', 'agent', 'counterparty', 'direction', 'max', 'max_per_day']
-const rulesOf = document => new Map((document?.rules ?? []).map(rule => [JSON.stringify(SCOPE.map(field => rule[field] ?? null)), rule]))
+const scopeOf = rule => JSON.stringify(SCOPE.map(field => rule[field] ?? null))
+const rulesOf = document => new Map((document?.rules ?? []).map(rule => [scopeOf(rule), rule]))
 
 /** Whether `later` asks first, or blocks, where `older` let an agent go further. A kind without an answer lets nothing run. */
 function tightened(older, later) {
-  const before = rulesOf(older), general = cls => before.get(JSON.stringify(SCOPE.map(field => field === 'class' ? cls : null)))
-  return [...rulesOf(later)].some(([key, rule]) => {
-    const was = before.get(key) ?? general(rule.class) ?? general('*')
+  // One side has no company policy at all, as when a Business link began or ended: neither is a stricter answer.
+  if (!older || !later) return false
+  const before = rulesOf(older), after = rulesOf(later), strict = rule => rule ? STRICT[rule.do] : STRICT.blocked
+  const general = (rules, cls) => rules.get(scopeOf({ class: cls })) ?? rules.get(scopeOf({ class: '*' }))
+  // An answer that is as free and only has another limit is not compared, in either direction.
+  const unlimited = rule => scopeOf({ ...rule, max: null, max_per_day: null })
+  return [...after].some(([key, rule]) => {
+    const was = before.get(key) ?? general(before, rule.class)
     return STRICT[rule.do] >= STRICT.approval && was && STRICT[was.do] < STRICT[rule.do]
+  }) || [...before].some(([key, was]) => {
+    // An answer taken out leaves what the same case is told now, else what the general one says, or nothing at all.
+    if (after.has(key)) return false
+    const same = [...after.values()].filter(rule => unlimited(rule) === unlimited(was)).map(strict)
+    const now = same.length ? Math.min(...same) : strict(general(after, was.class))
+    return now >= STRICT.approval && STRICT[was.do] < now
   })
 }
 

@@ -116,8 +116,8 @@ With no saved list, erase each person again from your own record of who asked.
 nothing when that one holds an erasure or a stop the older one lacks, and names
 it: a pause, a stop from the Business, a blocked author, an excluded venue, a
 disconnected account, a removed teammate, a revoked agent or signing key, a
-lasting yes taken back, a stricter answer for agents, imports turned off, mail
-somebody turned off, or a
+lasting yes taken back, a stricter answer for agents or one taken away, imports or
+mail turned off, a muted watch, a retired claim, a changelog no longer read, or a
 planned post that was discarded. Restore the later backup alone instead. It does
 not look at limits you lowered or roles you narrowed: check those yourself.
 

@@ -39,11 +39,11 @@ async function started(t, options = {}) {
   }
   const tick = async (forward = MINUTE) => { now += forward; await app.scheduled(now) }
   const told = (email = OWNER) => app.sentTo(email).filter(message => message.subject.startsWith('Stump: ')).map(message => ({ subject: message.subject, text: message.content[0].value, html: message.content[1].value }))
-  return { app, network, net, act, connect, draft, schedule, tick, told, now: () => now }
+  return { app, network, net, act, connect, draft, schedule, tick, told, now: () => now, skip: forward => { now += forward } }
 }
 
 test('failed, unconfirmed and held posts reach the people who can act in one mail each time, once, and a refused mail goes again', async t => {
-  const { app, network, net, act, connect, schedule, tick, told, now } = await started(t)
+  const { app, network, net, act, connect, draft, schedule, tick, told, now, skip } = await started(t)
   const account = await connect(), editor = app.email('editor'), viewer = app.email('viewer')
   for (const [email, role] of [[editor, 'editor'], [viewer, 'viewer']]) {
     await act('stump.team.manage', { action: 'invite', email, display_name: `Synthetic ${role}`, role, connection: 'employee' })
@@ -138,6 +138,33 @@ test('failed, unconfirmed and held posts reach the people who can act in one mai
   assert.equal(told().length, before + 2)
   assert.match(told().at(-1).subject, /^Stump: Not posted: @\S+ on Bluesky, due /)
   assert.doesNotMatch(told().at(-1).text, /Private wording/)
+
+  // An answer to settle a post puts nothing out, so it is no mail to publish. A request that ends before its post is due is told a day before it ends.
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true },
+    rules: [{ id: 'all', class: '*', do: 'approval', approver: ['role:owner'], wait: 'P2D' }] } }, 'PUT')).status, 200)
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Settler' })).body, asks = async args => {
+    const answer = await app.mcp(token, SCHEDULE, args); assert.ok(answer.result?._meta?.['com.runeditrun/approval'], JSON.stringify(answer.error)); return answer.result._meta['com.runeditrun/approval'].id }
+  const settles = await asks({ action: 'resolve', item_id: cut, decision: 'posted' }), far = await draft(account), asked = now()
+  const ends = await asks({ action: 'schedule', item_id: far, account_id: account.id, at: new Date(now() + 10 * DAY).toISOString() })
+  const listed = (await act(NOTICES, { action: 'list' })).items
+  assert.ok(!listed.some(item => item.subject_id === settles))
+  assert.equal(listed.find(item => item.subject_id === ends).mail_from, new Date(asked + DAY).toISOString())
+  const until = told().length
+  await tick(DAY + MINUTE)
+  assert.equal(told().length, until + 1)
+  assert.match(told().at(-1).text, /The request ends .*: without a yes by then the post does not go out\./)
+
+  // What is open stays in the list however old it is, as it does on Today.
+  await app.db.prepare("UPDATE stump_item_history SET at=? WHERE item_id=? AND to_state='failed'").bind(now() - 40 * DAY, queued.id).run()
+  assert.ok((await act(NOTICES, { action: 'list' })).items.some(item => item.subject_id === queued.id))
+
+  // A Bluesky thread cut off mid-way keeps its place; Compose and Today offer the look that the mail names.
+  const thread = await act('stump.drafts.write', { action: 'create', format: 'thread', network: 'bluesky', account_id: account.id, parts: ['One.', 'Two.'] })
+  await app.db.prepare("UPDATE stump_items SET state='posting',hold=json_object('kind','bluesky_thread'),updated_at=? WHERE id=?").bind(now(), thread.id).run()
+  await app.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) VALUES('cut-thread',?,'scheduled','posting','scheduled time',?)").bind(thread.id, now()).run()
+  skip(31 * MINUTE)
+  const row = (await act(NOTICES, { action: 'list' })).items.find(item => item.subject_id === thread.id)
+  assert.deepEqual([row.kind, row.press.startsWith('Open the post and press Look for it on Bluesky')], ['uncertain', true])
 })
 
 test('an account to connect again is one mail however many posts wait, a yes is asked for a day ahead, and without mail every door says nobody is told', async t => {

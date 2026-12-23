@@ -529,7 +529,7 @@ Core · published · **partial** · From new · Cites BASE-OPS-003, BASE-OPS-004
 6. Editing a scheduled item schedules the new revision, and the old one never posts.
 7. An edit carrying a stale expected revision, from a person or an agent, while the publisher fires is refused with the current revision, and the scheduled revision is unchanged and posts once.
 8. An authorized agent reconciles lost response to the verified provider result without reposting. Wrong authors, conflicting content and insufficient proof leave the existing outcome unresolved.
-9. A post that fails, stays unconfirmed or is held for a person, an account that must be connected again while posts wait, and a request for a yes on a post due within a day each reach the people who can act by the installation's own mail: once, several in one mail, with what still goes out and what to press, and without a post's words. A person turns it off for themselves. Where no mail is set up, Today and the agent's calendar read say that nobody is told, and the agent reads the same list.
+9. A post that fails, stays unconfirmed or is held for a person, an account that must be connected again while posts wait, and a request for a yes on a post due within a day each reach the people who can act by the installation's own mail: once, several in one mail, none while publishing is paused or the company's Business is stopped, with what still goes out and what to press, and without a post's words. A person turns it off for themselves. Where no mail is set up, Today and the agent's calendar read say that nobody is told, and the agent reads the same list.
 
 **Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `src/stump/publish/tick.ts`; held-out acceptance A09, A10, A11; `tests/stump/growth-recovery.test.mjs` for Bluesky lost answers, concurrent settlement and Pause; `tests/stump/notices.test.mjs` for the mail to the people who can act
 **Gap.** Posting at 9:00 local across a daylight-saving change (point 1) and two workers firing at once (point 2) are not proven.
@@ -2055,7 +2055,7 @@ Core · target · **missing** · From new · Cites BASE-MAIL-001
 4. A notice's mail outcome reads back as queued, submitted, failed or delivered as the provider reports it.
 
 **Evidence.** None.
-**Gap.** Not built: no notices by email, Slack or push.
+**Gap.** Mail covers posts that need somebody and an account to connect again (STUMP-PUBLISH-006 point 9), and each person can turn it off. Not built: hand-offs, replies and sign-offs by mail, and Slack and push.
 
 #### STUMP-STACK-006 — API, webhooks, Zapier and Make
 
@@ -2697,7 +2697,7 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-002, BASE
 3. `/docs/agents` lists every tool with its classes and the test that adds each computed class.
 
 **Evidence.** `agent-surface.json` (Base agent-door conformance journey, run in Verify); held-out acceptance A22
-**Gap.** The registry holds Stump's 33 shipped tools; tools for clauses not yet built are not in it, and /docs/agents does not name the test behind each class (point 3).
+**Gap.** The registry holds Stump's 43 shipped tools; tools for clauses not yet built are not in it, and /docs/agents does not name the test behind each class (point 3).
 
 #### STUMP-SURFACE-002 — Internal work computes standard
 

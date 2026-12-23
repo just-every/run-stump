@@ -90,6 +90,16 @@ test('an owner without a Business or mail makes a key that looks and one that wo
   assert.ok(working.includes('stump.calendar.notices'))
   await page.goto(app.origin + '/app')
   await expect(page.getByRole('note')).toHaveText(/^Nobody is told by mail when a post fails or a yes is waiting/)
+  // A Bluesky thread whose send was cut off is on Today, and its post offers to look for it.
+  const cut = await act(DRAFT, { action: 'create', format: 'thread', network: 'bluesky', account_id: account.id, parts: ['One room is free.', 'Ask at the desk.'] }), stopped = Date.now() - 40 * 60_000
+  await app.db.prepare("UPDATE stump_items SET state='posting',hold=json_object('kind','bluesky_thread'),updated_at=? WHERE id=?").bind(stopped, cut.id).run()
+  await app.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) VALUES('cut-thread',?,'scheduled','posting','scheduled time',?)").bind(cut.id, stopped).run()
+  await page.goto(app.origin + '/app')
+  await expect(page.locator('section[aria-labelledby="today-needs"]')).toContainText('Not confirmed')
+  await page.locator('section[aria-labelledby="today-needs"]').getByRole('link', { name: 'Open the post' }).click()
+  await expect(page.getByRole('button', { name: 'Look for it on Bluesky' })).toBeVisible()
+  await app.db.prepare("DELETE FROM stump_item_history WHERE item_id=?").bind(cut.id).run()
+  await app.db.prepare('DELETE FROM stump_items WHERE id=?').bind(cut.id).run()
   const refused = await app.mcp(look, DRAFT, { action: 'create', format: 'post', network: 'bluesky', text: 'A key that looks cannot save this.' })
   assert.deepEqual([refused.status, (await act('stump.drafts.revise', { action: 'list' })).items.length], [403, 1])
 

@@ -75,7 +75,7 @@ Stump does not publish to a LinkedIn page, or send a document such as a PDF. For
 
 Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If a LinkedIn page, a Facebook group, stories or reels still have a queue there, keep Buffer for those. Ask each colleague to look for their own posts in Stump first: files can only show what was in Buffer when they were saved. Save a last file too, because Buffer's history goes with the account.
 
-Buffer tells you when a post fails and reminds a phone when one has to be posted by hand. Stump does neither: failures wait on **Today**. Look there every day, or have your agent do [the daily check](/docs/agents#the-daily-check).
+Buffer tells you when a post fails and reminds a phone when one has to be posted by hand. Stump [mails you when a post fails](/docs/notices) where mail is set up, and reminds nobody about posts to make by hand: those wait on **Today**. Look there every day, or have your agent do [the daily check](/docs/agents#the-daily-check).
 
 Results of new posts work differently too. Stump reads those of Bluesky, Mastodon, Facebook and Instagram by itself. On X an agent asks [post by post](/docs/agents#measure-one-published-post), and X charges for each read. A personal LinkedIn profile shows them only if LinkedIn granted your app that permission. For posts made by hand, look on the network.
 

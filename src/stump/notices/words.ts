@@ -45,7 +45,7 @@ export function matterWords(matter: Matter, now: number): MatterWords {
     case 'approval': {
       const posts = matter.scheduled > 1 ? `${matter.scheduled} posts` : 'a post', late = matter.due !== null && matter.due <= now
       return { title: `Waiting for a yes: ${posts}${matter.account || matter.network ? ` for ${where}` : ''}${timed}`,
-        what: `${matter.asked_by ?? 'An agent'} asked to publish ${posts}. ${matter.due === null ? 'Nothing goes out until someone says yes.' : late ? 'Its time has passed without an answer, so it did not go out.' : 'Without a yes before that time it does not go out.'}`,
+        what: `${matter.asked_by ?? 'An agent'} asked to publish ${posts}. ${matter.due === null ? 'Nothing goes out until someone says yes.' : late ? 'Its time has passed without an answer, so it did not go out.' : matter.ends !== null && matter.ends < matter.due ? `The request ends ${clock(matter.ends, matter.zone)}: without a yes by then the post does not go out.` : 'Without a yes before that time it does not go out.'}`,
         press: late ? 'Decline it, or ask the agent to propose a new time.' : 'Open the request, read it, then press Approve or Decline.', link: 'Open the request' }
     }
   }

@@ -17,7 +17,8 @@ export async function credentialsRefused(ctx: PublishContext, because: RefusedBe
 
 /** The account could not be opened for posting. */
 export const notReady = (opened: NotReady): PublishOutcome => ({
-  state: 'held', kind: opened.code === 'app_not_set' ? 'rule' : 'reconnect', next_attempt_at: null,
+  // Access that could not be renewed just now does not end the connection, so the post is held by itself and nobody is asked to connect again.
+  state: 'held', kind: opened.code === 'reconnect' ? 'reconnect' : 'rule', next_attempt_at: null,
   error: { code: opened.code, message: opened.message }, ...(opened.reason ? { reason: opened.reason } : {}),
 })
 

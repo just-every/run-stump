@@ -138,6 +138,8 @@ export function TodayPage() {
   const personId = work.data?.who.person.id ?? ''
   const due = work.data && day ? dueToday(work.data.queue, personId, day) : null
   const held = work.data ? [...approvalRows(work.data.waiting), ...heldRows(work.data.items, work.data.queue, personId, work.data.venues, work.data.accounts, work.data.products)] : null
+  // What Held lists by itself is not said twice above it.
+  const shown = new Set(work.data?.items.map(item => item.id))
   const out = work.data && day ? goingOut(work.data.items, work.data.accounts, day) : null
   // A poster reads only their own work; Listening's findings are for the rest of the team.
   const reader = !work.data || READERS.includes(work.data.who.person.role as Role)
@@ -148,7 +150,7 @@ export function TodayPage() {
   const shownHeld = held ? allHeld ? held : held.slice(0, heldLimit) : []
   // Everything has answered once before the panels show, so a quiet day opens on its empty state and never flashes four empty panels.
   const ready = !!day && !!work.data && (!reader || findings.data !== null || !!findings.error) && (week.data !== null || !!week.error) && (notices.data !== null || !!notices.error)
-  const quiet = ready && !(notices.data && needsYou(notices.data).length) &&!!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !findings.data?.items.length
+  const quiet = ready && !(notices.data && needsYou(notices.data, shown).length) && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !findings.data?.items.length
   // This week shows once the ledger has something to count.
   const counted = !!week.data && (week.data.posted > 0 || week.data.handed > 0)
 
@@ -156,7 +158,7 @@ export function TodayPage() {
     <section className="st-page st-today" aria-labelledby="today-title">
       <h1 id="today-title">Today</h1>
       <p className="st-lead">{now === null ? ' ' : new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(now))}</p>
-      {ready || work.error ? <><Failed error={notices.error} />{notices.data ? <NeedsYou list={notices.data} /> : null}</> : null}
+      {ready || work.error ? <><Failed error={notices.error} />{notices.data ? <NeedsYou list={notices.data} held={shown} /> : null}</> : null}
       {ready || work.error ? <div className={counted ? 'st-today-grid' : 'st-today-grid solo'}>
         {quiet && work.data ? <div className="st-today-main"><Quiet role={work.data.who.person.role as Role} venues={work.data.venues.size} product={[...work.data.products.values()][0] ?? null} /></div> : <div className="st-today-main">
           <section className="st-panel focus" aria-labelledby="today-due">

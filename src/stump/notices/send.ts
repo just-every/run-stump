@@ -2,7 +2,7 @@ import branding from '../../branding.json'
 import { operatorMail } from '../../mail.server.mjs'
 import type { StumpEnv } from '../env.ts'
 import type { StumpPerson } from '../people/store.ts'
-import { DAY, HOUR, MINUTE, openMatters, yesIsDue, zoneOf, accountWords, type Matter } from './matters.ts'
+import { DAY, HOUR, MINUTE, openMatters, yesDueAt, yesIsDue, zoneOf, accountWords, type Matter } from './matters.ts'
 import { heldBack, readQuiet } from './quiet.ts'
 import { noticeMail, type GoingOut, type Waiting } from './words.ts'
 
@@ -70,7 +70,7 @@ export async function tellPeople(env: StumpEnv, now: number): Promise<{ sent: nu
     // A yes that is needed within the hour does not wait to be gathered.
     const urgent = fresh.some(matter => matter.kind === 'approval' && matter.due !== null && matter.due - now <= HOUR)
     if (own?.last_at && now - own.last_at < GATHER && !urgent) continue
-    const later = matters.filter(matter => matter.kind === 'approval' && matter.due !== null && matter.due - now > DAY && matter.people.includes(person.id))
+    const later = matters.filter(matter => matter.kind === 'approval' && matter.due !== null && yesDueAt(matter, now) > now && matter.people.includes(person.id))
       .sort((a, b) => a.due! - b.due!)
     const waiting: Waiting = { requests: later.length, next: later[0] ? { at: later[0].due!, zone: later[0].zone } : null }
     const result = await tellOne(env, sender, person, fresh, waiting, own?.refusals ?? 0, now)

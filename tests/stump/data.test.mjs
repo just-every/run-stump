@@ -41,7 +41,7 @@ before(async () => { app = await stump({ edge: outbound, restartable: true }); f
 after(async () => { await app?.stop(); if (folder) await rm(folder, { recursive: true }) })
 // The tables that hold an erasure or a stop, by name as an archive lists them.
 const KEPT = ['agent_door_agents', 'agent_door_standing_approvals', 'agent_door_state', 'bs_settings', 'ik_door_revoked_keys', 'ik_door_settings', 'stump_accounts', 'stump_blocked_authors',
-  'stump_erased_authors', 'stump_items', 'stump_notice_people', 'stump_pause', 'stump_people', 'stump_venues']
+  'stump_changelog_feeds', 'stump_claims', 'stump_erased_authors', 'stump_items', 'stump_notice_people', 'stump_pause', 'stump_people', 'stump_venues', 'stump_watches']
 /** What a backup made now says of the erasures and stops so far, in the archive `rer export` writes: its marks of the erasures and the rows both left. */
 async function archived(name, marks = {}) {
   const source = await sourceIdentity(app.db), { epoch } = await app.db.prepare('SELECT epoch FROM rer_portability_state').first(), path = join(folder, name + '.rer'), tables = [], items = []
@@ -744,18 +744,22 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   const venue = await act('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Synthetic stop forum', url: 'https://stop.example.test/' })
   const planned = await act('stump.drafts.write', { action: 'create', format: 'post', network: 'x', text: 'A planned word about the autumn timetable.' })
   const account = await app.db.prepare("SELECT id FROM stump_accounts WHERE state<>'disconnected' LIMIT 1").first('id')
+  const claim = await act('stump.brand.manage', { action: 'claim_create', kind: 'banned', text: 'the only one', reason: 'Nobody can show it.', owner_id: (await app.json('owner', '/app/api/me')).body.person.id })
+  await app.db.prepare("INSERT INTO stump_changelog_feeds(id,url,next_poll_at) VALUES('feed','https://feed.example.test/',9e15)").run()
   const sql = (statement, ...values) => app.db.prepare(statement).bind(...values).run()
   await sql("UPDATE stump_items SET state='paused' WHERE id=?", planned.id)
   await sql(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval) VALUES('yes','','','','','stump.post','stump.post','[]','2026-12-01','')`)
-  const policy = external => ({ schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'rest', class: '*', do: 'autonomous' },
-    { id: 'out', class: 'external', do: external, ...external === 'approval' ? { approver: ['role:owner'], wait: 'P30D' } : {} }] })
-  const answer = async external => assert.equal((await app.json('owner', '/agents/api/policy', { document: policy(external) }, 'PUT')).status, 200)
+  const free = { id: 'known', class: 'external', counterparty: 'known', do: 'autonomous' }
+  const policy = (external, known) => ({ schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'rest', class: '*', do: 'autonomous' },
+    { id: 'out', class: 'external', do: external, ...external === 'approval' ? { approver: ['role:owner'], wait: 'P30D' } : {} }, ...known ? [free] : []] })
+  const answer = async (external, known = true) => assert.equal((await app.json('owner', '/agents/api/policy', { document: policy(external, known) }, 'PUT')).status, 200)
   const agents = async paused => assert.equal((await app.json('owner', '/agents/api/pause', { paused })).status, 200)
   await answer('autonomous')
   const stops = [
     ['a pause of publishing', () => act('stump.calendar.pause', { action: 'pause', scope: 'all' })],
     ['a pause of agents', () => agents(true)],
     ['a stricter answer for agents', () => answer('approval')],
+    ['a stricter answer for agents', () => answer('approval', false)],
     ['a lasting yes taken back', () => sql("UPDATE agent_door_standing_approvals SET revoked_at='2026-12-02',revoked_by='' WHERE id='yes'")],
     ['a revoked agent', () => sql('UPDATE agent_door_agents SET revoked=1')],
     ['a blocked author', () => act('stump.watches.manage', { action: 'block_author', handle: 'synthetic-noise' })],
@@ -766,13 +770,16 @@ Hi Jordan, recurring bookings for small clinics shipped today.
     ['imports turned off', () => turnImports(app.db, false)],
     ['a revoked signing key', () => sql("INSERT INTO ik_door_revoked_keys(installation_id,kid) VALUES('stump','old')")],
     ['mail somebody turned off', () => act('stump.calendar.notices', { action: 'set_mail', on: false })],
+    ['a changelog no longer read', () => sql('UPDATE stump_changelog_feeds SET connected=0')],
+    ['a muted watch', () => act('stump.watches.manage', { action: 'mute', watch_id: watch.id, muted: true })],
+    ['a retired claim', () => act('stump.brand.manage', { action: 'claim_retire', claim_id: claim.id })],
     ['a stop from the Business', () => sql("INSERT INTO bs_settings(singleton,stopped,token) VALUES(1,1,'')")],
   ]
   const first = await archived('first')
   let before = first
-  for (const [name, stop] of stops) {
+  for (const [index, [name, stop]] of stops.entries()) {
     await stop()
-    const after = await archived(name.replaceAll(' ', '-'))
+    const after = await archived(`stop-${index}`)
     await assert.rejects(commandAdapter.portability.import({ path: before, journal: after }),
       error => error.exitCode === 4 && error.message.includes(`does not: ${name}. `) && /Restore the later backup alone/.test(error.message), name)
     before = after

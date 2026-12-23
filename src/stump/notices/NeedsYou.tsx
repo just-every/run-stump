@@ -15,11 +15,12 @@ export function mailWords(mail: MailState): string | null {
   }
 }
 
-/** Posts that are partly out, and accounts to connect again. What failed, is held, unconfirmed or waits for a yes is in Held below. */
-export const needsYou = (list: NoticeList) => list.items.filter(item => ['partly_posted', 'reconnect'].includes(item.kind))
+/** Accounts to connect again, and posts that Held below does not show: one that is partly out, or a thread whose send was cut off. */
+export const needsYou = (list: NoticeList, held: ReadonlySet<string>) =>
+  list.items.filter(item => item.kind === 'reconnect' || (['failed', 'partly_posted', 'uncertain', 'held'].includes(item.kind) && !held.has(item.subject_id)))
 
-export function NeedsYou({ list }: { list: NoticeList }) {
-  const rows = needsYou(list), words = mailWords(list.mail)
+export function NeedsYou({ list, held }: { list: NoticeList; held: ReadonlySet<string> }) {
+  const rows = needsYou(list, held), words = mailWords(list.mail)
   if (!rows.length && !words) return null
   return <section className="st-panel" aria-labelledby="today-needs">
     <PanelTitle icon="mail" id="today-needs">Needs you</PanelTitle>

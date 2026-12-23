@@ -8,7 +8,7 @@ Stump sends you a mail when a post needs you, so you can close the browser once 
 | A network did not confirm a post, or took it and could not show it, so it may or may not be out | After five minutes, if it is still not confirmed. A send that was cut off is told after thirty |
 | Stump stopped a post before it went out: a check, a missed time, a sign-off, a limit that needs a person | Within a minute or two |
 | An account must be connected again while posts wait on it | Within a minute or two of Stump finding out, in one mail however many posts wait |
-| An agent asked to publish and nobody has said yes | A day before the post is due. A request for a nearer time, or with no time, is told ten minutes after it was made, and at once when the post is due within the hour |
+| An agent asked to publish and nobody has said yes | A day before the post is due, or before the request itself ends if that is sooner. A request for a nearer time, or with no time, is told ten minutes after it was made, and at once when the post is due within the hour |
 
 A post that waits for a network's limit and is tried again by itself is not a mail. Nor is a request that is no post, such as a change to access: those wait on **Today**.
 
@@ -18,7 +18,9 @@ A post that was held because its account had to be connected keeps waiting after
 
 After one mail, the next waits fifteen minutes and gathers what happened in between, unless a yes is needed within the hour.
 
-**During Pause nobody is mailed.** While all publishing is paused, or your Business is stopped, no such mail goes out. While one account is paused, none goes out about its posts, and while agents are paused, none about their requests. What is still open is told in one mail once it goes on, as far back as three days; anything older stays on **Today** and in the list.
+**During Pause nobody is mailed.** While all publishing is paused, no such mail goes out. While one account is paused, none goes out about its posts, and while agents are paused, none about their requests. What is still open is told in one mail once it goes on, as far back as three days. Everything open stays on **Today** and in the list, however old.
+
+A stop from your Business is lasting, and no such mail goes out after it either, also not about posts people schedule themselves. **Settings › Team** and the list say so: look at **Today** each day.
 
 ## What it says
 
@@ -28,7 +30,7 @@ Each send is told once, also when Stump learns more about it later. When the mai
 
 ## Who gets it
 
-The people who can act on it: for a company account the owner, admins and editors, for a personal account the person it belongs to. Only an owner or admin can connect a company account again, or settle a post that was not confirmed, so only they are told, with the person who scheduled the unconfirmed post. A request for a yes goes to the people your agent rules name.
+The people who can act on it. For a company account the owner, admins and editors, for a personal account the person it belongs to. Only an owner or admin can connect a company account again, or settle a post that was not confirmed, so only they are told, with the person who scheduled the unconfirmed post. A request for a yes goes to the people your agent rules name.
 
 ## Turn it off for yourself
 
@@ -42,4 +44,4 @@ Stump uses the same mail as sign-in and invitations: see [Deploy](/docs/deploy).
 {"name": "stump.calendar.notices", "arguments": {"action": "list", "idempotency_key": "daily-read-1"}}
 ```
 
-A key that only looks reads it as `stump.desk.read` with `{"action": "notices"}`. It answers `items`, each with `title`, `what`, `press`, `url`, the network's own `reason` and `told` (`sent`, `unconfirmed` or `not_told`) and `mail_from`, the earliest time of a mail still to come. When `told` is not `sent` and `mail_from` is null, no mail told the person or will, so the agent does. `mail` says whether the person is told at all: `on`, `paused`, `off_for_you`, `refused` or `not_set_up`.
+A key that only looks reads it as `stump.desk.read` with `{"action": "notices"}`. It answers `items`, each with `title`, `what`, `press`, `url`, the network's own `reason` and `told` (`sent`, `unconfirmed` or `not_told`) and `mail_from`, the earliest time of a mail still to come. The newest 100 are listed, and `total` counts them all. When `told` is not `sent` and `mail_from` is null, no mail told the person or will, so the agent does. `mail` says whether the person is told at all: `on`, `paused`, `off_for_you`, `refused` or `not_set_up`.
