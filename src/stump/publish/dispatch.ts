@@ -82,7 +82,8 @@ interface Snapshot {
 }
 
 const reach = (known: boolean, followers: number | null) => known ? { measure: 1, counterparty: 'known' } : { measure: followers ?? 0, counterparty: 'public' }
-const paired = (env: StumpEnv) => [env.RER_OWNER_CLAIM_ISSUER, env.RER_OWNER_CLAIM_INSTALLATION_ID, env.RER_OWNER_CLAIM_APP_ORIGIN, env.RER_OWNER_CLAIM_PUBLIC_KEYS].some(Boolean)
+/** Whether agent policy comes signed from the Business this installation is paired with, rather than from its own settings. */
+export const paired = (env: StumpEnv) => [env.RER_OWNER_CLAIM_ISSUER, env.RER_OWNER_CLAIM_INSTALLATION_ID, env.RER_OWNER_CLAIM_APP_ORIGIN, env.RER_OWNER_CLAIM_PUBLIC_KEYS].some(Boolean)
 /** Keep the door's live authority through a queue edit, including a long
  * batch. Policy decisions stay in the door. A concurrent change fences out
  * the write and its history entry, just as it does at the send claim. */

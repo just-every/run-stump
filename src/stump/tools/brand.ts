@@ -1,4 +1,5 @@
 import { refuse, refuseAct } from '../actions/refusals.ts'
+import { refuseOutside } from '../agent-door/outside.ts'
 import type { ActionContext, StumpTool } from '../actions/types.ts'
 import { claimStaleness, isIsoDate, validateClaim, type Claim } from '../lib/claims/index.ts'
 import { isOwnUrl } from '../lib/text/index.ts'
@@ -156,6 +157,8 @@ export const brandTools: StumpTool[] = [{
     site_read: {
       // URL first (L5): the company site names the company and its product, so first-run setup prefills both; nothing is saved here.
       roles: EDITORS, read: true, properties: { url }, required: ['url'],
+      // Standard work, so a policy without an answer for outside contact needs no new one; a policy that blocks it holds here too.
+      refuses: (args, ctx) => refuseOutside(ctx, String(args.url ?? '')),
       classify: () => standard(0),
       async run(args, ctx) {
         const given = String(args.url).trim()
