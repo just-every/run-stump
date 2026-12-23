@@ -33,7 +33,7 @@ after(() => app?.stop())
 const bundle = {
   format: 'buffer-api-v1',
   profiles: [{ id: 'p-x', service: 'twitter', service_username: 'synthwellhq', timezone: 'America/New_York', schedules: [{ days: ['mon', 'wed'], times: ['09:00'] }] },
-    { id: 'p-f', service: 'facebook', service_username: 'Synthwell', timezone: 'America/New_York' }],
+    { id: 'p-f', service: 'facebook', service_type: 'group', service_username: 'Synthwell', timezone: 'America/New_York' }],
   updates: {
     'p-x': {
       sent: { total: 2, updates: [
@@ -75,7 +75,7 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   const first = await plan(JSON.stringify(bundle))
   assert.equal(first.status, 200, JSON.stringify(first.body))
   assert.deepEqual([first.body.summary.channels, first.body.summary.sent, first.body.summary.queued], [1, 2, 2])
-  assert.ok(first.body.rejected.some(row => /facebook/.test(row.reason)), 'a channel Stump does not publish to is refused by name')
+  assert.ok(first.body.rejected.some(row => /Facebook group/.test(row.reason)), 'a channel Stump does not publish to is refused by name')
   assert.equal((await act('stump.ledger.search', { action: 'search' })).total, 0, 'a dry run writes nothing')
   await until('apply', first.body, ['completed'])
 
@@ -145,12 +145,12 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const post = (id, channelId, status, text, more = {}) => ({ id, channelId, status, text, dueAt: due, sentAt: null, updatedAt: '2026-10-20T09:00:00.000Z', externalLink: null, author: { name: 'Dov' }, tags: [], notes: [], error: null, assets: [], metrics: null, metadata: null, ...more })
   const picture = name => ({ type: 'image', mimeType: 'image/png', source: `https://buffer-media.example.test/${name}`, image: { altText: 'A dance hall' } })
   const page = (nodes, hasNextPage = false) => ({ data: { posts: { edges: nodes.map(node => ({ node })), pageInfo: { hasNextPage, endCursor: hasNextPage ? 'more' : null } } } })
-  const channels = { data: { channels: [channel('g-blue', 'bluesky', 'hall.example'), channel('g-masto', 'mastodon', 'hall', { metadata: { serverUrl: 'https://dance.example.test' } }), channel('g-insta', 'instagram', 'hallphotos')] } }
+  const channels = { data: { channels: [channel('g-blue', 'bluesky', 'hall.example'), channel('g-masto', 'mastodon', 'hall', { metadata: { serverUrl: 'https://dance.example.test' } }), channel('g-threads', 'threads', 'hallphotos')] } }
   const open = [post('g1', 'g-blue', 'scheduled', 'Hall drill: the big room is open. https://hall.example/?utm_campaign=big-room', { assets: [picture('hall.png')] }), post('g2', 'g-blue', 'scheduled', 'Hall drill: the lost picture.', { assets: [picture('gone.png')] }),
     post('g3', 'g-masto', 'scheduled', 'Hall drill: first part.', { metadata: { thread: [{ text: 'Hall drill: first part.', assets: [] }, { text: 'Hall drill: second part.', assets: [] }] } }),
-    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g8', 'g-blue', 'draft', 'Hall drill: two pictures.', { assets: [picture('slow.png'), picture('hall.png')] }), post('g9', 'g-blue', 'draft', 'Hall drill: a picture that moved.', { assets: [picture('plain.png')] }), post('g5', 'g-insta', 'scheduled', 'Hall drill: a photo.')]
+    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g8', 'g-blue', 'draft', 'Hall drill: two pictures.', { assets: [picture('slow.png'), picture('hall.png')] }), post('g9', 'g-blue', 'draft', 'Hall drill: a picture that moved.', { assets: [picture('plain.png')] }), post('g5', 'g-threads', 'scheduled', 'Hall drill: a photo.')]
   const sent = [post('g6', 'g-blue', 'sent', 'Hall drill: last year.', { sentAt: '2026-01-14T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kaaa', metrics: [{ type: 'reactions', value: 12, unit: 'count' }, { type: 'comments', value: 0, unit: 'count' }] }),
-    post('g7', 'g-insta', 'sent', 'Hall drill: last year in pictures.', { sentAt: '2026-01-15T09:00:00.000Z', externalLink: 'https://www.instagram.com/p/hall/' })]
+    post('g7', 'g-threads', 'sent', 'Hall drill: last year in pictures.', { sentAt: '2026-01-15T09:00:00.000Z', externalLink: 'https://www.threads.com/@hallphotos/post/hall' })]
   const file = (queue, history, more) => JSON.stringify({ format: 'buffer-graphql', answers: [channels, page(queue), page(history, more)] })
 
   const refused = await plan(JSON.stringify({ format: 'buffer-graphql', answers: [{ data: { posts: { edges: [] } } }] }))
@@ -159,7 +159,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.ok((await plan(file(open, sent, true))).body.rejected.some(row => /more posts after page 2/.test(row.reason)), 'a page that is missing is named')
   const first = (await plan(file(open, sent))).body
   assert.deepEqual([first.summary.channels, first.summary.sent, first.summary.history_only, first.summary.queued, first.summary.drafts], [2, 2, 1, 3, 3])
-  assert.deepEqual(first.rejected.map(row => row.sourceId.split(':').at(-1)).sort(), ['g-insta', 'g5'])
+  assert.deepEqual(first.rejected.map(row => row.sourceId.split(':').at(-1)).sort(), ['g-threads', 'g5'])
   await until('apply', first, ['completed'])
   let settled; do settled = (await door('status', { planId: first.planId })).body; while (settled.pictures.waiting || settled.checks_waiting)
   assert.deepEqual([settled.pictures.attached, settled.pictures.failed.length], [3, 2])
@@ -177,7 +177,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual([waiting.state, waiting.options.buffer.status, waiting.options.buffer.due_at, waiting.options.buffer.notes], ['draft', 'needs_approval', due, ['Is the price final?']])
   const history = (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).items
   assert.deepEqual(history.find(row => row.network === 'bluesky').results.values, { reactions: 12 }, 'a number the network never gave is not shown as 0')
-  assert.equal(history.find(row => row.network === 'instagram').account_id, null)
+  assert.equal(history.find(row => row.network === 'threads').account_id, null)
   // Last year's posts in order of a result: only measured ones are ranked, and the others are counted, not shown as zero.
   const best = rank_by => act('stump.ledger.search', { action: 'search', q: 'Hall drill', from: '2026-01-01', to: '2026-01-31', rank_by })
   const liked = await best('reactions'), answered = await best('comments')
@@ -234,7 +234,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.equal((await move(preview)).rpcError.data.code, 'insufficient_scope', 'no agent may import until the owner says so')
   assert.deepEqual((await allow(true)).body, { client_id: agent.client_id, may_import: true })
   const planned = body(await move(preview)), apply = { action: 'import_apply', plan_id: planned.plan_id }
-  assert.deepEqual([planned.counts.sent, planned.counts.queued, planned.counts.drafts, planned.rejected.items.map(row => row.source_id).sort()], [2, 3, 3, ['g-insta', 'g5']])
+  assert.deepEqual([planned.counts.sent, planned.counts.queued, planned.counts.drafts, planned.rejected.items.map(row => row.source_id).sort()], [2, 3, 3, ['g-threads', 'g5']])
   assert.equal((await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total, 0, 'a preview writes nothing')
   await policy([{ id: 'ask', class: 'sensitive', do: 'blocked' }])
   assert.equal((await move(apply)).error.code, 'policy_blocked', 'company policy decides the import with its records counted')

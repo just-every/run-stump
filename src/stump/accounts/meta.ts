@@ -32,7 +32,7 @@ export async function startMeta(ctx: ActionContext, input: { network: MetaNetwor
   if (!keys) refuse('app_not_set', { network: input.network })
   const redirectUri = callbackUrl(ctx.env, input.network)
   return {
-    pending: { network: input.network, redirect_uri: redirectUri, wanted: input.account?.network_user_id ?? input.handle?.trim().replace(/^@/, '') ?? null },
+    pending: { network: input.network, redirect_uri: redirectUri, wanted: input.account?.network_user_id ?? (input.handle ?? input.account?.handle)?.trim().replace(/^@/, '') ?? null },
     consentUrl: buildMetaAuthorizeUrl({ clientId: keys.clientId, redirectUri, state, network: input.network, reconnect: !!input.account }),
   }
 }

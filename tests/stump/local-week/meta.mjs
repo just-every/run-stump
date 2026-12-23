@@ -19,8 +19,10 @@ export function meta({ now, picture }) {
   const tokens = new Map(), posts = new Map(), photos = new Map(), media = new Map(), containers = new Map(), comments = new Map()
   const state = {
     tokens, posts, photos, media, containers, comments, revoked: 0,
-    /** What the next publishing call of a kind does: 'lost' takes the post and loses the answer, 'busy' answers a rate limit. */
+    /** What the next publishing call of a kind does: 'lost' takes the post and loses the answer, 'dropped' loses both, 'busy' answers a rate limit. */
     next: {}, expired: false,
+    /** While true neither account's own list can be read. */
+    lists_down: false,
     /** While true the Page's own list does not show a post from the last few minutes yet. */
     lists_late: false,
     granted: new Set(['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_read_user_content', 'pages_manage_engagement', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_contents']),
@@ -81,6 +83,7 @@ export function meta({ now, picture }) {
       for (let index = 0; param(`attached_media[${index}]`); index++) attached.push(photos.get(JSON.parse(param(`attached_media[${index}]`)).media_fbid))
       return publish({ text: param('message') ?? '', link: param('link') ?? null, photos: attached }, post => ({ id: post.id }))
     }
+    if (state.lists_down && method === 'GET' && (edgeName === 'published_posts' || edgeName === 'media')) return lost()
     if (id === PAGE.id && edgeName === 'published_posts') return J({ data: [...posts.values()].filter(post => !post.deleted && !(state.lists_late && post.at > now() - 240_000)).reverse().map(postAnswer), paging: { cursors: { before: 'a', after: 'b' } } })
     if (id === INSTAGRAM.id && edgeName === 'content_publishing_limit') return J({ data: [{ quota_usage: media.size, config: { quota_total: 100, quota_duration: 86400 } }] })
     if (id === INSTAGRAM.id && edgeName === 'media' && method === 'POST') return container(param)
@@ -103,6 +106,7 @@ export function meta({ now, picture }) {
       return J(commentAnswer(comments.get(id)))
     }
     if (!post || post.deleted) return id === PAGE.id || id === INSTAGRAM.id ? J({ id }) : gone(id)
+    if (method === 'DELETE' && post.network === 'instagram' && !state.granted.has('instagram_manage_contents')) return error(10, '(#10) Application does not have permission for this action')
     if (method === 'DELETE') { post.deleted = true; return J({ success: true }) }
     const own = [...comments.values()].filter(row => row.on === id).length
     if (param('fields')?.includes('like_count')) return J({ id, like_count: 23, comments_count: own })
@@ -113,6 +117,7 @@ export function meta({ now, picture }) {
   function publish(content, answered) {
     const what = take('facebook')
     if (what === 'busy') return busy()
+    if (what === 'dropped') return lost()
     const post = { ...content, id: `${PAGE.id}_${122000 + posts.size}`, network: 'facebook', at: now() }
     posts.set(post.id, post)
     return what === 'lost' ? lost() : J(answered(post))

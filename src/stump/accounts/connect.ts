@@ -279,8 +279,10 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
       ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : reconnecting.network_user_id ? {} : { may_name_handle: true }) })
   }
   // Connected as a new account, it is still the one an import holds under this name: its waiting posts go with it.
-  const imported = existing || reconnecting ? null : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.find(row => row.network !== 'linkedin' && sameName(row, connected)) ?? null
+  // Two Pages can share a name, and then neither is taken: the owner connects each from its own Reconnect link.
+  const named = existing || reconnecting ? [] : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.filter(row => row.network !== 'linkedin' && sameName(row, connected))
+  const imported = named.length === 1 || named.length && connection.network !== 'facebook' ? named[0]! : null
   const kept = existing ?? reconnecting ?? imported, now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,

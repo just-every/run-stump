@@ -44,7 +44,7 @@ export interface Outgoing { account: Pick<AccountRow, 'network' | 'handle'>; due
 export function outgoingWords(posts: Outgoing[]): { text?: string; recipients?: string[] } {
   if (!posts.length) return {}
   const words = posts.map(({ due }) => textsOf(due).join('\n\n')), from = posts.map(({ account }) => `${account.network} ${shownHandle(account)}`)
-  // A picture may go out without a word; the approval's own line then says so and names the picture.
+  // A picture may go out without a word; the approval's own line then says so and describes the picture.
   if (posts.length === 1 && !words[0]) return { recipients: [`Everyone, on ${from[0]}`] }
   return { text: posts.length === 1 ? words[0]! : words.map((text, index) => `${from[index]}${posts[index]!.when ? `, ${posts[index]!.when}` : ''}:\n${text}`).join('\n\n'), recipients: [...new Set(from.map(account => `Everyone, on ${account}`))] }
 }
