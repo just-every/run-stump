@@ -2297,7 +2297,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.articles.publish` | Publish an article and its canonical copies | STUMP-PUBLISH-012, STUMP-DRAFT-008 | external | planned |
 | `stump.drafts.write` | Draft items from a source, a prompt or a master item, and run AI edits, in a person's voice | STUMP-DRAFT-010, STUMP-DRAFT-001, STUMP-DRAFT-002, STUMP-DRAFT-006, STUMP-DRAFT-011, STUMP-DRAFT-007, STUMP-BRAND-002 | standard or external | planned |
 | `stump.drafts.revise` | Save revisions, comment, submit, sign off and cancel a verified Bluesky remainder | STUMP-DRAFT-003, STUMP-TEAM-002 | standard (+ live for the remainder) | planned |
-| `stump.drafts.check` | Check claims, venue fit, disclosures and duplicates. Record and inspect community answer reviews | STUMP-BRAND-004, STUMP-DRAFT-005, STUMP-VENUE-002, STUMP-TRUTH-002, STUMP-TRUTH-004 | standard | planned |
+| `stump.drafts.check` | Check claims, venue fit, disclosures and duplicates. Record and inspect community answer reviews | STUMP-BRAND-004, STUMP-DRAFT-005, STUMP-VENUE-002, STUMP-TRUTH-002, STUMP-TRUTH-004 | standard or live | planned |
 | `stump.drafts.preview` | Return how each network will show an item | STUMP-DRAFT-004 | standard | planned |
 | `stump.drafts.share` | Share, revoke and read preview links for outside reviewers | STUMP-DRAFT-014 | standard or external | available |
 | `stump.ideas.manage` | Keep ideas and turn them into items | STUMP-DRAFT-012 | standard | planned |

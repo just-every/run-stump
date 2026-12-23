@@ -339,6 +339,14 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const late = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
   assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])
   assert.ok(late.warnings.some(note => note.includes('Maureen')), 'a post the file no longer lists is named')
+  const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
+  // Letting the same words go out sooner is asked about; holding them longer is everyday work.
+  await policy([...document.rules, { id: 'ask', class: 'live', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const window = days => app.mcp(agent.token, 'stump.drafts.check', { action: 'set_duplicate_window', days })
+  const shorter = await app.json('owner', '/agents/api/approvals/' + (await window(6)).result._meta['com.runeditrun/approval'].id)
+  assert.match(shorter.body.approval.summary.target.name, /every account.*6 days instead of 30/)
+  assert.deepEqual((await window(31)).result.structuredContent, { duplicate_window_days: 31 })
+  await policy(document.rules)
   await apply(late.plan_id)
   await call('stump.drafts.revise', { action: 'discard', item_id: item('q2').id })
   const ids = [item('q1').id, item('q3').id, draft.id], release = { action: 'release_import', item_ids: ids, confirm_source_cleared: true }
