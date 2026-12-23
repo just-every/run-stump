@@ -1,8 +1,28 @@
 Stump's jobs are tools an agent can call through one MCP door. An agent acts for one person, with exactly that person's role, under your company's policy.
 
-## Connect an agent
+## Let your own agent in
 
-In **Settings, Agents**, name the agent and create its credential. The token is shown once, and works as a Bearer token for `POST /mcp`. Revoke it there at any time.
+For the owner, and the agent on the owner's own computer. No Business account and no mail set-up is needed, and a local copy works the same way.
+
+1. Sign in as the owner. On a local copy, open the private link that `rer dev` printed.
+2. In **Settings › Agents**, answer every kind of action. **Allow** for Everyday work and **Ask first** for the rest is a careful start.
+3. Choose **Let your own agent in**, which opens `/agents/keys`. Name the agent, choose what it may do and for how many days, and choose **Make key**. The key is shown once.
+4. Run the command the page shows on the computer where the agent runs, then start a new session of the agent.
+
+A local copy's address, such as `http://127.0.0.1:8787`, works only on that computer and only while Stump runs.
+
+| Key | What the agent can do |
+| --- | --- |
+| **Look only** | Read. `stump.desk.read` shows what waits for your yes, accounts, the inbox queue, the calendar, drafts, venues and their rules, watches and findings, products and claims, ideas, hand-offs and the ledger. `stump.results.read` and `stump.mentions.report` give the reports, and `stump.outside.list` says who waits for an answer. It is offered no tool that changes anything, and a call to one answers `insufficient_scope`. |
+| **Look and work** | The same, and the desk's work: drafts, checks, planning, publishing, replies, venues, hand-offs, watches, links and press contacts, each under your answers. It cannot manage people, connected accounts, app keys, seed connections, imports, erasure, or corrections to the ledger. For those, make a credential below. |
+
+`/agents/keys` lists every key with its last use, and stops one at once while the others go on. After you stop a key, or once its maker is no longer the owner, it opens nothing, its waiting requests cannot be approved, and posts it scheduled are held. When a key only reaches its end date, it opens nothing, but posts already scheduled with your yes still go out. Pause under **Settings › Agents** holds every agent.
+
+If this Stump is paired with a Business, the owner first signs in with a mail link, a provider or Open in the Business before making a key or approving a request. The private link of `rer signin` reads but does not decide there. Stopping a key works from any owner session.
+
+## Connect a team member's agent
+
+In **Settings, Agents**, name the agent and create its credential. Any member can, and the agent gets that member's role. The token is shown once, and works as a Bearer token for `POST /mcp`. Revoke it there at any time.
 
 ### What to ask the owner for, once
 
@@ -11,7 +31,7 @@ An agent cannot do these steps. Ask for all of them in one message, so the owner
 1. **Sign in** with the private link that `rer dev` printed, or at the address of a deployed Stump.
 2. **Connect each account** under **Settings › Accounts**, and say for each whether it is the company's or the owner's own.
 3. **Answer every kind of action** under **Settings › Agents**. Agents wait until all ten have an answer: Everyday work, Sending outside the company, Moving money, Provider accounts, Steps a person completes, Access changes, Security settings, Deleting information, Sensitive information and Running services. The answers are Allow, Allow then review, Ask first and Block. **Allow** for Everyday work and **Ask first** for the rest lets an agent read, draft and check, and brings everything it would send to the owner.
-4. **Create the agent's credential** there and pass on the token.
+4. **Make a key** with **Let your own agent in** there, and run the command it shows on your computer.
 
 To move in from Buffer, ask also for **Allow imports** beside the agent, a Buffer key, and the company's own developer apps for X and LinkedIn: [what only the owner can do](/docs/switch-from-buffer#what-only-the-owner-can-do). `stump.data.import` appears in `tools/list` only after **Allow imports**.
 
@@ -91,6 +111,8 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 
 | Tool | Actions |
 | --- | --- |
+| `stump.desk.read` | Reads only, so no `idempotency_key`: `approvals` (what waits for a person's yes, each with its page and end time), `accounts`, `inbox` (optional inbox_item_id), `calendar` (from, to), `paused`, `drafts`, `draft` (item_id), `venues`, `venue` (venue_id), `venue_rules` (venue_id), `watches`, `findings` (watch_id), `products`, `claims`, `ideas`, `handoffs`, `tracking_rules`, `ledger`, `ledger_entry` (entry_id). Each answers what the area's own tool answers |
+| `stump.outside.list` | No action, only `since` (a time with its zone, such as `2026-12-23T08:00:00Z`). The replies and questions from outside the company that wait in the inbox, by ids and times only. `open` names the call that shows the words. Offered to a key made at `/agents/keys`, not to a credential made in Settings |
 | `stump.accounts.connect` | `start` (network, owner), `complete` (the person finishes this at the network, or types an app password in **Settings › Accounts**; `page_id` when their sign-in at Meta opened several Pages; answers `still_held`, the posts to schedule again), `list`, `disconnect` (account_id), `reconnect` (account_id; `handle` when an imported account was renamed), `record_label` (account_id, automated_label) |
 | `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_retire` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
 | `stump.calendar.pause` | `pause`, `resume`, `state` (only reads what is paused, under the policy answer for everyday work; `paused` in `range` below says the same) |
@@ -695,7 +717,7 @@ A held call waits as long as the policy rule's `wait` says, up to 30 days; Stump
 
 At the yes, Stump decides the request again under the policy then in force. What is now blocked does not run (`policy_blocked`). When only a day’s limit is used up, nothing runs and the request keeps waiting: `again_from` says when a yes can work. If other people must now approve, or the target or facts changed, it answers `approval_evidence_changed` and the agent asks again. A request to schedule, publish, resume or resolve a post rests on that post, its pictures and sign-off, its account and its venue: a change to one of them ends it with `revision_conflict`, and `changed` names which. Work on other posts leaves it waiting. So do new followers, as long as the policy answers the new number the same way. If the Business policy envelope is late or missing, the yes answers `policy_unavailable` and the request keeps waiting.
 
-For an approved read, repeat the exact tool and arguments with the returned `requestState` in MCP params. For a mutation keep its original `idempotency_key` and arguments. Check current access first. A successful retry includes the original approval and decision in `_meta["com.runeditrun/receipt"]`. The current decision and a fresh report can differ from that receipt. Pending and refused calls withhold report values and receipts. Authorized people can check the full evidence in approvals and audit. Keep report values out of policy rule names.
+For an approved read, repeat the exact tool and arguments with the returned `requestState` in MCP params. The yes covers the answer as it was: when the report or page has changed since, the repeat answers `approval_evidence_changed`, and a call without `requestState` asks for a new yes. When only a daily limit stops an approved call, nothing runs and the request waits again until the time in `again_from`. For a mutation keep its original `idempotency_key` and arguments. Check current access first. A successful retry includes the original approval and decision in `_meta["com.runeditrun/receipt"]`. The current decision and a fresh report can differ from that receipt. Pending and refused calls withhold report values and receipts. Authorized people can check the full evidence in approvals and audit. Keep report values out of policy rule names.
 
 - Reject a pending request to decline it. A refusal describes this attempt only. Reconcile earlier work against native records and receipts. Never switch keys or raise limits to recover a reply.
 - Revoking a local Stump credential closes its waiting requests. Create a new credential for new work.

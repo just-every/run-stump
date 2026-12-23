@@ -3,6 +3,7 @@ import { decide, scopeMatches } from '../../modules/agent-door/policy/decide.ts'
 import type { PolicyDocument, Rule } from '../../modules/agent-door/policy/document.ts'
 import { answersSends } from '../../modules/agent-door/standing.ts'
 import type { ClassId } from '../../modules/agent-door/policy/catalogue.ts'
+import { localAuthority, localCredential } from '../agent-door/credentials.ts'
 import type { StumpEnv } from '../env.ts'
 import { originOf } from '../imports/origin.ts'
 import { NOT_PAUSED } from '../items/state.ts'
@@ -70,7 +71,7 @@ interface Snapshot {
   state: { envelope: string | null; local_document: string | null; local_paused: number } | null
   agent: { revoked: number } | null
   specialists: Map<string, string | null>
-  credential: { person_id: string; revoked_at: number | null } | null
+  credential: { person_id: string; ended: number } | null
   sponsor: { status: string; role: string } | null
   account: { follower_count: number | null; owner_kind: string; owner_person_id: string | null } | null
   stopped: number | null
@@ -98,7 +99,7 @@ export async function queueGuard(ctx: ActionContext) {
     AND NOT EXISTS(SELECT 1 FROM json_each(envelope,'$.revoked.consents') WHERE value=?)` : 'local_revision=?'
   const authority = ctx.consent && business
     ? { sql: 'EXISTS(SELECT 1 FROM bs_settings WHERE singleton=1 AND stopped=0)', values: [] }
-    : { sql: 'EXISTS(SELECT 1 FROM stump_agent_credentials WHERE client_id=? AND person_id=? AND revoked_at IS NULL)', values: [agent.id, person.id] }
+    : localAuthority(agent.id, person.id)
   return {
     sql: `EXISTS(SELECT 1 FROM agent_door_state WHERE id=1 AND local_paused=0 AND ${policy})
       AND EXISTS(SELECT 1 FROM agent_door_agents WHERE id=? AND sponsor=? AND revoked=0)
@@ -123,7 +124,7 @@ async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: 
     db.prepare('SELECT envelope, local_document, local_paused FROM agent_door_state WHERE id=1'),
     db.prepare('SELECT revoked FROM agent_door_agents WHERE id=?').bind(agentId),
     db.prepare('SELECT id, specialist FROM agent_door_agents'),
-    db.prepare('SELECT person_id, revoked_at FROM stump_agent_credentials WHERE client_id=?').bind(agentId),
+    localCredential(db, agentId),
     db.prepare('SELECT status, role FROM stump_people WHERE id=?').bind(sponsor),
     db.prepare('SELECT follower_count, owner_kind, owner_person_id FROM stump_accounts WHERE id=?').bind(row.account_id),
     db.prepare('SELECT stopped FROM bs_settings WHERE singleton=1'),
@@ -164,7 +165,7 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
   const pairedInstall = paired(env)
   const envelope = pairedInstall ? parse<{ revoked?: { agents?: string[]; consents?: string[] }; paused?: boolean; exp?: number; document?: PolicyDocument | null }>(view.state?.envelope ?? null) : null
   const local = view.credential
-  if (!view.agent || view.agent.revoked || envelope?.revoked?.agents?.includes(agent.id) || (local && (local.revoked_at !== null || local.person_id !== sponsor))
+  if (!view.agent || view.agent.revoked || envelope?.revoked?.agents?.includes(agent.id) || (local && (local.ended || local.person_id !== sponsor))
     || (agent.consent && envelope?.revoked?.consents?.includes(agent.consent))) return stop('agent_revoked')
   if (!local) {
     // A Business agent's authority is its consent, which ends with a revocation or a Business stop.
@@ -236,7 +237,7 @@ export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled'
     if (stopped) return { claimed: false, stop: stopped }
     // A local agent keeps its live credential; a Business agent keeps a running Business and gains no local one.
     const authority = view.credential
-      ? { sql: 'EXISTS(SELECT 1 FROM stump_agent_credentials c WHERE c.client_id=? AND c.person_id=? AND c.revoked_at IS NULL)', values: [agent.id, sponsor] }
+      ? localAuthority(agent.id, sponsor)
       : { sql: 'NOT EXISTS(SELECT 1 FROM stump_agent_credentials c WHERE c.client_id=?) AND EXISTS(SELECT 1 FROM bs_settings b WHERE b.singleton=1 AND b.stopped=0)', values: [agent.id] }
     const [claimed] = await write(`
       AND EXISTS(SELECT 1 FROM agent_door_state s WHERE s.id=1 AND s.envelope IS ? AND s.local_document IS ? AND s.local_paused=?)

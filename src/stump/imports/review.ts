@@ -7,10 +7,11 @@ import { REJECTED_KIND } from '../lib/imports/index.ts'
 import type { PlanRow } from '../venues/import/changes.ts'
 import { VENUE_DESTINATION } from '../venues/import/source.ts'
 import { BRAND24_DESTINATION } from './brand24-targets.ts'
+import { IMPORT_DOOR_KEY } from './door-key.ts'
 import type { ImportSource } from './sources.ts'
 
 /** The permanent door key for settings, lineage and history. Never change it. */
-export const IMPORT_DOOR_KEY = 'stump'
+export { IMPORT_DOOR_KEY }
 export const IMPORT_LIMITS = { maxBytes: 8_388_608, maxRecords: 100_000 }
 
 export interface KitAnswer { ok: boolean; status: number; body: Record<string, unknown> }

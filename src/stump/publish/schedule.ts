@@ -189,7 +189,11 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (action !== 'release_import') refuseWaiting(row)
   await refuseSentElsewhere(ctx.db, row)
   const accountId = typeof input.account_id === 'string' ? input.account_id : row.account_id
-  if (!accountId) refuse('invalid_arguments', { field: 'account_id' })
+  if (!accountId) {
+    const connected = await ctx.db.prepare("SELECT 1 FROM stump_accounts WHERE state='connected' LIMIT 1").first()
+    refuse('invalid_arguments', { field: 'account_id', item_id: row.id, reason: connected ? 'No account is chosen for this item.' : 'No account is connected to Stump yet.',
+      accounts_url: `${ctx.env.AUTH_ORIGIN}/app/settings/accounts` })
+  }
   const account = await readAccount(ctx.db, accountId)
   if (!account) refuse('not_found', { account_id: accountId })
   // A released import, or a post for an account whose access ended by its own date, may wait for the owner to reconnect it: at its time it holds with the reconnect step.

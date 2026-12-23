@@ -63,6 +63,9 @@ export const stumpAnswers = {
     next: 'Carry on with other work; an owner or editor does this step in Stump, or gives your sponsor the role it needs.' }),
   invalid_arguments: f => Array.isArray(f.problems) && f.action
     ? { ...door('invalid_arguments', f), message: `The arguments for action ${text(f.action)} do not fit. ${door('invalid_arguments', f).message}` }
+    : f.accounts_url
+    ? { message: `${text(f.reason)} Stump needs an account to send or schedule item ${text(f.item_id)}, so nothing was sent.`,
+      next: `Pass account_id, from stump.desk.read (action accounts). A person connects an account at ${text(f.accounts_url)}.` }
     : typeof f.reason === 'string' && /\s/.test(f.reason)
     ? { message: `Argument ${text(f.field ?? 'value')}${f.action ? ` of ${text(f.action)}` : ''} was refused:${because(f)}`, next: door('invalid_arguments', f).next }
     : door('invalid_arguments', f),

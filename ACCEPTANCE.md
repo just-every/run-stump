@@ -2696,7 +2696,7 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-002, BASE
 3. `/docs/agents` lists every tool with its classes and the test that adds each computed class.
 
 **Evidence.** `agent-surface.json` (Base agent-door conformance journey, run in Verify); held-out acceptance A22
-**Gap.** The registry holds Stump's 31 shipped tools; tools for clauses not yet built are not in it, and /docs/agents does not name the test behind each class (point 3).
+**Gap.** The registry holds Stump's 33 shipped tools; tools for clauses not yet built are not in it, and /docs/agents does not name the test behind each class (point 3).
 
 #### STUMP-SURFACE-002 — Internal work computes standard
 

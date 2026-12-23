@@ -10,6 +10,9 @@ import { themeFrame } from './base/theme-frame'
 import { createOperatorAuth, createAuthHandler, createSignInHandler, AuthError, securityHeaders, type AuthConfig, type AuthHooks } from './modules/operator-auth/index.mjs'
 import { operatorMail } from './mail.server.mjs'
 import { createBusinessSettings } from './modules/business-settings/index.ts'
+import { businessOpenProof } from './modules/owner-claim/business-open.mjs'
+import { agentDoorTrust } from './stump/agent-door/trust.ts'
+import { IMPORT_DOOR_KEY } from './stump/imports/door-key.ts'
 import { invitationHooks } from './stump/people/invite.ts'
 import { stumpRolePolicy } from './stump/people/policy.ts'
 import branding from './branding.json'
@@ -68,7 +71,10 @@ export const authConfig = (env: Bindings): AuthConfig => ({ dependencies: true, 
 export function operatorAuth(env: Bindings, hooks?: AuthHooks) {
  const mailOff = mailIsOff(env)
  const policy = stumpRolePolicy(env.DB)
+ // Paired with a Business, its signed Open shows who is here without mail. Half a pairing is refused at the agent door, never at sign-in.
+ const trust = env.RER_OWNER_CLAIM_ISSUER && env.RER_OWNER_CLAIM_INSTALLATION_ID && env.RER_OWNER_CLAIM_PUBLIC_KEYS ? agentDoorTrust(env) : null
  const auth = createOperatorAuth({
+  ...trust ? { businessOpenProof: businessOpenProof({ db: env.DB, trust, doorKey: IMPORT_DOOR_KEY }) } : {},
   db: env.DB, config: authConfig(env), hooks, businessSettings: businessSettings(env),
   mailSender: operatorMail(env), clientIp: request => request.headers.get('CF-Connecting-IP') ?? '',
   async rolePolicy(input) {

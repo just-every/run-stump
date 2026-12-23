@@ -62,9 +62,46 @@ export async function allowImports(db: D1Database, clientId: string, allowed: bo
   return saved.meta.changes > 0
 }
 
-/** Business scopes come from the signed bearer. */
+/**
+ * What a key made on /agents/keys opens, in this tool's own scopes. Look only reads: Base refuses a scope there that
+ * opens a tool which writes. Work adds the everyday jobs. The team, accounts, connections, setup, imports, erasure and
+ * the ledger's corrections and legal holds stay with the owner and with the credentials made in Settings.
+ */
+export const OWN_KEYS = {
+  look: ['stump:desk', 'stump:mentions', 'stump:results', 'events:read'],
+  work: ['stump:brand', 'stump:calendar', 'stump:drafts', 'stump:engagement', 'stump:findings', 'stump:handoffs', 'stump:ideas', 'stump:inbox',
+    'stump:items', 'stump:launches', 'stump:links', 'stump:press', 'stump:venues', 'stump:watches'],
+}
+
+/** A value in SQL that changes whenever this person's sign-in, role or status changes, over `o` (oa_operators) and `p` (stump_people). */
+const ACCESS_VERSION = "o.version||':'||p.role||':'||p.status"
+export const accessVersion = (db: D1Database, personId: string) => db.prepare(`SELECT ${ACCESS_VERSION} AS version
+  FROM oa_operators o JOIN stump_people p ON p.id=o.id WHERE o.id=?`).bind(personId).first<string>('version')
+
+// A key on /agents/keys stands while it is not stopped and its maker is still the owner with the access they had then.
+// Its end date is not part of it: that ends its calls, and what it had already scheduled still goes out.
+const OWN_KEY = "agent_door_installer_grants g JOIN oa_operators o ON o.id=g.sponsor JOIN stump_people p ON p.id=g.sponsor"
+const OWN_KEY_STANDS = `g.revoked_at IS NULL AND g.kid=${ACCESS_VERSION} AND o.status='active' AND p.status='active' AND p.role='owner'
+  AND NOT EXISTS(SELECT 1 FROM agent_door_agents s WHERE s.id=g.agent AND s.revoked=1)`
+
+/** True in SQL while this agent of the owner's own, or of a person's, still acts for that person: a live Stump credential or a standing key. */
+export const localAuthority = (agentId: string, personId: string) => ({
+  sql: `(EXISTS(SELECT 1 FROM stump_agent_credentials WHERE client_id=? AND person_id=? AND revoked_at IS NULL)
+    OR EXISTS(SELECT 1 FROM ${OWN_KEY} WHERE g.agent=? AND g.sponsor=? AND g.agent GLOB 'own:*' AND ${OWN_KEY_STANDS}))`,
+  values: [agentId, personId, agentId, personId],
+})
+
+/** One local agent's credential or key: whom it acts for, and whether that has ended. No row for a Business agent. */
+export const localCredential = (db: D1Database, agentId: string) => db.prepare(`SELECT person_id,revoked_at IS NOT NULL AS ended FROM stump_agent_credentials WHERE client_id=?
+  UNION ALL SELECT g.sponsor,NOT(${OWN_KEY_STANDS}) FROM ${OWN_KEY} WHERE g.agent=? AND g.agent GLOB 'own:*'`).bind(agentId, agentId)
+
+/** Business scopes come from the signed bearer. Base has narrowed a key's to what it may open now. */
 export async function currentScopes(db: D1Database, principal: Principal) {
   if (principal.source === 'business') return principal.scopes
+  if (principal.agent.id.startsWith('own:')) {
+    const { sql, values } = localAuthority(principal.agent.id, principal.person.id)
+    return await db.prepare(`SELECT ${sql} AS stands`).bind(...values).first<number>('stands') === 1 ? principal.scopes : []
+  }
   const live = await db.prepare(`SELECT c.engagement ${liveCredential} AND c.client_id=? AND c.person_id=?`)
     .bind(principal.agent.id, principal.person.id).first<{ engagement: number }>()
   return live ? localScopes(principal.scopes, live.engagement) : []

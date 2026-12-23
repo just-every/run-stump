@@ -6,7 +6,18 @@ An alternative to Hootsuite, Buffer and Brand24.
 
 Stump keeps the communities, newsletters, podcasts, directories and journalists where your customers already are, with each venue’s rules. An agent can turn a release into a checked post, publish to an eligible account, verify what appeared and follow up under company policy. A named member gets the facts and the specific step that the venue reserves for them.
 
-What works today:
+## Let your own agent in
+
+You need no Business account and no mail set-up, and it works on a local copy too.
+
+1. Start Stump: `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump`. Open the private sign-in link it prints and confirm the owner account. You can leave **Set up Stump** blank for now and choose **Open Today**. For a deployed Stump, sign in at its address.
+2. Open **Settings › Agents** and answer each kind of action. **Allow** for Everyday work and **Ask first** for the rest lets an agent read and draft, and brings everything it would send to you. Until all ten have an answer, agents are refused.
+3. Choose **Let your own agent in** (`/agents/keys`). Name the agent, choose **Look only** or **Look and work** and for how many days, and make the key. It is shown once: use it, then choose **I have saved it**.
+4. On the computer where your agent runs, paste the command the page shows. For Claude Code it reads `claude mcp add --scope user --transport http stump <your address>/mcp --header "Authorization: Bearer <key>"`. The page also has the lines for Codex. Then start a new session and ask your agent what waits in Stump.
+
+Look only reads and changes nothing. Look and work also drafts, plans and sends, as your answers allow; what must wait for your yes is under **Settings › Agents**, in **Waiting for you**, and your agent can list it with its link. One key is enough for one agent. To keep two in the same agent, give the second another name than `stump` in the command. The keys page shows when each key was last used and stops it at once. The address of a local copy, `http://127.0.0.1:…`, works only on that computer and only while Stump runs. More in [docs/agents.md](docs/agents.md).
+
+## What works today
 
 - **Venues**: the register with each rule's source and read date, the routes those rules allow, members and gates, shared limits, and import from Markdown or CSV ([docs/import-venues.md](docs/import-venues.md)).
 - **Brand**: products, claims with proof, banned and comparative claims, voice guides, and the claim check on every draft.
