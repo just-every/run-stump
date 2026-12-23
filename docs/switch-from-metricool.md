@@ -66,7 +66,7 @@ Write everything into one JSON file and import it with `source: "posts"`:
 | `pictures` | A list of `{ "url", "alt" }`, at most 1,900,000 bytes each. Up to ten for an Instagram post, which needs at least one: JPEG only, from 4 by 5 to 1.91 by 1. Up to four for X, Bluesky and Mastodon. Facebook takes JPEG, PNG or GIF. Stump fetches public https addresses after the import. For a picture you only have as a file, use `null` as its `url`: the post then waits until you attach the file with `stump.items.media` `attach`. Do that before the owner records the removal, because a later change to the post needs it recorded again |
 | `campaign`, `content_warning` | Optional |
 | `note` | What a person needs to know, such as a first comment or "ask Priti first". It stays on the post and is never published |
-| `url`, `network_id`, `results`, `results_read_at` | For sent posts. `results` holds numbers such as `likes`, `reposts`, `replies`, `impressions`. Leave out a number the tool does not give: missing means unknown, and 0 means none |
+| `url`, `network_id`, `results`, `results_read_at` | For sent posts. `results` holds numbers such as `likes`, `reposts`, `replies`, `impressions`. Leave out a number the tool does not give: missing means unknown, and 0 means none. The ledger keeps no `pictures`, `note` or `content_warning` of a post another tool sent: the preview counts the posts that name them, and you keep the files |
 
 One post to three networks is three posts here. A field Stump does not know is refused, not dropped. The file cannot say that a post is a Reel, a Story or a video, so leave those out of it, and let the old tool or a person post them.
 

@@ -75,6 +75,8 @@ export function parsePostsFile(input: string, readTime: (at: string, zone: strin
   });
 
   const seen = new Set<string>(), words = new Map<string, string>();
+  // Sent posts whose pictures, note or content warning the ledger has no place for.
+  const bare: string[] = [];
   let history = 0;
   postsIn.forEach((value, index) => {
     const id = isObj(value) ? short(value.id, 200) : null, label = id ?? `posts[${index}]`;
@@ -118,6 +120,7 @@ export function parsePostsFile(input: string, readTime: (at: string, zone: strin
       if (value.url != null && !web(value.url)) problems.push('url is not a web address');
       if (problems.length) return reject(label, kind, ...problems);
       if (!account.publishes) history++;
+      if (pictures.length || note || text(value.content_warning)) bare.push(id);
       sent.push({ kind: 'sent', sourceId: postsSentId(postKey(from, id)), payload: {
         network: account.network, channel_key: account.publishes ? postsChannelId(postKey(from, String(value.account))) : null, url: web(value.url), network_id: short(value.network_id, 300), text: body, posted_at: iso(at!),
         results, results_read_at: read === null ? null : iso(read), by: account.publishes ? from : `${from} (${account.handle})`, campaign, from } });
@@ -134,6 +137,7 @@ export function parsePostsFile(input: string, readTime: (at: string, zone: strin
       ...(pictures.length ? { pictures } : {}), ...(text(value.content_warning) ? { content_warning: text(value.content_warning) } : {}),
       source_post: { from, id, status, due_at: at === null ? null : iso(at), ...(note ? { note } : {}) }, import_ref: { source: 'posts', update_id: key } } });
   });
+  if (bare.length) warn('history_bare', `${bare.length} sent ${bare.length === 1 ? 'post names' : 'posts name'} pictures, a note or a content warning, which the ledger does not keep: ${bare.slice(0, 5).join(', ')}${bare.length > 5 ? ', …' : ''}. Their words, times, addresses and results come across. Keep the old files for the rest.`, bare[0]!);
   return { source: 'posts', from, rows: [...channels, ...sent, ...queued, ...drafts], rejected, warnings,
     summary: { channels: channels.length, sent: sent.length, queued: queued.length, drafts: drafts.length, history_only: history } };
 }
