@@ -46,6 +46,10 @@ test('an agent\'s first post waits for the owner, a lasting yes lets later ones 
   const send = (item, action = 'publish', more = {}) => call(SCHEDULE, { action, item_id: item.id, account_id: account.id, ...more })
   const notice = async () => (await call()).result.tools.find(tool => tool.name === SCHEDULE)._meta['com.runeditrun/standing']
 
+  // Every tool that sends says in its own description when a send waits for the owner and when it does not; no other tool does.
+  const saying = (await call()).result.tools.filter(tool => /first post, reply or comment waits for the owner's yes.*rule that names external.*lasting yes/.test(tool.description)).map(tool => tool.name)
+  assert.deepEqual(saying.sort(), ['stump.calendar.plan', 'stump.inbox.reply', SCHEDULE])
+
   // Saving and reading ask nobody. The first post shows its exact words and where they go.
   const written = await call('stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', account_id: account.id, text: 'Exports keep the notes on every booking.' })
   assert.equal(written.error, null)

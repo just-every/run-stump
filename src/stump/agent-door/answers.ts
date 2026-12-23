@@ -74,7 +74,7 @@ export const stumpAnswers = {
     message: `${text(f.network)} limited Stump's requests for now${f.reset_at ? ` until ${text(f.reset_at)}` : ''}.${because(f)}`,
     next: `Try again ${f.reset_at ? `after ${text(f.reset_at)}` : 'later'}; carry on with other work meanwhile.` } : door('rate_limited', f),
 
-  body_too_large: f => ({ message: `The request is over this door's ${text(f.max_bytes)} byte limit, so nothing was done.`,
+  body_too_large: f => ({ message: `This request is ${f.sent_bytes === undefined ? 'larger' : `${text(f.sent_bytes)} bytes, more`} than the ${text(f.max_bytes)} bytes this app takes in one request. Nothing ran.`,
     next: `A picture holds at most ${IMAGE_MAX_BYTES} bytes before base64. Save it smaller, such as a JPEG 1080 pixels wide, and attach it again. Split other work across calls.` }),
 
   // Accounts and networks
@@ -196,7 +196,8 @@ export const stumpAnswers = {
     next: 'Check again later; if it keeps failing, give the person the link to confirm by hand.' }),
   link_conflict: f => ({ message: `${f.handoff_id ? `Hand-off ${text(f.handoff_id)}` : 'This hand-off'} already has a different posted link${f.recorded_url ? ` (${text(f.recorded_url)})` : ''}.${because(f)}`,
     next: 'Confirm with the person who posted which link is the post; the recorded link stays until a person corrects it.' }),
-  post_not_found: f => ({ message: `No ${text(f.network)} post was found at ${text(f.url)}.${because(f)}`, next: 'Check the link and resend with the exact post\'s address.' }),
+  post_not_found: f => ({ message: `No ${text(f.network)} post was found at ${text(f.url)}.${because(f)}`, next: f.entry_id ? 'Ask the owner to open the address. If the post is gone, record it with stump.ledger.correct mark_removed. Do not post it again unasked.'
+    : 'Check the link and resend with the exact post\'s address.' }),
   author_mismatch: f => ({ message: `The post at that link was written by ${text(f.author)}${f.handle ? `, not the hand-off's poster ${text(f.handle)}` : ''}.`,
     next: 'Send the link to the post the named poster wrote.' }),
   attestation_required: f => ({ message: `The poster must attest the posted words are their own${f.rule ? ` (rule ${text(f.rule)})` : ''}.${because(f)}`,

@@ -3,7 +3,7 @@ import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { readAccount } from '../accounts/store.ts'
+import { readAccount, reconnectStep } from '../accounts/store.ts'
 import { loadBrand } from '../drafting/check.ts'
 import { prepareSave, readItem as readDraft, storeCheck } from '../drafting/items.ts'
 import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
@@ -19,7 +19,7 @@ import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
 import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
-import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
+import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { lookUpCeiling } from '../publish/x.ts'
 
 // stump.items.schedule and stump.items.media: schedule, publish, resume and
@@ -146,11 +146,13 @@ async function heldLine(ctx: ActionContext, hold: MasterHold) {
 
 async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: MasterHold) {
   if (hold.reason === 'signoff_required') return
-  const reason = typeof hold.fields?.reason === 'string' ? hold.fields.reason : hold.reason
+  const account = hold.reason === 'account_not_connected' && row.account_id ? await readAccount(ctx.db, row.account_id) : null
+  const ended = account?.state === 'expired'
+  const reason = ended ? reconnectStep(account, /revoked/i.test(account.state_reason ?? '') ? 'revoked' : 'expired') : typeof hold.fields?.reason === 'string' ? hold.fields.reason : hold.reason
   const next = typeof hold.fields?.next_open_at === 'string' ? hold.fields.next_open_at : null
   const value = JSON.stringify({ owner_id: ctx.person.id, reason, next_attempt_at: next,
-    kind: hold.reason === 'shared_limit' ? 'shared_limit' : 'check',
-    ...(hold.flag ? { flag: hold.flag } : {}), ...(hold.fields ? { fields: hold.fields } : {}) })
+    kind: ended ? 'reconnect' : hold.reason === 'shared_limit' ? 'shared_limit' : 'check',
+    ...(hold.flag ? { flag: hold.flag } : {}), ...(hold.fields && !ended ? { fields: hold.fields } : {}) })
   const where = { sql: 'scheduled_at IS ? AND account_id IS ?', values: [row.scheduled_at, row.account_id] }
   if (row.state === 'held') {
     await ctx.db.prepare('UPDATE stump_items SET hold=?,updated_at=? WHERE id=? AND state=? AND revision=? AND ' + where.sql)
@@ -184,7 +186,7 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
 
 export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
-  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
+  description: `Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. ${FIRST_YES} A post reads as posted only once the network reads it back.`,
   scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
   standing: SEND_WORDS,
   actions: {
@@ -307,7 +309,11 @@ export const itemTools: StumpTool[] = [{
     schedule_master: {
       roles: EDITORS,
       properties: { master_id: id, at, time_zone: timeZone }, required: ['master_id', 'at'],
-      async classify(args, ctx) { const plan = await masterPlan(ctx, args); return scheduleClasses(plan.plans, plan.held.length) },
+      async classify(args, ctx) {
+        const plan = await masterPlan(ctx, args)
+        // With nothing left to schedule there is nothing to say yes to: the answer names what stops each account.
+        return plan.plans.length ? scheduleClasses(plan.plans, plan.held.length) : [{ class: 'standard', facts: { measure: plan.held.length } }]
+      },
       async summary(args, ctx) {
         const plan = await masterPlan(ctx, args), said = await summary(plan.plans, 'Schedule every variant', true)
         return { ...said, items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
@@ -332,7 +338,8 @@ export const itemTools: StumpTool[] = [{
             plan.held.push(hold)
           }
         }
-        return { master_id: String(args.master_id), scheduled, held: plan.held.map(hold => ({ item_id: hold.item_id, reason: hold.reason, ...(hold.flag ? { flag: hold.flag } : {}) })) }
+        return { master_id: String(args.master_id), scheduled, held: plan.held.map(hold => ({ item_id: hold.item_id, reason: hold.reason, ...(hold.flag ? { flag: hold.flag } : {}),
+          ...(hold.reason === 'account_not_connected' ? { account_id: hold.fields?.account_id ?? null, reconnect_url: hold.fields?.reconnect_url ?? null } : {}) })) }
       },
       outcome: (result, ctx) => outcomeLinks(ctx.env.AUTH_ORIGIN, (result as { scheduled: After[] }).scheduled),
     },

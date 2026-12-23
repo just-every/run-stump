@@ -205,7 +205,7 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.deepEqual([counts(pictures), pictures.performance[0].likes], [[null, null, null], 11])
   assert.match(pictures.performance_note, /may have been removed/); assert.equal(links.performance_note, undefined)
   const missing = await agent('inbox.read', { action: 'poll', account_id: facebook, entry_id: (await entry(found.network_id)).id })
-  assert.equal(missing.refused, 'post_not_found'); assert.match(missing.words, /may have been removed/)
+  assert.equal(missing.refused, 'post_not_found'); assert.match(missing.words, /may have been removed.*Do not post it again unasked/s)
   assert.deepEqual(counts(grams), [23, null, 0])
 
   // Later the owner removes the app at Meta and asks for deletion. A request Meta did not sign changes nothing.
