@@ -475,7 +475,8 @@ export const draftTools: StumpTool[] = [{
         const unmatched = before.claims.filter(finding => finding.status === 'unmatched')
         const chosen = typeof args.text === 'string' ? unmatched.filter(finding => finding.text === args.text) : unmatched
         if (chosen.length !== 1) refuse('invalid_arguments', { field: 'text', reason: chosen.length ? 'Name the sentence to back.' : 'Nothing in the item is unmatched.', unmatched: unmatched.map(finding => finding.text) })
-        // The wording joins the claim's aliases, so it matches here and in later drafts.
+        // The wording joins the claim's aliases, so it matches here and in later drafts: an edit, which its owner or an editor makes (STUMP-BRAND-003).
+        if (!EDITORS.includes(ctx.person.role) && claim.owner_id !== ctx.person.id) refuse('forbidden', { role: ctx.person.role, claim_id: claim.id, owner_id: claim.owner_id })
         await ctx.db.prepare('UPDATE stump_claims SET aliases=?,revision=revision+1,updated_at=? WHERE id=?').bind(JSON.stringify([...new Set([...claim.aliases, chosen[0]!.text])]), ctx.now(), claim.id).run()
         const check = await checkRow(ctx, row)
         await ctx.db.prepare('UPDATE stump_items SET flags=?,claims_used=? WHERE id=? AND revision=?').bind(JSON.stringify(check.flags), JSON.stringify(check.claims_used), row.id, row.revision).run()
