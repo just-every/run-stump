@@ -43,7 +43,7 @@ export function transcriptFormat(type: string, url: string, body?: string): Tran
 }
 
 function cueText(line: string): string {
-  return decodeEntities(line.replace(/<[^>]*>/g, '').replace(/\{\\[^}]*\}/g, '')).trim()
+  return decodeEntities(line.replace(/<[^<>]*>/g, '').replace(/\{\\[^{}]*\}/g, '')).trim()
 }
 
 /** Join cue lines into running text, dropping immediate repeats (rolling auto-captions repeat lines). */

@@ -44,11 +44,11 @@ const BLOCK_TAGS = new Set([
 ])
 const DROP_CONTENT = 'script|style|noscript|iframe|object|embed|template|svg|math|head|title|textarea|select|button|form'
 
-const DROP_RE = new RegExp(`<(${DROP_CONTENT})\\b[^>]*>[\\s\\S]*?(?:</\\1\\s*>|$)`, 'gi')
+const DROP_RE = new RegExp(`<(${DROP_CONTENT})\\b[^>]*(?:>|$)[\\s\\S]*?(?:</\\1\\s*>|$)`, 'gi')
 // A tag runs to the first `>` (or the end). A quoted `>` inside an attribute leaves attribute text behind
 // as plain text, which is harmless in plain-text output and keeps the scan linear.
 const TAG_RE = /<\/?([A-Za-z][A-Za-z0-9:-]*)[^>]*(?:>|$)/g
-const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)|<![A-Za-z][^>]*>|<\?[\s\S]*?(?:\?>|$)/g
+const COMMENT_RE = /<!--[\s\S]*?(?:-->|$)|<![A-Za-z][^<>]*>|<\?[\s\S]*?(?:\?>|$)/g
 
 function stripOnce(html: string): string {
   let out = html.replace(COMMENT_RE, ' ').replace(DROP_RE, ' ')
@@ -125,8 +125,10 @@ export function sentences(text: string): string[] {
  * site counts as a mention. Mention and hashtag anchors (Mastodon) point at profile and tag pages on
  * the instance, not at anything the author linked, so they are skipped.
  */
-export function extractLinks(html: string, max = 20): string[] {
+export function extractLinks(markup: string, max = 20): string[] {
   const out: string[] = []
+  // Past the last `>` no tag can end, so nothing there is searched for one.
+  const html = markup.slice(0, markup.lastIndexOf('>') + 1)
   const re = /<a\b([^>]*)>/gi
   for (let m = re.exec(html); m && out.length < max; m = re.exec(html)) {
     const attrs = m[1]

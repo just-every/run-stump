@@ -73,7 +73,7 @@ function firstText(n: XmlNode, specs: [string, string, string?][]): string | und
 /** `a@b.example (Jane Doe)` and `Jane Doe <a@b.example>` become `Jane Doe`; a bare address is kept as written. */
 export function cleanAuthor(raw: string): string {
   // Look for `Name <address>` and `address (Name)` before reducing markup: `<address>` would read as a tag.
-  const s = stripControls(raw).trim()
+  const s = stripControls(raw.slice(0, 1_000)).trim()
   const angle = /^(.*?)\s*<[^<>\s]*@[^<>\s]*>$/.exec(s)
   if (angle && angle[1].trim()) return htmlToText(angle[1].trim().replace(/^"(.*)"$/, '$1'))
   const paren = /^[^\s()]*@[^\s()]*\s*\(([^)]+)\)\s*$/.exec(s)

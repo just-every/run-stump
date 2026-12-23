@@ -34,6 +34,7 @@ export interface XmlNode {
 
 const MAX_DEPTH = 256
 const MAX_NODES = 250_000
+const MAX_NAMESPACES = 200
 const NAME_START = /[A-Za-z_:À-￿]/
 const XML_NS = 'http://www.w3.org/XML/1998/namespace'
 
@@ -163,13 +164,16 @@ export function parseXml(input: string): XmlNode {
       if (stack.length >= MAX_DEPTH) throw new XmlError('Document is nested too deeply', i)
       if (!stack.length && root) throw new XmlError('More than one root element', i)
       const parentScope = stack.length ? stack[stack.length - 1].scope : new Map<string, string>([['xml', XML_NS]])
-      const scope = new Map(parentScope)
+      // An element that declares no namespace shares its parent's scope, so a long list of them is copied once, not per element.
+      const declares = el.attrs.some(([k]) => k === 'xmlns' || k.startsWith('xmlns:'))
+      const scope = declares ? new Map(parentScope) : parentScope
       const attrs: Record<string, string> = {}
       for (const [k, v] of el.attrs) {
         if (k === 'xmlns') scope.set('', v)
         else if (k.startsWith('xmlns:')) scope.set(k.slice(6), v)
         else attrs[k] = v
       }
+      if (scope.size > MAX_NAMESPACES) throw new XmlError('Document declares too many namespaces', i)
       const { prefix, local } = splitQName(el.qname)
       const ns = scope.get(prefix) ?? (prefix ? `urn:unbound:${prefix}` : '')
       const node: XmlNode = { local, prefix, ns, attrs, children: [], text: '', parts: [] }

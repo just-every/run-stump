@@ -71,7 +71,8 @@ async function feedOf(env: StumpEnv, url: URL): Promise<URL> {
   try { response = await publicFetch(env)(url.href, { headers: { accept: 'application/rss+xml, application/atom+xml, application/xml;q=0.9, text/html;q=0.5' }, signal: AbortSignal.timeout(15_000) }) } catch { return url }
   if (!response.ok || !/html/i.test(response.headers.get('content-type') ?? '')) { await response.body?.cancel(); return url }
   const page = (await response.text()).slice(0, 1_000_000)
-  for (const tag of page.match(/<link\b[^>]*>/gi) ?? []) {
+  // Past the last `>` no tag can end, so nothing there is searched for one.
+  for (const tag of page.slice(0, page.lastIndexOf('>') + 1).match(/<link\b[^>]*>/gi) ?? []) {
     const attr = (name: string) => new RegExp(`\\b${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s>]+))`, 'i').exec(tag)?.slice(1).find(value => value !== undefined)
     const href = attr('href')
     if (!href || !/(^|\s)alternate(\s|$)/i.test(attr('rel') ?? '') || !FEED_TYPE.test(attr('type') ?? '')) continue
