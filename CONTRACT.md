@@ -637,6 +637,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 3. Output with a banned claim stays a draft, flagged.
 4. Usage shows AI cost by person, product and month.
 5. Each draft's record lists the fields sent to the provider and the provider's host, and they match the installation's declared outbound flow.
+6. A saved key goes only to the host it was entered for. Setting another host without a key of its own is refused.
 
 ### Calendar and queue
 
@@ -1038,6 +1039,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 2. Pausing one account holds only its items.
 3. Resuming lists what will go out and holds overdue items until they are rescheduled or dropped.
 4. Pause and resume are recorded with the person and time.
+5. A post whose time passed more than three hours before Stump ran again is held in the same way until it is rescheduled or dropped.
 
 ### More channels and formats
 
@@ -1993,6 +1995,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 2. Erasing an engager removes them from findings and the inbox.
 3. Posts that name the person are listed with a delete request and outcome for each.
 4. A ledger entry under legal hold keeps its data and shows the hold.
+5. The erasures made so far can be read as a list that names nobody. Applied to a restored older backup, the list erases the same people again and later polls keep them out.
 
 ### Mobile apps
 
@@ -2473,6 +2476,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 3. Under a company policy that lets sends outside the company run by name, the same publication runs without a person's approval, and its ledger entry reads "<agent> for <person>".
 4. After a person approves an agent's prepared post, the ledger shows the person as approver and the agent as preparer.
 5. An agent's edit to an approved item that carries a stale expected revision returns `revision_conflict`, and the approved revision stays the one that publishes.
+6. The approval shows the values it decides on. It shows a secret only as given, and does not name a person to be erased.
 
 #### STUMP-SURFACE-010 — Product refusals under every policy
 
@@ -2783,7 +2787,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-PLAN-004` | Rotation across products | target | missing | | Not built: no product rotation. |
 | `STUMP-PLAN-005` | Pacing as data | target | partial | `tests/stump/accounts.test.mjs` "removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft"; held-out acceptance A11, A12 | Per-account daily budgets and minimum intervals (points 1, 2 and 4) are not built. |
 | `STUMP-PLAN-006` | Bulk scheduling from CSV | target | missing | | Not built: no bulk scheduling from CSV. |
-| `STUMP-PLAN-007` | Pause publishing | target | done | `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `agent-surface.json` journey steps pause, resume; held-out acceptance A21 | |
+| `STUMP-PLAN-007` | Pause publishing | target | done | `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `tests/stump/growth.test.mjs` holds a post the scheduler missed for days and sends it once at its new time (5); `agent-surface.json` journey steps pause, resume; held-out acceptance A21 | |
 | `STUMP-PUBLISH-009` | Images, video and alt text per network | target | partial | `src/stump/lib/bluesky/post.ts`; held-out acceptance A10; held-out acceptance A12 | Converting images between formats (point 2) and video (point 3) are not built. A fifth Bluesky image (point 1) is refused, built and not proven; alt text read back (point 4) is proven on Bluesky and LinkedIn, not on Mastodon or X. |
 | `STUMP-PUBLISH-010` | Edit and delete published posts | target | partial | `tests/stump/accounts.test.mjs` "removing a post the company's account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold"; `agent-surface.json` journey steps ledger-remove | Editing a published post (points 1 and 3) is not built. Deletion is proven on X, not yet on Bluesky (point 2), and a failed deletion (point 4) is not proven. |
 | `STUMP-PUBLISH-022` | Follow-ups on your own posts | target | missing | | Not built: no auto-plugs, reposts or evergreen re-queues. |
@@ -2868,7 +2872,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-SURFACE-007` | Access and security | target | partial | `agent-surface.json` journey steps invite, setup-x, connect-x, ai-set, signoff-set and refusal self-signoff; held-out acceptance A22 | Delegation and per-account grants (parts of points 1 and 3) are not built. |
 | `STUMP-SURFACE-008` | Destructive and live | target | partial | `agent-surface.json` journey steps ledger-remove, erase-engager, pause, x-queue, save, link-change-destination; `tests/stump/short-links.test.mjs`; held-out acceptance A20 | Pacing (part of point 3) is not built. |
 | `STUMP-SURFACE-015` | Personal data computes sensitive | target | partial | `agent-surface.json` journey steps stack-offers, journalist, voice, erase-engager, hootsuite-history; `tests/stump/hootsuite-history.test.mjs` exercises a sensitive-data policy for owner-agent reads; held-out acceptance A16, A20 | Sending to HubSpot, Attio, Pipedrive or webhooks (part of point 1), reading a member's profile (part of point 2) and the full export as an agent call (part of point 4) are not built. |
-| `STUMP-SURFACE-009` | Saved items under company policy | target | done | `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; held-out acceptance A06 | |
+| `STUMP-SURFACE-009` | Saved items under company policy | target | done | `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; `tests/stump/growth-media.test.mjs` reads a picture's description on the approval, and `tests/stump/data.test.mjs` finds no erased person or key there (6); held-out acceptance A06 | |
 | `STUMP-SURFACE-010` | Product refusals under every policy | target | done | `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/team.test.mjs` "people join only by invitation, with the invited role, through the person door"; held-out acceptance A14, A17, A18 | |
 | `STUMP-SURFACE-011` | Events and handoffs across the stack | target | missing | | Not built: Stump declares no resources or events, and has no Penny or Mango hand-offs. |
 | `STUMP-SURFACE-012` | Overview, spend and Pause | target | partial | `agent-surface.json` journey steps pause, resume; held-out acceptance A21 | Spend per agent against the company's caps (point 2) is not built, and the Agents page's counts on a fixture week (point 1) are not proven. |

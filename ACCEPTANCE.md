@@ -711,6 +711,7 @@ Core · published · **partial** · From new · Cites BASE-DATA-004
 3. Output with a banned claim stays a draft, flagged.
 4. Usage shows AI cost by person, product and month.
 5. Each draft's record lists the fields sent to the provider and the provider's host, and they match the installation's declared outbound flow.
+6. A saved key goes only to the host it was entered for. Setting another host without a key of its own is refused.
 
 **Evidence.** `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; held-out acceptance A05, A06
 **Gap.** AI cost by person, product and month (point 4) is not shown.
@@ -1212,8 +1213,9 @@ Core · target · **done** · From new
 2. Pausing one account holds only its items.
 3. Resuming lists what will go out and holds overdue items until they are rescheduled or dropped.
 4. Pause and resume are recorded with the person and time.
+5. A post whose time passed more than three hours before Stump ran again is held in the same way until it is rescheduled or dropped.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `agent-surface.json` journey steps pause, resume; held-out acceptance A21
+**Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `tests/stump/growth.test.mjs` holds a post the scheduler missed for days and sends it once at its new time (5); `agent-surface.json` journey steps pause, resume; held-out acceptance A21
 **Gap.** None.
 
 ### More channels and formats
@@ -2282,6 +2284,7 @@ Core · target · **done** · From new · Cites BASE-DATA-003, BASE-DATA-006
 2. Erasing an engager removes them from findings and the inbox.
 3. Posts that name the person are listed with a delete request and outcome for each.
 4. A ledger entry under legal hold keeps its data and shows the hold.
+5. The erasures made so far can be read as a list that names nobody. Applied to a restored older backup, the list erases the same people again and later polls keep them out.
 
 **Evidence.** `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `tests/stump/hootsuite-history.test.mjs` exercises erasure across contacts, conversations, messages, retained CSVs and repeat uploads; `agent-surface.json` journey steps erase-engager; held-out acceptance A20
 **Gap.** None.
@@ -2830,8 +2833,9 @@ Agent surface · target · **done** · From new · Cites BASE-AGENT-006, BASE-AG
 3. Under a company policy that lets sends outside the company run by name, the same publication runs without a person's approval, and its ledger entry reads "<agent> for <person>".
 4. After a person approves an agent's prepared post, the ledger shows the person as approver and the agent as preparer.
 5. An agent's edit to an approved item that carries a stale expected revision returns `revision_conflict`, and the approved revision stays the one that publishes.
+6. The approval shows the values it decides on. It shows a secret only as given, and does not name a person to be erased.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; held-out acceptance A06
+**Evidence.** `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; `tests/stump/growth-media.test.mjs` reads a picture's description on the approval, and `tests/stump/data.test.mjs` finds no erased person or key there (6); held-out acceptance A06
 **Gap.** None.
 
 #### STUMP-SURFACE-010 — Product refusals under every policy
