@@ -122,8 +122,11 @@ export async function searchStatus(deps: HttpDeps, origin: string, token: string
   if (!res.ok) return fail(res.error);
   const statuses = (res.value.json as { statuses?: unknown } | null)?.statuses;
   if (!Array.isArray(statuses)) return invalidResponse('Search answered without a statuses list', res.value.status);
-  const id = (statuses[0] as { id?: unknown } | undefined)?.id;
-  return ok(typeof id === 'string' && id ? id : null, res.rate);
+  const found = (statuses[0] ?? {}) as { id?: unknown; url?: unknown; uri?: unknown; content?: unknown };
+  // Some servers answer an address they cannot fetch with a post that only mentions it.
+  const page = (address: unknown): string => String(address).replace(/[?#].*$/, '').replace(/\/+$/, '');
+  const mentions = page(found.url) !== page(url) && page(found.uri) !== page(url) && String(found.content).replace(/&amp;/g, '&').includes(url);
+  return ok(typeof found.id === 'string' && found.id && !mentions ? found.id : null, res.rate);
 }
 
 /**
