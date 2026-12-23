@@ -10,8 +10,10 @@ import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, list
 import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
 import { EDITORS, OWNER, READERS } from '../people/roles.ts'
+import { approvalLine } from '../publish/evidence.ts'
 import { outcomeLinks, type After } from '../publish/outcome.ts'
 import { FIRST_YES, REPLY, REPLY_WORDS } from '../publish/standing.ts'
+import { sendable } from '../publish/tick.ts'
 
 // stump.inbox.read and stump.inbox.reply: X mentions at the company's read price,
 // replies to a published Bluesky post, comments on a Facebook or Instagram one, and answers to the people who engaged first
@@ -110,7 +112,10 @@ export const inboxTools: StumpTool[] = [{
         const plan = await planReply(ctx, args), { author_handle, network } = plan.inbox
         // Facebook names people and has no handles, and Meta may keep a name back.
         const who = author_handle ? shownHandle({ network, handle: author_handle }) : null
-        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text }), target: { id: plan.inbox.id, name: `Reply to ${who ?? 'someone'} on ${plan.account.network}` }, recipients: [...(who ? [who] : []), plan.inbox.url],
+        // A reply that has not gone out is rewritten where it stands: its pictures and options go out with the new words.
+        const kept = plan.pending && plan.text !== null && (plan.source || !plan.pending.ai)
+          ? [await approvalLine(ctx, plan.pending, plan.account.id, await sendable(ctx.db, { ...plan.pending, text: plan.text, parts: null }, plan.account))] : null
+        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text, ...(kept ? { items: kept } : {}) }), target: { id: plan.inbox.id, name: `Reply to ${who ?? 'someone'} on ${plan.account.network}` }, recipients: [...(who ? [who] : []), plan.inbox.url],
           ...(plan.charge_micro > 0 ? { amount: { value: usdFromMicros(plan.charge_micro), currency: 'USD' }, payee: 'X' } : {}) }
       },
       // X holds an AI-drafted reply for a person, so that one sends nothing.
