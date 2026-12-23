@@ -112,6 +112,18 @@ test('an agent publishes a release to its own account through the test network, 
   assert.equal((await act('ledger.search', 'search', { state: 'posted', network: 'bluesky' })).total, 4)
   assert.equal((await control('/_test')).unserved, 0, JSON.stringify((await control('/_test/log')).items.filter(call => !call.served)))
   assert.ok((await control('/_test/log')).items.some(call => call.origin === PDS && call.path.endsWith('getRecord')))
+
+  // Nothing ran the scheduler for three days: a post it missed holds for a person instead of going out late, and goes out once at its new time.
+  const missed = await act('drafts.write', 'create', { format: 'post', account_id: account.id, network: 'bluesky', text: 'Today only: calendar questions answered live.' })
+  const sentWords = async () => (await control('/_test/records')).items.filter(row => row.text === missed.text).length
+  const due = Date.now() + 60_000, back = due + 3 * 86_400_000
+  await act('items.schedule', 'schedule', { item_id: missed.id, account_id: account.id, at: new Date(due).toISOString() })
+  await app.scheduled(back)
+  const late = await act('drafts.revise', 'get', { item_id: missed.id })
+  assert.deepEqual([late.state, late.hold.kind, late.hold.owner_id, await sentWords()], ['held', 'overdue', owner.id, 0])
+  await act('items.schedule', 'schedule', { item_id: missed.id, account_id: account.id, at: new Date(back + 60_000).toISOString() })
+  await app.scheduled(back + 60_000)
+  assert.deepEqual([(await act('drafts.revise', 'get', { item_id: missed.id })).state, await sentWords()], ['posted', 1])
 })
 
 test('a Bluesky finding survives a handle change and matches only the actual inbox reply and its published tag', async t => {
