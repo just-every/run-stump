@@ -165,6 +165,6 @@ export function PauseBanner() {
   if (!all) return null
   return <div className="st-banner" role="status">
     <span className="st-disc" aria-hidden="true"><Icon name="pause" /></span>
-    <span className="st-banner-text">{pausedLine(all, name)}</span>
+    <span className="st-banner-text">{pausedLine(all, name)}. A post whose time passes now does not go out later by itself: Resume lists it for a new time.</span>
   </div>
 }
