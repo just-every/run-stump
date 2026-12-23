@@ -45,6 +45,10 @@ export const handoffTools: StumpTool[] = [{
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
       async classify(args, ctx, completed) {
+        // Repeating a finished call reads the hand-off it made; that hand-off is what holds the draft now.
+        const made = completed && !args.answer_review_id && args.item_id
+          ? await ctx.db.prepare('SELECT person_id FROM stump_handoffs WHERE item_id=? AND person_id=? AND venue_id=?').bind(args.item_id, args.person_id, args.venue_id).first<{ person_id: string }>() : null
+        if (completed && made && (ctx.person.role !== 'contributor' || made.person_id === ctx.person.id)) return [...completed]
         if (!completed || !args.answer_review_id) return classes(args, ctx)
         // A completed approval reserved its own variant. Only its receipt can
         // be read, while this exact reviewed hand-off remains actionable.
