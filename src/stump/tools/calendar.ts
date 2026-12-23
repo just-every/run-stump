@@ -6,6 +6,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { shownHold, waitingDraft, waitingUpdate } from '../imports/old-queue.ts'
+import { excerptTitle } from '../lib/discovery/index.ts'
 import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState } from '../items/state.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { approvalLine, asApproved, deliveryEvidence } from '../publish/evidence.ts'
@@ -298,7 +299,7 @@ export const calendarTools: StumpTool[] = [{
         const moves = await offSlot(ctx.db, account.id, next, ctx.now())
         return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
           items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
-            ...moves.map(item => `Moves item ${item.id}, now set for ${new Date(item.scheduled_at).toISOString()}, to the next open slot`)] }
+            ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${new Date(item.scheduled_at).toISOString()}, ${item.to === null ? 'as no slot is left for it' : `to ${new Date(item.to).toISOString()}`}`)] }
       },
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) {

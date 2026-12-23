@@ -23,11 +23,11 @@ async function taken(db: D1Database, accountId: string, except: string | null): 
 }
 
 /** The next open slot on an account after `from`, or null when it has no slots. */
-export async function nextOpen(db: D1Database, accountId: string, from: number, except: string | null = null, also: Set<number> = new Set()): Promise<number | null> {
+export async function nextOpen(db: D1Database, accountId: string, from: number, except: string | null = null): Promise<number | null> {
   const slots = await readSlots(db, accountId)
   if (!slots?.slots.length) return null
   const busy = await taken(db, accountId, except)
-  return slotTimes(slots.slots, slots.time_zone, from).find(at => !busy.has(at) && !also.has(at)) ?? null
+  return slotTimes(slots.slots, slots.time_zone, from).find(at => !busy.has(at)) ?? null
 }
 
 export function checkSlots(zone: unknown, slots: unknown): Slots {
@@ -42,12 +42,15 @@ export function checkSlots(zone: unknown, slots: unknown): Slots {
   return { time_zone: zone, slots: clean }
 }
 
-/** The queued items these slots would move: each keeps its time only where a slot is still there. */
+/** The queued items these slots would move, and where to: each keeps its time only where a slot is still there, and is held where no slot is left. */
 export async function offSlot(db: D1Database, accountId: string, next: Slots, now: number) {
   // An imported post waiting for the person's release is not on the queue until it is released.
-  const queued = (await db.prepare(`SELECT id,state,scheduled_at FROM stump_items WHERE account_id=? AND queued=1 AND state IN ('scheduled','paused') AND scheduled_at>? AND NOT ${IMPORT_HOLD_SQL} ORDER BY scheduled_at,id`)
-    .bind(accountId, now).all<{ id: string; state: 'scheduled' | 'paused'; scheduled_at: number }>()).results
-  return queued.filter(item => !onSlot(item.scheduled_at, next.slots, next.time_zone))
+  const queued = (await db.prepare(`SELECT id,state,scheduled_at,COALESCE(text,json_extract(parts,'$[0]'),'') AS text FROM stump_items WHERE account_id=? AND queued=1 AND state IN ('scheduled','paused') AND scheduled_at>? AND NOT ${IMPORT_HOLD_SQL} ORDER BY scheduled_at,id`)
+    .bind(accountId, now).all<{ id: string; state: 'scheduled' | 'paused'; scheduled_at: number; text: string }>()).results
+  const off = queued.filter(item => !onSlot(item.scheduled_at, next.slots, next.time_zone))
+  if (!off.length) return []
+  const busy = await taken(db, accountId, null), open = slotTimes(next.slots, next.time_zone, now).filter(at => !busy.has(at))
+  return off.map((item, index) => ({ ...item, to: open[index] ?? null }))
 }
 
 /**
@@ -59,14 +62,12 @@ export async function saveSlots(ctx: ActionContext, account: AccountRow, next: S
   await ctx.db.prepare(`INSERT INTO stump_queue_slots(account_id,time_zone,slots,updated_by,updated_at) VALUES(?,?,?,?,?)
     ON CONFLICT(account_id) DO UPDATE SET time_zone=excluded.time_zone,slots=excluded.slots,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
     .bind(account.id, next.time_zone, JSON.stringify(next.slots), ctx.person.id, now).run()
-  const moved: Array<{ item_id: string; from: string; to: string | null }> = [], claimed = new Set<number>()
-  for (const item of await offSlot(ctx.db, account.id, next, now)) {
-    const to = await nextOpen(ctx.db, account.id, now, item.id, claimed)
+  const moved: Array<{ item_id: string; from: string; to: string | null }> = []
+  for (const { to, ...item } of await offSlot(ctx.db, account.id, next, now)) {
     if (to === null) {
       await ctx.db.batch(moveItem(mover(ctx), item, 'held', 'its queue slot was removed',
         { queued: 0, hold: JSON.stringify({ owner_id: ctx.person.id, reason: 'Its queue slot was removed and the account has no other slot.', next_attempt_at: null, kind: 'slot' }) }))
     } else {
-      claimed.add(to)
       await ctx.db.batch([
         ctx.db.prepare('UPDATE stump_items SET scheduled_at=?,updated_at=? WHERE id=? AND state=?').bind(to, now, item.id, item.state),
         ctx.db.prepare('INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) VALUES(?,?,?,?,?,?,?,?)')
