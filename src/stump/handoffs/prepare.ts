@@ -63,10 +63,15 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
   if (!Number.isFinite(due) || due <= ctx.now()) refuse('invalid_arguments', { field: 'due_at', reason: 'Give a time in the future.' })
   const item = typeof args.item_id === 'string' ? await readItem(ctx.db, args.item_id) : null
   if (args.item_id !== undefined && !item) refuse('not_found', { item_id: args.item_id })
-  if (item && (item.venue_id !== venue.id || item.person_id !== person.id || item.product_id !== product.id
-    || args.format !== undefined && args.format !== item.format || args.account_id !== undefined && item.account_id !== null && args.account_id !== item.account_id
-    || args.campaign !== undefined && args.campaign !== item.campaign)) {
-    refuse('variant_mismatch', { item_id: item.id, reason: 'Use the checked variant for this venue, person, product, format, account and campaign.' })
+  if (item) {
+    const differs = [
+      ...(item.venue_id === venue.id ? [] : [['venue_id', item.venue_id]]), ...(item.person_id === person.id ? [] : [['person_id', item.person_id]]), ...(item.product_id === product.id ? [] : [['product_id', item.product_id]]),
+      ...(args.format === undefined || args.format === item.format ? [] : [['format', item.format]]),
+      ...(args.account_id === undefined || item.account_id === null || args.account_id === item.account_id ? [] : [['account_id', item.account_id]]),
+      ...(args.campaign === undefined || args.campaign === item.campaign ? [] : [['campaign', item.campaign]]),
+    ]
+    if (differs.length) refuse('variant_mismatch', { item_id: item.id, fields: differs.map(([field]) => field!),
+      reason: `The draft has ${differs.map(([field, value]) => `${field} ${value ?? 'none'}`).join(' and ')}.${item.person_id === person.id ? '' : ' A draft is written for one person: name them as person_id in stump.drafts.write.'}${item.venue_id === venue.id && item.product_id === product.id ? '' : ' stump.drafts.revise aim changes its venue and product.'}` })
   }
   if (item && (args.text !== undefined || args.generate === true)) refuse('invalid_arguments', { field: 'item_id', reason: 'Use the checked variant or request a new draft.' })
   const aim = item ? threadOf(venue, item) : null
