@@ -441,7 +441,7 @@
       "executable": false
     },
     "docs/accounts.md": {
-      "sha256": "1581a8f64eff1bf5c5c38de98eaa88f92142c161664849f4b3dace30f086ae6c",
+      "sha256": "30296e2dbad3234921647ca521f301fd05e0412ac58b72d605bd4db5db1fd5f2",
       "executable": false
     },
     "docs/adapt-stump.md": {
@@ -449,7 +449,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "b6434041366ca071d87eff398a8c039c4f489219badc2573ac6332860abbf62e",
+      "sha256": "9503b6310ff1ccb10ba3b2ee9cb5e31c5a5f77ac3b9baf078f2d9a5f0146ae98",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -473,7 +473,7 @@
       "executable": false
     },
     "docs/data.md": {
-      "sha256": "c870b2c3bec68554cc2204a32bfc16a94bb27d2ffedb3623697104ac971a7383",
+      "sha256": "c4023cc20d1542dba56cbb37970b78e35f6aeb32d0d879e7e30526d07e49173b",
       "executable": false
     },
     "docs/deploy.md": {
@@ -497,7 +497,7 @@
       "executable": false
     },
     "docs/install.md": {
-      "sha256": "760209ee85c22f794fc50b0c6cb2634f058b4ecec9b33932c8e2c2e439fc7e71",
+      "sha256": "59754642aa0f24be3258feae2a0857df32638e78d6b27b71ffa1ed4bbd39e03b",
       "executable": false
     },
     "docs/ledger.md": {
@@ -525,7 +525,7 @@
       "executable": false
     },
     "docs/pause.md": {
-      "sha256": "1d8f310badd0fb7d2b65b981bdb759685af37e9022bea363020c0934159a2468",
+      "sha256": "c14e4f9203455bca853b08a34dc5622b292ebb53a526be895299103eb86e8e2b",
       "executable": false
     },
     "docs/refusals.md": {
@@ -1017,7 +1017,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "0d9f9402d944b614bee2c55002b1427e2cae29e116565cccaa471f538801e098",
+      "sha256": "4a49abeb8e63a70b416039d4ddd176e96b5fb19f755cfe61dc496cf1840db323",
       "executable": false
     },
     "package.json": {
@@ -4077,7 +4077,7 @@
       "executable": false
     },
     "src/routes/app.settings.accounts.tsx": {
-      "sha256": "0d0d1ef701092a9f6db5f015910dd13e5f937fd45eb583e209495b4d9334d78e",
+      "sha256": "18a9a5d8352e61def448ec4d21a76640e1f6bc0bcd675f646c9e95ec76543e31",
       "executable": false
     },
     "src/routes/app.settings.agents.tsx": {
@@ -4185,7 +4185,7 @@
       "executable": false
     },
     "src/stump/accounts/apps.ts": {
-      "sha256": "51aa5718a6208a0810e3b42b66bd4f4074cc83c5e6edf53581f51532cc5ff1bf",
+      "sha256": "2914c7dc5870196561605e5cce70b7bafc352eb267eefea8f161351d28e9edc6",
       "executable": false
     },
     "src/stump/accounts/callback.ts": {
@@ -4193,11 +4193,11 @@
       "executable": false
     },
     "src/stump/accounts/clients.ts": {
-      "sha256": "49bc96c8bd0a5d9491de01fd71758957b8410f3877991e04e2e0b3e17e5fc019",
+      "sha256": "2febe6de0c33b8a052ec2fd1f0a42f2edcb6760092cc0a95ab8baa95abf551fe",
       "executable": false
     },
     "src/stump/accounts/connect.ts": {
-      "sha256": "da36534c8385d81eb291060b74a5cdfa6c877b7794f3edde0b72db689297c158",
+      "sha256": "6b50f4e72589f6bd8902a77a8df7536294f68d2c69bea2352588671977ae4b9a",
       "executable": false
     },
     "src/stump/accounts/handle.ts": {
@@ -4205,11 +4205,11 @@
       "executable": false
     },
     "src/stump/accounts/seal.ts": {
-      "sha256": "2bf9629c1fd563a39bbd0ed5cd8637846e5d27c9a5547d7245a884cceaaaf2e0",
+      "sha256": "324004470ec258e8aa98a8b0849f5c08b06f83847661439be051125163540a15",
       "executable": false
     },
     "src/stump/accounts/store.ts": {
-      "sha256": "8b3e2441801d3259c5985ca6b1754025faef886b236fc642b21baeea9091cb83",
+      "sha256": "aba3095bf0146874e7387de161af037cb387577ecd0b3e0539bba28708ab0e69",
       "executable": false
     },
     "src/stump/actions/commit.ts": {
@@ -4289,7 +4289,7 @@
       "executable": false
     },
     "src/stump/data/erase.ts": {
-      "sha256": "e06fa6ffbc38fc70220409adb24efd9c678814ad14655a2afa4091fe2bc474b2",
+      "sha256": "fb0ff51fb7d59c68770d5d78a2a70a607d156f212d8b51a914e8cb36cf016122",
       "executable": false
     },
     "src/stump/data/erased-uploads.ts": {
@@ -4298,6 +4298,10 @@
     },
     "src/stump/data/import-custody.ts": {
       "sha256": "df21e29de6852d0c4f98d658ff6c9dac1e3dec3144756c8e83f8b8149d310f00",
+      "executable": false
+    },
+    "src/stump/data/reapply.ts": {
+      "sha256": "aafe4b680507194b0b37553e2d67a9488d89cbcf1c0afa044d83ad5b3df3a73c",
       "executable": false
     },
     "src/stump/data/recheck.ts": {
@@ -4309,7 +4313,7 @@
       "executable": false
     },
     "src/stump/data/rer-erasure.d.ts": {
-      "sha256": "e1011047650b4c88e41302d2fa9283277e183158b60bb76a4acdbda237529a20",
+      "sha256": "60459e55e593a7677ac0d85a4671c3e62be475aa0c8262476a33d423739a7d8d",
       "executable": false
     },
     "src/stump/data/residue.ts": {
@@ -4317,7 +4321,7 @@
       "executable": false
     },
     "src/stump/data/tombstones.ts": {
-      "sha256": "310186abc4163f497ca25cc295ca53ccdd586aeebe38d71d50a270f8ac98e067",
+      "sha256": "dee464e99e051787d92dbf02f3795dd5ce20dfadf9fd882247fde43c8a50cd94",
       "executable": false
     },
     "src/stump/data/ui/Brand24Import.tsx": {
@@ -4373,7 +4377,7 @@
       "executable": false
     },
     "src/stump/drafting/AiProviderPanel.tsx": {
-      "sha256": "2fadcadabbd70be653b217fb1a85d2732cc681c8549c2dfa832178b3a2264586",
+      "sha256": "6f8d3ddf74d52cc47639eb0fccdd61075acee71f66a8cd263482dad677d97d7c",
       "executable": false
     },
     "src/stump/drafting/answer.ts": {
@@ -4429,7 +4433,7 @@
       "executable": false
     },
     "src/stump/drafting/provider.ts": {
-      "sha256": "fc86550c31ecd871a27179d2a42350c7a1724bd36ca251caf86a3b174bc86715",
+      "sha256": "90d66a5023edcdc877ae3b366f9444d3b3d04b20a539b5e138202d43487e00b3",
       "executable": false
     },
     "src/stump/drafting/records.ts": {
@@ -5405,7 +5409,7 @@
       "executable": false
     },
     "src/stump/publish/tick.ts": {
-      "sha256": "33f591e413f59c6fa58fa10d560ef60e8a07bbb9e5bd1b8fb155f4ca604bf828",
+      "sha256": "00a909e20667cb23521866d1b6988d95d32700917d1a3882f00c688d7352839f",
       "executable": false
     },
     "src/stump/publish/time.ts": {
@@ -5485,7 +5489,7 @@
       "executable": false
     },
     "src/stump/tools/accounts.ts": {
-      "sha256": "44b955b9eef8a8ab071ecf3f821f48a861f6340566fd63444b91b3fb2242e085",
+      "sha256": "f34cb40622a648a162da1adc4d00103fea8c65202ecf65c80c1a2a5362f4a521",
       "executable": false
     },
     "src/stump/tools/brand.ts": {
@@ -5497,7 +5501,7 @@
       "executable": false
     },
     "src/stump/tools/data.ts": {
-      "sha256": "88038e89db618aef2b3343f173bac57975f6925718a664590c8faa7dc7f9f15b",
+      "sha256": "cc1197f680897fe7fbf8970670ca0b71e6b6dfe060b1be75f4734200eea250ce",
       "executable": false
     },
     "src/stump/tools/drafts.ts": {
@@ -5533,7 +5537,7 @@
       "executable": false
     },
     "src/stump/tools/items.ts": {
-      "sha256": "9c45d5aa82a2a23e41368b9679c824e0c5587708f5b99c65bc90f71deb642d22",
+      "sha256": "d15c13160307fd3fbab2987cb62e321f3061c8d781422b3e01868f2ad77cd619",
       "executable": false
     },
     "src/stump/tools/launches.ts": {
@@ -5865,7 +5869,7 @@
       "executable": false
     },
     "tests/stump/accounts.test.mjs": {
-      "sha256": "70f9ba4b1f10634916cbc1f2056abc9481c50cbbb9313473c2442642b1ac9de4",
+      "sha256": "24c5889aaae2d54714827f1319d847131888e56f87ee180ce02c953fb306d470",
       "executable": false
     },
     "tests/stump/agent-discovery.test.mjs": {
@@ -5921,7 +5925,7 @@
       "executable": false
     },
     "tests/stump/data.test.mjs": {
-      "sha256": "9c55bd2460fe14c3454ce6680a3f13ce3c72eb3338ed78ac6058345b068483ca",
+      "sha256": "a5fbfba9bc459e3fded03d79ef8f404d68b2cdd1d0c58271eb032e79bd102145",
       "executable": false
     },
     "tests/stump/discourse-edge.mjs": {
@@ -6025,7 +6029,7 @@
       "executable": false
     },
     "tests/stump/growth.test.mjs": {
-      "sha256": "58287ad909ad059cd8b219d8e4d5839fe5aa3738e1902126a29e46755e9de8ec",
+      "sha256": "96e7171ad7b2843766086807333804f497185e001b7dce5b9cca74027a120572",
       "executable": false
     },
     "tests/stump/handoffs.test.mjs": {
