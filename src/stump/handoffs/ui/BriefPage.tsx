@@ -135,7 +135,7 @@ function PostingStep({ handoff }: { handoff: HandoffDetail }) {
         {step.requirement?.source_url ? <>
           {' '}<a href={step.requirement.source_url} target="_blank" rel="noreferrer noopener">Read the rule ↗</a>
           {step.requirement.read_at ? <> · Checked <time dateTime={step.requirement.read_at}>{step.requirement.read_at}</time></> : null}
-        </> : step.requirement ? ' Source needed.' : null}
+        </> : step.requirement && !step.may_post ? ' Source needed.' : null}
       </dd></div>
       <div><dt>Target</dt><dd>{handoff.venue.name}{step.target ? <> · {step.target}</> : null}</dd></div>
       <div><dt>Account</dt><dd>{handoff.person_name}{step.account_handle ? ` · ${step.account_handle}` : ' · No venue handle recorded'}</dd></div>

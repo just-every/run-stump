@@ -257,8 +257,12 @@ test('a hand-off never waits in silence: a hold runs its lapse at its review dat
   const hand = item => app.action('owner', 'stump.handoffs.prepare', { action: 'prepare', venue_id: insta.id, person_id: sam.id, product_id: product.id, due_at: new Date(week(2)).toISOString(), lapse: 'expire', item_id: item.id })
   const other = await hand(await photo((await app.owner()).id))
   assert.deepEqual([other.body.code, other.body.fields], ['variant_mismatch', ['person_id']])
-  const own = ok(await hand(await photo(sam.id)))
+  const tiles = await photo(sam.id)
+  ok(await app.action('owner', 'stump.items.media', { action: 'attach', item_id: tiles.id, alt: 'Forty blue tiles', file: { name: 'tiles.png', type: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } }))
+  const own = ok(await hand(tiles))
   assert.deepEqual([own.state, own.draft_text], ['open', 'Forty tiles, one wrong on purpose.'])
+  const brief = ok(await app.action('sam', 'stump.handoffs.manage', { action: 'get', handoff_id: own.id }))
+  assert.deepEqual([brief.step.may_post, brief.media.map(row => row.alt)], [true, ['Forty blue tiles']], 'the person who posts it can copy the words and take the picture')
   // Stump publishes to a member's LinkedIn profile and to no page, so a page goes the same way.
   const page = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', status: 'ready', kind: 'own_channel', name: 'Synthetic page', url: 'https://www.linkedin.com/company/synthetic-studio/' }))
   ok(await app.action('owner', 'stump.venues.members', { action: 'add', venue_id: page.id, person_id: sam.id, handle: 'synthetic-studio' }))
