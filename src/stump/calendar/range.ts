@@ -51,7 +51,8 @@ const ENTRIES = `
   SELECT 'item' AS source, id, state, scheduled_at AS at,
     COALESCE(text,json_extract(parts,'$[0]')) AS text, account_id, network, person_id, venue_id, product_id, campaign, revision,
     COALESCE(time_zone,'UTC') AS time_zone, json_extract(reply_to,'$.url') AS target_url,
-    json_extract(hold,'$.reason') AS next_step
+    CASE WHEN json_extract(hold,'$.kind')='import' AND json_extract(hold,'$.clearance.id') IS NOT NULL
+      THEN 'Its removal from the old tool is recorded. It waits until it is released here.' ELSE json_extract(hold,'$.reason') END AS next_step
     FROM stump_items WHERE state IN ('scheduled','paused','uncertain') AND scheduled_at>=?1 AND scheduled_at<?2
   UNION ALL
   SELECT 'handoff', h.id, 'handed_off', COALESCE(h.due_at,h.created_at),
