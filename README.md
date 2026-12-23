@@ -11,7 +11,7 @@ What works today:
 - **Venues**: the register with each rule's source and read date, the routes those rules allow, members and gates, shared limits, and import from Markdown or CSV ([docs/import-venues.md](docs/import-venues.md)).
 - **Brand**: products, claims with proof, banned and comparative claims, voice guides, and the claim check on every draft.
 - **Compose**: one post with a variant per account, drafts from a changelog through your own AI provider (set it in Settings › Connections; [docs/ai-provider.md](docs/ai-provider.md)), scheduling and the queue.
-- **Publishing** to Mastodon and Bluesky for real, and to X, LinkedIn, Facebook Pages and Instagram with your own app keys, each post read back onto the **ledger** with UTM-tagged links.
+- **Publishing** to Mastodon and Bluesky for real, and to X, LinkedIn, Facebook Pages and Instagram with your own app keys, each post read back onto the **ledger** with UTM-tagged links. Facebook and Instagram have not been tried against the real Meta yet: check your first post there yourself.
 - **Hand-offs** with the exact target, checked material and the sourced reason a step belongs to a member. Stump checks and records the result through a permitted read.
 - **Imports** bring published X posts and results from [Hootsuite](docs/switch-from-hootsuite.md) or channels and posts from [Buffer](docs/switch-from-buffer.md).
 - **Listening** on Hacker News, feeds, Bluesky and Mastodon, ranked with reasons; the **inbox** on Bluesky, X, Facebook and Instagram; Orbit and Vane connections; Pause; export and erasure.

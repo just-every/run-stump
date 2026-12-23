@@ -2,7 +2,7 @@ import type { MetaCredentials } from '../accounts/store.ts'
 import { metaFor } from '../accounts/clients.ts'
 import { pictureProblems, type MetaContext, type MetaError, type MetaNetwork, type PostProblem } from '../lib/meta/index.ts'
 import { countText } from '../lib/text/index.ts'
-import { credentialsRefused } from './held.ts'
+import { credentialsRefused, LATE } from './held.ts'
 import type { DueItem, NetworkError, Problem, PublishContext, PublishOutcome } from './types.ts'
 
 // What the Facebook and Instagram publishers share: what stops a post before
@@ -10,7 +10,7 @@ import type { DueItem, NetworkError, Problem, PublishContext, PublishOutcome } f
 
 export interface MetaAccount { ctx: PublishContext; api: MetaContext; creds: MetaCredentials }
 
-const HOUR = 3_600_000, DAY = 24 * HOUR
+const HOUR = 3_600_000
 const RETRY_MS = 5 * 60_000
 /** Answering a comment needs a permission of its own, which the person may have declined. */
 const ANSWERS: Record<MetaNetwork, string> = { facebook: 'pages_manage_engagement', instagram: 'instagram_manage_comments' }
@@ -70,9 +70,14 @@ export async function metaFault(ctx: PublishContext, item: DueItem, error: MetaE
   // The day limit is counted over the last 24 hours, so room comes back through the day.
   if (error.kind === 'day_limit') return { state: 'held', kind: 'day_limit', next_attempt_at: ctx.now() + HOUR, error: said }
   if (error.kind === 'blocked') return { state: 'held', kind: 'rule', next_attempt_at: null, error: said }
-  if (error.kind === 'server_error' || error.kind === 'network_error' || error.kind === 'not_ready') {
-    const first = (await ctx.db.prepare('SELECT MIN(at) AS at FROM stump_network_calls WHERE item_id=? AND account_id=?').bind(item.id, ctx.account.id).first<{ at: number | null }>())?.at
-    if (first == null || first > ctx.now() - DAY) return { state: 'held', kind: 'rate_limit', next_attempt_at: ctx.now() + RETRY_MS, error: said }
-  }
+  if (error.kind === 'server_error' || error.kind === 'network_error' || error.kind === 'not_ready') return soon(ctx, item, said)
   return { state: 'failed', error: said }
 }
+
+/**
+ * A moment's trouble at Meta: Stump looks again in five minutes. The post keeps its own time meanwhile, so a long outage
+ * ends like every other missed time: past three hours it waits for a person instead of going out by itself.
+ */
+export const soon = (ctx: PublishContext, item: DueItem, error: NetworkError): PublishOutcome => ctx.now() + 2 * RETRY_MS - item.scheduled_at <= LATE
+  ? { state: 'held', kind: 'rate_limit', keeps_time: true, next_attempt_at: ctx.now() + RETRY_MS, error }
+  : { state: 'held', kind: 'overdue', next_attempt_at: null, error, reason: `Meta did not take it within three hours of its time (${error.message}). Reschedule or drop it.` }

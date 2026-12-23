@@ -126,8 +126,8 @@ export async function planReply(ctx: ActionContext, args: Args, stage: 'classify
   const broken = ctx.agent ? agentRuleBroken(account) : null
   if (broken) await refuseAct(ctx, REPLY_TOOL, 'reply', broken.source, { account_id: account.id, reason: broken.reason })
   const pending = earlier && PENDING.includes(earlier.state) ? earlier : null
-  if (source) {
-    await currentVenue(ctx, source, inbox, speaker, text!, !!(ctx.agent || pending?.agent || pending?.ai))
+  if (source) await currentVenue(ctx, source, inbox, speaker, text!, !!(ctx.agent || pending?.agent || pending?.ai))
+  if (linked) {
     const hold = pending?.hold ? JSON.parse(pending.hold) as { kind?: string } : null
     if (hold?.kind === 'rate_limit' || hold?.kind === 'import') refuse('held', { item_id: pending!.id, hold })
   }

@@ -25,6 +25,12 @@ export function meta({ now, picture }) {
     lists_down: false,
     /** While true the Page's own list does not show a post from the last few minutes yet. */
     lists_late: false,
+    /** While true Instagram prepares no picture and answers with a server error. */
+    down: false,
+    /** While true every list of comments says that there is more of it. */
+    more_comments: false,
+    /** Comments this access may still list and no longer delete: Meta answers as if they were gone. */
+    hidden: new Set(),
     granted: new Set(['pages_show_list', 'pages_read_engagement', 'pages_manage_posts', 'pages_read_user_content', 'pages_manage_engagement', 'instagram_basic', 'instagram_content_publish', 'instagram_manage_comments', 'instagram_manage_contents']),
     /** Someone comments on a post, as they would in the network's own app. */
     comment(on, name, text) {
@@ -100,11 +106,15 @@ export function meta({ now, picture }) {
     const post = posts.get(id) ?? media.get(id)
     if (post?.deleted && edgeName) return gone(id)
     if (edgeName === 'comments' || edgeName === 'replies') {
-      return J({ data: [...comments.values()].filter(row => row.on === id).map(row => commentAnswer(row)), paging: { cursors: { before: 'a', after: 'b' } } })
+      return J({ data: [...comments.values()].filter(row => row.on === id).map(row => commentAnswer(row)), paging: { cursors: { before: 'a', after: 'b' }, ...(state.more_comments ? { next: `${GRAPH}${path}` } : {}) } })
     }
     if (comments.has(id)) {
+      if (method === 'DELETE' && state.hidden.has(id)) return gone(id)
       if (method === 'DELETE') { comments.delete(id); return J({ success: true }) }
-      return J(commentAnswer(comments.get(id)))
+      // A comment has fields of its own; one of a post's fields refuses the whole read.
+      const fields = param('fields') ?? '', wrong = /\b(reactions|shares|comments_count)\b/.exec(fields)?.[1]
+      if (wrong) return error(100, `(#100) Tried accessing nonexisting field (${wrong}) on node type (Comment)`)
+      return J({ ...commentAnswer(comments.get(id)), ...(fields.includes('like_count') ? { like_count: 2 } : {}), ...(fields.includes('comment_count') ? { comment_count: [...comments.values()].filter(row => row.on === id).length } : {}) })
     }
     if (!post || post.deleted) return id === PAGE.id || id === INSTAGRAM.id ? J({ id }) : gone(id)
     if (method === 'DELETE' && post.network === 'instagram' && !state.granted.has('instagram_manage_contents')) return error(10, '(#10) Application does not have permission for this action')
@@ -124,6 +134,7 @@ export function meta({ now, picture }) {
     return what === 'lost' ? lost() : J(answered(post))
   }
   async function container(param) {
+    if (state.down) return lost()
     if (take('container') === 'busy') return busy()
     const id = String(17880000000000000n + BigInt(containers.size)), children = param('children')?.split(',')
     if (children) { containers.set(id, { caption: param('caption'), pictures: children.flatMap(child => containers.get(child).pictures) }); return J({ id }) }
@@ -133,6 +144,7 @@ export function meta({ now, picture }) {
     return J({ id })
   }
   function answer(to, text) {
+    if (take('answer') === 'busy') return busy()
     const parent = comments.get(to), facebook = parent.network === 'facebook'
     // Instagram keeps an answer to an answer under the thread's first comment.
     const on = !facebook && comments.has(parent.on) ? parent.on : to

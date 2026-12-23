@@ -71,8 +71,21 @@ export function redact(value: unknown, names: (text: string) => boolean, marker:
   return { value: top.value, changed }
 }
 
+/**
+ * What SQLite can look for: its lower() changes only A to Z, so 'élodie martin' is looked for by 'lodie martin', and a
+ * name with too little of that in each way people write its case. The words themselves decide afterwards.
+ */
+function searchable(needle: string): string[] {
+  if (/^[\x00-\x7f]*$/.test(needle)) return [needle]
+  const plain = (needle.match(/[\x00-\x7f]+/g) ?? []).map(run => run.trim()).sort((a, b) => b.length - a.length)[0] ?? ''
+  if (/[a-z0-9]{3}/.test(plain)) return [plain]
+  const ascii = (text: string) => text.replace(/[A-Z]/g, letter => letter.toLowerCase())
+  return [needle, needle.toUpperCase(), needle.replace(/(?<!\p{L})\p{L}/gu, letter => letter.toUpperCase())].map(ascii)
+}
+
 /** Rows of `table` whose `columns` could name the person, read by their key. */
-async function candidates(db: D1Database, table: string, key: string[], columns: string[], needles: string[]) {
+async function candidates(db: D1Database, table: string, key: string[], columns: string[], fragments: string[]) {
+  const needles = [...new Set(fragments.flatMap(searchable))]
   if (!needles.length) return []
   const found = new Map<string, Record<string, unknown>>()
   // A few fragments per query keeps each statement's bound values well inside D1's limit.

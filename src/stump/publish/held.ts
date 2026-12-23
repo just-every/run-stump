@@ -6,6 +6,9 @@ import type { NetworkError, PublishContext, PublishOutcome, RemoveOutcome } from
 // its credentials (it reads expired and waits for its owner, STUMP-CONNECT-001.4),
 // or it already waits for a reconnect or the company's app.
 
+/** How long after its time a post still goes out by itself. Past that a person decides, as after a Pause. */
+export const LATE = 3 * 3_600_000
+
 /** The network refused the account's credentials now: mark it and hold the item with the reconnect step. */
 export async function credentialsRefused(ctx: PublishContext, because: RefusedBecause, error: NetworkError): Promise<Extract<PublishOutcome, { state: 'held' }>> {
   const reason = await needsReconnect(ctx.db, ctx.env, ctx.account, because, ctx.now())

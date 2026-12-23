@@ -63,15 +63,21 @@ export async function readMediaCounts(ctx: MetaContext, id: string): Promise<Met
   return answer.ok ? { ok: true, value: { likes: metaCount(answer.value.like_count), reposts: null, replies: metaCount(answer.value.comments_count) } } : answer
 }
 
-interface CommentAnswer { id: string; text?: string; timestamp?: string; username?: string; from?: { id?: string; username?: string }; parent_id?: string; replies?: { data?: CommentAnswer[] } }
+/** What an answer to a comment drew: Instagram counts its likes and gives no count of answers. */
+export async function readMediaCommentCounts(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaCounts>> {
+  const answer = await graph<{ like_count?: unknown }>(ctx, { path: id, params: { fields: 'like_count' } })
+  return answer.ok ? { ok: true, value: { likes: metaCount(answer.value.like_count), reposts: null, replies: null } } : answer
+}
+
+interface CommentAnswer { id: string; text?: string; timestamp?: string; username?: string; from?: { id?: string; username?: string }; parent_id?: string; replies?: { data?: CommentAnswer[]; paging?: { next?: string } } }
 const comment = (row: CommentAnswer, parentId: string | null): MetaComment => ({ id: row.id, parentId: row.parent_id ?? parentId, text: row.text ?? '', createdAt: metaTime(row.timestamp),
   authorId: row.from?.id ?? null, authorName: row.username ?? row.from?.username ?? null })
 const COMMENT_FIELDS = 'id,text,timestamp,username,from,parent_id'
 
-/** Every comment on a post, with the answers under each. */
-export async function readMediaComments(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaComment[]>> {
+/** The comments on a post, with the answers under each. */
+export async function readMediaComments(ctx: MetaContext, id: string): Promise<MetaList<MetaComment>> {
   const answer = await graphPages<CommentAnswer>(ctx, { path: `${id}/comments`, params: { fields: `${COMMENT_FIELDS},replies{${COMMENT_FIELDS}}`, limit: '50' } }, 5)
-  return answer.ok ? { ok: true, value: answer.value.flatMap(row => [comment(row, null), ...(row.replies?.data ?? []).map(reply => comment(reply, row.id))]) } : answer
+  return answer.ok ? { ok: true, complete: answer.complete && !answer.value.some(row => row.replies?.paging?.next), value: answer.value.flatMap(row => [comment(row, null), ...(row.replies?.data ?? []).map(reply => comment(reply, row.id))]) } : answer
 }
 
 export async function readCommentReplies(ctx: MetaContext, commentId: string): Promise<MetaList<MetaComment>> {

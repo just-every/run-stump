@@ -54,6 +54,9 @@ function longTime(iso: string | null) {
 }
 /** A person as their network shows them: a name on Facebook, a handle elsewhere. */
 const handle = (value: string | null, network?: string) => value ? network === 'facebook' ? value : `@${value}` : 'Someone'
+/** Why a written reply has not gone out, and what sends it. */
+const heldLine = ({ reason }: { reason?: string }) => reason === 'near_duplicate' ? 'Held: it nearly repeats an earlier post. Rewrite it to send.'
+  : reason === 'x_ai_reply_approval' ? 'Held at X\'s approval step for AI-drafted replies. Write your own reply to send.' : `Held: ${reason ?? 'it waits for a person'}`
 /** Networks whose replies are read one published post at a time. */
 const BY_POST = ['bluesky', 'facebook', 'instagram']
 /** The post as a person reads it: X writes a reply's leading @handles before its words. */
@@ -333,7 +336,7 @@ function Item({ item, account, mayAct, onBack, onChange, triage }: {
     {item.may_reply && mayAct ? <div className="st-inbox-compose">
       <label className="st-visually-hidden" htmlFor={`reply-${item.id}`}>Reply to {handle(item.author, item.network)}</label>
       <textarea id={`reply-${item.id}`} placeholder="Write a reply…" value={text} maxLength={4000} onChange={event => setText(event.target.value)} />
-      {reply?.hold && !posted && reply.state === 'held' ? <p className="st-note">{reply.hold && (reply.hold as { reason?: string }).reason === 'near_duplicate' ? 'Held: it nearly repeats an earlier post. Rewrite it to send.' : 'Held at X\'s approval step for AI-drafted replies. Write your own reply to send.'}</p> : null}
+      {reply?.hold && !posted && reply.state === 'held' ? <p className="st-note">{heldLine(reply.hold as { reason?: string })}</p> : null}
       {checked ? <ul className="st-inbox-checks" aria-label="Checks">
         {blocking.length ? blocking.map((flag, index) => <li key={`${flag.code}-${index}`} className="bad">{flagLine(flag)}</li>)
           : <li className="ok">Claims, disclosure and repeats check out{account.network === 'x' ? ` · X charges ${usd(checked.charge_usd)}` : ''}</li>}

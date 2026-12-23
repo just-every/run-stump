@@ -55,7 +55,7 @@ Meta asks for no App Review while only people with a role on the app connect acc
 
 **What goes out.** Text, a link, one picture or several on a Page. One picture or several with a caption on Instagram, which takes no post without one. A link in the text carries its [tags](/docs/links). Videos, Reels, Stories and first comments are not built.
 
-**How a post counts as published.** Stump reads it back from Meta first. If Meta's answer is lost, Stump looks for the post on the account and does not send it again. A busy or used-up limit holds the post and tries again later.
+**How a post counts as published.** Stump reads it back from Meta first. If Meta's answer is lost, Stump looks for the post on the account and does not send it again. A busy or used-up limit holds the post and tries again later. When Meta itself is down, Stump keeps trying for up to three hours after the post's time, then holds it for a person.
 
 **Until it is connected**, a post for either network is a [hand-off](/docs/handoffs#facebook-instagram-and-google).
 

@@ -348,13 +348,13 @@ An older build does not know these accounts. Before returning to one:
 4. Keep the four tables and the migration record. Posts already on the networks
    and their ledger entries stay.
 
-v0.1.55 opens such a store and sends nothing to Meta. If an account was left
+v0.1.56 opens such a store and sends nothing to Meta. If an account was left
 connected, a post that comes due there is held as `no_publisher` and stays held
 after the return, until someone gives it a new time. Accounts disconnected
 first come back under the same record when they are connected again.
 
-To rehearse both ways on disposable storage, build this checkout and v0.1.55,
-then run `node tests/stump/meta-return.mjs /path/to/built-v0.1.55`. It takes
+To rehearse both ways on disposable storage, build this checkout and v0.1.56,
+then run `node tests/stump/meta-return.mjs /path/to/built-v0.1.56`. It takes
 scheduled posts and waiting approvals through the update, back and forward
 again, and counts what each network was sent. Meta is a stand-in there and in
 every other test: none of this was run against the real Meta.

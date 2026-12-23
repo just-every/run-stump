@@ -3,6 +3,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { metaFor } from '../accounts/clients.ts'
 import { needsReconnect, type AccountRow } from '../accounts/store.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
+import { stripControls } from '../lib/discovery/text.ts'
 import { readMediaComments, readPageComments, type MetaComment, type MetaNetwork } from '../lib/meta/index.ts'
 import { engagementOf } from './engagement.ts'
 import { ownPostIds } from './store.ts'
@@ -24,8 +25,10 @@ const commentUrl = (network: MetaNetwork, postUrl: string, id: string) => {
 
 export async function pollMetaComments(ctx: ActionContext, account: AccountRow, network: MetaNetwork, entryId: string) {
   const { db } = ctx, now = ctx.now()
+  // An address a person corrected may be somebody else's post: its commenters did not engage with this account.
   const entry = await db.prepare(`SELECT id,network_id,url FROM stump_ledger WHERE id=? AND account_id=? AND network=? AND route='published' AND state='posted'
-    AND confirmation='network' AND network_id IS NOT NULL AND url IS NOT NULL`).bind(entryId, account.id, network).first<{ id: string; network_id: string; url: string }>()
+    AND confirmation='network' AND network_id IS NOT NULL AND url IS NOT NULL
+    AND NOT EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=stump_ledger.id AND v.kind='correction' AND json_extract(v.fields,'$.network_id') IS NOT NULL)`).bind(entryId, account.id, network).first<{ id: string; network_id: string; url: string }>()
   const open = entry ? null : await db.prepare("SELECT item_id FROM stump_ledger WHERE id=? AND account_id=? AND state='uncertain'").bind(entryId, account.id).first<{ item_id: string | null }>()
   if (open) refuse('outcome_unconfirmed', { ...(open.item_id ? { item_id: open.item_id } : {}), account_id: account.id, entry_id: entryId, reason: 'Its comments can be read once the post is confirmed.' })
   if (!entry) refuse('not_found', { account_id: account.id, entry_id: entryId, reason: 'The inbox reads comments on a post Stump published from this account.' })
@@ -58,11 +61,14 @@ export async function pollMetaComments(ctx: ActionContext, account: AccountRow, 
   const results = await db.batch([...inserts, cursor(1, null)])
   const added = results.slice(0, -1).reduce((total, result) => total + result.meta.changes, 0)
   if (added) ctx.emit('inbox.received', `stump://inbox/${account.id}`, { added, entry_id: entryId })
-  return { account_id: account.id, entry_id: entryId, reads: 1, charge_usd: 0, added, offered: 0 }
+  return { account_id: account.id, entry_id: entryId, reads: 1, charge_usd: 0, added, offered: 0,
+    ...(read.complete ? {} : { incomplete: 'The post has more comments than one read takes. The newest were read; look for older ones at its address.' }) }
 }
 
-/** The comments other people wrote, without anyone erased from Stump. */
-async function strangers({ db }: ActionContext, account: AccountRow, network: MetaNetwork, comments: MetaComment[]) {
+/** The comments other people wrote, without characters nobody can see and without anyone erased from Stump. */
+async function strangers({ db }: ActionContext, account: AccountRow, network: MetaNetwork, read: MetaComment[]) {
+  // Cleaned before the names are compared: the inbox and an erasure know a person by the name as it is kept.
+  const comments = read.map(row => ({ ...row, text: stripControls(row.text), authorName: row.authorName === null ? null : stripControls(row.authorName) || null }))
   const own = await ownPostIds(db, account.id, comments.map(row => row.id)), handle = account.handle.toLowerCase()
   const others = comments.filter(row => row.text.trim() && !own.has(row.id) && row.authorId !== account.network_user_id && !(network === 'instagram' && row.authorName?.toLowerCase() === handle))
   const erased = await erasedAuthors(db, network, others.flatMap(row => [row.authorId, row.authorName]))

@@ -9,7 +9,7 @@ const DAY = 86_400_000
 const RETRY_DELAY = 15 * 60_000
 const PER_TICK = 5
 
-type DuePost = { id: string; network: 'bluesky' | 'mastodon' | 'facebook' | 'instagram'; network_id: string; url: string | null; account_id: string | null; instance: string | null; posted_at: number; day: number }
+type DuePost = { id: string; network: 'bluesky' | 'mastodon' | 'facebook' | 'instagram'; network_id: string; url: string | null; account_id: string | null; instance: string | null; posted_at: number; answer: number; day: number }
 type Counts = Pick<PerformanceSnapshot, 'likes' | 'reposts' | 'replies'>
 type Reading = Counts & { retry_at: number | null }
 const unavailable: Reading = { likes: null, reposts: null, replies: null, retry_at: null }
@@ -66,7 +66,8 @@ async function publicCounts(env: StumpEnv, post: DuePost, now: number): Promise<
 /** Keep one snapshot per 24-hour window. Retry temporary failures while that window is open. */
 export async function snapshotDuePosts(env: StumpEnv, now: number): Promise<void> {
   const due = (await env.DB.prepare(`WITH candidates AS (
-    SELECT l.id,l.network,l.network_id,l.url,l.account_id,a.instance,l.posted_at,1+CAST((?-l.posted_at)/? AS INTEGER) AS day
+    SELECT l.id,l.network,l.network_id,l.url,l.account_id,a.instance,l.posted_at,EXISTS(SELECT 1 FROM stump_items i WHERE i.id=l.item_id AND i.format='reply') AS answer,
+      1+CAST((?-l.posted_at)/? AS INTEGER) AS day
     FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id AND a.network=l.network
     WHERE l.posted_at>? AND l.posted_at<=? AND l.route='published' AND l.state='posted'
       AND l.confirmation='network' AND l.network_id IS NOT NULL AND l.network IN ('bluesky','mastodon','facebook','instagram')

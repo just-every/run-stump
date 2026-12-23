@@ -47,7 +47,8 @@ export type PublishOutcome =
   | { state: 'failed'; error: NetworkError }
   | { state: 'uncertain'; error: NetworkError; bluesky_attempt?: PostAttempt }
   /** reason, when set, is what the person who holds the item reads (for a reconnect, the reconnect step); otherwise the network's own message. */
-  | { state: 'held'; error: NetworkError; next_attempt_at: number | null; kind: 'rate_limit' | 'day_limit' | 'credits' | 'reconnect' | 'rule'; reason?: string
+  /** keeps_time: the next attempt is still the one planned for its own time, so it does not go out by itself hours after that. */
+  | { state: 'held'; error: NetworkError; next_attempt_at: number | null; kind: 'rate_limit' | 'day_limit' | 'credits' | 'reconnect' | 'rule' | 'overdue'; reason?: string; keeps_time?: true
     provider_step?: { provider: string; step: string; owner_id: string | null; account_id: string; reconnect_url: string | null } }
 
 export interface PublishContext {

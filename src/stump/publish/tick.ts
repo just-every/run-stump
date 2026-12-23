@@ -9,6 +9,7 @@ import { itemVenueIssue } from '../venues/delivery.ts'
 import { readVenue } from '../venues/model.ts'
 import { claimToSend, scheduledSender, type Stop } from './dispatch.ts'
 import { deliveryEvidence } from './evidence.ts'
+import { LATE } from './held.ts'
 import { outgoing } from './outgoing.ts'
 import { publishers as registered } from './publishers.ts'
 import { agentRuleBroken } from './rules.ts'
@@ -121,6 +122,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
       hold: hold(stepOwner ?? owner, outcome.reason ?? outcome.error.message, {
         ...step, kind: outcome.kind, code: outcome.error.code,
         next_attempt_at: outcome.next_attempt_at === null ? null : new Date(outcome.next_attempt_at).toISOString(),
+        ...(outcome.keeps_time ? { keeps_time: true } : {}),
       }),
     })
   }
@@ -143,8 +145,6 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
   ]
 }
 
-/** How long after its time a post still goes out by itself. Past that the scheduler was not running, and a person decides, as after a Pause. */
-const LATE = 3 * 3_600_000
 const missed = { kind: 'overdue', code: 'overdue', reason: 'Its time passed while Stump was not running. Reschedule or drop it.' } satisfies Stop
 
 /**
@@ -163,8 +163,8 @@ export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Re
     AND json_extract(hold,'$.next_attempt_at') IS NOT NULL AND json_extract(hold,'$.next_attempt_at')<=? AND ${NOT_PAUSED('i')} LIMIT 25`).bind(new Date(now).toISOString()).all<ItemRow>()).results
   for (const item of waiting) {
     // A wait that ended while nothing ran keeps its own time, so the check below holds it with the other missed ones.
-    const over = Date.parse((JSON.parse(item.hold!) as { next_attempt_at: string }).next_attempt_at)
-    await db.batch(moveItem(mover, item, 'scheduled', 'next attempt time', { scheduled_at: now - over > LATE ? over : now, hold: null }))
+    const { next_attempt_at, keeps_time } = JSON.parse(item.hold!) as { next_attempt_at: string; keeps_time?: true }, over = Date.parse(next_attempt_at)
+    await db.batch(moveItem(mover, item, 'scheduled', 'next attempt time', { scheduled_at: keeps_time ? item.scheduled_at : now - over > LATE ? over : now, hold: null }))
   }
   const due = (await db.prepare(`SELECT i.*,${SIGNOFF_PENDING('i', 'i.account_id')} AS signoff_pending
     FROM stump_items i WHERE state='scheduled' AND scheduled_at<=? AND ${NOT_PAUSED('i')} ORDER BY scheduled_at,id LIMIT 25`)

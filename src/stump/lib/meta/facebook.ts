@@ -64,14 +64,20 @@ export async function readPageCounts(ctx: MetaContext, id: string): Promise<Meta
   return { ok: true, value: { likes: total(answer.value.reactions), reposts: metaCount(answer.value.shares?.count), replies: total(answer.value.comments) } }
 }
 
+/** What an answer to a comment drew. A comment has counts of its own and refuses a post's fields; Facebook has no shares of one. */
+export async function readPageCommentCounts(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaCounts>> {
+  const answer = await graph<{ like_count?: unknown; comment_count?: unknown }>(ctx, { path: id, params: { fields: 'like_count,comment_count' } })
+  return answer.ok ? { ok: true, value: { likes: metaCount(answer.value.like_count), reposts: null, replies: metaCount(answer.value.comment_count) } } : answer
+}
+
 interface CommentAnswer { id: string; message?: string; created_time?: string; from?: { id?: string; name?: string }; parent?: { id?: string } }
 const comment = (row: CommentAnswer): MetaComment => ({ id: row.id, parentId: row.parent?.id ?? null, text: row.message ?? '', createdAt: metaTime(row.created_time),
   authorId: row.from?.id ?? null, authorName: row.from?.name ?? null })
 const COMMENT_FIELDS = 'id,message,created_time,from,parent'
 
-/** Every comment on a post, answers to comments among them, or on a comment. */
+/** The comments on a post, answers to comments among them, or on a comment: newest first, so a list too long to read ends at the old ones. */
 export async function readPageComments(ctx: MetaContext, id: string): Promise<MetaList<MetaComment>> {
-  const answer = await graphPages<CommentAnswer>(ctx, { path: `${id}/comments`, params: { fields: COMMENT_FIELDS, filter: 'stream', limit: '100' } }, 5)
+  const answer = await graphPages<CommentAnswer>(ctx, { path: `${id}/comments`, params: { fields: COMMENT_FIELDS, filter: 'stream', order: 'reverse_chronological', limit: '100' } }, 5)
   return answer.ok ? { ...answer, value: answer.value.map(comment) } : answer
 }
 

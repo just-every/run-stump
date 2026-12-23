@@ -1,4 +1,4 @@
-// Run from a built checkout with the path of a built public v0.1.55 checkout. The same storage goes from v0.1.55 to this
+// Run from a built checkout with the path of a built public v0.1.56 checkout. The same storage goes from v0.1.56 to this
 // build with posts on the schedule, back again, and forward once more. Meta and Bluesky stand in at the network edge only.
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
@@ -10,9 +10,9 @@ import { APP_PASSWORD, testNetwork } from '../../scripts/stump/test-network.mjs'
 import { stump } from './instance.mjs'
 import { APP, jpeg, meta } from './local-week/meta.mjs'
 
-test('scheduled posts survive the update that adds Facebook and Instagram, the way back to v0.1.55 and the return', async t => {
+test('scheduled posts survive the update that adds Facebook and Instagram, the way back to v0.1.56 and the return', async t => {
   const old = resolve(process.argv[2])
-  assert.match(JSON.parse(await readFile(resolve(old, 'package.json'), 'utf8')).version, /^0\.1\.5[56]$/, 'the last releases without migration 0775')
+  assert.equal(JSON.parse(await readFile(resolve(old, 'package.json'), 'utf8')).version, '0.1.56', 'the last release without migration 0775')
   let now = Date.now(), app
   const start = now, hour = count => start + count * 3_600_000, iso = count => new Date(hour(count)).toISOString()
   const bluesky = testNetwork(), facebook = meta({ now: () => now, picture: url => app.request('meta', new URL(url).pathname) })
@@ -28,7 +28,7 @@ test('scheduled posts survive the update that adds Facebook and Instagram, the w
   const write = async (account_id, text, more = {}) => (await act('drafts.write', { action: 'create', format: 'post', account_id, text, ...more })).id
   const plan = async (account_id, text, count, picture) => { const id = await write(account_id, text); if (picture) await attach(id); await act('items.schedule', { action: 'schedule', item_id: id, account_id, at: iso(count) }); return id }
 
-  // On v0.1.55: a person's post and one an agent scheduled with a yes are waiting for their time, and two requests still wait for a yes.
+  // On v0.1.56: a person's post and one an agent scheduled with a yes are waiting for their time, and two requests still wait for a yes.
   const { connection_id } = await act('accounts.connect', { action: 'start', network: 'bluesky', owner: 'company', handle: bluesky.company.handle })
   const sky = (await act('accounts.connect', { action: 'complete', connection_id, app_password: APP_PASSWORD })).account.id
   const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'rest', class: '*', do: 'autonomous' }] }
@@ -52,10 +52,8 @@ test('scheduled posts survive the update that adds Facebook and Instagram, the w
   assert.deepEqual(await kept(), before)
   now += 60_000
   await act('calendar.pause', { action: 'resume', scope: 'all' })
-  assert.equal((await yes(plainAsked)).state, 'executed')
-  const changed = await yes(picturedAsked)
-  assert.notEqual(changed?.state, 'executed', 'a request for a post with a picture now shows the picture, so it is asked again')
-  assert.equal((await yes(await ask(pictured, 3))).state, 'executed')
+  // The approvals read the same in both, so a yes to a request made before the update still counts.
+  for (const asked of [plainAsked, picturedAsked]) assert.equal((await yes(asked)).state, 'executed')
   await until(4)
   assert.deepEqual(await states(byPerson, byAgent, plain, pictured), ['posted', 'posted', 'posted', 'posted'])
   for (const text of ['Open late on Thursday.', 'Two places left in the workshop.', 'The shop is closed on Monday.', 'The van has a new roof rack.']) assert.equal(sent(text), 1, text)

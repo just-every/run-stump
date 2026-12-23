@@ -143,3 +143,101 @@ test('a Facebook Page and an Instagram account move from Buffer, take one post f
   for (const row of held) assert.match(row.reconnect_url, /settings\/accounts\?reconnect=/)
   assert.deepEqual(await stopped(), [['held', 'reconnect', true], ['held', 'reconnect', true]], 'they still say to reconnect')
 })
+
+test('Facebook and Instagram send nothing twice, late or unseen, and take no other post or missing answer for their own', async () => {
+  network.expired = false
+  const accounts = Object.fromEntries((await act('accounts.connect', { action: 'list' })).items.map(row => [row.network, row.id])), { facebook, instagram } = accounts
+  for (const account_id of [facebook, instagram]) await consent(await act('accounts.connect', { action: 'reconnect', account_id }))
+  const rules = published => act('links.manage', { action: 'set_rules', own_domains: ['harbor.example'], mediums: { published, handoff: 'community' } })
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Second marketer' })).body
+  const waits = async (tool, args) => { const answer = await app.mcp(token, `stump.${tool}`, { idempotency_key: randomUUID(), ...args }), id = answer.result?._meta?.['com.runeditrun/approval']?.id; assert.ok(id, JSON.stringify(answer.error ?? answer.result)); return (await app.json('owner', `/agents/api/approvals/${id}`)).body.approval.summary }
+  const plan = async (account_id, text, at, picture = true) => {
+    const draft = await act('drafts.write', { action: 'create', format: 'post', account_id, text })
+    if (picture) await act('items.media', { action: 'attach', item_id: draft.id, file: { name: 'tap.jpg', type: 'image/jpeg', base64: jpeg(1080, 1080) }, alt: 'A dripping tap' })
+    await act('items.schedule', { action: 'schedule', item_id: draft.id, account_id, at })
+    return draft.id
+  }
+  const onPage = start => [...network.posts.values()].filter(row => row.text.startsWith(start)).length
+
+  // The answer is lost, and the link tags change before anyone looks. The post on the Page is still this one.
+  await rules('social')
+  const tagged = await plan(facebook, 'A boiler visit takes an hour: https://harbor.example/boiler', '2027-01-18T10:00:00Z', false)
+  network.next.facebook = 'lost'; network.lists_late = true
+  await until('2027-01-18T10:00:00Z')
+  assert.equal((await item(tagged)).state, 'uncertain')
+  await rules('referral'); now += 600_000
+  await act('items.schedule', { action: 'resolve', item_id: tagged, decision: 'retry' })
+  network.lists_late = false
+  assert.deepEqual([(await item(tagged)).state, onPage('A boiler visit')], ['posted', 1])
+
+  // A picture without words waits out a limit. Another picture somebody puts up by hand meanwhile is not taken for it.
+  const silent = await plan(facebook, ' ', '2027-01-18T12:00:00Z')
+  network.next.facebook = 'busy'
+  await until('2027-01-18T12:00:00Z')
+  assert.deepEqual([(await item(silent)).state, (await item(silent)).hold.kind], ['held', 'rate_limit'])
+  const byHand = { id: `${PAGE.id}_122900`, text: '', photos: [], network: 'facebook', at: now }
+  network.posts.set(byHand.id, byHand)
+  await until('2027-01-18T13:30:00Z')
+  assert.equal((await item(silent)).state, 'posted'); assert.notEqual((await item(silent)).network_id, byHand.id)
+
+  // Instagram is down past three hours: the post waits for a person, as every missed time does, also once it is back.
+  const outage = await plan(instagram, 'Stopcock stuck? Do not force it.', '2027-01-19T10:00:00Z')
+  network.down = true
+  await until('2027-01-19T10:20:00Z')
+  assert.deepEqual([(await item(outage)).hold.kind, (await item(outage)).scheduled_at], ['rate_limit', '2027-01-19T10:00:00.000Z'])
+  await until('2027-01-19T13:10:00Z'); network.down = false; await until('2027-01-19T14:00:00Z')
+  const late = await item(outage)
+  assert.deepEqual([late.state, late.hold.kind], ['held', 'overdue']); assert.match(late.hold.reason, /within three hours of its time/)
+
+  // The address a browser shows names the same post; a share link names none, so nothing is said to be missing.
+  const shared = await plan(instagram, 'Before you call: is the pilot light on?', '2027-01-20T10:00:00Z')
+  network.next.instagram = 'lost'; network.lists_down = true
+  await until('2027-01-20T10:00:00Z'); network.lists_down = false; now += 600_000
+  const retry = await waits('items.schedule', { action: 'resolve', item_id: shared, decision: 'retry' })
+  assert.match(retry.items[0], /with one image .*image described as "A dripping tap"/, 'a yes to sending again shows what goes out')
+  const settle = url => ({ action: 'resolve', item_id: shared, decision: 'posted', url }), made = [...network.media.values()].at(-1)
+  assert.equal((await refusal('items.schedule', settle('https://www.instagram.com/share/BAxyz'))).code, 'outcome_unconfirmed')
+  assert.equal((await act('items.schedule', settle(`https://www.instagram.com/${INSTAGRAM.username}/p/C${made.id.slice(-6)}/?igsh=abc`))).item.network_id, made.id)
+
+  // A time that has passed schedules nothing, and would take planned posts off the schedule: that still waits for a yes.
+  const { master, variants } = await act('drafts.write', { action: 'master', text: 'Radiators cold at the top want bleeding.', account_ids: [facebook, instagram] })
+  for (const { id } of variants) await act('items.media', { action: 'attach', item_id: id, file: { name: 'radiator.jpg', type: 'image/jpeg', base64: jpeg(1080, 1080) }, alt: 'A radiator key' })
+  await act('items.schedule', { action: 'schedule_master', master_id: master.id, at: '2027-01-21T10:00:00Z' })
+  await waits('items.schedule', { action: 'schedule_master', master_id: master.id, at: '2027-01-02T10:00:00Z' })
+  assert.deepEqual(await Promise.all(variants.map(async row => (await item(row.id)).state)), ['scheduled', 'scheduled'])
+
+  // Comments arrive without characters nobody can see, and a list too long to read says so.
+  const boiler = (await act('ledger.search', { action: 'search', q: 'A boiler visit', state: 'posted' })).items[0], poll = { action: 'poll', account_id: facebook, entry_id: boiler.id }
+  const asked = network.comment(boiler.network_id, 'Élodie\u202e Martin', 'Do you\u{e0041} come out on Sundays?')
+  network.more_comments = true
+  assert.match((await act('inbox.read', poll)).incomplete, /more comments than one read takes/)
+  network.more_comments = false
+  assert.equal((await act('inbox.read', poll)).incomplete, undefined)
+  const comment = (await act('inbox.read', { action: 'list', account_id: facebook })).items.find(row => row.network_id === asked)
+  assert.deepEqual([comment.author, comment.text], ['Élodie Martin', 'Do you come out on Sundays?'])
+
+  // An answer a limit holds goes out by itself once the limit lifts; writing it again does not send it early.
+  const reply = text => ({ action: 'reply', inbox_item_id: comment.id, account_id: facebook, text })
+  network.next.answer = 'busy'
+  const waiting = await act('inbox.reply', reply('Yes, for emergencies.'))
+  assert.deepEqual([waiting.state, waiting.hold.kind], ['held', 'rate_limit'])
+  assert.equal((await refusal('inbox.reply', reply('Yes, in an emergency.'))).code, 'held')
+  await until(new Date(now + 3_900_000).toISOString())
+  const answer = (await act('ledger.search', { action: 'search', q: 'Yes, for emergencies.' })).items[0]
+  const drew = (await act('ledger.search', { action: 'get', entry_id: answer.id })).performance.at(-1)
+  assert.deepEqual([drew.likes, drew.reposts, drew.replies], [2, null, 0], 'an answer has counts of its own')
+
+  // Meta says the same of an answer that is gone and of one it no longer shows: only the comment's own answers tell.
+  const remove = { action: 'mark_removed', entry_id: answer.id, reason: 'Wrong days' }
+  network.hidden.add(answer.network_id)
+  assert.equal((await refusal('ledger.correct', remove)).code, 'network_refused')
+  network.comments.delete(answer.network_id)
+  assert.equal((await act('ledger.correct', remove)).removal.network_delete.outcome, 'not_found')
+
+  // Erasing her takes her name out of the answers an agent was given, however its capitals were written.
+  const named = async () => (await app.db.prepare("SELECT COUNT(*) AS n FROM agent_door_calls WHERE instr(outcome,'lodie Martin')>0").first()).n
+  assert.equal((await app.mcp(token, 'stump.drafts.write', { action: 'create', format: 'post', account_id: facebook, text: 'Thanks to Élodie Martin for asking.', idempotency_key: randomUUID() })).result?.isError, false)
+  assert.equal(await named(), 1)
+  await act('data.erase', { action: 'erase', subject: { kind: 'engager', handles: { facebook: 'élodie martin' } } })
+  assert.equal(await named(), 0)
+})

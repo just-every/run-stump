@@ -68,7 +68,9 @@ async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
   const due = account && await sendable(ctx.db, row, account)
   const delivery = account?.network === 'bluesky' && due && await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
-  const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links] : [row.id]
+  // Facebook and Instagram may be sent a picture without a word: the line says so, and describes what goes out beside the words.
+  const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links]
+    : account && due && (account.network === 'facebook' || account.network === 'instagram') ? [await approvalLine(ctx, row, account.id, due)] : [row.id]
   // The amount is what sending costs. X also charges for each look that keeps a post from going out twice.
   if (row.network === 'x' && left.posts) evidence.push(`Looks for it among the account's posts on X first, at up to $${usdFromMicros(lookUpCeiling(await xPrices(ctx.db)))} a look`)
   const words = account && due ? outgoingWords([{ account, due: due.format === 'thread' ? { ...due, parts: textsOf(due).slice(-left.posts) } : due }]) : {}
@@ -117,12 +119,13 @@ async function resumable(ctx: ActionContext, args: Args): Promise<{ row: FullIte
 }
 
 interface MasterHold { item_id: string; reason: string; flag?: unknown; fields?: Record<string, unknown> }
-interface MasterPlan { plans: Plan[]; held: MasterHold[] }
+/** `planned`: a variant that would hold already has its time, so holding it takes a post off the schedule. */
+interface MasterPlan { plans: Plan[]; held: MasterHold[]; planned: boolean }
 
 /** Each variant of a master: checked on its own; one that fails a check holds alone (STUMP-DRAFT-010.6). */
 async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
-  const rows = (await ctx.db.prepare(`SELECT id FROM stump_items WHERE master_id=? AND state IN (${SCHEDULABLE.map(() => '?').join(',')}) ORDER BY created_at,id`)
-    .bind(String(args.master_id), ...SCHEDULABLE).all<{ id: string }>()).results
+  const rows = (await ctx.db.prepare(`SELECT id,state FROM stump_items WHERE master_id=? AND state IN (${SCHEDULABLE.map(() => '?').join(',')}) ORDER BY created_at,id`)
+    .bind(String(args.master_id), ...SCHEDULABLE).all<{ id: string; state: FullItemRow['state'] }>()).results
   if (!rows.length) refuse('not_found', { master_id: String(args.master_id) })
   const plans: Plan[] = [], held: MasterPlan['held'] = []
   for (const variant of rows) {
@@ -137,7 +140,7 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
       held.push({ item_id: variant.id, reason: error.code, fields: error.details })
     }
   }
-  return { plans, held }
+  return { plans, held, planned: rows.some(row => (row.state === 'scheduled' || row.state === 'paused') && held.some(hold => hold.item_id === row.id)) }
 }
 
 /** What a yes to the master leaves behind, for the person deciding: the variant and why it does not go out. */
@@ -312,6 +315,7 @@ export const itemTools: StumpTool[] = [{
         if (!verifiable(row)) refuse('not_uncertain', { item_id: row.id, state: row.state })
         await maySettle(ctx, row)
         const decision = args.decision as 'posted' | 'not_posted' | 'retry'
+        if (decision === 'retry') await asApproved(ctx, async () => (await rest(ctx, row, 'Send again')).summary)
         const settled = await resolveUncertain(ctx, row, decision, typeof args.url === 'string' ? args.url : undefined)
         if (decision !== 'retry') return { item: settled }
         // The owner chose to send it again: it goes out now, through every check.
@@ -327,8 +331,8 @@ export const itemTools: StumpTool[] = [{
       properties: { master_id: id, at, time_zone: timeZone }, required: ['master_id', 'at'],
       async classify(args, ctx) {
         const plan = await masterPlan(ctx, args)
-        // With nothing left to schedule there is nothing to say yes to: the answer names what stops each account.
-        return plan.plans.length ? scheduleClasses(plan.plans, plan.held.length) : [{ class: 'standard', facts: { measure: plan.held.length } }]
+        // With nothing to schedule and nothing to take off the schedule there is nothing to say yes to: the answer names what stops each account.
+        return plan.plans.length || plan.planned ? scheduleClasses(plan.plans, plan.held.length) : [{ class: 'standard', facts: { measure: plan.held.length } }]
       },
       async summary(args, ctx) { return masterSummary(ctx, await masterPlan(ctx, args)) },
       async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },

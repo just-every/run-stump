@@ -5,7 +5,7 @@ import {
 import { notReady } from './held.ts'
 import { keptContainer, prepareContainer } from './instagram-container.ts'
 import { answersOf, findSent, metaUnread, readBackAt, sendsOf, type ReadSince } from './meta-find.ts'
-import { answerTo, metaError, metaFault, sharedProblems, targetComment, type MetaAccount } from './meta-post.ts'
+import { answerTo, metaError, metaFault, sharedProblems, soon, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
 import { postedParts, recordCall, savePart } from './parts.ts'
 import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
@@ -106,7 +106,7 @@ async function publishPost(account: MetaAccount, item: DueItem): Promise<Publish
   if (found) return confirmPost(account, item, found.id)
   // The container itself says it has not been published: the same one is asked again at the next look, and publishes at most once.
   const now = await keptContainer(account, item)
-  if (now.ok && now.value?.status === 'FINISHED') return { state: 'held', kind: 'rate_limit', next_attempt_at: ctx.now() + 5 * 60_000, error: { code: 'not_published_yet', message: 'Instagram\'s answer was lost, and it says the post is not published. Stump looks again before it asks once more.' } }
+  if (now.ok && now.value?.status === 'FINISHED') return soon(ctx, item, { code: 'not_published_yet', message: 'Instagram\'s answer was lost, and it says the post is not published. Stump looks again before it asks once more.' })
   return { state: 'uncertain', error: metaError(sent.error) }
 }
 
