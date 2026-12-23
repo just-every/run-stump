@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.58 — 2026-12-23
+
+Your agent can now bring your company in from Metricool, Later, a spreadsheet or any other tool. It writes what that tool gives you into one file, and Stump shows you the whole move before anything is written. Planned posts, drafts, pictures and past posts with their results come across under the old tool's name. Nothing goes out until you confirm that the old tool no longer holds it. Send a newer file later and only what changed is changed.
+
+A yes now shows more of what it sends: the pictures on a reply, the words of a hand-off or a shared preview, and which queued posts a change of queue slots moves, and where to. When nothing would be scheduled, the approval says so first.
+
+One server that is slow or answers oddly no longer holds up everyone else's posts. A post whose send was cut off goes to a person after half an hour instead of waiting unseen, and Stump does not send it again by itself. This now holds for Facebook and Instagram as well. There, too, words nobody can see are taken out of comments, and erasing a person covers what they wrote.
+
+Your agent can also plan the same post every week, because the repeat window is counted between the two posts. It can read the results of up to 25 posts in one decision, read the replies to a Bluesky account's latest posts in one call, take a picture off a post, and see whether publishing is paused.
+
+Some things now stay with people. Only a signed-in person records disclosure lines. Someone with the Poster role sees teammates' names, not their email addresses. When you erase a journalist, someone of the same name at another publication is left alone and named in the answer. Where your policy blocks an agent from outside contact, it no longer reads your website for the brand profile either.
+
+Not everything moves. Stump does not publish to TikTok or LinkedIn pages, has no link page, and does not take over follower history or old reports. Facebook and Instagram still need your own Meta app. Nobody has tried a move with a real Metricool account, or Facebook and Instagram with the real Meta. The tests used files written from Metricool's help pages and stand-ins for the networks. So look at the first post on each account yourself.
+
+Make a backup before you update. There is no database migration. A few requests that wait for your yes may have to be asked again, because the approval now shows more. To go back to v0.1.57, pause publishing first, and release or discard the drafts that came from another tool. An erasure list saved by this version is refused by older ones, so keep it for the return.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ. Retry and resume on X measure the price of the posts against spending rules, but not the look at the account's timeline, at most 0.205 USD at default prices, which the approval names.
+
+See [moving from Metricool or another tool](docs/switch-from-metricool.md), [what your agent can call](docs/agents.md), [erasing a person](docs/data.md) and [the way back](docs/adapt-stump.md#go-back-from-v0158-to-v0157).
+
+Keep rer 0.2.278 and the frozen lock. No migration, no new binding, secret or scheduled job, and the shared agent door is unchanged from v0.1.57. Follow OPERATIONS.md and docs/adapt-stump.md. Read docs/switch-from-metricool.md, docs/agents.md, docs/inbox.md, docs/data.md and docs/local-company.md for the changed steps. Decide first, with the owner, which waiting requests get their yes before the update, and whether the company moves in from another tool. Block affected reads and writes externally even under Stop. Pause all, suspend jobs, drain, reconcile and back up. RELEASE.json has every changed answer and the whole way back. For supported recovery keep signed v0.1.57 with rer 0.2.278 isolated and read-only on retained stores through return.
+
 ## 0.1.57 — 2026-12-23
 
 Your agent can now post to your company's Facebook Page and Instagram account, through a Meta app of your own. It writes the post, adds pictures, plans the time and reads the post back from Meta once it is out. One post can go to several accounts at once. For a week it reads the likes and comments each day, and it can read what people wrote under a post and answer each of them once.

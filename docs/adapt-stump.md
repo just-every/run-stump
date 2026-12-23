@@ -328,6 +328,31 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.58 to v0.1.57
+
+v0.1.58 adds no migration, binding, secret or scheduled job. Both releases open
+the same store, and posts keep their times both ways. v0.1.57 does not read a
+posts file, so finish or park a move from another tool first:
+
+1. Pause publishing and let posts in progress settle.
+2. Look for drafts that came with a posts file and still show the import hold.
+   v0.1.57 does not hold them. Once the owner has recorded that the old tool no
+   longer has them, release them. Otherwise discard them. Queued posts from the
+   file stay held there.
+3. Keep any erasure list v0.1.58 saved. v0.1.57 refuses it. Apply it after the
+   return, or to a restored copy that runs v0.1.58.
+4. Serve v0.1.57, look at the calendar and resume publishing.
+
+Do not send the posts file again until v0.1.58 serves. Then send the whole file
+with the same IDs: the move goes on where it stood. A discarded draft stays
+discarded. Posts in the same words that were planned further apart than the
+window keep their times in v0.1.57.
+
+To rehearse both ways on disposable storage, build this checkout and v0.1.57,
+then run `node tests/stump/move-return.mjs /path/to/built-v0.1.57`. It takes
+queued posts, waiting approvals and a half-finished move through the update,
+back and forward again, and counts what each network was sent.
+
 ## Add and reverse Facebook and Instagram
 
 Migration `0775_stump_meta.sql` adds four tables and changes none: the Meta app
