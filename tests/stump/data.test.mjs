@@ -530,6 +530,15 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   const holds = [['Jordan Reed', 'other@example.com'], ['News desk', 'synthetic-stump-reporter@example.com'], ['Robin Vale', 'robin.vale@example.com']], waiting = []
   for (const [name, value] of holds) waiting.push((await hold(name, value)).result._meta['com.runeditrun/approval'].id)
   const heldRow = async id => { const row = await app.db.prepare('SELECT state,saved FROM agent_door_approvals WHERE id=?').bind(id).first(); return { state: row.state, saved: JSON.parse(row.saved) } }
+  // An erasure that waits for the owner says what it does and never who it is about, nor the list or key an earlier one left.
+  const list = (await act('stump.data.erase', { action: 'export' })).erasures
+  for (const [name, args] of [['subject', { action: 'erase', subject: { kind: 'engager', handles: { x: 'synthetic-waiting' } } }], ['list', { action: 'reapply', erasures: list }]]) {
+    const { id } = (await app.mcp(agent.token, 'stump.data.erase', { ...args, idempotency_key: 'hold-erasure-' + name })).result._meta['com.runeditrun/approval']
+    const { summary } = (await app.json('owner', '/agents/api/approvals/' + id)).body.approval
+    assert.match(summary.target.name, /^Erase /); assert.equal(summary.items.length, 1)
+    assert.doesNotMatch(JSON.stringify(summary), new RegExp(`synthetic-waiting|${list.key}|${list.people[0].digest}`), name)
+    assert.ok(!JSON.stringify((await heldRow(id)).saved).includes(list.key), 'the key waits sealed')
+  }
   backup.stump_press_contacts = (await app.db.prepare('SELECT * FROM stump_press_contacts WHERE id=?').bind(contact.id).all()).results
   const journalist = await act('stump.data.erase', { action: 'erase', subject: { kind: 'journalist', contact_id: contact.id } })
   for (const index of [0, 1]) {

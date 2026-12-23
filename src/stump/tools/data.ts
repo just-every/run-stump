@@ -25,7 +25,7 @@ const erasure_id = { type: 'string', minLength: 1, maxLength: 64 }
 const erasures = {
   type: 'object', additionalProperties: false, required: ['key', 'people', 'posts'],
   properties: {
-    key: { anyOf: [digest, { type: 'null' }] },
+    key: { anyOf: [digest, { type: 'null' }], writeOnly: true },
     people: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'source', 'digest'], properties: { erasure_id, source: { enum: [...HANDLE_KEYS, JOURNALIST_SOURCE] }, digest } } },
     posts: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'digest'], properties: { erasure_id, digest } } },
   },
@@ -72,7 +72,8 @@ export const dataTools: StumpTool[] = [{
       async summary(args, ctx) {
         const read = await scope(args, ctx)
         const sent = read.sent.length ? `, ${read.sent.length} already sent to Orbit (erase them there too)` : ''
-        return { target: { name: `Erase ${read.subject.kind === 'engager' ? 'an' : 'a'} ${read.subject.kind}: ${removedCount(read)} records, ${read.entries.length} posts naming them${sent}` } }
+        return { target: { name: `Erase ${read.subject.kind === 'engager' ? 'an' : 'a'} ${read.subject.kind}: ${removedCount(read)} records, ${read.entries.length} posts naming them${sent}` },
+          items: ['Who it is is not written here. Ask whoever made the request.'] }
       },
       async run(args, ctx) {
         return { ...await erase(ctx, await scope(args, ctx)),
@@ -95,9 +96,11 @@ export const dataTools: StumpTool[] = [{
           { class: 'external', facts: { measure: found.reduce((sum, person) => sum + deletes(person.scope), 0), counterparty: 'public' } },
         ]
       },
+      // Names what the list does, never the list: its key is private and it can hold thousands of digests.
       async summary(args, ctx) {
-        const found = await people(args, ctx)
-        return { target: { name: `Erase again ${found.length} ${found.length === 1 ? 'person' : 'people'} a restored backup brought back: ${removed(found)} records` } }
+        const found = await people(args, ctx), list = args.erasures as Erasures
+        return { target: { name: `Erase again ${found.length} ${found.length === 1 ? 'person' : 'people'} a restored backup brought back: ${removed(found)} records` },
+          items: [`Keep out everyone on a list of ${new Set([...list.people, ...list.posts].map(row => row.erasure_id)).size} earlier erasures`] }
       },
       async run(args, ctx) { return reapplyErasures(ctx, args.erasures as Erasures, await people(args, ctx)) },
     },
