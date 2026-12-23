@@ -5,7 +5,7 @@ import { readCappedText } from '../http/body.ts'
 import { networkName } from './view.ts'
 import { previewParts } from './preview-parts.ts'
 import { parse } from './records.ts'
-import { stripControls } from '../lib/discovery/text.ts'
+import { readable, stripControls } from '../lib/discovery/text.ts'
 import { openReview, recordReviewComment, reviewPermission, verifiedReviewId } from './review-links.ts'
 
 const NAME_LIMIT = 120
@@ -81,7 +81,7 @@ export async function reviewPage(request: Request, env: StumpEnv, url: URL): Pro
   if (body === null) return unavailable(method, 413, 'Comment is too large.')
   const input = new URLSearchParams(body)
   const name = stripControls(input.get('name') ?? '').trim(), comment = stripControls(input.get('comment') ?? '').trim()
-  if (!name || name.length > NAME_LIMIT || !comment || comment.length > COMMENT_LIMIT) {
+  if (!readable(name) || name.length > NAME_LIMIT || !readable(comment) || comment.length > COMMENT_LIMIT) {
     return unavailable(method, 400, 'Enter your name and a comment.')
   }
   if (!await recordReviewComment(env.DB, id, name, comment)) {
