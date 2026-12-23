@@ -41,10 +41,12 @@ api.get('/health', (context) => context.json({ status: 'ok', ...deploymentHealth
 
 // Start documents keep their own cache policy and add no-transform, so no proxy
 // rewrites the HTML React hydrates (Cloudflare's email address obfuscation
-// honours it; src/base/hydration/README.md).
+// honours it; src/base/hydration/README.md). No other page may frame them, so a
+// click on another site never lands on a signed-in person's screen.
 function noTransform(response: Response): Response {
   const headers = new Headers(response.headers), policy = headers.get('cache-control')
   headers.set('cache-control', policy ? `${policy}, no-transform` : 'no-transform')
+  if (!headers.has('content-security-policy')) headers.set('content-security-policy', "frame-ancestors 'none'")
   return new Response(response.body, { status: response.status, statusText: response.statusText, headers })
 }
 
