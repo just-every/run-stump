@@ -20,7 +20,7 @@ Stump runs with your company's own developer apps and keys, so nothing depends o
 | Bluesky | Nothing: sign in through your Bluesky server, or with an app password where it has no OAuth |
 | Mastodon | Nothing: Stump registers itself on each instance |
 | X | A developer app on pay-per-use pricing |
-| LinkedIn | An app with Share on LinkedIn, and Community Management API access for a company page |
+| LinkedIn | An app with Share on LinkedIn. Stump posts to a member's own profile. A person posts on a company page, from a [hand-off](/docs/handoffs#your-own-instagram-or-linkedin-page) |
 
 Enter the keys under **Settings › Publishing**. That screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
 

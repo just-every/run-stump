@@ -57,14 +57,7 @@ Running the same file again changes nothing. A later file with other words, pict
 
 Stump does not publish to Instagram or LinkedIn pages, or send a document such as a PDF. For Instagram or a page it can hold the words and picture for a person who posts them by hand. It sends that person no reminder, so put the times in their calendar, and a PDF for a personal profile as well. If you rely on Buffer's phone reminders or on Instagram posting by itself, keep Buffer for that channel.
 
-An agent sets it up once per channel, for a colleague who has signed in to Stump and whom the owner recorded as an employee or founder under **Settings → Team**. Anyone else gets talking points in place of an agent's words and picture:
-
-1. `stump.venues.manage` `create` with `kind: "own_channel"`, `status: "ready"` and the profile's address as `url`, then `stump.venues.members` `add` with the colleague's `person_id` and `handle`. No posting rule is needed.
-2. If the post came across as a draft on another account, `discard` that copy first. Otherwise it holds the hand-off as a near duplicate.
-3. Per post, `stump.drafts.write` `create` with the same `venue_id`, `person_id` and `product_id` as the hand-off, and the picture with its alt text through `stump.items.media`.
-4. `stump.handoffs.prepare` with that `item_id`. `due_at` is when the hand-off lapses, so give the end of the day it belongs to and tell the person the hour.
-
-The colleague finds it under **Hand-offs**, posts it and records the link.
+[Your own Instagram or LinkedIn page](/docs/handoffs#your-own-instagram-or-linkedin-page) has the steps for an agent. The colleague needs to have signed in, with the owner's record under **Settings → Team** that they are an employee or founder. If the post came across as a draft on another account, `discard` that copy first. Otherwise it holds the hand-off as a near duplicate.
 
 ## What only the owner can do
 

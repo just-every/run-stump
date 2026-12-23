@@ -14,6 +14,18 @@ Stump defaults to letting a hand-off expire. Your installation can set a differe
 
 An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing a hand-off is a step a person completes, so it follows your company's policy for that kind of action, and an approver sees "Hand <person> a post on <venue>", the product it is for, and whether the brief carries talking points, an AI draft or a draft written by the preparer.
 
+## Your own Instagram or LinkedIn page
+
+Stump does not publish to Instagram or to a LinkedIn page. It can hold the words and picture for a person who posts them by hand. It sends that person no reminder, so put the times in their calendar.
+
+An agent sets it up once per channel, for a colleague who has signed in to Stump and whom the owner recorded as an employee or founder under **Settings → Team**. Anyone else gets talking points in place of an agent's words and picture:
+
+1. `stump.venues.manage` `create` with `kind: "own_channel"`, `status: "ready"` and the profile's address as `url`, then `stump.venues.members` `add` with the colleague's `person_id` and, as `handle`, the name of the profile or page they post as. No posting rule is needed.
+2. Per post, `stump.drafts.write` `create` with the same `venue_id`, `person_id` and `product_id` as the hand-off, and the picture with its alt text through `stump.items.media`. A company without a product on record names one after itself with `stump.brand.manage` `product_create`.
+3. `stump.handoffs.prepare` with that `item_id`. `due_at` is when the hand-off lapses, so give the end of the day it belongs to and tell the person the hour.
+
+The colleague finds it under **Hand-offs**, posts it and records the link.
+
 ## What a brief holds
 
 - The exact thread or channel, and why it fits.
