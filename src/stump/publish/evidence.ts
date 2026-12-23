@@ -54,7 +54,7 @@ export async function asApproved(ctx: ActionContext, now: () => Promise<Approval
 
 /** Bind a local short URL to the current redirect revision, including a
  * change back to an earlier destination. Reading this never counts a hit. */
-async function destinations(db: D1Database, origin: string, due: DueItem) {
+export async function destinations(db: D1Database, origin: string, due: Pick<DueItem, 'format' | 'text' | 'parts' | 'options'>) {
   const refs = publishedLinks([...textsOf(due), due.options.link?.url].join('\n'), origin, [])
   return Promise.all(refs.map(async path => {
     const current = await db.prepare('SELECT revision,destination FROM stump_short_link_versions WHERE code=? ORDER BY revision DESC LIMIT 1')

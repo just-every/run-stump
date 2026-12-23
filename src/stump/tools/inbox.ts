@@ -11,7 +11,7 @@ import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, list
 import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
 import { EDITORS, OWNER, READERS } from '../people/roles.ts'
-import { approvalLine } from '../publish/evidence.ts'
+import { approvalLine, destinations } from '../publish/evidence.ts'
 import { outcomeLinks, type After } from '../publish/outcome.ts'
 import { FIRST_YES, REPLY, REPLY_WORDS } from '../publish/standing.ts'
 import { sendable } from '../publish/tick.ts'
@@ -119,8 +119,10 @@ export const inboxTools: StumpTool[] = [{
         const who = author_handle ? shownHandle({ network, handle: author_handle }) : null
         // A reply that has not gone out is rewritten where it stands: its pictures and options go out with the new words.
         const kept = plan.pending && plan.text !== null && (plan.source || isMeta(plan.account.network) || !plan.pending.ai)
-          ? [await approvalLine(ctx, plan.pending, plan.account.id, await sendable(ctx.db, { ...plan.pending, text: plan.text, parts: null }, plan.account))] : null
-        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text, ...(kept ? { items: kept } : {}) }), target: { id: plan.inbox.id, name: `Reply to ${who ?? 'someone'} on ${plan.account.network}` }, recipients: [...(who ? [who] : []), plan.inbox.url],
+          ? [await approvalLine(ctx, plan.pending, plan.account.id, await sendable(ctx.db, { ...plan.pending, text: plan.text, parts: null }, plan.account))]
+          // A new reply is no item yet: where its short links lead now is said and held to all the same.
+          : await destinations(ctx.db, ctx.env.AUTH_ORIGIN, { format: 'reply', text: plan.text, parts: null, options: {} })
+        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text, items: [`From ${shownHandle(plan.account)}`, ...kept] }), target: { id: plan.inbox.id, name: `Reply to ${who ?? 'someone'} on ${plan.account.network}` }, recipients: [...(who ? [who] : []), plan.inbox.url],
           ...(plan.charge_micro > 0 ? { amount: { value: usdFromMicros(plan.charge_micro), currency: 'USD' }, payee: 'X' } : {}) }
       },
       // X holds an AI-drafted reply for a person, so that one sends nothing.
