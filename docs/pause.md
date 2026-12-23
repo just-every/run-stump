@@ -2,7 +2,7 @@ One press stops every scheduled post, for an incident or bad news. Queued posts 
 
 ## Pause everything
 
-Press **Pause publishing** at the top of any screen. Nothing posts while publishing is paused, and a banner says who paused it and when. Owners, admins and editors can pause and resume.
+Press **Pause publishing** at the top of any screen. Nothing posts while publishing is paused, and a banner says who paused it and when. The held posts stay on their days in **Calendar**, marked **Paused**. Owners, admins and editors can pause and resume.
 
 ## Pause one account
 

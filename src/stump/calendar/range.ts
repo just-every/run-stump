@@ -3,7 +3,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { EDITORS } from '../people/roles.ts'
 
-export const CALENDAR_STATES = ['scheduled', 'handed_off', 'uncertain', 'posted'] as const
+export const CALENDAR_STATES = ['scheduled', 'paused', 'handed_off', 'uncertain', 'posted'] as const
 export const CALENDAR_FILTERS = ['account_id', 'person_id', 'venue_id', 'campaign', 'state'] as const
 export type CalendarState = typeof CALENDAR_STATES[number]
 
@@ -47,7 +47,7 @@ const ENTRIES = `
     COALESCE(text,json_extract(parts,'$[0]')) AS text, account_id, network, person_id, venue_id, product_id, campaign, revision,
     COALESCE(time_zone,'UTC') AS time_zone, json_extract(reply_to,'$.url') AS target_url,
     json_extract(hold,'$.reason') AS next_step
-    FROM stump_items WHERE state IN ('scheduled','uncertain') AND scheduled_at>=?1 AND scheduled_at<?2
+    FROM stump_items WHERE state IN ('scheduled','paused','uncertain') AND scheduled_at>=?1 AND scheduled_at<?2
   UNION ALL
   SELECT 'handoff', h.id, 'handed_off', COALESCE(h.due_at,h.created_at),
     COALESCE(h.draft_text,json_extract(h.talking_points,'$[0]')), i.account_id, i.network, h.person_id,

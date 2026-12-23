@@ -94,7 +94,7 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   assert.deepEqual(await calendarAround(Date.parse(thanked.posted_at)), [[thanked.id, 'posted', thanked.posted_at, thanked.text, false]])
   const [queued] = (await act('stump.drafts.revise', { action: 'list', q: 'Waitlists' })).items
   assert.deepEqual([queued.state, queued.account_id, Date.parse(queued.scheduled_at)], ['paused', account.id, next * 1000])
-  assert.deepEqual(await calendarAround(next * 1000), [])
+  assert.deepEqual(await calendarAround(next * 1000), [[queued.id, 'paused', queued.scheduled_at, queued.text, false]], 'a post on hold stands on its planned day')
 
   const unconfirmed = await app.action('owner', 'stump.calendar.plan', { action: 'release_import', item_ids: [queued.id], confirm_source_cleared: false })
   assert.ok(unconfirmed.status >= 400)
@@ -127,7 +127,7 @@ test('switching from Buffer: a dry run, sent posts to the ledger, schedules to s
   const waits = await act('stump.drafts.revise', { action: 'get', item_id: queued.id })
   assert.deepEqual([waits.state, waits.hold.kind, waits.text], ['paused', 'import', words])
   await until('undo', newer.body, ['undone'])
-  assert.deepEqual(await calendarAround(next * 1000), [], 'nor does taking that file back release it')
+  assert.deepEqual(await calendarAround(next * 1000), [[queued.id, 'paused', queued.scheduled_at, queued.text, false]], 'nor does taking that file back release it')
 
   const [reminder] = (await act('stump.drafts.revise', { action: 'list', q: 'Reminder texts' })).items
   await act('stump.drafts.revise', { action: 'save', item_id: reminder.id, text: 'Reminder texts now follow each patient\'s own time zone.' })
