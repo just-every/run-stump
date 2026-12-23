@@ -98,6 +98,10 @@ export const teamTools: StumpTool[] = [{
             || !await ctx.admin.reinvite(person)) refuse('already_member', { person_id: member.id })
           id = person.id
         } else {
+          // A new invitation can change the role a waiting one holds, so it answers to the same rule as set_role.
+          const waiting = await ctx.db.prepare("SELECT id FROM stump_people WHERE email=? AND status='invited'").bind(address).first<{ id: string }>()
+          const pending = waiting && await readPerson(ctx.db, waiting.id)
+          if (pending && pending.role !== args.role) mayChange(ctx, pending, args.role as Role)
           // The person is Base's operator for this email, invited and holding nothing until they sign in (D-1).
           // Inviting someone already invited replaces the invitation, so the newest role and connection apply.
           id = await ctx.admin.invite({ email: address, displayName: String(args.display_name) })
