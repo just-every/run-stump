@@ -15,14 +15,13 @@ import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/type
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
 import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
+import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { onSlot, type Slot, type Weekday } from '../publish/time.ts'
 import { BUFFER_IMPORT_TABLE, bufferId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
 
 export const BUFFER_DESTINATION = 'stump-buffer'
 const MAPPING_VERSION = 'stump-buffer-1'
-/** The networks Stump publishes to; a Buffer channel on any other network is refused by name, with its posts. */
-const NETWORKS = ['x', 'bluesky', 'mastodon', 'linkedin']
 const DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const scheduleTarget = (profileId: string) => `buffer-schedule:${profileId}`
 
@@ -34,8 +33,11 @@ async function known(db: D1Database) {
   const ours = new Map((await db.prepare('SELECT target_id,kind,native_id FROM stump_buffer_imports').all<{ target_id: string; kind: BufferKind; native_id: string }>()).results.map(row => [row.target_id, row]))
   const oursAccounts = new Set([...ours.values()].filter(row => row.kind === 'account').map(row => row.native_id))
   const accounts = new Map<string, { id: string; handle: string }>()
-  for (const row of (await db.prepare('SELECT id,network,handle FROM stump_accounts').all<{ id: string; network: string; handle: string }>()).results) {
-    if (oursAccounts.has(row.id)) continue
+  const held = (await db.prepare('SELECT id,network,handle,display_name FROM stump_accounts').all<{ id: string; network: string; handle: string; display_name: string | null }>()).results.filter(row => !oursAccounts.has(row.id))
+  // Buffer knows a Facebook Page by its name, and a connected one goes by its username. A name two Pages share names neither.
+  const named = held.filter(row => row.network === 'facebook' && row.display_name).map(row => ({ key: `facebook|${row.display_name!.trim().toLowerCase()}`, row }))
+  for (const { key, row } of named) if (named.filter(other => other.key === key).length === 1) accounts.set(key, { id: row.id, handle: row.handle })
+  for (const row of held) {
     accounts.set(`${row.network}|${row.handle.toLowerCase()}`, { id: row.id, handle: row.handle })
     // One an Undo kept is found by its id too: its owner may have connected it under a newer name.
     accounts.set(row.id, { id: row.id, handle: row.handle })
@@ -47,8 +49,8 @@ async function known(db: D1Database) {
   return { ours, accounts, slotted, items, entries }
 }
 
-/** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn keeps its own form). */
-const handleOf = (network: string, handle: string) => network === 'linkedin' ? handle.trim() : handle.trim().replace(/^@/, '')
+/** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
+const handleOf = (network: string, handle: string) => NAMED.includes(network) ? handle.trim() : handle.trim().replace(/^@/, '')
 
 /**
  * Buffer's day-and-time slots for one channel, one queue slot each, in week
@@ -63,7 +65,11 @@ function slotsOf(rows: ImportRow[]): Slot[] {
 /** The reader's result with every channel on a network the import does not take refused, with its posts and slots. */
 function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: RejectedRow[]; summary: BufferSummary } {
   const refused = new Map<string, string>()
-  for (const row of parsed.rows) if (row.kind === 'channel' && !NETWORKS.includes(String(row.payload.network))) refused.set(row.sourceId, String(row.payload.network))
+  for (const row of parsed.rows) {
+    if (row.kind !== 'channel') continue
+    const network = String(row.payload.network), group = network === 'facebook' && String(row.payload.channel_type ?? '').toLowerCase() === 'group'
+    if (group || !PUBLISHED.includes(network)) refused.set(row.sourceId, group ? 'Facebook group' : network)
+  }
   const rejected: RejectedRow[] = [...parsed.rejected], rows: ImportRow[] = []
   const refuse = (id: string, kind: string, reason: string) => rejected.push({ id, kind, line: null, reason, reasons: [reason] })
   for (const row of parsed.rows) {
@@ -71,7 +77,7 @@ function supportedOnly(parsed: ParsedBuffer): { rows: ImportRow[]; rejected: Rej
     const network = refused.get(channel)
     if (!network) { rows.push(row); continue }
     if (row.kind === 'channel') refuse(row.sourceId.slice('buffer-channel:'.length), 'channel', `The Buffer import does not take ${network} channels; this channel and its posts are not imported`)
-    else if (row.kind !== 'slot') refuse(row.sourceId.slice(row.sourceId.indexOf(':') + 1), row.kind, `its channel is on ${network}, which the Buffer import does not take`)
+    else if (row.kind !== 'slot') refuse(row.sourceId.slice(row.sourceId.indexOf(':') + 1), row.kind, `it is for a ${network} channel, which the Buffer import does not take`)
   }
   const count = (kind: string) => rows.filter(row => row.kind === kind).length
   return { rows, rejected, summary: { ...parsed.summary, channels: count('channel'), sent: count('sent'), queued: count('queued'), drafts: count('buffer_draft'),

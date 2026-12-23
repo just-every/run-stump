@@ -27,6 +27,8 @@ export const QUERIES = {
         ... on BlueskyPostMetadata { linkAttachment { url title text } thread { text assets { ...file } } }
         ... on MastodonPostMetadata { spoilerText thread { text assets { ...file } } }
         ... on LinkedInPostMetadata { firstComment linkAttachment { url title text } }
+        ... on FacebookPostMetadata { type firstComment linkAttachment { url title text } }
+        ... on InstagramPostMetadata { type firstComment }
       }
     } }
     pageInfo { hasNextPage endCursor }

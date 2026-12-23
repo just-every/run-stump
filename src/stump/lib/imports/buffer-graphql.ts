@@ -18,9 +18,11 @@ import { canonicalJson } from './canonical.ts';
 import { isHttpUrl } from './url.ts';
 
 export const BUFFER_ANSWERS_FORMAT = 'buffer-graphql';
-/** The networks Stump publishes to. A LinkedIn page is not one of them: only a member's own profile connects. */
-const PUBLISHED = ['x', 'bluesky', 'mastodon', 'linkedin'];
+/** The networks Stump publishes to. A LinkedIn page and a Facebook group are not among them: only a member's own profile and a Page connect. */
+export const PUBLISHED = ['x', 'bluesky', 'mastodon', 'linkedin', 'facebook', 'instagram'];
 const NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', pinterest: 'Pinterest' };
+/** Networks that name an account rather than give it a handle: the name is kept as it is written. */
+export const NAMED = ['linkedin', 'facebook'];
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 const EXPECTED = `Save the answers of Buffer's GraphQL API as {"format":"${BUFFER_ANSWERS_FORMAT}","answers":[…]}: the channels query, then every page of the posts query (docs/switch-from-buffer.md has both).`;
 
@@ -81,7 +83,7 @@ export function parseBufferAnswers(root: unknown, limits: Partial<ImportLimits> 
   }
   if (!channelNodes.size) throw new ImportInputError('bad_format', `This file names no Buffer channels. ${EXPECTED}`);
   if (!pages) throw new ImportInputError('bad_format', `This file has channels and no posts. ${EXPECTED}`);
-  if (comments) warn('comments_not_imported', `${comments} comments are in this file and are not imported. After the accounts are connected, stump.inbox.read reads X mentions and the replies to a Bluesky post itself; answer the others on their networks.`);
+  if (comments) warn('comments_not_imported', `${comments} comments are in this file and are not imported. After the accounts are connected, stump.inbox.read reads X mentions, the replies to a Bluesky post, and the comments on what Stump itself posts to Facebook and Instagram; answer the others on their networks.`);
 
   const known = new Map<string, Channel>();
   for (const [id, node] of channelNodes) {
@@ -89,13 +91,14 @@ export function parseBufferAnswers(root: unknown, limits: Partial<ImportLimits> 
     const service = String(node.service ?? '').toLowerCase(), network = Object.hasOwn(BUFFER_NETWORKS, service) ? BUFFER_NETWORKS[service]! : service;
     const name = text(node.name) ?? text(node.displayName);
     if (!network || !name) { reject(id, 'channel', 'the channel has no service or no name'); continue; }
-    const page = network === 'linkedin' && String(node.type ?? '').toLowerCase() === 'page';
-    const publishes = PUBLISHED.includes(network) && !page;
+    const type = String(node.type ?? '').toLowerCase();
+    const unlike = network === 'linkedin' && type === 'page' ? 'a LinkedIn page' : network === 'facebook' && type === 'group' ? 'a Facebook group' : null;
+    const publishes = PUBLISHED.includes(network) && !unlike;
     // A Mastodon account is a name on a server: the server Buffer recorded, or the one its own sent posts name.
     const server = network === 'mastodon' ? web(isObj(node.metadata) ? node.metadata.serverUrl : null) ?? web(posts.find(post => post.channelId === id && web(post.externalLink))?.externalLink) : null;
     const instance = server ? new URL(server).origin : null, bare = name.trim().replace(/^@/, '');
-    const handle = network === 'linkedin' ? name.trim() : instance && !bare.includes('@') ? `${bare}@${new URL(instance).host}` : bare;
-    const where = page ? 'a LinkedIn page' : NAMES[network] ?? network, zone = zoneOf(node.timezone);
+    const handle = NAMED.includes(network) ? name.trim() : instance && !bare.includes('@') ? `${bare}@${new URL(instance).host}` : bare;
+    const where = unlike ?? NAMES[network] ?? network, zone = zoneOf(node.timezone);
     const why = publishes ? null : `The Buffer import does not set up ${where}`;
     known.set(id, { id, network, handle, publishes, why, zone });
     if (!publishes) { reject(id, 'channel', `${why}. The sent posts of ${handle} come across as history; its queued posts do not. Leave those in Buffer until they have gone out, or have a person post them by hand.`); continue; }
@@ -165,9 +168,13 @@ export function parseBufferAnswers(root: unknown, limits: Partial<ImportLimits> 
 
     if (isObj(meta.retweet)) { reject(id, kind, `It quotes or reposts ${web(meta.retweet.url) ?? 'another post'}, which this import cannot do.${when} Have a person post it by hand.`); continue; }
 
-    // A card shows on Bluesky and LinkedIn; elsewhere, and on a later part of a thread, its address has to be in the text.
+    // Buffer marks a Facebook or Instagram post as a post, a story or a reel. Stump publishes posts.
+    const shape = ['facebook', 'instagram'].includes(channel.network) ? String(meta.type ?? '').toLowerCase() : '';
+    if (shape === 'story' || shape === 'reel') { reject(id, kind, `"${body.trim().slice(0, 60)}" for ${channel.handle} is a ${shape}, which Stump does not post.${when} Leave it in Buffer until it has gone out, or have a person post it by hand.`); continue; }
+
+    // A card shows on Bluesky, LinkedIn and Facebook; elsewhere, and on a later part of a thread, its address has to be in the text.
     const card = isObj(meta.linkAttachment) ? meta.linkAttachment : null, cardUrl = web(card?.url), comment = text(meta.firstComment);
-    const carded = cardUrl && ['bluesky', 'linkedin'].includes(channel.network);
+    const carded = cardUrl && ['bluesky', 'linkedin', 'facebook'].includes(channel.network);
     const notes = list(post.notes).map(note => text(note.text)).filter((note): note is string => !!note);
     const leftOut = [...(comment ? ['first_comment'] : []), ...(cardUrl && !body.includes(cardUrl) && (!carded || assets.length) ? ['link'] : [])];
     const label = `"${body.trim().slice(0, 40)}" on ${NAMES[channel.network]}`;

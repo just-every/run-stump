@@ -19,7 +19,7 @@ Without the helper, save the raw answers yourself as `{"format":"buffer-graphql"
 
 | In Buffer | In Stump |
 | --- | --- |
-| X, Bluesky, Mastodon and personal LinkedIn channels | Accounts that wait for their owner to connect them |
+| X, Bluesky, Mastodon, personal LinkedIn, Facebook Page and Instagram channels | Accounts that wait for their owner to connect them |
 | Posting schedule, in the channel's time zone | The account's queue slots. A paused day is left out |
 | Scheduled posts, threads included | Paused posts with the same time, text, links and campaign tag. Times stay fixed moments, so a clock change does not move them |
 | Pictures | Fetched from Buffer onto their posts, with their alt text |
@@ -28,10 +28,11 @@ Without the helper, save the raw answers yourself as `{"format":"buffer-graphql"
 
 These do not come across. The dry run names what the file shows; a picture's size is known only when Apply fetches it:
 
-- **Channels this import does not set up**, such as Facebook, Instagram and LinkedIn pages. Their sent posts arrive as history. Their queued posts stay in Buffer or are posted by hand. Stump publishes to a Facebook Page and an Instagram account once you [connect them](/docs/accounts#facebook-pages-and-instagram), so plan new posts for those in Stump.
+- **Channels this import does not set up**, such as LinkedIn pages, Facebook groups, Threads and TikTok. Their sent posts arrive as history. Their queued posts stay in Buffer or are posted by hand.
+- **Stories and reels** on Facebook and Instagram. Leave those in Buffer until they have gone out.
 - **Videos, documents, pictures over 1,900,000 bytes, and pictures on later parts of a thread.** The post stays held and says why. Attach a smaller copy, or discard it and write it again without.
 - **First comments, quotes and reposts.**
-- **Comments people left.** After connecting, `stump.inbox.read` reads X mentions and the replies to a Bluesky post. Answer the others on their networks.
+- **Comments people left.** After connecting, `stump.inbox.read` reads X mentions, the replies to a Bluesky post, and the comments on what Stump itself posts to Facebook and Instagram. Answer the others on their networks.
 - **Notes in Buffer's newer Notes panel**, which its posts query does not return.
 
 Buffer writes 0 where a network reported no number. Stump leaves those out, so a missing result means unknown.
@@ -41,7 +42,7 @@ Buffer writes 0 where a network reported no number. Stump leaves those out, so a
 1. **Review.** Under **Settings → Import**, choose the file. The dry run shows the counts, what is refused and why, and notes worth knowing. Nothing is written yet. Compare the counts with Buffer.
 2. **Apply.** Pictures and draft checks follow the records. Leave Buffer's posts in place until every picture has arrived, because Buffer keeps a picture only while a post uses it.
 3. **Fix what is held.** A post can wait for a picture, alt text, or proof of a number it states.
-4. **Connect each account.** Its owner signs in from the account's own **Reconnect** link. Signing in to X, Bluesky or Mastodon under another name is refused, so the queue does not go out under the wrong one. If the account was renamed since Buffer recorded it, enter its new handle before you reconnect (an agent passes it as `handle`). LinkedIn gives names and no handles: check the name shown.
+4. **Connect each account.** Its owner signs in from the account's own **Reconnect** link. Signing in to X, Bluesky or Mastodon under another name is refused, so the queue does not go out under the wrong one. If the account was renamed since Buffer recorded it, enter its new handle before you reconnect (an agent passes it as `handle`). LinkedIn gives names and no handles: check the name shown. A Facebook Page and an Instagram account connect through [your company's own Meta app](/docs/accounts#facebook-pages-and-instagram), which you set up first. Buffer knows a Page by its name; if two of yours share it, use each account's own **Reconnect** link and choose the Page. An Instagram post needs a JPEG picture, so one with a PNG is held until you replace it.
 5. **Empty Buffer's queue**, drafts and posts waiting for approval included, for the accounts that moved. Pausing Buffer is not enough: someone can resume it.
 6. **Save and import a second file.** A post that went out meanwhile is recorded as sent and will not go out again, also when you had already released it here. A post Buffer moved between its drafts and its queue is listed as already in Stump, with Buffer's state and time; change it here if they matter. If the file still holds a post you released here, remove it from Buffer now: Stump cannot stop Buffer from sending it. A post missing from the new file is only named. That does not prove Buffer let it go.
 7. **Record the removal and release.** Queued posts go back to their times. Posts already past their time wait for you. Drafts, and posts that waited for approval, stay drafts: once confirmed you can schedule each one, and it does not ask again when you edit it.
@@ -59,7 +60,7 @@ Running the same file again changes nothing. A later file with other words, pict
 
 ## When Buffer can go
 
-Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
+Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If a LinkedIn page, a Facebook group, stories or reels still have a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
 
 ## Run the move as the company's agent
 
