@@ -120,7 +120,7 @@ export const stackTools: StumpTool[] = [{
     },
   },
 }, {
-  name: 'stump.stack.send', title: 'Send to Orbit and Vane',
+  name: 'stump.stack.send', title: 'Offers for Orbit and Vane',
   description: 'List what is waiting to go to Orbit (engagers: public handle and post link) and Vane (annotations for posts), and send one. A send records what the seed answered.',
   scope: 'stump:stack', untrusted: true, classes: ['standard', 'sensitive'], clauses: ['STUMP-STACK-002', 'STUMP-STACK-004', 'STUMP-SURFACE-015'],
   actions: {
@@ -131,6 +131,10 @@ export const stackTools: StumpTool[] = [{
       async classify(args, ctx) {
         const { offers, people } = await countOffers(ctx.db, { state: args.state as string | undefined, seed: args.seed as string | undefined })
         return [...standard(offers), { class: 'sensitive' as const, facts: { measure: people, kind: 'public handles and post links' } }]
+      },
+      async summary(args, ctx) {
+        const { people } = await countOffers(ctx.db, { state: args.state as string | undefined, seed: args.seed as string | undefined })
+        return { target: { name: 'Read the list of offers for Orbit and Vane' }, items: [`Shows the agent the public handles and post links of ${people} ${people === 1 ? 'person' : 'people'}. Nothing is sent to Orbit or Vane.`] }
       },
       run: (args, ctx) => listOffers(ctx.db, { state: args.state as string | undefined, seed: args.seed as string | undefined }),
     },
