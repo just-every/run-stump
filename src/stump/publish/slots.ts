@@ -1,7 +1,8 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import type { AccountRow } from '../accounts/store.ts'
-import { mover } from './schedule.ts'
+import { readItem, type FullItemRow } from './items.ts'
+import { checkedFor, mover } from './schedule.ts'
 import { IMPORT_HOLD_SQL, moveItem } from '../items/state.ts'
 import { onSlot, slotTimes, validZone, WEEKDAYS, type Slot, type Weekday } from './time.ts'
 
@@ -63,8 +64,14 @@ export async function saveSlots(ctx: ActionContext, account: AccountRow, next: S
     ON CONFLICT(account_id) DO UPDATE SET time_zone=excluded.time_zone,slots=excluded.slots,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
     .bind(account.id, next.time_zone, JSON.stringify(next.slots), ctx.person.id, now).run()
   const moved: Array<{ item_id: string; from: string; to: string | null }> = []
-  for (const { to, ...item } of await offSlot(ctx.db, account.id, next, now)) {
-    if (to === null) {
+  for (const { to: open, ...item } of await offSlot(ctx.db, account.id, next, now)) {
+    // The same words pass only at times further apart than the window, so a post that would now come too close to its twin is held.
+    const checked = open === null ? null : await checkedFor(ctx, await readItem(ctx.db, item.id) as FullItemRow, account, open)
+    const repeat = checked && (JSON.parse(checked.flags) as Array<{ code: string }>).some(flag => flag.code === 'near_duplicate'), to = repeat ? null : open
+    if (repeat) {
+      await ctx.db.batch(moveItem(mover(ctx), item, 'held', 'its next open slot is too close to a post with the same words',
+        { queued: 0, flags: checked.flags, hold: JSON.stringify({ owner_id: ctx.person.id, reason: 'Its next open slot is too close to a post with nearly the same words. Schedule it for another time.', next_attempt_at: null, kind: 'slot' }) }))
+    } else if (to === null) {
       await ctx.db.batch(moveItem(mover(ctx), item, 'held', 'its queue slot was removed',
         { queued: 0, hold: JSON.stringify({ owner_id: ctx.person.id, reason: 'Its queue slot was removed and the account has no other slot.', next_attempt_at: null, kind: 'slot' }) }))
     } else {

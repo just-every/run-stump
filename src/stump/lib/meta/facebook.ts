@@ -9,7 +9,7 @@
  *   https://developers.facebook.com/documentation/pages-api/comments-mentions
  */
 import { metaRefusal } from './errors.ts'
-import { graph, graphId, graphPages, graphPostsSince, metaCount, metaText, metaTime } from './http.ts'
+import { graph, graphId, graphOne, graphPages, graphPostsSince, metaCount, metaText, metaTime } from './http.ts'
 import type { MetaComment, MetaContext, MetaCounts, MetaList, MetaOutcome, MetaPost } from './types.ts'
 
 const POST_FIELDS = 'id,message,created_time,permalink_url,is_published'
@@ -41,7 +41,7 @@ export async function publishPagePost(ctx: MetaContext, pageId: string, input: {
 }
 
 export async function readPagePost(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaPost>> {
-  const answer = await graph<PostAnswer>(ctx, { path: id, params: { fields: POST_FIELDS } })
+  const answer = await graphOne<PostAnswer>(ctx, id, POST_FIELDS)
   if (!answer.ok) return answer
   if (answer.value.is_published === false) return { ok: false, error: metaRefusal('not_ready', 'Facebook has the post but does not show it as published.') }
   return { ok: true, value: post(answer.value) }
@@ -84,6 +84,6 @@ export async function answerPageComment(ctx: MetaContext, commentId: string, tex
 }
 
 export async function readPageComment(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaComment>> {
-  const answer = await graph<CommentAnswer>(ctx, { path: id, params: { fields: COMMENT_FIELDS } })
+  const answer = await graphOne<CommentAnswer>(ctx, id, COMMENT_FIELDS)
   return answer.ok ? { ok: true, value: comment(answer.value) } : answer
 }

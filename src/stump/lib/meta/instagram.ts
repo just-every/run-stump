@@ -7,7 +7,7 @@
  *   https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-user/content_publishing_limit
  *   https://developers.facebook.com/documentation/instagram-platform/instagram-graph-api/reference/ig-media/comments
  */
-import { graph, graphId, graphPages, graphPostsSince, metaCount, metaText, metaTime, rowsOf } from './http.ts'
+import { graph, graphId, graphOne, graphPages, graphPostsSince, metaCount, metaText, metaTime, rowsOf } from './http.ts'
 import type { MetaComment, MetaContext, MetaCounts, MetaList, MetaOutcome, MetaPost } from './types.ts'
 
 export type ContainerStatus = 'EXPIRED' | 'ERROR' | 'FINISHED' | 'IN_PROGRESS' | 'PUBLISHED'
@@ -45,7 +45,7 @@ interface MediaAnswer { id: string; caption?: string; permalink?: string; timest
 const media = (row: MediaAnswer): MetaPost => ({ id: row.id, url: metaText(row.permalink) ?? '', text: metaText(row.caption) ?? '', createdAt: metaTime(row.timestamp) })
 
 export async function readMedia(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaPost>> {
-  const answer = await graph<MediaAnswer>(ctx, { path: id, params: { fields: MEDIA_FIELDS } })
+  const answer = await graphOne<MediaAnswer>(ctx, id, MEDIA_FIELDS)
   return answer.ok ? { ok: true, value: media(answer.value) } : answer
 }
 
@@ -90,6 +90,6 @@ export async function answerMediaComment(ctx: MetaContext, commentId: string, te
 }
 
 export async function readMediaComment(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaComment>> {
-  const answer = await graph<CommentAnswer>(ctx, { path: id, params: { fields: COMMENT_FIELDS } })
+  const answer = await graphOne<CommentAnswer>(ctx, id, COMMENT_FIELDS)
   return answer.ok ? { ok: true, value: comment(answer.value, null) } : answer
 }

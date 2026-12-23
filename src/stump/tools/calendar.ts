@@ -38,6 +38,14 @@ async function queued(ctx: ActionContext, args: Args) {
 }
 const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
   items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
+/** The slots as they would be, and every queued post they move or hold. */
+async function slotsSummary(args: Args, ctx: ActionContext) {
+  const account = await plannable(ctx, args), next = checkSlots(args.time_zone, args.slots)
+  const moves = await offSlot(ctx.db, account.id, next, ctx.now())
+  return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
+    items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
+      ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${new Date(item.scheduled_at).toISOString()}, ${item.to === null ? 'as no slot is left for it' : `to ${new Date(item.to).toISOString()}`}`)] }
+}
 // The tool a post came from has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
 async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
@@ -52,7 +60,7 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
     refuse('confirm_source_cleared', { item_id: row.id, reason: `Missing or changed ${source?.tool ?? 'import'} clearance.` })
   }
-  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} →${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
+  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
 }
 
 /**
@@ -295,16 +303,11 @@ export const calendarTools: StumpTool[] = [{
         const moves = await offSlot(ctx.db, account.id, checkSlots(args.time_zone, args.slots), ctx.now())
         return moves.length ? live('publishing queue', moves.length) : [{ class: 'standard', facts: { measure: 1 } }]
       },
-      async summary(args, ctx) {
-        const account = await plannable(ctx, args), next = checkSlots(args.time_zone, args.slots)
-        const moves = await offSlot(ctx.db, account.id, next, ctx.now())
-        return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
-          items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
-            ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${new Date(item.scheduled_at).toISOString()}, ${item.to === null ? 'as no slot is left for it' : `to ${new Date(item.to).toISOString()}`}`)] }
-      },
+      summary: slotsSummary,
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) {
         const account = await plannable(ctx, args)
+        await asApproved(ctx, () => slotsSummary(args, ctx))
         const moved = await saveSlots(ctx, account, checkSlots(args.time_zone, args.slots))
         return { ...await slotsView(ctx.db, account.id, ctx.now()), moved }
       },

@@ -1,5 +1,5 @@
-//   posts        a posts file written from any other tool                      STUMP-IMPORT-010
 // Parsers and planners for the import door's sources.
+//   posts        a posts file written from any other tool                      STUMP-IMPORT-010
 //   outreach-md  the 19 Oct 2026 venue-list Markdown      STUMP-VENUE-004
 //   venues-csv   a CSV whose header names the same keys   STUMP-VENUE-004
 //   buffer       the answers of Buffer's GraphQL API, or a v1 API bundle      STUMP-IMPORT-001

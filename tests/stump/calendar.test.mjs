@@ -104,6 +104,16 @@ test('the calendar action applies date bounds and combined filters inside the si
   const closer = await weekly(quiz[0] + DAY)
   assert.deepEqual([closer.body.code, closer.body.flags[0].matches[0].days_apart], ['item_flagged', 1])
   assert.equal((await read('owner', { account_id: 'field-account' })).find(item => item.id === again.id).at, iso(quiz[1]))
+  // The first of the two is measured against its twin as well, whoever moves it: a person, or the queue once its slots change.
+  const firstTo = at => app.action('owner', scheduler, { action: 'schedule', item_id: first.id, account_id: 'field-account', at: iso(at) })
+  assert.equal((await firstTo(quiz[1] - DAY)).body.code, 'item_flagged')
+  ok(await firstTo(quiz[1] + 14 * DAY)); ok(await weekly(Date.now() + 2 * DAY))
+  await app.db.prepare('UPDATE stump_items SET queued=1 WHERE id=?').bind(first.id).run()
+  const { moved } = await f.act(plan, { action: 'set_slots', account_id: 'field-account', time_zone: 'UTC', slots: [{ days: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'], times: ['13:17'] }] })
+  assert.equal(moved.find(item => item.item_id === first.id).to, null)
+  const held = await f.act('stump.drafts.revise', { action: 'get', item_id: first.id })
+  assert.deepEqual([held.state, held.flags.some(flag => flag.code === 'near_duplicate')], ['held', true])
+  assert.match(held.hold.reason, /too close to a post with nearly the same words/)
 })
 
 test('a master schedules the variant with a venue place and reports the variant it holds', async t => {

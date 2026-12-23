@@ -16,7 +16,7 @@ import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modu
 import { recheckItems } from '../data/recheck.ts'
 import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePostsFile, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type ParsedPosts, type RejectedRow } from '../lib/imports/index.ts'
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
-import { postsDraftId, postsQueuedId, toolKey } from '../lib/imports/posts.ts'
+import { postKey, postsDraftId, postsQueuedId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -183,7 +183,9 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
 
   /** Posts of this tool that still wait or are due here and are not in this file: leaving one out changes nothing, so one deleted there has to be dropped here. */
   function unlisted(parsed: ParsedPosts): string | null {
-    const listed = new Set(parsed.rows.flatMap(row => { const update = (row.payload.import_ref as { update_id?: string } | undefined)?.update_id; return update ? format.pending(update).map(nativeId) : [nativeId(row.sourceId.replace('posts-sent:', 'posts-queued:')), nativeId(row.sourceId.replace('posts-sent:', 'posts-draft:'))] }))
+    // A row that cannot be read is in the file all the same, and its own reasons say what to mend.
+    const unread = parsed.rejected.flatMap(row => format.pending(postKey(parsed.from, row.id)).map(nativeId))
+    const listed = new Set(unread.concat(parsed.rows.flatMap(row => { const update = (row.payload.import_ref as { update_id?: string } | undefined)?.update_id; return update ? format.pending(update).map(nativeId) : [nativeId(row.sourceId.replace('posts-sent:', 'posts-queued:')), nativeId(row.sourceId.replace('posts-sent:', 'posts-draft:'))] })))
     const own = [postsQueuedId(''), postsDraftId('')].map(start => `${start}${toolKey(parsed.from)}:`)
     const left = [...state.ours.values()].filter(row => row.kind === 'item' && own.some(start => row.target_id.startsWith(start)) && !listed.has(row.native_id)
       && ['draft', 'ready', 'held', 'paused', 'scheduled'].includes(state.items.get(row.native_id) ?? '')).map(row => row.native_id)

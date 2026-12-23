@@ -61,6 +61,12 @@ export async function graphId(ctx: MetaContext, request: GraphRequest, pick: (va
   return typeof id === 'string' && id ? { ok: true, value: id } : { ok: false, error: odd(request.publishes === true) }
 }
 
+/** One post or comment read by its id. An answer that does not name it says nothing about it. */
+export async function graphOne<T extends { id: string }>(ctx: MetaContext, id: string, fields: string): Promise<MetaOutcome<T>> {
+  const answer = await graph<T>(ctx, { path: id, params: { fields } })
+  return answer.ok && !metaText(answer.value.id) ? { ok: false, error: odd(false) } : answer
+}
+
 /** The rows of a list that have an id, and whether that is all of them. */
 export function rowsOf<T extends { id: string }>(data: unknown): { rows: T[]; whole: boolean } {
   const all = Array.isArray(data) ? data as unknown[] : [], rows = all.filter((row): row is T => typeof (row as T | null)?.id === 'string' && (row as T).id !== '')

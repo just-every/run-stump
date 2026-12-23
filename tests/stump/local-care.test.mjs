@@ -132,6 +132,15 @@ test('an odd answer from Meta holds up no other post, and leaves other networks 
   assert.deepEqual([(await item(first)).state, (await item(second)).state], ['posted', 'posted'])
   assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Find your stopcock')).length, 1)
 
+  // Meta takes a post and then answers nothing about it: an empty answer is no proof that it is up.
+  const unseen = await write(facebook, 'Bleed the radiators before the cold week.')
+  odd = (url, request) => request.method === 'GET' && /permalink/.test(url.searchParams.get('fields') ?? '') ? Response.json(/published_posts/.test(url.pathname) ? { data: 'none' } : {}) : null
+  await act('items.schedule', { action: 'publish', item_id: unseen, account_id: facebook })
+  assert.equal((await item(unseen)).state, 'uncertain')
+  odd = null; now += 10 * MINUTE
+  await act('items.schedule', { action: 'resolve', item_id: unseen, decision: 'posted' })
+  assert.equal((await item(unseen)).state, 'posted')
+
   // Meta asks for a wait of years over one count, and the Page's sign-in cannot be opened: Bluesky's count is still written.
   const person = await app.db.prepare('SELECT id,display_name FROM stump_people LIMIT 1').first()
   await app.db.prepare(`INSERT INTO stump_ledger(id,network,network_id,url,person_id,by_label,route,state,confirmation,posted_at,created_at,updated_at)

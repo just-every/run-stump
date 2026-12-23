@@ -288,6 +288,11 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const history = (await call('stump.ledger.search', { action: 'search', q: 'Cafe drill' })).items
   assert.deepEqual(history.map(row => [row.imported, row.confirmation, row.results?.values ?? null]).sort(), [['Metricool', null, null], ['Metricool', null, { likes: 114 }]].sort(), 'a number the old tool did not give is not shown as 0')
 
+  // A post the next file gets wrong is still in the file: it is refused with its reason, and nobody is told to drop it.
+  const wrong = await preview(file([...past, queue[0], { ...queue[1], first_comment: 'Order here' }, ...queue.slice(2)]))
+  assert.ok(wrong.rejected.items.some(row => /first_comment/.test(row.reason)))
+  assert.ok(!wrong.warnings?.some(note => note.includes('Maureen')), JSON.stringify(wrong.warnings))
+
   // The old tool goes on: the soup changes, Maureen's post is deleted there, and the quiz goes out from there.
   const late = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
   assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])

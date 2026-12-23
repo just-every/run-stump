@@ -109,7 +109,9 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
     const effects = await apply(db, mover, posting, outcome, env.AUTH_ORIGIN)
     await db.batch(attempt ? [postingGuard(), ...effects] : effects)
   }
-  try { outcome = bounded(outcome, mover.now()); await settle() } catch {
+  try { outcome = bounded(outcome, mover.now()); await settle() } catch (error) {
+    // Only the store's own answer was lost: what it wrote down stands.
+    if ((await db.prepare('SELECT state FROM stump_items WHERE id=?').bind(row.id).first<{ state: string }>())?.state !== 'posting') throw error
     // An answer that cannot be written down leaves the outcome unknown, for a person to check (D-5).
     outcome = { state: 'uncertain', bluesky_attempt: attempt, error: { code: 'outcome_not_recorded', message: 'The network\'s answer could not be recorded.' } }
     await settle()
