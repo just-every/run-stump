@@ -13,8 +13,8 @@ import { canonicalUrl, findingKey, type Finding } from '../lib/discovery/index.t
 
 /** The sources findings come from, each a key an engager's handle is named by. */
 export const FINDING_SOURCES = ['hn', 'rss', 'bluesky', 'mastodon', 'discourse'] as const
-/** Where an erased author is kept out: the finding sources, and X, whose inbox reads a thread's earlier posts. */
-export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x', 'brand24'] as const
+/** Where an erased author is kept out: the finding sources, and the networks an inbox, an offer or an import names people on. */
+export const TOMBSTONE_SOURCES = [...FINDING_SOURCES, 'x', 'linkedin', 'facebook', 'instagram', 'brand24'] as const
 const CHUNK = 80
 const PREFIX = 'stump-erasure\u0000'
 
@@ -28,14 +28,20 @@ async function erasureKey(db: D1Database, make: boolean): Promise<CryptoKey | nu
     await db.prepare('INSERT OR IGNORE INTO stump_erasure_key(id,key,created_at) VALUES(1,?,?)').bind(fresh, Date.now()).run()
   }
   const row = await db.prepare('SELECT key FROM stump_erasure_key WHERE id=1').first<{ key: string }>()
-  return row ? crypto.subtle.importKey('raw', fromHex(row.key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']) : null
+  return row ? signing(row.key) : null
 }
+const signing = (key: string) => crypto.subtle.importKey('raw', fromHex(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign'])
 
 const keyed = async (key: CryptoKey, value: string) => hex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(PREFIX + value)))
 /** How erasures made before the installation had a key wrote their digests; still matched, so those erasures stay in force. */
 const unkeyed = async (value: string) => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(PREFIX + value)))
 /** Every digest a stored tombstone of this value can have. */
 const forms = async (key: CryptoKey | null, value: string) => [...key ? [await keyed(key, value)] : [], await unkeyed(value)]
+/** The same for each of these values, under the erasure key of another installation. */
+export async function digestsUnder(key: string | null, values: string[]): Promise<Map<string, string[]>> {
+  const under = key ? await signing(key) : null
+  return new Map(await Promise.all(values.map(async value => [value, await forms(under, value)] as const)))
+}
 
 /** An author as erasure matches them: without a leading '@', compared without case. */
 export const foldAuthor = (author: string) => author.trim().replace(/^@+/, '').toLowerCase()

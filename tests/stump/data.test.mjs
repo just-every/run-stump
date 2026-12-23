@@ -440,6 +440,9 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   const held = naming.find(entry => entry.text.startsWith('@synthetic-alice asked'))
   await act('stump.ledger.correct', { action: 'legal_hold', entry_id: held.id, reason: 'Dispute on file' })
 
+  // What a backup made now holds of them.
+  const backup = {}
+  for (const [table, where] of [['stump_findings', "author='synthetic-alice'"], ['stump_stack_offers', "id='o1'"], ['stump_inbox_items', "id='i1'"]]) backup[table] = (await app.db.prepare(`SELECT * FROM ${table} WHERE ${where}`).all()).results
   // A finished restore leaves the archive it read in the database.
   await app.db.batch([app.db.prepare("INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES('restored','import','rer-cli','complete','{}')"),
     app.db.prepare("CREATE TABLE rer_portability_stage_1 AS SELECT author FROM stump_findings WHERE author='synthetic-alice'")])
@@ -453,10 +456,10 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   assert.deepEqual((await act('stump.drafts.revise', { action: 'get', item_id: draft.id })).sources, [{ url: reference }])
   assert.deepEqual((await act('stump.stack.send', { action: 'offers' })).items.map(offer => offer.id), ['o2'], 'each handle is matched on its own network only')
   assert.deepEqual([(await app.db.prepare('SELECT id FROM stump_inbox_items ORDER BY id').all()).results.map(row => row.id), erased.removed.inbox_items], [['i2'], 1], 'the engager leaves the inbox')
+  assert.deepEqual((await app.db.prepare("SELECT name FROM sqlite_master WHERE name GLOB 'rer_portability_stage_*'").all()).results, [], 'what a restore left of them goes too')
   const kept = await act('stump.ledger.search', { action: 'get', entry_id: held.id })
   assert.deepEqual([kept.text, kept.legal_hold.reason], [held.text, 'Dispute on file'])
   assert.deepEqual(erased.sent_to_seeds, [{ offer_id: 'o1', seed: 'orbit', sent_at: new Date(2).toISOString(), event_id: 'stump-engager-o1', signal_id: 'synthetic-signal-1', outcome: 'manual' }], 'what Orbit already holds is listed')
-  assert.deepEqual((await app.db.prepare("SELECT name FROM sqlite_master WHERE name GLOB 'rer_portability_stage_*'").all()).results, [], 'what a restore left of them goes too')
   // The engager stays erased: the agent's earlier read answers current records, and later polls and a backfill do not collect them again.
   assert.doesNotMatch(JSON.stringify((await read()).result), /synthetic-alice/)
   assert.equal((await act('stump.watches.manage', { action: 'poll', watch_id: watch.id })).added, 0)
@@ -527,6 +530,7 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   const holds = [['Jordan Reed', 'other@example.com'], ['News desk', 'synthetic-stump-reporter@example.com'], ['Robin Vale', 'robin.vale@example.com']], waiting = []
   for (const [name, value] of holds) waiting.push((await hold(name, value)).result._meta['com.runeditrun/approval'].id)
   const heldRow = async id => { const row = await app.db.prepare('SELECT state,saved FROM agent_door_approvals WHERE id=?').bind(id).first(); return { state: row.state, saved: JSON.parse(row.saved) } }
+  backup.stump_press_contacts = (await app.db.prepare('SELECT * FROM stump_press_contacts WHERE id=?').bind(contact.id).all()).results
   const journalist = await act('stump.data.erase', { action: 'erase', subject: { kind: 'journalist', contact_id: contact.id } })
   for (const index of [0, 1]) {
     const { state, saved } = await heldRow(waiting[index])
@@ -560,4 +564,17 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   for (const table of tables) for (const row of (await app.db.prepare(`SELECT * FROM "${table}"`).all()).results) if (Object.values(row).flatMap(cells).some(text => /jordan/i.test(text))) holding.push(table)
   assert.deepEqual([...new Set(holding)], [])
   assert.equal((await uploadList()).body.error, 'source_erased')
+
+  // A backup made before both erasures is restored: the people are back and the erasures unknown, until they are applied again.
+  const { erasures } = await act('stump.data.erase', { action: 'export' })
+  assert.doesNotMatch(JSON.stringify(erasures), /alice|jordan/i, 'the list names nobody')
+  for (const table of ['stump_erased_authors', 'stump_erased_findings', 'stump_erasure_key']) await app.db.prepare(`DELETE FROM ${table}`).run()
+  for (const [table, rows] of Object.entries(backup)) for (const row of rows) await app.db.prepare(`INSERT INTO ${table}(${Object.keys(row)}) VALUES(${Object.keys(row).map(() => '?')})`).bind(...Object.values(row)).run()
+  assert.deepEqual(await findings(), ['synthetic-alice', 'synthetic-bob'])
+  const again = await act('stump.data.erase', { action: 'reapply', erasures })
+  assert.deepEqual(again.erased.map(person => [person.earlier_erasure_id, person.kind]).sort(), [[erased.erasure_id, 'engager'], [journalist.erasure_id, 'journalist']].sort())
+  assert.equal(again.kept_out, 2)
+  for (const table of Object.keys(backup)) assert.doesNotMatch(JSON.stringify((await app.db.prepare(`SELECT * FROM ${table} WHERE id<>'o2'`).all()).results), /synthetic-alice|jordan/i, table)
+  assert.equal((await act('stump.watches.manage', { action: 'backfill', watch_id: watch.id })).added, 0)
+  assert.deepEqual(await findings(), ['synthetic-bob'], 'someone else stays, and later polls keep the erased person out')
 })

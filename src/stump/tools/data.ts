@@ -1,5 +1,7 @@
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { erase, HANDLE_KEYS, removedCount, scopeOf, subjectOf, type Scope } from '../data/erase.ts'
+import { JOURNALIST_SOURCE } from '../data/erased-uploads.ts'
+import { exportErasures, reapplyErasures, returned, type Erasures, type Returned } from '../data/reapply.ts'
 import { ADMINS } from '../people/roles.ts'
 
 // stump.data.erase: erasure of a person outside the company (STUMP-DATA-002).
@@ -17,6 +19,17 @@ const subject = {
     },
   },
 }
+const digest = { type: 'string', pattern: '^[0-9a-f]{64}$' }
+const erasure_id = { type: 'string', minLength: 1, maxLength: 64 }
+/** What `export` answers and `reapply` takes: digests, their key and the erasure each belongs to. */
+const erasures = {
+  type: 'object', additionalProperties: false, required: ['key', 'people', 'posts'],
+  properties: {
+    key: { anyOf: [digest, { type: 'null' }] },
+    people: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'source', 'digest'], properties: { erasure_id, source: { enum: [...HANDLE_KEYS, JOURNALIST_SOURCE] }, digest } } },
+    posts: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'digest'], properties: { erasure_id, digest } } },
+  },
+}
 
 /** The records the call would change, read once per call and shared by classify, summary and run. */
 const scopes = new WeakMap<ActionContext, Scope>()
@@ -27,10 +40,20 @@ async function scope(args: Args, ctx: ActionContext): Promise<Scope> {
   scopes.set(ctx, read)
   return read
 }
+const lists = new WeakMap<ActionContext, Returned[]>()
+async function people(args: Args, ctx: ActionContext): Promise<Returned[]> {
+  const found = lists.get(ctx)
+  if (found) return found
+  const read = await returned(ctx, args.erasures as Erasures)
+  lists.set(ctx, read)
+  return read
+}
+const removed = (found: Returned[]) => found.reduce((sum, person) => sum + removedCount(person.scope), 0)
+const deletes = (read: Scope) => read.entries.filter(entry => entry.route === 'published' && !entry.legal_hold).length
 
 export const dataTools: StumpTool[] = [{
   name: 'stump.data.erase', title: 'Erase a person',
-  description: 'Erase a journalist or an engager: their record, contact route, findings, inbox items and offers leave Stump (later polls do not collect them again), pitches keep an anonymised reference, and each of the company\'s posts that names them is asked to be deleted at its network, answered with its outcome. An entry under legal hold is kept. Offers already sent to Orbit are listed, to be erased there too.',
+  description: 'Erase a journalist or an engager: their record, contact route, findings, inbox items and offers leave Stump (later polls do not collect them again), pitches keep an anonymised reference, and each of the company\'s posts that names them is asked to be deleted at its network, answered with its outcome. An entry under legal hold is kept. Offers already sent to Orbit are listed, to be erased there too. A backup made before an erasure still holds the person: export answers the erasures made so far without naming anyone, and reapply erases those people again where an older backup was restored.',
   scope: 'stump:data', classes: ['destructive', 'sensitive', 'external'], clauses: ['STUMP-DATA-002', 'STUMP-SURFACE-008', 'STUMP-SURFACE-015'],
   actions: {
     erase: {
@@ -42,7 +65,7 @@ export const dataTools: StumpTool[] = [{
         return [
           { class: 'destructive', facts: { measure: removedCount(read) } },
           { class: 'sensitive', facts: { measure: 1, kind: read.subject.kind === 'journalist' ? 'contact route' : 'public handles and post links' } },
-          { class: 'external', facts: { measure: read.entries.filter(entry => entry.route === 'published' && !entry.legal_hold).length, counterparty: 'public' } },
+          { class: 'external', facts: { measure: deletes(read), counterparty: 'public' } },
         ]
       },
       // What an approver sees names the kind of person and the counts, never who they are.
@@ -51,7 +74,32 @@ export const dataTools: StumpTool[] = [{
         const sent = read.sent.length ? `, ${read.sent.length} already sent to Orbit (erase them there too)` : ''
         return { target: { name: `Erase ${read.subject.kind === 'engager' ? 'an' : 'a'} ${read.subject.kind}: ${removedCount(read)} records, ${read.entries.length} posts naming them${sent}` } }
       },
-      async run(args, ctx) { return erase(ctx, await scope(args, ctx)) },
+      async run(args, ctx) {
+        return { ...await erase(ctx, await scope(args, ctx)),
+          next_step: 'Backups made before now still hold this person. Make a new backup and delete the older ones. Keep the answer of export beside any you must keep, and call reapply with it after restoring one.' }
+      },
+    },
+    export: {
+      roles: ADMINS, read: true,
+      classify: () => [],
+      async run(_args, ctx) { return { erasures: await exportErasures(ctx.db), next_step: 'Keep this private, beside your backups. After restoring a backup older than an erasure, call reapply with it before anyone uses the installation.' } },
+    },
+    reapply: {
+      roles: ADMINS,
+      properties: { erasures }, required: ['erasures'],
+      async classify(args, ctx) {
+        const found = await people(args, ctx)
+        return [
+          { class: 'destructive', facts: { measure: removed(found) } },
+          { class: 'sensitive', facts: { measure: found.length, kind: 'people erased before' } },
+          { class: 'external', facts: { measure: found.reduce((sum, person) => sum + deletes(person.scope), 0), counterparty: 'public' } },
+        ]
+      },
+      async summary(args, ctx) {
+        const found = await people(args, ctx)
+        return { target: { name: `Erase again ${found.length} ${found.length === 1 ? 'person' : 'people'} a restored backup brought back: ${removed(found)} records` } }
+      },
+      async run(args, ctx) { return reapplyErasures(ctx, args.erasures as Erasures, await people(args, ctx)) },
     },
   },
 }]
