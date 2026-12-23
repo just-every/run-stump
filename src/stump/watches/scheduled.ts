@@ -2,7 +2,7 @@ import type { StumpEnv } from '../env.ts'
 import { MAX_RATE_LIMIT_WAIT_MS } from '../lib/discovery/http.ts'
 import { retryDueDeliveries } from './alerts.ts'
 import { claimLease, pollWatch } from './poll.ts'
-import { readWatch } from './store.ts'
+import { readWatch, type RecordedError } from './store.ts'
 
 /** Watches one scheduled tick polls at most; the rest wait for the next minute. */
 const PER_TICK = 3
@@ -19,12 +19,18 @@ export async function pollDueWatches(env: StumpEnv, now = Date.now()) {
   for (const { id } of due) {
     const lease = await claimLease(env.DB, id, now)
     if (!lease) continue
+    let revision = 0
     try {
       const watch = await readWatch(env.DB, id)
+      revision = watch?.revision ?? 0
       if (watch?.lease_until === lease) { await pollWatch(ctx, watch, { manual: false }); polled.push(id) }
     } catch (error) {
-      // One watch failing never stops the others; its lease lapses and it is polled again.
-      await env.DB.prepare('UPDATE stump_watches SET lease_until=NULL WHERE id=? AND lease_until=?').bind(id, lease).run()
+      // One watch failing never stops the others: it says so and waits its interval, so the watches due behind it are read.
+      const failed: RecordedError = { at: ctx.now(), kind: 'unexpected', message: 'This watch could not be read. Stump tries again by itself.' }
+      // One edited while it was read is not a failure: it is read again as it now stands.
+      await env.DB.prepare(`UPDATE stump_watches SET lease_until=NULL,last_error=CASE WHEN revision=?1 THEN ?2 ELSE last_error END,
+        next_poll_at=CASE WHEN revision=?1 THEN ?3+interval_minutes*60000 ELSE next_poll_at END WHERE id=?4 AND lease_until=?5`)
+        .bind(revision, JSON.stringify(failed), now, id, lease).run()
       console.error(`watch ${id} poll failed`, error instanceof Error ? error.message : 'unknown')
     }
   }

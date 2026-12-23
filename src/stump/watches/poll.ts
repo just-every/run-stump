@@ -69,6 +69,15 @@ async function storedKeys(db: D1Database, watchId: string, findings: Finding[]):
   return found
 }
 
+/**
+ * A finding holds what a post is, whatever its source sent: a name or a tag of megabytes would not fit its row, and
+ * the watch would fail on it at every poll. Real posts are far inside these sizes.
+ */
+function bounded(finding: Finding): Finding {
+  return { ...finding, title: finding.title.slice(0, 2_000), text: finding.text.slice(0, 100_000), author: finding.author.slice(0, 300), source_id: finding.source_id.slice(0, 4_096),
+    links: finding.links.filter(link => link.length <= 4_096).slice(0, 50), ...(finding.hashtags ? { hashtags: finding.hashtags.slice(0, 50).map(tag => tag.slice(0, 200)) } : {}) }
+}
+
 interface Queued { event: string; relevance: number; channels: number }
 
 /**
@@ -117,7 +126,7 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
       run = await runSource(source, previous, backfill, { fetch: (url, init) => fetch(url, init), now: ctx.now, terms: watch.terms, interval_ms: interval, known })
     } catch (cause) {
       const described = describeError(cause)
-      const recorded: RecordedError = { at: now, kind: described.kind, message: described.message, source: source.key, ...(described.status ? { status: described.status } : {}), ...(described.retry_at ? { retry_at: described.retry_at } : {}), ...(described.code ? { code: described.code } : {}) }
+      const recorded: RecordedError = { at: now, kind: described.kind, message: described.message.slice(0, 500), source: source.key, ...(described.status ? { status: described.status } : {}), ...(described.retry_at ? { retry_at: described.retry_at } : {}), ...(described.code ? { code: described.code } : {}) }
       if (forum && described.retry_at) {
         await db.prepare(`INSERT INTO stump_discourse_backoffs(origin,retry_at) VALUES(?,?)
           ON CONFLICT(origin) DO UPDATE SET retry_at=MAX(retry_at,excluded.retry_at)`).bind(forum, described.retry_at).run()
@@ -132,10 +141,11 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
       nextStates.push(next)
       continue
     }
-    const stored = await storedKeys(db, watch.id, run.findings)
+    const findings = run.findings.filter(finding => finding.url.length <= 4_096).map(bounded)
+    const stored = await storedKeys(db, watch.id, findings)
     // An erased person's post, or anything they wrote on this source, is never stored again (STUMP-DATA-002).
-    const erased = await erasedAmong(db, run.findings)
-    const screened = screenFindings(run.findings, { terms: watch.terms, filters: filtersFor(source), team_handles: team, blocked_authors: blocked, known_keys: stored, erased })
+    const erased = await erasedAmong(db, findings)
+    const screened = screenFindings(findings, { terms: watch.terms, filters: filtersFor(source), team_handles: team, blocked_authors: blocked, known_keys: stored, erased })
     const dropped: Partial<Record<DropReason, number>> = {}
     for (const item of screened.dropped) dropped[item.reason] = (dropped[item.reason] ?? 0) + 1
     const added = await store(ctx, watch, source.key, screened.kept, { products, rank, backfill }, fresh, options.actor)
