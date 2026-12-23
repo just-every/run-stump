@@ -109,3 +109,5 @@ Metricool's help says a cancelled plan runs to the end of the period already pai
 ## Go back, or on to another tool
 
 [Take everything to another service](/docs/data#take-everything-to-another-service) says how an agent collects the posts, drafts, pictures and history, and the order that keeps a post from going out twice. Write the planned posts in the layout of the new tool's own import file. If the CSV once exported from Metricool is still there, use its header.
+
+To come back later, write one file again and follow the same order as the first move. Keep the ID of each post Stump still holds. Read `warnings` before you apply: they name each post you discarded here on the way out, which stays discarded until the file gives it a new ID, and each one that has gone out from Stump or is on its schedule.
