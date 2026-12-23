@@ -51,6 +51,15 @@ export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow)
   }
 }
 
+const MAX_WAIT = 31 * 86_400_000
+/** What a network answers is its server's choice: its words are kept to what a person reads, and its wait to a month. */
+function bounded(outcome: PublishOutcome, now: number): PublishOutcome {
+  if (outcome.state === 'posted') return outcome
+  const error = { ...outcome.error, code: outcome.error.code.slice(0, 200), message: outcome.error.message.slice(0, 2_000) }
+  return outcome.state === 'held' && outcome.next_attempt_at !== null
+    ? { ...outcome, error, next_attempt_at: Math.min(outcome.next_attempt_at, now + MAX_WAIT) } : { ...outcome, error }
+}
+
 /** Sends a claimed item through its network's publisher and records the outcome on the item and the ledger. */
 export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publishers: Readonly<Record<string, Publisher>> = registered): Promise<PublishOutcome> {
   const db = env.DB, posting = { ...row, state: 'posting' as const }
@@ -96,8 +105,15 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
       }
     }
   }
-  const effects = await apply(db, mover, posting, outcome, env.AUTH_ORIGIN)
-  await db.batch(attempt ? [postingGuard(), ...effects] : effects)
+  const settle = async () => {
+    const effects = await apply(db, mover, posting, outcome, env.AUTH_ORIGIN)
+    await db.batch(attempt ? [postingGuard(), ...effects] : effects)
+  }
+  try { outcome = bounded(outcome, mover.now()); await settle() } catch {
+    // An answer that cannot be written down leaves the outcome unknown, for a person to check (D-5).
+    outcome = { state: 'uncertain', bluesky_attempt: attempt, error: { code: 'outcome_not_recorded', message: 'The network\'s answer could not be recorded.' } }
+    await settle()
+  }
   if (outcome.state === 'posted' && account) await afterPosted(env, row.id, account.id, outcome.followers)
   return outcome
 }
@@ -158,7 +174,7 @@ const missed = { kind: 'overdue', code: 'overdue', reason: 'Its time passed whil
  */
 export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Readonly<Record<string, Publisher>> = registered) {
   const db = env.DB, mover: Mover = { db, person: null, agent: null, now: () => now }
-  const sent: string[] = [], held: string[] = []
+  const sent: string[] = [], held: string[] = [], failures: unknown[] = []
   const waiting = (await db.prepare(`SELECT * FROM stump_items i WHERE state='held' AND json_extract(hold,'$.kind') IN ('rate_limit','day_limit')
     AND json_extract(hold,'$.next_attempt_at') IS NOT NULL AND json_extract(hold,'$.next_attempt_at')<=? AND ${NOT_PAUSED('i')} LIMIT 25`).bind(new Date(now).toISOString()).all<ItemRow>()).results
   for (const item of waiting) {
@@ -194,8 +210,9 @@ export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Re
       if (claimed.stop && (await db.batch(holdFor(mover, item, claimed.stop)))[0]!.meta.changes) held.push(item.id)
       continue
     }
-    await deliver(env, item, mover, publishers)
-    sent.push(item.id)
+    // A send that fails here never keeps the posts behind it back.
+    try { await deliver(env, item, mover, publishers); sent.push(item.id) } catch (error) { failures.push(error) }
   }
+  if (failures.length) throw failures[0]
   return { sent, held }
 }
