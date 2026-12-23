@@ -6,6 +6,7 @@ import { AiError, createAiClient } from '../../modules/ai/index.mjs'
 import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
 import { claimsForRequest, type Claim } from '../lib/claims/index.ts'
+import { stripControls } from '../lib/discovery/text.ts'
 import { NotPublicError, publicFetch, stumpFetch } from '../net/fetch.ts'
 import { pageText } from '../net/page-text.ts'
 import { providerConfig, providerMessage } from './provider.ts'
@@ -74,9 +75,10 @@ export async function readSource(env: StumpEnv, url: string, now: number, confir
   const raw = new TextDecoder().decode(chunks.reduce((all, chunk) => { const next = new Uint8Array(all.length + chunk.length); next.set(all); next.set(chunk, all.length); return next }, new Uint8Array()))
   const type = response.headers.get('content-type') ?? ''
   const page = /html|xml/i.test(type) || /^\s*</.test(raw) ? pageText(raw) : { title: null, text: raw.trim() }
-  if (!page.text) refuse('source_unreadable', { source_url: parsed.href, reason: 'The page has no text to draft from.' })
-  const text = page.text.slice(0, SOURCE_CHARS)
-  return { url: parsed.href, title: page.title, text, read_at: new Date(now).toISOString(), sha256: await sha256(text) }
+  const words = stripControls(page.text).trim()
+  if (!words) refuse('source_unreadable', { source_url: parsed.href, reason: 'The page has no text to draft from.' })
+  const text = words.slice(0, SOURCE_CHARS)
+  return { url: parsed.href, title: page.title && stripControls(page.title), text, read_at: new Date(now).toISOString(), sha256: await sha256(text) }
 }
 
 export interface DraftRequest {

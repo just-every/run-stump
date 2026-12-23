@@ -1,5 +1,6 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
+import { stripControls } from '../lib/discovery/text.ts'
 import { AnswerTooLargeError, NotPublicError, publicFetch } from '../net/fetch.ts'
 import { pageText } from '../net/page-text.ts'
 import { jsonRuleText } from './rule-json.ts'
@@ -116,9 +117,10 @@ async function readRulePage(env: StumpEnv, url: string): Promise<Observation> {
     const raw = await response.text()
     const json = /^application\/json(;|$)/i.test(type)
     if (json && jsonRuleText(raw) === null) return { text: null, error: 'The page did not return a list of rules.' }
-    const text = (json ? jsonRuleText(raw)! : /html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw, true).text : raw)
-      .replace(/[\t \r\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n+/g, '\n').trim()
-    if (!text) return { text: null, error: 'The page had no readable text.' }
+    // An agent reads this page and a person checks it: both get the characters a person can see.
+    const text = stripControls((json ? jsonRuleText(raw)! : /html/i.test(type) || (!type && /^\s*</.test(raw)) ? pageText(raw, true).text : raw)
+      .replace(/[\t \r\f\v]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n+/g, '\n').trim())
+    if (!text.trim()) return { text: null, error: 'The page had no readable text.' }
     if (text.length > TEXT_LIMIT) return { text: null, error: 'The page text is too long to compare.', excerpt: text.slice(0, TEXT_LIMIT) }
     return { text, error: null }
   } catch (error) {
@@ -130,7 +132,8 @@ async function readRulePage(env: StumpEnv, url: string): Promise<Observation> {
 async function pollPage(env: StumpEnv, page: Page, now: number) {
   const observation = await readRulePage(env, page.source_url)
   const version = crypto.randomUUID()
-  const changed = observation.text !== null && page.page_text !== null && observation.text !== page.page_text
+  // A snapshot from before unseen characters were dropped is not a changed page.
+  const changed = observation.text !== null && page.page_text !== null && observation.text !== stripControls(page.page_text)
   // The source must still belong to the venue and no other poll may have committed since our read.
   // Store the observation and its task together. A repeat of the same text keeps the current task.
   const statements = [env.DB.prepare(`INSERT INTO stump_venue_rule_pages
