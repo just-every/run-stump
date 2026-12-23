@@ -79,7 +79,7 @@ The colleague finds it under **Hand-offs**, posts it and records the link.
 
 ## When Buffer can go
 
-Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
+Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Ask each colleague to look for their own posts in Stump first: files can only show what was in Buffer when they were saved. Save a last file too, because Buffer's history goes with the account.
 
 Buffer tells you when a post fails and reminds a phone when one has to be posted by hand. Stump does neither: failures wait on **Today**. Look there every day, or have your agent do [the daily check](/docs/agents#the-daily-check).
 
