@@ -148,7 +148,14 @@ test('LinkedIn needs actual member analytics access and matches the entity and m
 
 test('scope omission, narrowing during X refresh and rejected LinkedIn access never supply counts', async t => {
   const { app, edge, call } = await manager(t)
+  const other = await published(app, 'x', 'Guests can move their own bookings.')
   const x = await published(app, 'x')
+  // Reads that waited for a yes past the two hours of X's access all run: the refresh the first one makes does not void the next.
+  edge.ttl = 2
+  await connect(app, 'x')
+  edge.ttl = 7200
+  const waiting = [(await call(x)).collect, (await call(other)).collect]
+  for (const read of waiting) assert.equal((await call(read)).observation.status, 'partial')
   edge.x = undefined
   await connect(app, 'x')
   assert.equal((await call(x)).blocked_by, 'missing_scope')
@@ -183,7 +190,7 @@ test('scope omission, narrowing during X refresh and rejected LinkedIn access ne
   const after = await call(li)
   assert.equal(after.collect, null)
   assert.doesNotMatch(JSON.stringify(after), /discard-this-provider-detail/)
-  assert.equal(edge.reads.length, 8)
+  assert.equal(edge.reads.length, 10)
   assert.deepEqual(after.observations.at(-1), ugc.observation)
-  assert.match(edge.reads[1][0], /entity=\(ugc:urn%3Ali%3AugcPost%3A\d+\)/)
+  assert.match(edge.reads[3][0], /entity=\(ugc:urn%3Ali%3AugcPost%3A\d+\)/)
 })
