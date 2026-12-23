@@ -2,7 +2,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, StumpTool } from '../actions/types.ts'
 import { connectFeed, connectedFeed, disconnectFeed, listFeeds, listReleases, pollChangelog } from '../changelogs/feeds.ts'
 import { ADMINS, CONTRIBUTORS, EDITORS } from '../people/roles.ts'
-import { countOffers, dropConnection, listConnections, listOffers, publicOffer, readOffer, saveConnection, sendOffer, type Seed } from '../stack/index.ts'
+import { countOffers, dropConnection, listConnections, listOffers, offerWords, publicOffer, readOffer, saveConnection, sendOffer, type Seed } from '../stack/index.ts'
 import { SealError } from '../stack/seal.ts'
 import { assertNamedService, NotPublicError } from '../net/fetch.ts'
 
@@ -145,7 +145,8 @@ export const stackTools: StumpTool[] = [{
       },
       async summary(args, ctx) {
         const offer = await readOffer(ctx.db, String(args.offer_id))
-        return { target: { name: offer?.kind === 'engager' ? `Send ${offer.handle} to Orbit` : `Send an annotation to Vane` } }
+        // As `text`, which the door lets go of when the request closes: it can hold a person's name and address.
+        return { target: { name: offer?.kind === 'engager' ? `Send ${offer.handle} to Orbit` : `Send an annotation to Vane` }, ...(offer ? { text: await offerWords(ctx.db, offer) } : {}) }
       },
       target: args => ({ kind: 'offer', id: String(args.offer_id) }),
       async run(args, ctx) {

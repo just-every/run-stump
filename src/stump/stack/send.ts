@@ -15,6 +15,27 @@ export type SendResult =
   | { status: 'skipped'; offer: OfferRow | null; reason: string }
   | { status: 'dismissed'; offer: OfferRow }
 
+const signalOf = (sourceId: string, offer: OfferRow) => engagerEvent(sourceId, {
+  id: offer.id, network: offer.network!, handle: offer.handle!, display_name: offer.display_name, post_url: offer.post_url!, engagement: offer.engagement, public_email: offer.public_email, network_user_id: offer.network_user_id, occurred_at: offer.occurred_at,
+})
+const entryOf = (db: D1Database, offer: OfferRow) => db.prepare('SELECT id,network,text,url,posted_at,state FROM stump_ledger WHERE id=?').bind(offer.ledger_id).first<LedgerRow>()
+
+/** Everything a send of this offer hands over and where it goes, a line each, for whoever approves it. */
+export async function offerWords(db: D1Database, offer: OfferRow): Promise<string> {
+  const connection = await readConnection(db, offer.seed), id = connection?.external_id ?? ''
+  const to = connection?.state === 'connected' ? `To: ${connection.origin}, ${offer.seed === 'orbit' ? 'source' : 'site'} ${id}` : `${offer.seed === 'orbit' ? 'Orbit' : 'Vane'} is not connected`
+  if (offer.kind === 'engager') {
+    const { subject, email, occurredAt, data } = signalOf(id, offer)
+    // A name or a profile is somebody else's words: each stays on its own line.
+    return [to, subject, `Post: ${offer.post_url}`, ...(data.engagement ? [`Engagement: ${data.engagement}`] : []), ...(email ? [`Email: ${email}`] : []),
+      ...(offer.network_user_id ? [`Network ID: ${offer.network_user_id}`] : []), `When: ${occurredAt}`].map(line => line.replace(/\s+/g, ' ')).join('\n')
+  }
+  const entry = await entryOf(db, offer)
+  if (!entry) return `${to}\nThe ledger entry is gone.`
+  const { title, url, at } = annotationFor(id, entry)
+  return [to, title, ...(url ? [`Post: ${url}`] : []), `When: ${new Date(at).toISOString()}`].join('\n')
+}
+
 /** A failed send stays offered with its error, so it can be sent again. */
 async function record(env: StumpEnv, offer: OfferRow, outcome: SendOutcome, by: string | null, now: number): Promise<OfferRow> {
   await env.DB.batch([
@@ -45,11 +66,9 @@ export async function sendOffer(env: StumpEnv, offerId: string, by: string | nul
   const fetcher = stumpFetch(env, undefined, { named: [connection.origin] })
   let outcome: SendOutcome
   if (offer.kind === 'engager') {
-    outcome = await postSignal(fetcher, { origin: connection.origin, source_id: connection.external_id, secret }, engagerEvent(connection.external_id, {
-      id: offer.id, network: offer.network!, handle: offer.handle!, display_name: offer.display_name, post_url: offer.post_url!, engagement: offer.engagement, public_email: offer.public_email, network_user_id: offer.network_user_id, occurred_at: offer.occurred_at,
-    }), now)
+    outcome = await postSignal(fetcher, { origin: connection.origin, source_id: connection.external_id, secret }, signalOf(connection.external_id, offer), now)
   } else {
-    const entry = await env.DB.prepare('SELECT id,network,text,url,posted_at,state FROM stump_ledger WHERE id=?').bind(offer.ledger_id).first<LedgerRow>()
+    const entry = await entryOf(env.DB, offer)
     if (!entry) return { status: 'skipped', offer, reason: 'The ledger entry is gone.' }
     if (entry.state !== 'posted' || entry.posted_at === null) return { status: 'skipped', offer, reason: `A ${entry.state} entry gets no annotation.` }
     outcome = await postAnnotation(fetcher, { origin: connection.origin, secret }, annotationFor(connection.external_id, entry), now)

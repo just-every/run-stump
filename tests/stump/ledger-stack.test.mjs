@@ -92,7 +92,18 @@ test('link tags go on the company\'s own links only, and engagers and annotation
   const send = id => app.action('owner', 'stump.stack.send', { action: 'send', offer_id: id })
   assert.equal((await send('o-1')).body.result.state, 'sent')
   assert.equal((await send('o-1')).body.result.already_sent, true); assert.equal(signals.length, 1)
-  await send('o-2'); await send('o-3')
+  await send('o-2')
+  // Whoever approves a send reads what leaves and where it goes, and what changes after that does not leave.
+  const rules = [{ id: 'ask', class: '*', do: 'approval', approver: ['role:owner'], wait: 'P1D' }]
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Marketer' })).body
+  const asked = await app.mcp(token, 'stump.stack.send', { action: 'send', offer_id: 'o-3' }), path = `/agents/api/approvals/${asked.result._meta['com.runeditrun/approval'].id}`
+  const { approval } = (await app.json('owner', path)).body
+  for (const said of ['https://orbit.example.test', 'ana.example', 'asked about pricing', 'ana@clinic.example']) assert.ok(approval.summary.text.includes(said), approval.summary.text)
+  await app.db.prepare("UPDATE stump_stack_offers SET public_email='else@clinic.example' WHERE id='o-3'").run()
+  assert.equal((await app.json('owner', `${path}/approve`, { revision: approval.revision, summary_sha256: approval.summary_sha256 })).body.approval.state, 'refused')
+  await app.db.prepare("UPDATE stump_stack_offers SET public_email='ana@clinic.example' WHERE id='o-3'").run()
+  await send('o-3')
   assert.equal(signals[0].type, 'stump:social-engagement'); assert.ok(!('email' in signals[0])); assert.equal(signals[2].email, 'ana@clinic.example')
   assert.equal(signals[0].identityBasis, signals[1].identityBasis); assert.notEqual(signals[0].identityBasis, signals[2].identityBasis)
 
