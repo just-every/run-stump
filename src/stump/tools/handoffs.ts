@@ -61,7 +61,9 @@ export const handoffTools: StumpTool[] = [{
         const planned = await plan(ctx, args)
         const carries = planned.route === 'handoff_brief' || !planned.writes && !planned.item ? 'Talking points and facts; the member writes the post'
           : args.generate === true ? 'A draft written through the AI provider' : `A draft written by ${ctx.agent?.name ?? ctx.person.display_name}`
-        return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
+        // The words the member is given to post, where the call or its checked variant already holds them.
+        const words = planned.route !== 'handoff_draft' ? null : planned.item ? planned.item.text : planned.writes && typeof args.text === 'string' ? args.text : null
+        return { ...(words && !planned.review ? { text: words } : {}), target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
           `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`,
           ...(planned.review ? [`Reviewed noncommercial reply · ${planned.review.decision!.reviewer}`, planned.review.context.text] : []),
           ...(planned.item ? [`Variant revision ${planned.item.revision}`] : [])] }
