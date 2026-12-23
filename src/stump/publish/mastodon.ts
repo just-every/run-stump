@@ -2,8 +2,8 @@ import { mastodonFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { statusIdIn, type MastodonClient, type NetworkError as MastodonError, type Result, type StatusDraft, type ThreadItem, type ThreadPosted, type Visibility } from '../lib/mastodon/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { partKey, postedParts, recordCall, savePart, textsOf } from './parts.ts'
-import { unseen, type DueItem, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
+import { claimPart, partKey, postedParts, recordCall, savePart, textsOf } from './parts.ts'
+import { unseen, type DueItem, type NetworkError, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // Mastodon: statuses on the account's own instance at that instance's limits,
 // with content warnings, visibility, polls, media with alt text and threads
@@ -34,6 +34,43 @@ async function replyTarget(client: MastodonClient, url: string): Promise<Result<
 
 const error = (e: MastodonError) => ({ code: e.code ?? e.kind, message: e.message })
 
+/** How long after a lost answer a look that finds nothing still proves nothing: the server may still be working on the request. */
+const SETTLES_MS = 5 * 60_000
+/** A look that could not say. Its reason in the item's history is not another lost answer. */
+const UNREAD = 'mastodon_not_read', UNSHOWN = 'mastodon_not_shown'
+
+interface Sends { first: number; lost: number | null; unsettled: boolean }
+
+/** When this item was first sent, and when the instance last left a send of it unanswered. */
+async function sendsOf(item: Pick<DueItem, 'id' | 'scheduled_at'>, ctx: PublishContext): Promise<Sends> {
+  const row = await ctx.db.prepare(`SELECT MIN(CASE WHEN to_state='posting' THEN at END) AS first,
+    MAX(CASE WHEN to_state IN ('uncertain','partly_posted') AND reason IN ('server_error','timeout','network','unreadable_answer','not_a_status','publisher_error') THEN at END) AS lost,
+    COALESCE(MAX(to_state='uncertain'),0) AS unsettled FROM stump_item_history WHERE item_id=?`)
+    .bind(item.id).first<{ first: number | null; lost: number | null; unsettled: number }>()
+  return { first: row?.first ?? item.scheduled_at, lost: row?.lost ?? null, unsettled: row?.unsettled === 1 }
+}
+
+/** post: it is up, and saved as this item's. unknown: the instance could not say. Neither: it was read and does not hold it. */
+interface Look { post: { id: string; url: string; uri: string } | null; unknown: NetworkError | null }
+
+/**
+ * Looks for one part of this item among the account's own statuses, when the instance never answered its send (D-5): the
+ * oldest with its text, under the one it answers, that no other item holds. A look that could not see everything says so.
+ */
+async function lookFor(client: MastodonClient, accountId: string, item: DueItem, part: { index: number; draft: Omit<StatusDraft, 'inReplyToId'>; under: string | null }, sends: Sends, ctx: PublishContext): Promise<Look> {
+  const unknown = (code: string, message: string): Look => ({ post: null, unknown: { code, message } })
+  const found = await client.findPostedStatuses({ accountId, text: part.draft.text, spoilerText: part.draft.spoilerText ?? '', inReplyToId: part.under, sinceMs: sends.first - 60_000 })
+  await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'read' })
+  if (!found.ok) return unknown(UNREAD, `${client.origin} could not be read, so nothing was sent again: ${found.error.message}`)
+  for (const { id, url, uri } of found.value.matches) {
+    if (await claimPart(ctx, item, { part: part.index, network_id: id, url, ref: { uri }, text: null }, [id], { network: 'mastodon', act: 'post', units: 1, usd_micro: 0 })) return { post: { id, url, uri }, unknown: null }
+  }
+  if (!found.value.complete) return unknown(UNSHOWN, 'The account has posted a lot, or edited a post, since this one was sent, so its server cannot show whether it is up. Look at the account there, then settle it with its address, or as not posted and draft it again.')
+  const again = sends.lost === null ? 0 : sends.lost + SETTLES_MS
+  if (ctx.now() < again) return unknown(UNSHOWN, `${client.origin} does not show it yet, and may still be working on it. Nothing was sent again. Ask again after ${new Date(again).toISOString()}, or give its address if you can see it there.`)
+  return { post: null, unknown: null }
+}
+
 export const mastodonPublisher: Publisher = {
   async check(item, ctx) {
     if (item.format === 'pitch') return [{ code: 'format_unsupported', message: 'A pitch goes to its recipient, not to Mastodon.' }]
@@ -51,15 +88,24 @@ export const mastodonPublisher: Publisher = {
     const opened = await mastodonFor(ctx.env, ctx.account)
     if (!opened.ok) return notReady(opened)
     const { client } = opened
+    const prior = await postedParts(ctx, item), sends = await sendsOf(item, ctx)
+    let done: ThreadPosted[] = prior.map(part => ({ key: partKey(item, part.part), status: { id: part.network_id, url: part.url, uri: String(part.ref?.uri ?? part.url) } }))
+    const first = () => done[0] ? { url: done[0].status.url, network_id: done[0].status.id } : null
+    const stop = (error: NetworkError): PublishOutcome => { const up = first(); return up ? { state: 'partly_posted', ...up, posted_parts: done.length, error } : { state: 'uncertain', error } }
+    /** A request before this try's send failed. That says nothing about an earlier send the instance never answered. */
+    const before = async (e: MastodonError) => {
+      const outcome = await fault(ctx, e, done.length, first())
+      return outcome.state === 'failed' && sends.unsettled ? stop({ code: UNREAD, message: `${client.origin} could not be read, so nothing was sent again: ${e.message}` }) : outcome
+    }
     const account = await client.account()
-    if (!account.ok) return fault(ctx, account.error, 0)
+    if (!account.ok) return before(account.error)
     const sent = drafts(item)
     if (item.media.length) {
       const ids: string[] = []
       for (const media of item.media) {
         const uploaded = await client.uploadMedia({ bytes: media.bytes, mimeType: media.type, filename: media.name, ...(media.alt ? { description: media.alt } : {}) })
         await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'media_upload' })
-        if (!uploaded.ok) return fault(ctx, uploaded.error, 0)
+        if (!uploaded.ok) return before(uploaded.error)
         ids.push(uploaded.value.id)
       }
       sent[0] = { ...sent[0]!, mediaIds: ids, mediaDescriptions: item.media.map(media => media.alt) }
@@ -67,27 +113,22 @@ export const mastodonPublisher: Publisher = {
     let parent: string | null = null
     if (item.reply_to) {
       const found = await replyTarget(client, item.reply_to.url)
-      if (!found.ok) return fault(ctx, found.error, 0)
+      if (!found.ok) return before(found.error)
       parent = found.value
-      if (!parent) return { state: 'failed', error: { code: 'reply_target_not_found', message: `${client.origin} could not find ${item.reply_to.url}.` } }
+      const missing = { code: 'reply_target_not_found', message: `${client.origin} could not find ${item.reply_to.url}.` }
+      if (!parent) return sends.unsettled ? stop(missing) : { state: 'failed', error: missing }
     }
     const threadItems: ThreadItem[] = sent.map((draft, index) => ({ key: partKey(item, index), draft: index === 0 && parent ? { ...draft, inReplyToId: parent } as StatusDraft : draft }))
-    const prior = await postedParts(ctx, item)
-    let done: ThreadPosted[] = prior.map(part => ({ key: partKey(item, part.part), status: { id: part.network_id, url: part.url, uri: String(part.ref?.uri ?? part.url) } }))
-    /** The account's own status holding part index, by its exact text under the part before it (D-5). */
-    const lookUp = async (index: number) => {
-      const draft = sent[index]!, inReplyTo = index === 0 ? parent : done[index - 1]?.status.id ?? null
-      const found = await client.findPostedStatus({ accountId: account.value.id, text: draft.text, spoilerText: draft.spoilerText ?? '', inReplyToId: inReplyTo, sinceMs: item.scheduled_at - 60_000 })
-      await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'read' })
-      if (!found.ok || !found.value) return null
-      await savePart(ctx, item, { part: index, network_id: found.value.id, url: found.value.url, ref: { uri: found.value.uri }, text: null })
-      return { key: threadItems[index]!.key, status: found.value }
+    const look = async () => {
+      const index = done.length, seen = await lookFor(client, account.value.id, item, { index, draft: sent[index]!, under: index === 0 ? parent : done[index - 1]!.status.id }, sends, ctx)
+      if (seen.post) done = [...done, { key: threadItems[index]!.key, status: seen.post }]
+      return seen
     }
-    // Resuming: the part that stopped may have landed after all, so the instance is read before it is sent again.
-    while (done.length && done.length < threadItems.length) {
-      const landed = await lookUp(done.length)
-      if (!landed) break
-      done = [...done, landed]
+    // An earlier send the instance never answered may be up, and so may the part a thread stopped at: its own statuses say so before anything is sent again.
+    while ((done.length || sends.unsettled) && done.length < threadItems.length) {
+      const seen = await look()
+      if (seen.unknown) return stop(seen.unknown)
+      if (!seen.post) break
     }
     while (done.length < threadItems.length) {
       const outcome = await client.publishThread(threadItems, done)
@@ -100,12 +141,11 @@ export const mastodonPublisher: Publisher = {
       const failure = outcome.failure
       if (failure.error.outcomeUnknown) {
         // The answer was lost: look for the status by its exact text before deciding anything (D-5).
-        const landed = await lookUp(failure.index)
-        if (landed) { done = [...done, landed]; continue }
+        if ((await look()).post) continue
         // A lost first status is uncertain; a lost later part leaves the earlier ones up, partly posted (STUMP-PUBLISH-004.4).
-        if (!done.length) return { state: 'uncertain', error: error(failure.error) }
+        return stop(error(failure.error))
       }
-      return fault(ctx, failure.error, done.length, done[0] ? { url: done[0].status.url, network_id: done[0].status.id } : null)
+      return fault(ctx, failure.error, done.length, first())
     }
     // Posted only once every part reads back from the instance with its own id and URL.
     const texts: string[] = []
@@ -117,8 +157,22 @@ export const mastodonPublisher: Publisher = {
       texts.push(back.value.sourceText ?? back.value.plainText)
       followers ??= back.value.accountFollowers
     }
-    const first = done[0]!
-    return { state: 'posted', url: first.status.url, network_id: first.status.id, posted_at: ctx.now(), text: texts.join('\n\n'), followers }
+    return { state: 'posted', ...first()!, posted_at: ctx.now(), text: texts.join('\n\n'), followers }
+  },
+
+  async find(item, ctx) {
+    const [saved] = await postedParts(ctx, item)
+    if (saved) return { ok: true, url: saved.url }
+    const opened = await mastodonFor(ctx.env, ctx.account)
+    if (!opened.ok) return { ok: false, message: opened.message }
+    const { client } = opened, unread = (e: MastodonError) => ({ ok: false as const, message: `${client.origin} could not be read: ${e.message}` })
+    const account = await client.account()
+    if (!account.ok) return unread(account.error)
+    const target: Result<string | null> = item.reply_to ? await replyTarget(client, item.reply_to.url) : { ok: true, value: null }
+    if (!target.ok) return unread(target.error)
+    const seen = await lookFor(client, account.value.id, item, { index: 0, draft: drafts(item)[0]!, under: target.value }, await sendsOf(item, ctx), ctx)
+    if (seen.post) return { ok: true, url: seen.post.url }
+    return { ok: false, message: seen.unknown?.message ?? `The account’s recent posts on ${client.origin} do not show it. If you can see it there, give its address as url.` }
   },
 
   readBack: (url, ctx) => mastodonReadBack(url, ctx),

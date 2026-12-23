@@ -172,30 +172,52 @@ export interface FindCriteria {
   inReplyToId?: string | null;
   /** Only statuses created at or after this time (epoch ms) are candidates. */
   sinceMs: number;
-  /** Candidate statuses read from the account's recent posts. Default 40. */
-  limit?: number;
 }
+
+export interface FoundStatuses {
+  /** The statuses with this text, oldest first. */
+  matches: PostedStatus[];
+  /** False when the look could not see every candidate as it was posted: more posts than it reads, or one edited since. */
+  complete: boolean;
+}
+
+/** Statuses one page returns (the most Mastodon gives), and how many pages one look reads. */
+const PAGE = 40;
+const PAGES = 3;
 
 /**
  * Looks for a status the account already posted with this exact text, for the case where the
- * answer to a post was lost and the idempotency key is no longer remembered (it is kept one hour).
- * Candidates are the account's recent statuses created since sinceMs; each is compared on its exact
- * source text, content warning and reply parent.
+ * answer to a post was lost and the idempotency key is no longer remembered (it is kept one hour,
+ * and some servers keep none). Candidates are the account's statuses created since sinceMs; each is
+ * compared on its exact source text, content warning and reply parent.
  */
-export async function findPostedStatus(deps: HttpDeps, origin: string, token: string, c: FindCriteria): Promise<Result<PostedStatus | null>> {
-  const q = new URLSearchParams({ limit: String(c.limit ?? 40), exclude_reblogs: 'true' });
-  const res = await send(deps, { method: 'GET', url: `${origin}/api/v1/accounts/${encodeURIComponent(c.accountId)}/statuses?${q.toString()}`, headers: { ...bearer(token), accept: 'application/json' }, write: false });
-  if (!res.ok) return fail(res.error);
-  if (!Array.isArray(res.value.json)) return invalidResponse('Account statuses answered with something other than a list', res.value.status);
-  for (const raw of res.value.json as unknown[]) {
-    const status = parseStatus(raw);
-    if (!status) continue;
-    if (Date.parse(status.createdAt) < c.sinceMs) continue;
-    if (status.spoilerText !== (c.spoilerText ?? '')) continue;
-    if (c.inReplyToId !== undefined && status.inReplyToId !== c.inReplyToId) continue;
-    const src = await getStatusSource(deps, origin, token, status.id);
-    if (!src.ok) return fail(src.error);
-    if (sameText(src.value.text, c.text)) return ok(status);
+export async function findPostedStatuses(deps: HttpDeps, origin: string, token: string, c: FindCriteria): Promise<Result<FoundStatuses>> {
+  const matches: PostedStatus[] = [];
+  let edited = false, before: string | null = null;
+  for (let page = 0; page < PAGES; page++) {
+    const q = new URLSearchParams({ limit: String(PAGE), exclude_reblogs: 'true', ...(before ? { max_id: before } : {}) });
+    const res = await send(deps, { method: 'GET', url: `${origin}/api/v1/accounts/${encodeURIComponent(c.accountId)}/statuses?${q.toString()}`, headers: { ...bearer(token), accept: 'application/json' }, write: false });
+    if (!res.ok) return fail(res.error);
+    if (!Array.isArray(res.value.json)) return invalidResponse('Account statuses answered with something other than a list', res.value.status);
+    const statuses = (res.value.json as unknown[]).flatMap((raw) => {
+      const status = parseStatus(raw);
+      return status ? [{ status, edited: (raw as { edited_at?: unknown }).edited_at != null }] : [];
+    });
+    for (const { status, edited: changed } of statuses) {
+      if (Date.parse(status.createdAt) < c.sinceMs) continue;
+      // An instance clears in_reply_to_id once the status answered is deleted, so a reply without one may be this reply.
+      if (c.inReplyToId !== undefined && status.inReplyToId !== null && status.inReplyToId !== c.inReplyToId) continue;
+      if (status.spoilerText === (c.spoilerText ?? '')) {
+        const src = await getStatusSource(deps, origin, token, status.id);
+        if (!src.ok) return fail(src.error);
+        if (sameText(src.value.text, c.text)) { matches.unshift(status); continue; }
+      }
+      edited ||= changed;
+    }
+    const oldest = statuses.at(-1)?.status;
+    // An empty page is the end of the account's posts: a page can hold fewer than asked and still have more behind it.
+    if (!oldest || Date.parse(oldest.createdAt) < c.sinceMs) return ok({ matches, complete: !edited });
+    before = oldest.id;
   }
-  return ok(null);
+  return ok({ matches, complete: false });
 }
