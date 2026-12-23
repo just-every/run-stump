@@ -238,7 +238,9 @@ export const draftTools: StumpTool[] = [{
         const saved = await saveItem(ctx, row, { text: row.text as string | null, parts: parse<string[] | null>(row.parts, null),
           aim: { venue_id: venueId, product_id: productId, routes: venue ? routesFor(venue).routes : [] } }, 'aimed')
         // A master post is for one product: its product follows the variants'.
-        if (row.master_id && productId !== row.product_id) await ctx.db.prepare('UPDATE stump_masters SET product_id=?,updated_at=? WHERE id=?').bind(productId, ctx.now(), row.master_id).run()
+        // A writer who may not change every variant leaves the master as it is.
+        if (row.master_id && productId !== row.product_id && (EDITORS.includes(ctx.person.role)
+          || !await ctx.db.prepare('SELECT 1 FROM stump_items WHERE master_id=? AND person_id IS NOT ?').bind(row.master_id, ctx.person.id).first())) await ctx.db.prepare('UPDATE stump_masters SET product_id=?,updated_at=? WHERE id=?').bind(productId, ctx.now(), row.master_id).run()
         return { ...saved.item, check: checkView(saved.check), ...told(saved.after_save) }
       },
     },
