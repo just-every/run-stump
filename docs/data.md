@@ -111,8 +111,14 @@ made since. Restore the newest one you have if you can. If it has to be an older
    installation: they still hold the people you erased.
 
 With no saved list, erase each person again from your own record of who asked.
-`rer import --journal` is no way around this: it refuses a backup older than an
-erasure and restores nothing. Restore the later backup alone instead.
+
+`rer import --journal` is no way around this. Given the later backup, it restores
+nothing when that one holds an erasure or a stop the older one lacks, and names
+it: a pause, a stop from the Business, a blocked author, an excluded venue, a
+disconnected account, a removed teammate, a revoked agent or signing key, a
+lasting yes taken back, a stricter answer for agents, imports turned off, or a
+planned post that was discarded. Restore the later backup alone instead. It does
+not look at limits you lowered or roles you narrowed: check those yourself.
 
 ## Update
 

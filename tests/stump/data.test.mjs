@@ -10,8 +10,9 @@ import { ArchiveVerifier, ContentVerifier, makePart } from '@runeditrun/rer/modu
 import { journal, sourceIdentity } from '@runeditrun/rer/modules/portability/journal'
 import { commandAdapter } from '../../scripts/installer/local.mjs'
 import archivePolicy from '../../scripts/stump/archive-policy.mjs'
-import { refusesOlderThanErasure } from '../../scripts/stump/later-backup.mjs'
+import { refusesOlderBackup } from '../../scripts/stump/later-backup.mjs'
 import { installation } from './paired.mjs'
+import { turnImports } from '../../src/modules/owner-claim/import-switch.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
 import { stump, wallTime } from './instance.mjs'
@@ -38,16 +39,23 @@ async function outbound(request) {
 let app, folder
 before(async () => { app = await stump({ edge: outbound, restartable: true }); folder = await mkdtemp(join(tmpdir(), 'stump-archives-')) })
 after(async () => { await app?.stop(); if (folder) await rm(folder, { recursive: true }) })
-/** What a backup made now says of the erasures so far, in the archive `rer export` writes: its marks of them and the digests they left. */
+// The tables that hold an erasure or a stop, by name as an archive lists them.
+const KEPT = ['agent_door_agents', 'agent_door_standing_approvals', 'agent_door_state', 'bs_settings', 'ik_door_revoked_keys', 'ik_door_settings', 'stump_accounts', 'stump_blocked_authors',
+  'stump_erased_authors', 'stump_items', 'stump_pause', 'stump_people', 'stump_venues']
+/** What a backup made now says of the erasures and stops so far, in the archive `rer export` writes: its marks of the erasures and the rows both left. */
 async function archived(name, marks = {}) {
-  const source = await sourceIdentity(app.db), { epoch } = await app.db.prepare('SELECT epoch FROM rer_portability_state').first(), path = join(folder, name + '.rer'), table = 'stump_erased_authors'
-  const { sql } = await app.db.prepare('SELECT sql FROM sqlite_master WHERE name=?').bind(table).first()
-  const columns = (await app.db.prepare('SELECT name,type,"notnull",pk FROM pragma_table_info(?)').bind(table).all()).results
-  const rows = (await app.db.prepare(`SELECT * FROM ${table} ORDER BY source,handle_hash`).all()).results
+  const source = await sourceIdentity(app.db), { epoch } = await app.db.prepare('SELECT epoch FROM rer_portability_state').first(), path = join(folder, name + '.rer'), tables = [], items = []
+  for (const table of KEPT) {
+    const secret = archivePolicy.secretColumns[table] ?? [], { sql } = await app.db.prepare('SELECT sql FROM sqlite_master WHERE name=?').bind(table).first()
+    const columns = (await app.db.prepare('SELECT name,type,"notnull",pk FROM pragma_table_info(?)').bind(table).all()).results
+    const rows = (await app.db.prepare(`SELECT * FROM ${table} ORDER BY ${columns.filter(column => column.pk).map(column => column.name)}`).all()).results
+    tables.push({ name: table, sql, columns, dependencies: [], count: rows.length, rowidAlias: null })
+    items.push(...rows.map((row, index) => ({ kind: 'row', table, index, row: Object.fromEntries(Object.entries(archivePolicy.exportRow(table, row)).filter(([column]) => !secret.includes(column))) })))
+  }
   const manifest = { kind: 'manifest', format: 'runeditrun-portability', version: 2, product: archivePolicy.product, sourceIdentity: source, exportedAt: new Date().toISOString(), epoch,
-    journal: await journal(app.db, source), partCount: rows.length ? 1 : 0, schema: await sha256(canonicalJson([{ name: table, sql }])), tables: [{ name: table, sql, columns, dependencies: [], count: rows.length, rowidAlias: null }],
-    objects: [], payloads: [], excludedColumns: {}, requiredConfiguration: [], ...marks }
-  const parts = rows.length ? [await makePart(0, rows.map((row, index) => ({ kind: 'row', table, index, row })))] : [], content = new ContentVerifier(manifest), whole = new ArchiveVerifier(manifest)
+    journal: await journal(app.db, source), partCount: items.length ? 1 : 0, schema: await sha256(canonicalJson(tables.map(({ name, sql }) => ({ name, sql })))), tables,
+    objects: [], payloads: [], excludedColumns: { stump_accounts: archivePolicy.secretColumns.stump_accounts }, requiredConfiguration: [], ...marks }
+  const parts = items.length ? [await makePart(0, items)] : [], content = new ContentVerifier(manifest), whole = new ArchiveVerifier(manifest)
   for (const part of parts) { whole.add(part); for (const item of part.items) content.add(item) }
   await writeFile(path, [manifest, ...parts, { kind: 'closing', partCount: parts.length, contentHash: content.digest(), archiveHash: whole.digest() }].map(record => JSON.stringify(record) + '\n').join(''))
   return path
@@ -710,7 +718,7 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   assert.equal((await uploadList()).body.error, 'source_erased')
 
   // `rer import --journal` with a later backup does not bring an older one back: it says to restore the later one.
-  const later = await archived('later'), rest = refusesOlderThanErasure({ import: async () => 'restored' })
+  const later = await archived('later'), rest = refusesOlderBackup({ import: async () => 'restored' })
   for (const path of [older, counted]) await assert.rejects(commandAdapter.portability.import({ path, journal: later }), error => error.exitCode === 4 && /someone was erased after .* Restore the later backup alone/.test(error.message))
   assert.deepEqual([await rest.import({ path: older }), await rest.import({ path: later, journal: later })], ['restored', 'restored'])
 
@@ -730,4 +738,50 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   for (const table of Object.keys(backup)) assert.doesNotMatch(JSON.stringify((await app.db.prepare(`SELECT * FROM ${table} WHERE id<>'o2'`).all()).results), /synthetic-alice|jordan/i, table)
   assert.equal((await act('stump.watches.manage', { action: 'backfill', watch_id: watch.id })).added, 0)
   assert.deepEqual(await findings(), ['synthetic-bob'], 'someone else stays, and later polls keep the erased person out')
+
+  // Without an erasure in between, a backup made before a stop is refused too, naming it. What was lifted, or only added, refuses nothing.
+  const person = await act('stump.team.manage', { action: 'invite', email: app.email('leaver'), display_name: 'Synthetic Leaver', role: 'editor', connection: 'employee' })
+  const venue = await act('stump.venues.manage', { action: 'create', kind: 'forum', name: 'Synthetic stop forum', url: 'https://stop.example.test/' })
+  const planned = await act('stump.drafts.write', { action: 'create', format: 'post', network: 'x', text: 'A planned word about the autumn timetable.' })
+  const account = await app.db.prepare("SELECT id FROM stump_accounts WHERE state<>'disconnected' LIMIT 1").first('id')
+  const sql = (statement, ...values) => app.db.prepare(statement).bind(...values).run()
+  await sql("UPDATE stump_items SET state='paused' WHERE id=?", planned.id)
+  await sql(`INSERT INTO agent_door_standing_approvals(id,business,installation,owner,native_owner,surface,rule,classes,granted_at,granted_by_approval) VALUES('yes','','','','','stump.post','stump.post','[]','2026-12-01','')`)
+  const policy = external => ({ schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'rest', class: '*', do: 'autonomous' },
+    { id: 'out', class: 'external', do: external, ...external === 'approval' ? { approver: ['role:owner'], wait: 'P30D' } : {} }] })
+  const answer = async external => assert.equal((await app.json('owner', '/agents/api/policy', { document: policy(external) }, 'PUT')).status, 200)
+  const agents = async paused => assert.equal((await app.json('owner', '/agents/api/pause', { paused })).status, 200)
+  await answer('autonomous')
+  const stops = [
+    ['a pause of publishing', () => act('stump.calendar.pause', { action: 'pause', scope: 'all' })],
+    ['a pause of agents', () => agents(true)],
+    ['a stricter answer for agents', () => answer('approval')],
+    ['a lasting yes taken back', () => sql("UPDATE agent_door_standing_approvals SET revoked_at='2026-12-02',revoked_by='' WHERE id='yes'")],
+    ['a revoked agent', () => sql('UPDATE agent_door_agents SET revoked=1')],
+    ['a blocked author', () => act('stump.watches.manage', { action: 'block_author', handle: 'synthetic-noise' })],
+    ['an excluded venue', () => act('stump.venues.manage', { action: 'exclude', venue_id: venue.id, reason: 'They asked us to leave.', alternative: 'Our own page.' })],
+    ['a disconnected account', () => act('stump.accounts.connect', { action: 'disconnect', account_id: account })],
+    ['a planned post discarded', async () => { for (const change of [{ action: 'save', text: planned.text }, { action: 'discard' }]) await act('stump.drafts.revise', { ...change, item_id: planned.id }) }],
+    ['a removed teammate', () => act('stump.team.manage', { action: 'remove', person_id: person.id })],
+    ['imports turned off', () => turnImports(app.db, false)],
+    ['a revoked signing key', () => sql("INSERT INTO ik_door_revoked_keys(installation_id,kid) VALUES('stump','old')")],
+    ['a stop from the Business', () => sql("INSERT INTO bs_settings(singleton,stopped,token) VALUES(1,1,'')")],
+  ]
+  const first = await archived('first')
+  let before = first
+  for (const [name, stop] of stops) {
+    await stop()
+    const after = await archived(name.replaceAll(' ', '-'))
+    await assert.rejects(commandAdapter.portability.import({ path: before, journal: after }),
+      error => error.exitCode === 4 && error.message.includes(`does not: ${name}. `) && /Restore the later backup alone/.test(error.message), name)
+    before = after
+  }
+  await assert.rejects(rest.import({ path: first, journal: before }), error => stops.every(([name]) => error.message.includes(name)))
+  await act('stump.calendar.pause', { action: 'resume', scope: 'all' })
+  await agents(false)
+  await answer('autonomous')
+  await act('stump.watches.manage', { action: 'unblock_author', handle: 'synthetic-noise' })
+  await act('stump.drafts.write', { action: 'create', format: 'post', network: 'x', text: 'A new draft since then.' })
+  const lifted = await archived('lifted')
+  assert.deepEqual([await rest.import({ path: before, journal: lifted }), await rest.import({ path: lifted, journal: before }), await rest.import({ path: first })], ['restored', 'restored', 'restored'])
 })
