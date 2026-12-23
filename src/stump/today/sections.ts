@@ -121,8 +121,9 @@ export function heldRows(items: ItemRecord[], queue: Handoff[], personId: string
       : { label: over ? master ? 'Edit variant' : 'Edit post' : 'Open draft', to: { kind: 'compose' as const, ...draft } }
     const thread = flag && typeof flag.thread_url === 'string' && typeof flag.where === 'string' && reason.includes(flag.where) ? { words: flag.where, url: flag.thread_url } : null
     const mine = item.person_id === personId, changed = at(item.updated_at)
-    const placed = placedName(item, names, products)
-    if (master && !placed) {
+    // Once a post was sent, only its own words tell which of the day's posts it is.
+    const tried = failed || item.state === 'uncertain', placed = tried ? null : placedName(item, names, products)
+    if (master && !placed && !tried) {
       // One row per problem the master's variants share; a limit is each variant's own.
       const key = `master:${master}:${over ? `over:${item.id}` : reason}`
       const row = rows.get(key)
