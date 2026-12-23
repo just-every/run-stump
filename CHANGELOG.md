@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.60 — 2026-12-23
+
+Nothing Stump does has changed: this version corrects what the website, the guides and two sentences in the tool say about it.
+
+The homepage and its pictures now show what Stump has today. It names the six networks and what each needs from you first, shows the key for your own agent and the mail when a post needs you, and says what you still do by hand. The guides no longer name networks and checks that Stump does not have.
+
+A copy on your own computer runs until you stop it or the computer restarts. The guides said it stops after 12 hours, which was true up to v0.1.58. The LinkedIn steps under Settings now say that Stump posts to personal profiles only, and the front page of your Stump no longer says that it finds places for you.
+
+Mastodon's own servers, Facebook and Instagram have still not been tried with a real account, so look at your first post there yourself.
+
+Make a backup before you update. There is no database migration, nothing has to be asked again, and you can go back to v0.1.59 on the same data.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Accounts](docs/accounts.md), [install and start again](docs/install.md) and [the way back](docs/adapt-stump.md#go-back-from-v0160-to-v0159).
+
+Keep rer 0.2.282 and the frozen lock. No migration, binding, secret or scheduled job; the shared agent door is unchanged from v0.1.59. Follow OPERATIONS.md and docs/adapt-stump.md. RELEASE.json has the whole way back. For supported recovery keep signed v0.1.59 with rer 0.2.282 isolated and read-only on retained stores through return.
+
 ## 0.1.59 — 2026-12-23
 
 You can now let the agent on your own computer into Stump with a key you make in the browser. You need no Business account and no mail set-up, and it works on a local copy too. A key either only looks, or looks and works under your answers. You choose for how many days it lasts, see when it was last used, and stop it at once while your other keys go on. Your agent can list what waits for your yes and give you the link.

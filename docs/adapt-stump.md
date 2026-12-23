@@ -328,6 +328,22 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.60 to v0.1.59
+
+v0.1.60 adds no migration, binding, secret or scheduled job, and changes no
+record. Both releases open the same store.
+
+1. Pause publishing and let posts in progress settle.
+2. Serve v0.1.59, look at the calendar and resume publishing.
+
+Keys, waiting requests, the queue and what was told go on unchanged, both ways.
+
+To rehearse both ways on disposable storage, build this checkout and v0.1.59,
+then run `node tests/stump/site-return.mjs /path/to/built-v0.1.59`. It takes a
+key, a stopped key, a scheduled post, a queue, waiting requests, Pause and a
+mail already sent through the update, back and forward again, and counts what the
+network and the owner's mailbox were sent.
+
 ## Go back from v0.1.59 to v0.1.58
 
 v0.1.59 adds three migrations and no binding, secret or scheduled job:
