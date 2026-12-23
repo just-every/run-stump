@@ -42,7 +42,8 @@ export interface NetworkError { code: string; message: string }
  */
 export type PublishOutcome =
   /** found: an earlier send had gone out, and this look sent nothing; posted_at is then the network's own time where it gives one. */
-  | { state: 'posted'; url: string; network_id: string; posted_at: number; text: string; followers?: number | null; found?: boolean }
+  /** note: what the network did with the post other than what was asked, for the person and the agent. */
+  | { state: 'posted'; url: string; network_id: string; posted_at: number; text: string; followers?: number | null; found?: boolean; note?: string }
   | { state: 'partly_posted'; url: string; network_id: string; posted_parts: number; error: NetworkError }
   | { state: 'failed'; error: NetworkError }
   | { state: 'uncertain'; error: NetworkError; bluesky_attempt?: PostAttempt }

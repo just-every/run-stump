@@ -64,7 +64,8 @@ export interface PostedStatus {
   /** Web address people open. Falls back to uri when the instance sends none. */
   url: string;
   createdAt: string;
-  visibility: string;
+  /** Null when the instance does not say who can see it. */
+  visibility: string | null;
   spoilerText: string;
   sensitive: boolean;
   inReplyToId: string | null;

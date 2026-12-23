@@ -157,7 +157,7 @@ export const mastodonPublisher: Publisher = {
     }
     // Posted only once every part reads back from the instance with its own id and URL.
     const texts: string[] = []
-    let followers: number | null = null
+    let followers: number | null = null, note: string | undefined
     for (const posted of done) {
       const back = await client.readBack(posted.status.id)
       await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'read' })
@@ -165,8 +165,11 @@ export const mastodonPublisher: Publisher = {
       texts.push(back.value.sourceText ?? back.value.plainText)
       followers ??= back.value.accountFollowers
       wentUp ??= upSince(back.value.createdAt, ctx)
+      // A server can narrow or widen who sees a post, as Mastodon does for an account its moderators limited.
+      const shown = back.value.visibility, asked = visibility(item)
+      if (shown && shown !== asked) note ??= `${client.origin} published it as "${shown}", not "${asked}" as asked, so other people can see it than the draft said.`
     }
-    return { state: 'posted', ...first()!, posted_at: sentNow ? ctx.now() : wentUp ?? ctx.now(), text: texts.join('\n\n'), followers, ...(sentNow ? {} : { found: true }) }
+    return { state: 'posted', ...first()!, posted_at: sentNow ? ctx.now() : wentUp ?? ctx.now(), text: texts.join('\n\n'), followers, ...(sentNow ? {} : { found: true }), ...(note ? { note } : {}) }
   },
 
   async find(item, ctx) {

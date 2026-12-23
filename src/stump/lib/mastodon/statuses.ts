@@ -46,7 +46,7 @@ export function parseStatus(json: unknown): PostedStatus | null {
     uri: j.uri,
     url,
     createdAt: j.created_at,
-    visibility: typeof j.visibility === 'string' ? j.visibility : 'public',
+    visibility: typeof j.visibility === 'string' ? j.visibility.slice(0, 40) : null,
     spoilerText: typeof j.spoiler_text === 'string' ? j.spoiler_text : '',
     sensitive: j.sensitive === true,
     inReplyToId: typeof j.in_reply_to_id === 'string' ? j.in_reply_to_id : null,
