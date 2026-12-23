@@ -74,6 +74,8 @@ export interface StumpAction {
   /** The record's current revision; a call with a stale expected_revision answers revision_conflict. */
   revision?(args: Args, ctx: ActionContext): Promise<number | null>
   run(args: Args, ctx: ActionContext): Promise<unknown>
+  /** What the finished call left, each with a link: shown under Result on its approval page. */
+  outcome?(result: unknown, ctx: ActionContext): Array<{ uri: string; name: string }>
 }
 
 /** One tool, declared once, run by the person door and the MCP door alike. */

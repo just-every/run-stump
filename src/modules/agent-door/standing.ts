@@ -5,7 +5,7 @@ import { STANDING_RULE } from './company-policy.ts'
 import { digest } from './execution.ts'
 import { businessRole, matchesRef } from './people.ts'
 import { decide, type Decision, type PolicyCall } from './policy/decide.ts'
-import type { ApproverRef, Disposition, PolicyDocument } from './policy/document.ts'
+import { monetary, type ApproverRef, type Disposition, type PolicyDocument } from './policy/document.ts'
 import type { ClassId } from './policy/catalogue.ts'
 import type { ClassAndFacts, CompanyPolicyDecision, Person, PolicyState, Principal, Runtime, StandingGuard, ToolContext, ToolDefinition } from './types.ts'
 
@@ -158,9 +158,11 @@ export async function inForce(rt: Runtime, row: StandingRow, state: PolicyState)
   if (row.revoked_at || state.paused || state.localPaused || !await rowStands(rt, row, state)) return false
   return standingApplies(kindTool(rt, row.surface), row.surface, state.document, expected(rt, state, JSON.parse(row.classes)), { seed: rt.options.seed })
 }
-/** The policy's answer for these classes before their facts are known. */
+/** The policy's answer for these classes before their facts are known. Stump adaptation: money needs a currency to be decided at all,
+ * and X charges in US dollars, so an amount of nothing in it stands for the charge that is not known yet. */
 const expected = (rt: Runtime, state: PolicyState, classes: ClassId[], agent: Principal['agent'] = { id: '', name: '' }) =>
-  decide({ document: state.document, revision: state.revision, call: { ...callOf(rt, agent), classes: classes.map(cls => ({ class: cls, facts: { measure: 1 } })) }, usageToday: usageToday({}) })
+  decide({ document: state.document, revision: state.revision, call: { ...callOf(rt, agent),
+    classes: classes.map(cls => ({ class: cls, facts: monetary(cls) ? { measure: 0, currency: 'usd' } : { measure: 1 } })) }, usageToday: usageToday({}) })
 
 export const offersStanding = (rt: Runtime) => rt.tools.some(tool => tool.standing)
 export const kindTool = (rt: Runtime, surface: string) => rt.tools.find(tool => tool.standing && Object.hasOwn(tool.standing.words, surface))

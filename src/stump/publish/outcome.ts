@@ -1,0 +1,34 @@
+// What became of a post once its call ran, in one line with a link, for the approval page and the agent.
+// A call that ran is not a post that went out: the network can refuse it, or a check can hold it.
+import type { ActionContext } from '../actions/types.ts'
+
+export interface After {
+  id: string; state: string; network: string | null; url: string | null; scheduled_at: string | null
+  hold: { reason?: string; detail?: string } | null; error: { message?: string } | null
+}
+export interface OutcomeLink { uri: string; name: string }
+
+/** Enough to act on; the item's own page holds the rest. */
+const short = (text: string) => text.length > 240 ? `${text.slice(0, 239)}…` : text
+
+function words({ state, network, scheduled_at, hold, error }: After): string {
+  const why = hold?.detail ?? hold?.reason ?? error?.message, because = why ? `: ${short(why)}` : ''
+  switch (state) {
+    case 'posted': return `Posted on ${network}`
+    case 'partly_posted': return `Only partly posted on ${network}${because}`
+    case 'uncertain': return `Not confirmed by ${network}${because}`
+    case 'failed': return `Not posted. ${network} refused it${because}`
+    case 'held': return `Not posted. Stump is holding it${because}`
+    case 'paused': return 'Not posted. Publishing is paused'
+    case 'scheduled': return `Scheduled on ${network} for ${scheduled_at}`
+    default: return `Not posted. It is ${state.replace(/_/g, ' ')}`
+  }
+}
+
+/** For an action that answers { item }. */
+export const itemOutcome = (result: unknown, ctx: Pick<ActionContext, 'env'>) => outcomeLinks(ctx.env.AUTH_ORIGIN, [(result as { item: After }).item])
+
+/** The post itself once it is out, else its page in Stump. */
+export const outcomeLinks = (origin: string, items: After[]): OutcomeLink[] => items.map(item => ({
+  uri: item.state === 'posted' && item.url ? item.url : `${origin}/app/compose?item=${encodeURIComponent(item.id)}`, name: words(item),
+}))

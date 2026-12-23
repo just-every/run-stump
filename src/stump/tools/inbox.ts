@@ -9,6 +9,7 @@ import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, list
 import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
 import { EDITORS, OWNER, READERS } from '../people/roles.ts'
+import { outcomeLinks, type After } from '../publish/outcome.ts'
 import { REPLY, REPLY_WORDS } from '../publish/standing.ts'
 
 // stump.inbox.read and stump.inbox.reply: X mentions at the company's read price,
@@ -113,6 +114,7 @@ export const inboxTools: StumpTool[] = [{
       async kind(args, ctx) { return (await planReply(ctx, args)).gated ? null : REPLY },
       target: args => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
       run: (args, ctx) => runReply(ctx, args),
+      outcome(result, ctx) { const sent = result as Awaited<ReturnType<typeof runReply>>; return outcomeLinks(ctx.env.AUTH_ORIGIN, [{ ...sent, id: sent.item_id, scheduled_at: null } as After]) },
     },
   },
 }, {

@@ -174,7 +174,7 @@ async function answer(ctx: ActionContext, plan: ReplyPlan, itemId: string, field
   const ledger = await ctx.db.prepare("SELECT id,url,charge_usd,state FROM stump_ledger WHERE item_id=? AND account_id=? AND route='published'").bind(itemId, plan.account.id)
     .first<{ id: string; url: string | null; charge_usd: number | null; state: string }>()
   return {
-    inbox_item_id: plan.inbox.id, item_id: item.id, state: item.state, posted: item.state === 'posted', text: item.text, url: item.url, network_id: item.network_id,
+    inbox_item_id: plan.inbox.id, item_id: item.id, network: item.network, state: item.state, posted: item.state === 'posted', text: item.text, url: item.url, network_id: item.network_id,
     flags: JSON.parse(item.flags) as unknown[], hold: item.hold ? JSON.parse(item.hold) as unknown : null, error: item.error ? JSON.parse(item.error) as unknown : null,
     ai: item.ai ? JSON.parse(item.ai) as unknown : null, ledger_id: ledger?.id ?? null, charge_usd: ledger?.charge_usd ?? null,
     ...(plan.source ? { source_ledger_id: plan.source.id } : {}), ...fields,

@@ -104,7 +104,7 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
     return res.result.structuredContent
   }
   async function policy(block) {
-    const rules = [{ id: 'all', class: '*', do: 'autonomous' }]
+    const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }]
     if (block) rules.push({ id: 'block-class', class: block, do: 'blocked' })
     rules.push({ id: 'human-step', class: 'gated', do: 'blocked' })
     const doc = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules }

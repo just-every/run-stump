@@ -38,9 +38,11 @@ export async function sendKind(ctx: ActionContext, posts: Array<{ item: Pick<Ful
   return [COMMENT, REPLY, POST].find(kind => kinds.has(kind)) ?? null
 }
 
-/** What goes out and from where, for the approval's first lines: the post itself, or each post under the account it goes out on. */
-export function outgoingWords(posts: Array<{ account: Pick<AccountRow, 'network' | 'handle'>; due: Pick<DueItem, 'format' | 'text' | 'parts'> }>): { text?: string; recipients?: string[] } {
+export interface Outgoing { account: Pick<AccountRow, 'network' | 'handle'>; due: Pick<DueItem, 'format' | 'text' | 'parts'>; /** When it goes out, unless that is on the yes. */ when?: string }
+
+/** What goes out and from where, for the approval's first lines: the post itself in full, or each post under its account and time. */
+export function outgoingWords(posts: Outgoing[]): { text?: string; recipients?: string[] } {
   if (!posts.length) return {}
   const words = posts.map(({ due }) => textsOf(due).join('\n\n')), from = posts.map(({ account }) => `${account.network} ${shownHandle(account)}`)
-  return { text: posts.length === 1 ? words[0]! : words.map((text, index) => `${from[index]}:\n${text}`).join('\n\n'), recipients: [...new Set(from.map(account => `Everyone, on ${account}`))] }
+  return { text: posts.length === 1 ? words[0]! : words.map((text, index) => `${from[index]}${posts[index]!.when ? `, ${posts[index]!.when}` : ''}:\n${text}`).join('\n\n'), recipients: [...new Set(from.map(account => `Everyone, on ${account}`))] }
 }

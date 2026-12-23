@@ -101,8 +101,8 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   assert.equal((await app.action('owner', 'stump.stack.connect', { action: 'connect', seed: 'vane', origin: VANE, site_id: 'synthetic-site', secret: 'synthetic-stump-vane-secret' })).status, 200)
   assert.equal(account.state, 'connected')
   assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id: account.id, automated_label: true, operator_bio: true })).status, 200)
-  // Agents may spend up to a dollar a call on their own; anything larger is blocked.
-  const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'small-spend', class: 'money', do: 'autonomous', max: { amount: 1, currency: 'USD' } }, { id: 'spend', class: 'money', do: 'blocked' }]
+  // Agents may post and spend up to a dollar a call on their own; anything larger is blocked.
+  const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }, { id: 'small-spend', class: 'money', do: 'autonomous', max: { amount: 1, currency: 'USD' } }, { id: 'spend', class: 'money', do: 'blocked' }]
   assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic publisher' })).body
   const product = await app.action('owner', 'stump.brand.manage', { action: 'product_create', name: 'Booking workspace' })
@@ -447,7 +447,7 @@ test('company account sign-off follows the ordered path for the exact draft revi
     people[label] = ok(await app.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: label, role, connection: 'employee' }))
     assert.equal(await app.signIn(label, email), 303)
   }
-  const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  const autonomous = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }], spend: { none: true } }
   assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
   const agent = async who => {
     const issued = await app.json(who, '/app/api/agent-credentials', { name: 'Sign-off test agent' })
@@ -574,7 +574,7 @@ async function agentCompany(t, followers, rules, clock) {
   const refusal = async (text, at) => (await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: (await draft(text)).id, account_id: account.id, at: new Date(at).toISOString() })).error?.code
   return { app, sent, draft, schedule, refusal, publish, item, revoke }
 }
-const anything = [{ id: 'all', class: '*', do: 'autonomous' }]
+const anything = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }]
 // Agents may reach 100 of the public a day; past that, blocked. Each X post reaches the account's 60 followers.
 const daily = [...anything, { id: 'public-day', class: 'external', counterparty: 'public', do: 'autonomous', max_per_day: 100 }, { id: 'public-past-cap', class: 'external', do: 'blocked' }]
 const DAY = 86_400_000, day1 = Date.parse('2027-01-05T09:00:00.000Z')

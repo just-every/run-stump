@@ -25,6 +25,7 @@ async function sunday(w) {
     { id: 'x-spend', class: 'money', counterparty: 'x', do: 'autonomous', max: { amount: 0.25, currency: 'USD' }, max_per_day: { amount: 1, currency: 'USD' } },
     { id: 'owner-decides', class: 'security', do: 'approval', approver: ['person:' + owner.id], wait: 'PT12H' },
     { id: 'owner-removes', class: 'destructive', do: 'approval', approver: ['person:' + owner.id], wait: 'PT12H' },
+    { id: 'sends', class: 'external', do: 'autonomous' },
     { id: 'rest', class: '*', do: 'autonomous' }] }
   const put = await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT'); if (put.status !== 200) throw new Error(JSON.stringify(put.body))
   for (const network of ['x', 'linkedin']) await human('owner', 'the company\'s developer app keys', 'setup.apps', 'set', { network, client_id: 'kilnbook-' + network, client_secret: randomBytes(16).toString('hex') })

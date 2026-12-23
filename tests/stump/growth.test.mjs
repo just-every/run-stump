@@ -4,7 +4,7 @@ import { APP_PASSWORD, FEED, PDS, RELEASE, serveTestNetwork, testNetwork } from 
 import { stump } from './instance.mjs'
 
 const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1',
-  rules: [{ id: 'authorized', class: '*', do: 'autonomous' }], spend: { none: true } }
+  rules: [{ id: 'authorized', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }], spend: { none: true } }
 
 // The test network a manager runs (docs/test-network.md), reached the way a local runtime reaches it:
 // every outbound request goes to STUMP_NETWORK_EDGE with its origin in a header.

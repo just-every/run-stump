@@ -22,7 +22,7 @@ test('reopening a published post counts its tagged redirects by revision and rea
   } })
   t.after(() => app.stop())
   await app.owner()
-  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }], spend: { none: true } }
   await app.json('owner', '/agents/api/policy', { document }, 'PUT')
   const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Calendar manager' })).body
   async function act(name, action, args) {

@@ -132,8 +132,10 @@ test('an agent finds an own-post Bluesky reply once, checks restrictions, answer
     assert.equal(res.status, 200, JSON.stringify(res.body))
     return res.body.result
   }
+  // The company lets agents send; a stricter or narrower rule beside this one still decides.
+  const sends = { id: 'sends', class: 'external', do: 'autonomous' }
   const policy = async rules => {
-    const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules }
+    const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [...rules, sends] }
     assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
   }
   const autonomous = { id: 'all', class: '*', do: 'autonomous' }

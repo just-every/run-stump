@@ -259,7 +259,7 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   const source = { format: bundle.format, profiles: [{ id: 'blue', service: 'bluesky', service_username: 'sky.example', timezone: 'UTC' }], updates: { blue: { sent: [], pending } } }
   const planned = await plan(JSON.stringify(source))
   await until('apply', planned.body, ['completed'])
-  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }] }
   const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
   await policy(document.rules)
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Queue manager' })).body
@@ -336,7 +336,7 @@ test('a changed redirect invalidates Buffer release evidence and stops delivery 
   await until('apply', planned.body, ['completed'])
   const { items: [item] } = await act('stump.drafts.revise', { action: 'list', q: 'Planting instructions' })
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Planting agent' })).body
-  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'autonomous' }] }
   assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
   const target = { item_ids: [item.id], confirm_source_cleared: true }
   const attest = async () => (await act('stump.calendar.plan', { action: 'record_clearance', ...target })).clearance_id
@@ -359,7 +359,8 @@ test('a paired Business queue agent needs current scope, consent and a running B
   const context = { origin: paired.origin, signer, person: { sub: settings.owner_id, email: settings.email },
     agentId: 'queue-agent', consent: 'queue-consent', business: settings.business, surface, revision: 0, seq: 0 }
   async function adopt(seq, options = {}) {
-    const { policy } = await policyEnvelope(context, autonomousPolicy(), { seq, ...options })
+    const open = autonomousPolicy(), document = { ...open, rules: [...open.rules, { id: 'sends', class: 'external', do: 'autonomous' }] }
+    const { policy } = await policyEnvelope(context, document, { seq, ...options })
     assert.equal((await paired.json('business', '/api/rer/agent-policy', { policy })).status, 200)
   }
   const { policy: unset } = await policyEnvelope(context, null, { seq: 0, revision: null })

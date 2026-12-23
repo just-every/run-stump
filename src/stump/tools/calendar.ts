@@ -9,6 +9,7 @@ import { shownHold, waitingDraft, waitingUpdate } from '../imports/old-queue.ts'
 import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState } from '../items/state.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
+import { itemOutcome } from '../publish/outcome.ts'
 import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { sendable } from '../publish/tick.ts'
 import type { DueItem } from '../publish/types.ts'
@@ -70,7 +71,7 @@ async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out; a draft stays a draft. */
 async function releasable(ctx: ActionContext, args: Args) {
   if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
-  const items: string[] = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem }> = []
+  const items: string[] = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
   for (const id of args.item_ids as string[]) {
@@ -82,7 +83,7 @@ async function releasable(ctx: ActionContext, args: Args) {
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
     if (waitingDraft(row)) { drafts++; continue }
-    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due })
+    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: new Date(row.scheduled_at).toISOString() }) })
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
@@ -315,6 +316,7 @@ export const calendarTools: StumpTool[] = [{
       target: args => ({ kind: 'item', id: String(args.item_id) }),
       revision: async (args, ctx) => (await readSchedulable(ctx, args.item_id)).revision,
       async run(args, ctx) { return { item: await commit(ctx, await queued(ctx, args), { queued: true }) } },
+      outcome: itemOutcome,
     },
     record_clearance: {
       roles: EDITORS, personOnly: true,

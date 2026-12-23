@@ -17,8 +17,9 @@ import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
-import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
+import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
+import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { lookUpCeiling } from '../publish/x.ts'
 
 // stump.items.schedule and stump.items.media: schedule, publish, resume and
@@ -32,12 +33,13 @@ const at = { type: 'string', minLength: 10, maxLength: 40 }
 const TOOL = 'stump.items.schedule'
 
 /** Include the resolved schedule so a change to the post or its time needs fresh approval. */
+const when = (plan: Plan) => `${new Date(plan.at).toISOString()} (${plan.zone})`
 const summary = async (plans: Plan[], verb: string, includeSchedule = false) => ({
-  ...outgoingWords(plans),
+  ...outgoingWords(plans.map(plan => ({ ...plan, ...(includeSchedule ? { when: when(plan) } : {}) }))),
   target: { name: `${verb} ${plans.length === 1 ? `on ${plans[0]!.account.network} ${shownHandle(plans[0]!.account)}` : `${plans.length} posts`}` },
   items: await Promise.all(plans.map(async plan => {
     const post = await approvalLine(plan.item, plan.account.id, plan.due)
-    return includeSchedule ? `${post} for ${new Date(plan.at).toISOString()} (${plan.zone})` : post
+    return includeSchedule ? `${post} for ${when(plan)}` : post
   })),
   ...money(plans.reduce((sum, plan) => sum + plan.charge_micro, 0)),
 })
@@ -62,9 +64,9 @@ async function masterRevision(args: Args, ctx: ActionContext) {
 /** What sending the rest of one item computes: its remaining posts and their charge. */
 async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const left = await remaining(ctx, row)
-  const account = row.network === 'bluesky' && row.account_id ? await readAccount(ctx.db, row.account_id) : null
+  const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
   const due = account && await sendable(ctx.db, row, account)
-  const delivery = account && due && await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
+  const delivery = account?.network === 'bluesky' && due && await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
   const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links] : [row.id]
   // The amount is what sending costs. X also charges for each look that keeps a post from going out twice.
   if (row.network === 'x' && left.posts) evidence.push(`Looks for it among the account's posts on X first, at up to $${usdFromMicros(lookUpCeiling(await xPrices(ctx.db)))} a look`)
@@ -191,6 +193,7 @@ export const itemTools: StumpTool[] = [{
       async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'schedule', args)]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) { return { item: await commit(ctx, await prepare(ctx, 'schedule', args)) } },
+      outcome: itemOutcome,
     },
     publish: {
       roles: EDITORS,
@@ -210,6 +213,7 @@ export const itemTools: StumpTool[] = [{
         await commit(ctx, plan)
         return sendNow(ctx, plan.item.id, 'scheduled')
       },
+      outcome: itemOutcome,
     },
     resume: {
       roles: EDITORS,
@@ -242,6 +246,7 @@ export const itemTools: StumpTool[] = [{
         await commit(ctx, plan)
         return sendNow(ctx, row.id, 'scheduled')
       },
+      outcome: itemOutcome,
     },
     resolve: {
       roles: EDITORS,
@@ -288,6 +293,7 @@ export const itemTools: StumpTool[] = [{
         await commit(ctx, plan)
         return sendNow(ctx, row.id, 'scheduled')
       },
+      outcome: itemOutcome,
     },
     schedule_master: {
       roles: EDITORS,
@@ -316,6 +322,7 @@ export const itemTools: StumpTool[] = [{
         }
         return { master_id: String(args.master_id), scheduled, held: plan.held.map(hold => ({ item_id: hold.item_id, reason: hold.reason, ...(hold.flag ? { flag: hold.flag } : {}) })) }
       },
+      outcome: (result, ctx) => outcomeLinks(ctx.env.AUTH_ORIGIN, (result as { scheduled: After[] }).scheduled),
     },
   },
 }, {

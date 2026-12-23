@@ -28,7 +28,7 @@ function importer(agent) {
 async function setUp({ app, use, human }) {
   await app.owner()
   const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [
-    { id: 'x-spend', class: 'money', counterparty: 'x', do: 'autonomous', max: { amount: 2, currency: 'USD' }, max_per_day: { amount: 10, currency: 'USD' } }, { id: 'rest', class: '*', do: 'autonomous' }] }
+    { id: 'x-spend', class: 'money', counterparty: 'x', do: 'autonomous', max: { amount: 2, currency: 'USD' }, max_per_day: { amount: 10, currency: 'USD' } }, { id: 'sends', class: 'external', do: 'autonomous' }, { id: 'rest', class: '*', do: 'autonomous' }] }
   await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')
   const { token, client_id } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Quillmere agent' })).body
   await app.json('owner', `/app/api/agent-credentials/${client_id}/import`, { allowed: true })

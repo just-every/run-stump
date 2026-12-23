@@ -638,6 +638,14 @@ The owner can also edit the whole policy document for reviewers, approvers and n
 
 If no AI provider is set, Stump immediately refuses agent calls that require one.
 
+### The first post or reply
+
+The owner says yes to a new kind of send before agents do it alone. If the policy lets a send run but no rule names `external` (a `*` rule does not count), the first one waits for the owner with its exact words. Your own `external` answer in **Settings, Agents** is that yes already, and Ask first or Block keeps deciding. There are three kinds: `stump.post` (scheduling and publishing posts), `stump.reply` (answering people who wrote to you first) and `stump.comment` (answering anyone else's post). Drafts, reads, the rest of a thread that is partly out, and a revision the owner signed off do not ask.
+
+The owner answers for that one only, or for all later ones of its kind. **Settings, Agents** lists the lasting yeses under **Goes out without asking you**, with **Take back**. After a take-back the next one asks again, and a post already scheduled on that yes is held at its time.
+
+`tools/list` says in `_meta["com.runeditrun/standing"]` whether each kind still waits. A held answer names the approval to show the owner. In a paired Business it can also carry `business_request` (`_meta["com.runeditrun/business-request"]` on protocol 2026-07-28): pass its arguments unchanged to the Business tool it names, so the request shows on the owner's Today. Wait, then repeat the same call with its original key.
+
 ### When authority changes during approval
 
 Only a signed-in person named by policy can decide a held call. Approval can start execution immediately.
