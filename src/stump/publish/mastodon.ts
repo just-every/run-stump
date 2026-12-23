@@ -140,9 +140,11 @@ export const mastodonPublisher: Publisher = {
       const outcome = await client.publishThread(threadItems, done)
       for (const posted of outcome.posted.slice(done.length)) {
         await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'post' })
-        await savePart(ctx, item, { part: outcome.posted.indexOf(posted), network_id: posted.status.id, url: posted.status.url, ref: { uri: posted.status.uri }, text: null })
+        // An answer about somebody else's status says nothing about this one.
+        if (posted.status.accountId && posted.status.accountId !== account.value.id) return stop({ code: 'not_a_status', message: `${client.origin} answered with a post of another account.` })
+        await savePart(ctx, item, { part: done.length, network_id: posted.status.id, url: posted.status.url, ref: { uri: posted.status.uri }, text: null })
+        done = [...done, posted]
       }
-      done = outcome.posted
       if (!outcome.failure) break
       const failure = outcome.failure
       if (failure.error.outcomeUnknown) {
@@ -217,7 +219,8 @@ export async function mastodonReadBack(url: string, ctx: PublishContext) {
   if (!back.ok) return unseen(back.error)
   if (back.value.accountId && opened.credentials.network === 'mastodon') {
     const me = await opened.client.account()
-    if (me.ok && me.value.id !== back.value.accountId) return { ok: false as const, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
+    if (!me.ok) return unseen(me.error)
+    if (me.value.id !== back.value.accountId) return { ok: false as const, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
   }
   return { ok: true as const, url: back.value.url, uri: back.value.uri, network_id: back.value.id, text: back.value.sourceText ?? back.value.plainText, posted_at: upSince(back.value.createdAt, ctx), followers: back.value.accountFollowers }
 }
