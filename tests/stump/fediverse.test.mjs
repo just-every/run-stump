@@ -120,6 +120,17 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   server.posts.push(mine)
   assert.equal((await act('items.schedule', { action: 'resolve', item_id: twin, decision: 'posted' })).item.url, mine.url)
 
+  // A server whose clock runs behind, or that shows the content warning its own way, may have the post: nothing is sent again.
+  for (const [words, odd] of [['The yard gate has a new lock from today.', post => { post.created_at = new Date(now - 2 * MINUTE).toISOString() }], ['Wires and pipes share the north wall.', post => { post.spoiler_text = 'Q&amp;A' }]]) {
+    const unsure = await write(words, { content_warning: 'Q&A' })
+    server.lose = server.down = true
+    await publish(unsure); odd(up(words)[0])
+    server.lose = server.down = false; now += 10 * MINUTE
+    await act('items.schedule', { action: 'resolve', item_id: unsure, decision: 'retry' })
+    assert.deepEqual([(await item(unsure)).state, up(words).length], ['uncertain', 1])
+    assert.equal((await act('items.schedule', { action: 'resolve', item_id: unsure, decision: 'posted', url: up(words)[0].url })).item.state, 'posted')
+  }
+
   // A thread confirmed by its first post waits for the rest, which a resume sends once.
   const parts = ['Three things before a frost.', 'Lag the tap.', 'Find the stopcock.'], thread = (await act('drafts.write', { action: 'create', format: 'thread', account_id: account, network: 'mastodon', parts })).id
   server.lose = server.down = true

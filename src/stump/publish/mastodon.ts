@@ -68,7 +68,7 @@ async function lookFor(client: MastodonClient, accountId: string, item: DueItem,
   for (const { id, url, uri } of found.value.matches) {
     if (await claimPart(ctx, item, { part: part.index, network_id: id, url, ref: { uri }, text: null }, [id], { network: 'mastodon', act: 'post', units: 1, usd_micro: 0 })) return { post: { id, url, uri }, unknown: null }
   }
-  if (!found.value.complete) return unknown(UNSHOWN, 'The account has posted a lot, or edited a post, since this one was sent, so its server cannot show whether it is up. Look at the account there, then settle it with its address, or as not posted and draft it again.')
+  if (!found.value.complete) return unknown(UNSHOWN, `The account has posted a lot, edited a post or posted much the same words around the time this one was sent, so its server cannot show for sure whether it is up. Look at the account there, then ${part.index ? 'post what is missing by hand.' : 'settle it with its address, or as not posted and draft it again.'}`)
   const again = sends.lost === null ? 0 : sends.lost + SETTLES_MS
   if (ctx.now() < again) return unknown(UNSHOWN, `${client.origin} does not show it yet, and may still be working on it. Nothing was sent again. Ask again after ${new Date(again).toISOString()}, or give its address if you can see it there.`)
   return { post: null, unknown: null }

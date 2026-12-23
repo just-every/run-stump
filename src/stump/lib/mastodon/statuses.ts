@@ -187,13 +187,18 @@ export interface FindCriteria {
 export interface FoundStatuses {
   /** The statuses with this text, oldest first. */
   matches: PostedStatus[];
-  /** False when the look could not see every candidate as it was posted: more posts than it reads, one edited since, or one only its rendered form shows. */
+  /**
+   * False when the look could not see every candidate as it was posted: more posts than it reads, one it cannot read, one
+   * edited since, one only its rendered form shows, or one with these words and another warning or a slightly earlier time.
+   */
   complete: boolean;
 }
 
 /** Statuses one page returns (the most Mastodon gives), and how many pages one look reads. */
 const PAGE = 40;
 const PAGES = 3;
+/** How far an instance's clock may run behind: a status with the same words this long before sinceMs may be the one looked for. */
+const CLOCK_MS = 60 * 60_000;
 
 /**
  * Looks for a status the account already posted with this exact text, for the case where the
@@ -211,25 +216,29 @@ export async function findPostedStatuses(deps: HttpDeps, origin: string, token: 
     if (!Array.isArray(res.value.json)) return invalidResponse('Account statuses answered with something other than a list', res.value.status);
     const statuses = (res.value.json as unknown[]).flatMap((raw) => {
       const status = parseStatus(raw);
+      // One that cannot be read may be the one looked for.
+      unsure ||= !status;
       return status ? [{ status, edited: (raw as { edited_at?: unknown }).edited_at != null }] : [];
     });
     for (const { status, edited: changed } of statuses) {
-      if (Date.parse(status.createdAt) < c.sinceMs) continue;
+      const at = Date.parse(status.createdAt);
+      if (at < c.sinceMs - CLOCK_MS) continue;
       // An instance clears in_reply_to_id once the status answered is deleted, so a reply without one may be this reply.
       if (c.inReplyToId !== undefined && status.inReplyToId !== null && status.inReplyToId !== c.inReplyToId) continue;
+      if (at < c.sinceMs) { unsure ||= shownAs(htmlToText(status.contentHtml), c.text) === 'same'; continue; }
       if (status.spoilerText === (c.spoilerText ?? '')) {
         const src = await getStatusSource(deps, origin, token, status.id);
         if (!src.ok && src.error.kind !== 'not_found') return fail(src.error);
-        // 404 = instance without a source endpoint.
-        const seen = src.ok ? (sameText(src.value.text, c.text) ? 'same' : 'other') : shownAs(htmlToText(status.contentHtml), c.text);
-        if (seen === 'same') { matches.unshift(status); continue; }
-        unsure ||= seen === 'unsure';
-      }
+        // 404 = instance without a source endpoint. Some give the source with their own marks and spaces.
+        const shown = shownAs(src.ok ? src.value.text : htmlToText(status.contentHtml), c.text);
+        if (shown === 'same' || (src.ok && sameText(src.value.text, c.text))) { matches.unshift(status); continue; }
+        unsure ||= shown === 'unsure' && !src.ok;
+      } else unsure ||= shownAs(htmlToText(status.contentHtml), c.text) === 'same';
       unsure ||= changed;
     }
     const oldest = statuses.at(-1)?.status;
     // An empty page is the end of the account's posts: a page can hold fewer than asked and still have more behind it.
-    if (!oldest || Date.parse(oldest.createdAt) < c.sinceMs) return ok({ matches, complete: !unsure });
+    if (!oldest || Date.parse(oldest.createdAt) < c.sinceMs - CLOCK_MS) return ok({ matches, complete: !unsure });
     before = oldest.id;
   }
   return ok({ matches, complete: false });
