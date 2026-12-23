@@ -25,8 +25,10 @@ Drafts from a changelog or a prompt use your own AI provider. Set it in **Settin
 ## Start it again
 
 ```sh
-cd run-stump && rer dev
+cd run-stump && rer dev --idle-timeout 31536000
 ```
+
+Stump posts, polls and reminds only while it runs, on a computer that is awake. Without `--idle-timeout`, `rer dev` stops after 12 hours in which nobody opened it, also when posts are scheduled. The number is seconds, here a year. A server that is already running keeps the limit it started with: stop it first with `rer dev --stop`. After the computer restarts, start Stump again, or [deploy it](/docs/deploy) so it does not depend on one.
 
 ## Install the command once
 

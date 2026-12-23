@@ -6,7 +6,7 @@ Press **Pause publishing** at the top of any screen. Nothing posts while publish
 
 ## Pause one account
 
-On the **Pause** screen, under Settings, pause a single account. Only that account's posts hold; the rest go out as planned.
+Under **Settings, Publishing**, pause a single account. Only that account's posts hold; the rest go out as planned.
 
 ## Resume
 
@@ -17,11 +17,11 @@ Press **Resume publishing**. Stump then lists what happens to the posts that wer
 
 ## When Stump itself was not running
 
-Stump posts only while it runs. A post whose time passed while it was off, by three hours or more, stays held in the same way once it is back: reschedule or drop it. A post less than three hours late goes out on the first run.
+Stump posts only while it runs, and a local one stops by itself after 12 hours without a visit unless you [start it to keep running](/docs/install#start-it-again). A post whose time passed while it was off, by three hours or more, stays held in the same way once it is back: reschedule or drop it. A post less than three hours late goes out on the first run.
 
 ## History
 
-Every pause and resume is recorded with the person and the time, including when an agent did it on someone's behalf. The Pause screen shows the history.
+Every pause and resume is recorded with the person and the time, including when an agent did it on someone's behalf. The Publishing screen shows the history.
 
 ## Agents
 
