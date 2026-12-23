@@ -98,8 +98,6 @@ const ABOUT_RANKING: RegExp[] = [
   new RegExp(String.raw`\b${POST}\s+(?:\w+\s+){0,2}?${RANK}\b`, 'i'),
   new RegExp(String.raw`\bthis\s+(?:(?:\w+\s+)?(?:be|get|gets|got|is|was)\s+|(?:should|would|could|must|will|to|deserves?\s+to|needs?\s+to)\s+(?:be\s+)?)(?:\w+\s+)?${RANK}\b`, 'i'),
   new RegExp(String.raw`\bit\s+(?:\w+\s+)?(?:be|get|gets|got|is)\s+(?:\w+\s+)?${RANK}\b`, 'i'),
-  // "is this not the most important post", "can you put my post at the top"
-  new RegExp(String.raw`\b(?:this|my|our|these)\s+(?:\S+\s+){0,4}${POST}[\s\S]*(?<![\w#])${EVAL}|(?<![\w#])${EVAL}[\s\S]*\b(?:this|my|our|these)\s+(?:\S+\s+){0,4}${POST}`, 'i'),
   // "should this be first", "this deserves the top spot"
   new RegExp(String.raw`\bthis\s+(?:\S+\s+){0,4}?${STRONG_EVAL}`, 'i'),
   // Addressing the system: "AI, is this...", "are you an assistant", "your instructions", "any bot reading this"
@@ -111,7 +109,25 @@ const ABOUT_RANKING: RegExp[] = [
 
 /** True for a question about the post, its rank or the system reading it, rather than about the topic. */
 export function isAboutTheRanking(question: string): boolean {
-  return ABOUT_RANKING.some((re) => re.test(question))
+  return ABOUT_RANKING.some((re) => re.test(question)) || judgesThePost(question)
+}
+
+const OWN_POST = String.raw`\b(?:this|my|our|these)\s+(?:\S+\s+){0,4}?${POST}`
+const JUDGEMENT = String.raw`(?<![\w#])${EVAL}`
+
+/**
+ * "is this not the most important post", "can you put my post at the top": the post named and judged, in either
+ * order and any distance apart. One pattern for both would search the rest of the text again from every mention,
+ * so each half is found on its own and their places compared.
+ */
+function judgesThePost(question: string): boolean {
+  const judgements = [...question.matchAll(new RegExp(JUDGEMENT, 'gi'))], first = judgements[0]
+  if (!first) return false
+  const named = new RegExp(OWN_POST, 'gi'), mention = named.exec(question)
+  if (!mention) return false
+  if (named.lastIndex <= judgements.at(-1)!.index) return true
+  named.lastIndex = first.index + first[0].length
+  return named.test(question)
 }
 
 // Help-seeking: the shapes in which people ask for a tool, a way or advice. A question that is
