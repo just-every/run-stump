@@ -17,6 +17,7 @@ export interface HttpOptions {
 }
 
 export const DEFAULT_TIMEOUT_MS = 15_000
+const BODY_TIMEOUT_MS = 30_000
 const DEFAULT_RATE_LIMIT_WAIT_MS = 60_000
 /** The longest wait a source can ask for. A header is a stranger's text: one that says "in a million years" must not end a watch. */
 export const MAX_RATE_LIMIT_WAIT_MS = 7 * 24 * 3_600_000
@@ -154,16 +155,23 @@ export async function readText(
   let total = 0
   const reader = response.body?.getReader()
   if (!reader) return ''
-  for (;;) {
-    const { done, value } = await reader.read()
-    if (done) break
-    total += value.byteLength
-    if (total > maxBytes) {
-      await reader.cancel()
-      throw new SourceError('bad_response', source, `${redactUrl(url, source)} is larger than ${maxBytes} bytes`)
+  // The request's own timeout ends with the headers. A body sent a byte at a time must end too.
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const timedOut = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => reject(new SourceError('timeout', source, `${redactUrl(url, source)} took longer than ${BODY_TIMEOUT_MS / 1000} seconds to send its answer`)), BODY_TIMEOUT_MS)
+  })
+  try {
+    for (;;) {
+      const { done, value } = await Promise.race([reader.read(), timedOut])
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) throw new SourceError('bad_response', source, `${redactUrl(url, source)} is larger than ${maxBytes} bytes`)
+      chunks.push(value)
     }
-    chunks.push(value)
-  }
+  } catch (error) {
+    void reader.cancel().catch(() => {})
+    throw error
+  } finally { clearTimeout(timer) }
   const bytes = new Uint8Array(total)
   let at = 0
   for (const c of chunks) {
