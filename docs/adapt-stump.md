@@ -364,10 +364,11 @@ archive: after a restore, make new keys.
 
 Nobody signs in again on an installation without a Business. In a paired
 installation the owner signs in once more, with a mail link, a provider or Open
-in the Business, before deciding a request. People, roles, credentials, waiting
-requests and Business grants stay as they are.
+in the Business, before deciding a request. Before making a key, an owner whom
+mail reaches opens a link that `/agents/keys` mails them. People, roles,
+credentials, waiting requests and Business grants stay as they are.
 
-To return to v0.1.57, stop the keys at `/agents/keys` or leave them. That build
+To return to v0.1.58, stop the keys at `/agents/keys` or leave them. That build
 opens nothing for a key, refuses a yes to what one asked for, and holds a post
 one scheduled: put a held post back on its time yourself. Everything else goes
 on, on the same store. Leave both migrations applied. When this version runs

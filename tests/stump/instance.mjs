@@ -12,10 +12,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { unstable_splitSqlQuery } from 'wrangler'
 import { claimKeys, signClaim } from '../../node_modules/@runeditrun/rer/modules/demo-host/claim.mjs'
+import { signJws } from '../../src/modules/agent-door/conformance/crypto.mjs'
+import { ownerSigninDigest } from '../../src/modules/operator-auth/owner-signin-grant.mjs'
 
 const require = createRequire(import.meta.resolve('wrangler/package.json'))
 const { Miniflare, convertV4MiniflareOptions, Log, LogLevel } = require('miniflare')
-const { Agent } = require('undici')
+const { Agent, request: navigate } = require('undici')
 const root = new URL('../../', import.meta.url).pathname
 const secret = () => randomBytes(32).toString('hex')
 
@@ -38,8 +40,9 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     MAIL_PROVIDER: 'sendgrid', MAIL_API_KEY: 'synthetic-stump-1', MAIL_FROM: 'synthetic-stump-2@example.com', ...(typeof bindings === 'function' ? bindings(origin) : bindings) }
   const keys = signedOwner ? signedOwner.keys ?? await claimKeys() : null
   const installationId = signedOwner?.installationId ?? randomUUID()
+  const issuer = signedOwner?.issuer ?? origin
   if (keys) Object.assign(workerBindings, {
-    RER_OWNER_CLAIM_ISSUER: origin, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
+    RER_OWNER_CLAIM_ISSUER: issuer, RER_OWNER_CLAIM_INSTALLATION_ID: installationId,
     RER_OWNER_CLAIM_PUBLIC_KEYS: JSON.stringify(keys.publicKeys),
   })
   // Wrap the built Worker only in this fixture, keeping the test clock out of the application.
@@ -125,8 +128,31 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   }
   async function claimOwner() {
     if (!keys) return request('owner', '/auth/bootstrap', { method: 'POST', body: JSON.stringify({ token: setupToken, displayName: 'Synthetic Owner' }) })
-    const token = await signClaim(keys, { origin, installationId, email: workerBindings.OWNER_EMAIL, now: Date.now() })
+    const iat = Math.floor(Date.now() / 1000), email = workerBindings.OWNER_EMAIL
+    const token = issuer === origin ? await signClaim(keys, { origin, installationId, email, now: Date.now() })
+      : await signJws(keys.privateKey, keys.kid, 'rer-owner-claim+jwt', { v: 1, iss: issuer, aud: origin, installationId, email, jti: randomUUID(), iat, exp: iat + 300 })
     return request('owner', '/auth/owner-claim', { method: 'POST', type: 'application/x-www-form-urlencoded', body: new URLSearchParams({ token }).toString() })
+  }
+  /** The owner opens this installation from their Business (`signedOwner.issuer`): its one-time row, then the browser's two form posts. */
+  async function openFromBusiness(who, ownerId, { signed = true } = {}) {
+    const id = `business_open:${randomUUID()}`, token = randomBytes(32).toString('base64url'), now = Date.now(), iat = Math.floor(now / 1000)
+    await db.prepare(`INSERT INTO oa_business_opens(id,token_hash,operator_id,operator_version,created_at,expires_at,issuer_origin,tool_origin)
+      SELECT ?,?,o.id,o.version,?,?,?,? FROM oa_operators o JOIN oa_bootstrap b ON b.singleton=1 AND b.claim_id=o.id`)
+      .bind(id, await ownerSigninDigest(token), now, now + 60_000, issuer, origin).run()
+    const statement = signed ? { signed: await signJws(keys.privateKey, keys.kid, 'rer-business-open+jwt',
+      { v: 1, iss: issuer, aud: origin, installationId, sub: ownerId, jti: id, iat, exp: iat + 60 }) } : {}
+    // A form a browser submits is a navigation, which fetch cannot say of itself.
+    const post = async (path, from, fields) => {
+      const jar = sessions.get(who) ?? new Map()
+      const { statusCode, headers, body } = await navigate(origin + path, { dispatcher, method: 'POST', body: new URLSearchParams({ ...fields, ...statement }).toString(),
+        headers: { origin: from, cookie: [...jar].map(pair => pair.join('=')).join('; '), 'content-type': 'application/x-www-form-urlencoded', 'sec-fetch-mode': 'navigate', 'sec-fetch-dest': 'document' } })
+      await body.dump()
+      for (const cookie of [headers['set-cookie'] ?? []].flat()) { const [pair] = cookie.split(';'), at = pair.indexOf('='); jar.set(pair.slice(0, at), pair.slice(at + 1)) }
+      sessions.set(who, jar)
+      return statusCode
+    }
+    const begun = await post('/auth/business-open', issuer, { token })
+    return begun === 200 ? post('/auth/owner-signin', origin, { businessOpen: id }) : begun
   }
 
   let ownerReady = null
@@ -140,7 +166,7 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
     return ownerReady.then(async () => (await json('owner', '/app/api/me')).body.person)
   }
   const browserCookies = who => [...(sessions.get(who) ?? [])].map(([name, value]) => ({ name, value, url: origin, httpOnly: true, secure: true }))
-  return { origin, get db() { return db }, request, json, signIn, action, mcp, owner, claimOwner, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
+  return { origin, get db() { return db }, request, json, signIn, action, mcp, owner, claimOwner, openFromBusiness, sentTo, browserCookies, email: label => `synthetic-stump-${label}-${randomUUID().slice(0, 8)}@example.com`,
     async scheduled(at) { return (await worker.getWorker()).scheduled({ scheduledTime: new Date(at), cron: '* * * * *' }) },
     /** Restarts on the same storage; `changed` replaces or (with undefined) drops bindings for this run only. */
     async restart(build = checkout, changed) {

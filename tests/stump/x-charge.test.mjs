@@ -3,7 +3,11 @@ import { test } from 'node:test'
 import { X_DEFAULT_PRICES as prices, quoteXPost, quoteXRead, quoteXThread, sumCharges, validateXPriceTable } from '../../src/stump/lib/x/charge.ts'
 import { usd } from '../../src/stump/ui/usd.ts'
 
-test('X prices retain exact decimal amounts from typed and numeric input', () => {
+test('X prices retain exact decimal amounts from typed and numeric input, and charges show cents and all significant millionths', () => {
+  for (const [value, label] of [
+    [0, '$0.00'], [1, '$1.00'], [0.2, '$0.20'], [0.005, '$0.005'], [0.015, '$0.015'],
+    [0.000001, '$0.000001'], [0.000249, '$0.000249'], [0.005001, '$0.005001'], [4500000000.000016, '$4500000000.000016'],
+  ]) assert.equal(usd(value), label)
   for (const [input, read] of [
     [0, 0], [' .0050000 ', 0.005], ['15e-3', 0.015], ['+1.000001', 1.000001],
     [0.000249, 0.000249], [4500000000.000006, 4500000000.000006], [8589934591.999999, 8589934591.999999],
@@ -49,11 +53,4 @@ test('X charges check integer counts, products, thread totals and combined quote
     assert.throws(() => quoteXThread(['One', 'Two'], large), RangeError)
     assert.throws(() => sumCharges([one, one]), RangeError)
   }
-})
-
-test('ledger and inbox charges show cents and all significant millionths', () => {
-  for (const [value, label] of [
-    [0, '$0.00'], [1, '$1.00'], [0.2, '$0.20'], [0.005, '$0.005'], [0.015, '$0.015'],
-    [0.000001, '$0.000001'], [0.000249, '$0.000249'], [0.005001, '$0.005001'], [4500000000.000016, '$4500000000.000016'],
-  ]) assert.equal(usd(value), label)
 })

@@ -81,6 +81,7 @@ for (const width of [1440, 390]) {
           grant = parsed.searchParams.get('token')
           assert.ok(parsed.origin === app.origin && parsed.pathname === '/auth/confirm' && grant && grant !== mailedToken,
             'the owner is handed a link of their own, which takes the place of the one in the refused mail')
+          assert.equal((await app.json('replay', '/auth/confirm', { token: mailedToken })).status, 400, 'the replaced link opens nothing')
           assert.ok([mailedToken, grant].every(token => !JSON.stringify(result).includes(token)), 'shared tool result contains no invitation credential')
           await expect(panel.getByText(`Email could not be sent to ${email}.`)).toBeVisible()
           await expect(panel.getByText(/Share this one-time link privately/)).toBeVisible()

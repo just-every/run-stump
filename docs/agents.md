@@ -6,7 +6,7 @@ For the owner, and the agent on the owner's own computer. No Business account an
 
 1. Sign in as the owner. On a local copy, open the private link that `rer dev` printed.
 2. In **Settings › Agents**, answer every kind of action. **Allow** for Everyday work and **Ask first** for the rest is a careful start.
-3. Choose **Let your own agent in**, which opens `/agents/keys`. Name the agent, choose what it may do and for how many days, and choose **Make key**. The key is shown once.
+3. Choose **Let your own agent in**, which opens `/agents/keys`. Where Stump can mail you, it first sends a link that shows it is you, and you can make keys for 10 minutes. Name the agent, choose what it may do and for how many days, and choose **Make key**. The key is shown once.
 4. Run the command the page shows on the computer where the agent runs, then start a new session of the agent.
 
 A local copy's address, such as `http://127.0.0.1:8787`, works only on that computer and only while Stump runs.
@@ -111,7 +111,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 
 | Tool | Actions |
 | --- | --- |
-| `stump.desk.read` | Reads only, so no `idempotency_key`: `approvals` (what waits for a person's yes, each with its page and end time), `accounts`, `inbox` (optional inbox_item_id), `calendar` (from, to), `paused`, `drafts`, `draft` (item_id), `venues`, `venue` (venue_id), `venue_rules` (venue_id), `watches`, `findings` (watch_id), `products`, `claims`, `ideas`, `handoffs`, `tracking_rules`, `ledger`, `ledger_entry` (entry_id). Each answers what the area's own tool answers |
+| `stump.desk.read` | Reads only, so no `idempotency_key`: `approvals` (what waits for a person’s yes: `shows` gives each request in the words of its page, `null` when it is about sensitive information and only the page shows it, with the page, the agent and the end time), `accounts`, `inbox` (optional inbox_item_id), `calendar` (from, to), `paused`, `drafts`, `draft` (item_id), `venues`, `venue` (venue_id), `venue_rules` (venue_id), `watches`, `findings` (watch_id), `products`, `claims`, `ideas`, `handoffs`, `tracking_rules`, `ledger`, `ledger_entry` (entry_id). Each answers what the area's own tool answers |
 | `stump.outside.list` | No action, only `since` (a time with its zone, such as `2026-12-23T08:00:00Z`). The replies and questions from outside the company that wait in the inbox, by ids and times only. `open` names the call that shows the words. Offered to a key made at `/agents/keys`, not to a credential made in Settings |
 | `stump.accounts.connect` | `start` (network, owner), `complete` (the person finishes this at the network, or types an app password in **Settings › Accounts**; `page_id` when their sign-in at Meta opened several Pages; answers `still_held`, the posts to schedule again), `list`, `disconnect` (account_id), `reconnect` (account_id; `handle` when an imported account was renamed), `record_label` (account_id, automated_label) |
 | `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_retire` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
