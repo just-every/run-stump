@@ -203,7 +203,8 @@ export async function scopeOf(ctx: ActionContext, subject: Subject): Promise<Sco
     scope.contact = { id: contact.id, name: contact.name, addresses: contact.address !== null && (contact.kind === 'email' || contact.kind === 'phone') ? [contact.address] : [] }
     // Two journalists can share a name: a venue at another publication than the contact's is someone else's.
     const same = (await db.prepare("SELECT id,json_extract(details,'$.publication') AS publication FROM stump_venues WHERE kind='journalist' AND lower(trim(name))=lower(trim(?)) ORDER BY id").bind(contact.name).all<{ id: string; publication: string | null }>()).results
-    const elsewhere = (venue: typeof same[number]) => !!contact.publication && !!venue.publication && foldName(venue.publication) !== foldName(contact.publication)
+    const paper = (publication: string | null) => foldName(publication ?? '').replace(/^the /, '')
+    const elsewhere = (venue: typeof same[number]) => !!paper(contact.publication) && !!paper(venue.publication) && paper(venue.publication) !== paper(contact.publication)
     scope.venues = same.filter(venue => !elsewhere(venue)).map(venue => venue.id)
     scope.same_name_venues = same.filter(elsewhere).map(venue => venue.id)
     // Pitches to the contact, everything aimed at their venue, and imported entries that name them.
