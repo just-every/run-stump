@@ -134,6 +134,67 @@ test('a master schedules the variant with a venue place and reports the variant 
   assert.match(approval.summary.items[1], /^Not scheduled: x @.+, .* this week is full/)
 })
 
+test('an agent marks a post that cannot go out without a yes, and that call never changes the schedule', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  const f = await seed(app), account_ids = ['field-account', 'weather-account'], at = iso(f.blocked + 7 * DAY), planned = f.blocked + 8 * DAY
+  // Everyday work runs, and the owner is asked for everything else.
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true },
+    rules: [{ id: 'everyday', class: 'standard', do: 'autonomous' }, { id: 'rest', class: '*', do: 'approval', approver: ['role:owner'], wait: 'P1D' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  for (const account_id of account_ids) await f.act('stump.accounts.connect', { action: 'record_label', account_id, automated_label: true, operator_bio: true })
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Planner' })).body
+  const sql = (text, ...values) => app.db.prepare(text).bind(...values).run()
+  const row = id => app.db.prepare('SELECT state,scheduled_at,hold FROM stump_items WHERE id=?').bind(id).first()
+  const states = async variants => Promise.all(variants.map(async variant => { const { state, scheduled_at } = await row(variant.id); return [state, scheduled_at] }))
+  const tooLong = topic => `${topic} `.repeat(Math.ceil(400 / topic.length)).trim()
+  const open = async (topic, accounts = account_ids) => {
+    const { master, variants } = await f.act('stump.drafts.write', { action: 'master', text: tooLong(topic), account_ids: accounts })
+    return { variants, call: { action: 'schedule_master', master_id: master.id, at, idempotency_key: `mark-${master.id}` } }
+  }
+  const send = call => app.mcp(token, scheduler, call)
+  const asks = answer => assert.ok(answer.result?._meta?.['com.runeditrun/approval']?.id, JSON.stringify(answer.error ?? answer.result))
+  /** Changes records at one exact moment of the call, as another person's work in between would. */
+  const meanwhile = async (moment, change, run) => {
+    await sql(`CREATE TRIGGER meanwhile AFTER ${moment} BEGIN ${change}; END`)
+    try { return await run() } finally { await sql('DROP TRIGGER meanwhile') }
+  }
+  const DECIDED = 'INSERT ON agent_door_calls'
+  const refused = answer => { assert.equal(answer.error?.code, 'conflict', JSON.stringify(answer.error ?? answer.result)); assert.match(JSON.stringify(answer.result.content), /Nothing was scheduled and nothing came off the schedule\. Send the call again\./) }
+
+  // Nothing can go out and nothing is planned: the posts are marked with what stops them, and nobody is asked.
+  const none = await open('Long summer evenings on the harbour wall')
+  const marked = await send(none.call), { scheduled, held } = marked.result.structuredContent
+  assert.deepEqual([scheduled, held.map(item => item.reason)], [[], ['over_limit', 'over_limit']], JSON.stringify(marked.result))
+  assert.deepEqual(marked.result._meta['com.runeditrun/decision'].classes.map(item => [item.class, item.facts]), [['standard', { measure: 2 }]])
+  assert.deepEqual(await states(none.variants), [['held', null], ['held', null]])
+
+  // A post becomes ready after the call was decided: it does not go on the schedule. The same call sent again asks the owner.
+  const ready = await open('Winter boots back on the shelves')
+  refused(await meanwhile(DECIDED, `UPDATE stump_items SET text='Winter boots are back.',flags='[]',revision=revision+1 WHERE id='${ready.variants[0].id}'`, () => send(ready.call)))
+  assert.deepEqual(await states(ready.variants), [['draft', null], ['draft', null]])
+  asks(await send(ready.call))
+  assert.deepEqual(await states(ready.variants), [['draft', null], ['draft', null]])
+
+  // A post gets its time after the call was decided, or while the call marks the other one: it keeps that time.
+  const plans = id => `UPDATE stump_items SET state='scheduled',scheduled_at=${planned} WHERE id='${id}'`
+  const timed = await open('Spring seed swap in the village hall')
+  refused(await meanwhile(DECIDED, plans(timed.variants[1].id), () => send(timed.call)))
+  assert.deepEqual(await states(timed.variants), [['draft', null], ['scheduled', planned]])
+  asks(await send(timed.call))
+  const [first, second] = (await open('Autumn repair evening for old bicycles')).variants
+  const during = { action: 'schedule_master', master_id: first.master_id, at }
+  refused(await meanwhile(`UPDATE OF state ON stump_items WHEN NEW.id='${first.id}' AND NEW.state='held'`, plans(second.id), () => send(during)))
+  assert.deepEqual(await states([first, second]), [['held', null], ['scheduled', planned]])
+
+  // A post that waits out a network's limit goes out by itself: marking it would end that, so the owner is asked.
+  const limit = await open('Opening hours over the long weekend', [account_ids[0]]), [waiting] = limit.variants
+  const hold = JSON.stringify({ owner_id: f.owner.id, reason: 'X asks to wait.', kind: 'rate_limit', next_attempt_at: iso(planned) })
+  await sql("UPDATE stump_items SET state='held',hold=?,scheduled_at=? WHERE id=?", hold, planned, waiting.id)
+  asks(await send(limit.call))
+  assert.deepEqual(await row(waiting.id), { state: 'held', scheduled_at: planned, hold })
+})
+
 for (const width of [1440, 390]) {
   test(`calendar views, filters and rescheduling agree at ${width}px`, async t => {
     const app = await stump()

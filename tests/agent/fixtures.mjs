@@ -30,6 +30,9 @@ export default async function prepare(context) {
     aiKey: `synthetic-stump-${randomUUID()}`,
     xPost: `${sentence()} https://example.com/changelog`,
     xLong: sentence(60),
+    // One post for two X accounts: the first goes out as written, and the second is rewritten over X's 280 and stays behind.
+    xPair: sentence(),
+    xPairLong: sentence(60),
     xReply: `${sentence(10)} every week`,
     scheduleAt: new Date(Date.now() + 10 * 86_400_000).toISOString(),
     // A Bluesky community venue, the member's own handle there and the post they made, for the hand-off's checked link.

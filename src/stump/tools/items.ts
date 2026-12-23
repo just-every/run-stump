@@ -119,13 +119,28 @@ async function resumable(ctx: ActionContext, args: Args): Promise<{ row: FullIte
 }
 
 interface MasterHold { item_id: string; reason: string; flag?: unknown; fields?: Record<string, unknown> }
-/** `planned`: a variant that would hold already has its time, so holding it takes a post off the schedule. */
+/** `planned`: a variant that would hold is on its way out already, so holding it takes a post off the schedule. */
 interface MasterPlan { plans: Plan[]; held: MasterHold[]; planned: boolean }
+
+/** Goes out by itself as it stands: it has its time, waits out a Pause, or waits out a network's limit and is then tried again (publish/tick.ts). */
+function onItsWay(row: Pick<FullItemRow, 'state' | 'hold'>) {
+  if (row.state === 'scheduled' || row.state === 'paused') return true
+  const hold = row.state === 'held' ? parse<{ kind?: string; next_attempt_at?: string | null } | null>(row.hold, null) : null
+  return !!hold?.next_attempt_at && (hold.kind === 'rate_limit' || hold.kind === 'day_limit')
+}
+
+/**
+ * An agent's call that was decided as changing no schedule changes none. A variant can become ready, or get a
+ * time, between that decision and the run: the call is refused, and sent again it is decided as things stand.
+ */
+const decidedToSend = (ctx: ActionContext) => !ctx.agent || !!ctx.decided?.some(item => item.class === 'external')
+const decideAgain = (args: Args) => refuse('conflict', { master_id: String(args.master_id),
+  reason: 'One of its posts became ready or got a time while this call was being decided. Nothing was scheduled and nothing came off the schedule. Send the call again.' })
 
 /** Each variant of a master: checked on its own; one that fails a check holds alone (STUMP-DRAFT-010.6). */
 async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
-  const rows = (await ctx.db.prepare(`SELECT id,state FROM stump_items WHERE master_id=? AND state IN (${SCHEDULABLE.map(() => '?').join(',')}) ORDER BY created_at,id`)
-    .bind(String(args.master_id), ...SCHEDULABLE).all<{ id: string; state: FullItemRow['state'] }>()).results
+  const rows = (await ctx.db.prepare(`SELECT id,state,hold FROM stump_items WHERE master_id=? AND state IN (${SCHEDULABLE.map(() => '?').join(',')}) ORDER BY created_at,id`)
+    .bind(String(args.master_id), ...SCHEDULABLE).all<Pick<FullItemRow, 'id' | 'state' | 'hold'>>()).results
   if (!rows.length) refuse('not_found', { master_id: String(args.master_id) })
   const plans: Plan[] = [], held: MasterPlan['held'] = []
   for (const variant of rows) {
@@ -140,7 +155,7 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
       held.push({ item_id: variant.id, reason: error.code, fields: error.details })
     }
   }
-  return { plans, held, planned: rows.some(row => (row.state === 'scheduled' || row.state === 'paused') && held.some(hold => hold.item_id === row.id)) }
+  return { plans, held, planned: rows.some(row => onItsWay(row) && held.some(hold => hold.item_id === row.id)) }
 }
 
 /** What a yes to the master leaves behind, for the person deciding: the variant and why it does not go out. */
@@ -165,8 +180,8 @@ async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: Mas
     ...(hold.flag ? { flag: hold.flag } : {}), ...(hold.fields && !ended ? { fields: hold.fields } : {}) })
   const where = { sql: 'scheduled_at IS ? AND account_id IS ?', values: [row.scheduled_at, row.account_id] }
   if (row.state === 'held') {
-    await ctx.db.prepare('UPDATE stump_items SET hold=?,updated_at=? WHERE id=? AND state=? AND revision=? AND ' + where.sql)
-      .bind(value, ctx.now(), row.id, row.state, row.revision, ...where.values).run()
+    await ctx.db.prepare('UPDATE stump_items SET hold=?,updated_at=? WHERE id=? AND state=? AND revision=? AND hold IS ? AND ' + where.sql)
+      .bind(value, ctx.now(), row.id, row.state, row.revision, row.hold, ...where.values).run()
   } else if (SCHEDULABLE.includes(row.state)) {
     await ctx.db.batch(moveItem(mover(ctx), row, 'held', `held: ${reason}`, { hold: value }, { revision: row.revision, condition: where }))
   }
@@ -331,17 +346,21 @@ export const itemTools: StumpTool[] = [{
       properties: { master_id: id, at, time_zone: timeZone }, required: ['master_id', 'at'],
       async classify(args, ctx) {
         const plan = await masterPlan(ctx, args)
-        // With nothing to schedule and nothing to take off the schedule there is nothing to say yes to: the answer names what stops each account.
+        // With nothing to schedule and nothing to take off the schedule there is nothing to say yes to: the answer names what stops each
+        // account. Marking a variant that has no time as held is upkeep, and run() keeps the call to that.
         return plan.plans.length || plan.planned ? scheduleClasses(plan.plans, plan.held.length) : [{ class: 'standard', facts: { measure: plan.held.length } }]
       },
       async summary(args, ctx) { return masterSummary(ctx, await masterPlan(ctx, args)) },
       async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },
       target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
       async run(args, ctx) {
-        const plan = await masterPlan(ctx, args)
+        const plan = await masterPlan(ctx, args), sends = decidedToSend(ctx)
+        if (!sends && (plan.plans.length || plan.planned)) decideAgain(args)
         await asApproved(ctx, () => masterSummary(ctx, plan))
         for (const hold of plan.held) {
           const row = await readItem(ctx.db, hold.item_id)
+          // Read again here, and written only as it was read: a time it got since the check stays.
+          if (!sends && row && onItsWay(row)) decideAgain(args)
           if (row) await holdMasterVariant(ctx, row, hold)
         }
         const scheduled = []

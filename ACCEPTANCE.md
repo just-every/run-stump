@@ -633,7 +633,7 @@ Core · published · **done** · From new · Rules D-3
 6. A variant that fails a check holds with its flag, and the other variants are scheduled.
 7. Each variant reads back from its network with the text its preview showed.
 
-**Evidence.** `agent-surface.json` journey steps x-master, x-master-schedule; `tests/stump/calendar.test.mjs` proves a variant that loses the last venue place holds while another schedules; held-out acceptance A12
+**Evidence.** `agent-surface.json` journey steps x-master, x-master-schedule, x-pair-master, x-pair-schedule; `tests/stump/calendar.test.mjs` proves a variant that loses the last venue place holds while another schedules, and that a call which only marks variants as held never changes the schedule; held-out acceptance A12
 **Gap.** None.
 
 #### STUMP-DRAFT-001 — Formats and network limits
