@@ -18,7 +18,7 @@ const WORDS: Record<string, string> = {
 const explain = (error: unknown) => error instanceof ImportError ? (typeof error.details.reason === 'string' ? error.details.reason : null) ?? WORDS[error.code] ?? `The import was refused: ${error.code.replace(/_/g, ' ')}.` : error instanceof Error ? error.message : 'Something went wrong. Try again.'
 const plural = (count: number, one: string, many = `${one}s`) => `${count} ${count === 1 ? one : many}`
 
-interface Item { id: string; state: string; network: string | null; account_id: string | null; text: string | null; parts: string[] | null; flags: Array<{ code: string; blocking?: boolean; reason?: string; text?: string }>; scheduled_at: string | null; hold: { kind?: string; clearance?: { at: number } } | null; options: { imported_from?: string } }
+interface Item { id: string; state: string; network: string | null; account_id: string | null; text: string | null; parts: string[] | null; flags: Array<{ code: string; blocking?: boolean; reason?: string; text?: string }>; scheduled_at: string | null; hold: { kind?: string; clearance?: { at: number } } | null; options: { source_post?: { from?: string } } }
 interface Account { id: string; network: string; handle: string }
 interface Summary { channels?: number; sent?: number; queued?: number; drafts?: number; history_only?: number; warnings?: string[] }
 interface Status { head: { planId?: string; job?: { state: string } } | null }
@@ -62,7 +62,7 @@ export function BufferImport() {
     ])
     const applied = status.head?.job?.state === 'completed' ? status.head.planId ?? null : null
     // One confirmation takes at most this many posts; the rest show once these are done.
-    const waiting = lists.flatMap(list => list.items).filter(item => item.options.imported_from === 'buffer' && item.hold?.kind === 'import').slice(0, 500)
+    const waiting = lists.flatMap(list => list.items).filter(item => item.hold?.kind === 'import').slice(0, 500)
     return { offset, more: lists.some(list => offset + list.items.length < list.total), waiting, accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
   }, String(offset))
 
@@ -114,8 +114,9 @@ export function BufferImport() {
   </section>
 }
 
-/** Queued posts and drafts from Buffer that wait until the person confirms Buffer no longer holds them. */
+/** Queued posts and drafts from Buffer, or the tool a posts file names, that wait until the person confirms it no longer holds them. */
 function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map<string, Account>; onReleased(text: string): Promise<void> }) {
+  const tools = [...new Set(items.map(item => item.options.source_post?.from ?? 'Buffer'))].join(' and ')
   const { busy, message, run } = useRun()
   const [cleared, setCleared] = useState(false)
   async function record(confirmed: boolean) {
@@ -135,7 +136,7 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
     }
   }
   return <div className="st-spaced">
-    <h3>Waiting until Buffer no longer holds them</h3>
+    <h3>Waiting until {tools} no longer {tools.includes(' and ') ? 'hold' : 'holds'} them</h3>
     <ul className="st-list st-box">{items.map(item => {
       const account = item.account_id ? accounts.get(item.account_id) : undefined
       return <li className="st-row" key={item.id}><span className="st-row-main">
@@ -144,7 +145,7 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
         {item.flags.filter(flag => flag.blocking).map((flag, index) => <div className="st-meta" style={{ overflowWrap: 'anywhere' }} key={index}>{flag.code === 'media_missing' ? flag.reason : `Fix in Compose before it goes out: ${flag.code.replace(/_/g, ' ')}${flag.text ? ` (${flag.text})` : ''}.`}</div>)}
       </span></li>
     })}</ul>
-    <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from Buffer, drafts and posts waiting for approval included</label>
+    <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from {tools}, drafts and posts waiting for approval included</label>
     <p className="st-meta">Releasing puts queued posts back at their times. Drafts stay drafts, and you can schedule them after. Record removal to keep these posts waiting for release under your agent policy. Withdraw clearance before release to keep them on hold.</p>
     <Outcome message={message} />
     <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>Release {plural(items.length, 'post')}</button>

@@ -153,7 +153,7 @@ export interface LedgerEntry {
   charge_usd: number | null
   /** Results the entry arrived with from the tool it was imported from (Buffer's statistics): {source, values, read_at}. */
   results: { source: string; values: Record<string, number>; read_at: string | null } | null
-  /** The tool the entry was imported from ('buffer', 'hootsuite', 'sprout-social'); null for a post recorded in Stump. */
+  /** The tool the entry was imported from ('buffer', 'hootsuite', 'sprout-social', or the name its posts file gives); null for a post recorded in Stump. */
   imported: string | null
   approved_by: unknown
   hold: unknown

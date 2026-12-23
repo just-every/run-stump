@@ -1949,7 +1949,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 *Tier:* Core · *From:* new · *Cites:* BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports the CSV exports of Later, Publer and Metricool through a mapping profile for each, which maps their columns to Stump's accounts, times, text, links, media URLs and results; the profiles ship with Stump, and a person can adjust a copy. Published posts with their results, and any scheduled posts an export holds, arrive with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Any other tool's CSV, such as Hypefury's, goes through the same mapper with a profile the person builds.
+**Requirement.** Stump imports the CSV exports of Later, Publer and Metricool through a mapping profile for each, which maps their columns to Stump's accounts, times, text, links, media URLs and results; the profiles ship with Stump, and a person can adjust a copy. Published posts with their results, and any scheduled posts an export holds, arrive with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Any other tool's CSV, such as Hypefury's, goes through the same mapper with a profile the person builds. An agent the owner allows can instead write what any tool gives, with the tool's name, as one posts file in the layout `docs/switch-from-metricool.md` states, under the same rules; every record keeps that name.
 
 **Acceptance.** Through the import screen, against each tool's export fixture:
 1. A Later export, mapped by its profile, brings published posts and results into the ledger, and its scheduled posts arrive paused.
@@ -1958,6 +1958,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 4. A person adjusts a copy of a profile, and the shipped profile stays unchanged.
 5. A profile a person builds for another tool's CSV imports through the same dry run and apply.
 6. Running any import again changes nothing, and undo removes what it created.
+7. An agent imports a posts file that names Metricool: past posts reach the ledger under that name with only the results the file states, queued posts wait paused until the owner confirms Metricool no longer holds them, a later file changes a post in place and names one it no longer lists, and a post for a network Stump does not publish to is refused by name.
 
 #### STUMP-IMPORT-007 — Your own post history
 
@@ -2331,7 +2332,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.setup.ai` | Choose the AI provider, model and key | STUMP-DRAFT-006 | security (reading the setting: standard) | planned |
 | `stump.data.export` | Export the archive or restore it into an empty installation | STUMP-DATA-001 | standard (+ sensitive) | planned |
 | `stump.data.erase` | Erase a person | STUMP-DATA-002 | destructive · sensitive (+ external) | planned |
-| `stump.data.import` | Preview, apply, read back or undo a move from Buffer, Hootsuite, Sprout Social or a venue list, for an agent the owner allows to import | STUMP-IMPORT-001, STUMP-IMPORT-003, STUMP-IMPORT-005, STUMP-VENUE-004 | standard (+ sensitive to apply · destructive to undo) | available |
+| `stump.data.import` | Preview, apply, read back or undo a move from Buffer, Hootsuite, Sprout Social, a venue list or, as a posts file, any other tool, for an agent the owner allows to import | STUMP-IMPORT-001, STUMP-IMPORT-003, STUMP-IMPORT-005, STUMP-IMPORT-010, STUMP-VENUE-004 | standard (+ sensitive to apply · destructive to undo) | available |
 | `stump.loop.release_posts` | Turn a release into a planned set of posts and hand-offs | STUMP-LOOP-001 | standard or external (+ money) | planned |
 | `stump.loop.engagers` | Find engagers worth a CRM record and send them to Orbit or the company's CRM | STUMP-LOOP-002 | standard (+ sensitive) | planned |
 | `stump.loop.brief` | Write the weekly earned-channels brief | STUMP-LOOP-003 | standard | planned |
@@ -2347,7 +2348,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 **Prompts.** Turn a release into posts (STUMP-LOOP-001, STUMP-STACK-001, STUMP-STACK-008), build today's reply shortlist (STUMP-LOOP-006), write the weekly brief (STUMP-LOOP-003), scout venues for a product (STUMP-LOOP-005), run a launch day (STUMP-LAUNCH-001 to STUMP-LAUNCH-003), pitch a story (STUMP-PITCH-002) and answer this week's reviews (STUMP-REVIEW-001).
 
-**Not tools, and why.** STUMP-TRUTH-001 and STUMP-TRUTH-003: refusals every door applies, with no job of their own to perform. STUMP-INBOX-005: a like, repost or quote is a person's own click by product design, and the same act initiated by software is one D-4 names. STUMP-IMPORT-002 and STUMP-IMPORT-006 to STUMP-IMPORT-010, and Hootsuite's private inbox history in STUMP-IMPORT-003: the import door, in the owner's own session. STUMP-MOBILE-001 and STUMP-MOBILE-002: the device-only native apps, and STUMP-DRAFT-013: the browser extension; the server jobs they use are the tools above.
+**Not tools, and why.** STUMP-TRUTH-001 and STUMP-TRUTH-003: refusals every door applies, with no job of their own to perform. STUMP-INBOX-005: a like, repost or quote is a person's own click by product design, and the same act initiated by software is one D-4 names. STUMP-IMPORT-002 and STUMP-IMPORT-006 to STUMP-IMPORT-009, the mapping profiles of STUMP-IMPORT-010, and Hootsuite's private inbox history in STUMP-IMPORT-003: the import door, in the owner's own session. STUMP-MOBILE-001 and STUMP-MOBILE-002: the device-only native apps, and STUMP-DRAFT-013: the browser extension; the server jobs they use are the tools above.
 
 **Limits.** The installation's documented capacity limits bound request rate, input size and transferred bytes. Network rate limits are kept as data (STUMP-PLAN-005). The company's policy sets business thresholds, such as posts or outside recipients per day, and spend caps on network, AI, assistant, search and supplier cost, including no cap.
 
@@ -2713,8 +2714,8 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | Clauses | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
 | Published | 13 | 32 | 5 | 50 |
-| Target and push further | 16 | 48 | 67 | 131 |
-| All | 29 | 80 | 72 | 181 |
+| Target and push further | 16 | 49 | 66 | 131 |
+| All | 29 | 81 | 71 | 181 |
 
 | Clause | Title | Kind | Status | Evidence | Gap |
 | --- | --- | --- | --- | --- | --- |
@@ -2855,7 +2856,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-IMPORT-005` | Sprout Social | target | partial | `tests/stump/sprout-import.test.mjs` | Post Performance CSV brings published posts and metrics into Ledger through review, apply, reconciliation and Undo. Review names skipped rows and fields. Scheduled posts and other export types remain pending. |
 | `STUMP-IMPORT-008` | Common Room | target | missing | | Not built: no Common Room import. |
 | `STUMP-IMPORT-009` | Blotato | target | missing | | Not built: no Blotato import. |
-| `STUMP-IMPORT-010` | Later, Publer and Metricool | target | missing | | Not built: no Later, Publer or Metricool import. |
+| `STUMP-IMPORT-010` | Later, Publer and Metricool | target | partial | `tests/stump/data.test.mjs` "an agent moves a company in from a tool without a reader of its own: its name stays on every record, late changes land in place, and nothing goes out twice" | A posts file an agent writes from any tool's export imports (point 7, and 6 for it). The mapping profiles for the CSV exports of Later, Publer and Metricool, and their import screen (points 1 to 5), are not built. |
 | `STUMP-IMPORT-007` | Your own post history | target | missing | | Not built: no import of a person's own post archives. |
 | `STUMP-DATA-001` | Full export and restore | target | done | `scripts/stump/archive-policy.mjs`; held-out acceptance A19; `tests/stump/review-links.test.mjs` proves backups retain review history, record links as revoked and omit the signed URLs returned by autonomous and approved agent calls.; `docs/data.md` "Rehearse an upgrade" |  |
 | `STUMP-DATA-002` | Erasure of a person | target | done | `tests/stump/data.test.mjs` "erasing a person: an engager leaves findings, the inbox and offers, a journalist their record and route while pitches keep an anonymised reference, each company post naming them is asked to be deleted, and a legal hold keeps its entry"; `tests/stump/sprout-import.test.mjs` "person erasure withdraws Sprout source records and preserves the native Ledger and legal holds"; `tests/stump/hootsuite-history.test.mjs` exercises erasure across contacts, conversations, messages, retained CSVs and repeat uploads; `agent-surface.json` journey steps erase-engager; held-out acceptance A20 | |

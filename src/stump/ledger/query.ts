@@ -48,7 +48,7 @@ export function select(args: Args, ctx: ActionContext, extra: Partial<Record<typ
 
 /** The tool an imported entry came from, under the name its results carry, also when it came without results. */
 const IMPORTED = `COALESCE(results->>'$.source',
-  (SELECT 'buffer' FROM stump_buffer_imports WHERE kind='ledger_entry' AND native_id=stump_ledger.id),
+  (SELECT COALESCE(value_json->>'$.from','buffer') FROM stump_buffer_imports WHERE kind='ledger_entry' AND native_id=stump_ledger.id),
   (SELECT 'hootsuite' FROM stump_hootsuite_imports WHERE native_id=stump_ledger.id),
   (SELECT '${SPROUT_SOURCE}' FROM stump_sprout_imports WHERE entry_id=stump_ledger.id)) AS imported`
 const COLUMNS = `*,(SELECT utm_content FROM stump_items WHERE id=stump_ledger.item_id) AS utm_content,(SELECT name FROM stump_venues WHERE id=stump_ledger.venue_id) AS venue_name,${IMPORTED}`

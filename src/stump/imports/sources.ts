@@ -11,13 +11,13 @@ import { VENUE_DESTINATION, venueListSource } from '../venues/import/source.ts'
 import { venueListTargets } from '../venues/import/targets.ts'
 import { brand24Source } from './brand24.ts'
 import { BRAND24_DESTINATION, brand24Kept, brand24Targets, releaseBrand24Kept } from './brand24-targets.ts'
-import { BUFFER_DESTINATION, bufferSource, checkImportedItems, uncheckedItems } from './buffer.ts'
+import { BUFFER_DESTINATION, POSTS_DESTINATION, bufferSource, checkImportedItems, uncheckedItems } from './buffer.ts'
 import { HOOTSUITE_DESTINATION, hootsuiteSource } from './hootsuite.ts'
 import { hootsuiteHistorySource, hootsuiteHistoryTargets } from './hootsuite-history.ts'
 import { hootsuiteHistoryDestination } from './hootsuite-identities.ts'
 import { fetchPictures } from './pictures.ts'
 import { releaseSocialKept, socialKept } from './social-changes.ts'
-import { BUFFER_IMPORT_TABLE, HOOTSUITE_IMPORT_TABLE, bufferTargets, hootsuiteTargets } from './social-targets.ts'
+import { BUFFER_IMPORT_TABLE, HOOTSUITE_IMPORT_TABLE, bufferTargets, hootsuiteTargets, postsTargets } from './social-targets.ts'
 import { sproutSource } from './sprout.ts'
 import { SPROUT_DESTINATION, SPROUT_SOURCE, releaseSproutKept, sproutKept, sproutTargets } from './sprout-targets.ts'
 
@@ -66,10 +66,11 @@ const venueList = (namespace: 'outreach-md' | 'venues-csv'): SourceFactory => as
   }
 }
 
-const buffer: SourceFactory = async (db, ownerId, env) => {
-  const { source, summary, rejected, failure, existing, changes } = await bufferSource(db, ownerId)
+const posts = (name: 'buffer' | 'posts'): SourceFactory => async (db, ownerId, env) => {
+  const { source, summary, rejected, failure, existing, changes } = await bufferSource(db, ownerId, name)
   return {
-    destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, failure,
+    ...(name === 'buffer' ? { destination: BUFFER_DESTINATION, targets: bufferTargets } : { destination: POSTS_DESTINATION, targets: postsTargets }),
+    source, summary, rejected, existing, changes, failure,
     kept: jobId => socialKept(db, BUFFER_IMPORT_TABLE, jobId), release: kept => releaseSocialKept(db, BUFFER_IMPORT_TABLE, kept as never),
     // Imported items get their pictures and then the draft check once they and their accounts exist, a few per call.
     settle: async authority => {
@@ -97,7 +98,8 @@ export const SOURCES: Record<string, SourceFactory> = {
   brand24,
   'outreach-md': venueList('outreach-md'),
   'venues-csv': venueList('venues-csv'),
-  buffer,
+  buffer: posts('buffer'),
+  posts: posts('posts'),
   [SPROUT_SOURCE]: async db => ({
     ...sproutSource(db), destination: SPROUT_DESTINATION, targets: sproutTargets,
     kept: jobId => sproutKept(db, jobId), release: kept => releaseSproutKept(db, kept as Awaited<ReturnType<typeof sproutKept>>),

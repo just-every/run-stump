@@ -29,7 +29,7 @@ type Fetched = { bytes: Uint8Array; type: string } | { reason: string; again?: b
 
 async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetched> {
   if (picture.part) return { reason: `It belongs to part ${picture.part} of the thread, and Stump puts pictures on the first part only. ${REPLACE}` }
-  if (!picture.url) return { reason: `Buffer gave no address for it. ${REPLACE}` }
+  if (!picture.url) return { reason: `The file gave no address for it. ${REPLACE}` }
   if (/^(video|document|application)/.test(picture.type ?? '')) return { reason: `It is a ${/^video/.test(picture.type!) ? 'video' : 'document'}, and Stump posts images only. Have a person post this one by hand, or discard it (stump.drafts.revise discard) and write it again without the ${/^video/.test(picture.type!) ? 'video' : 'document'}.` }
   try {
     const response = await publicFetch(env, fetch, { maxBytes: IMAGE_MAX_BYTES, httpsOnly: true })(picture.url, { headers: { accept: 'image/*' }, signal: AbortSignal.timeout(15_000) })

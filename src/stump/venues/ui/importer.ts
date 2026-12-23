@@ -1,6 +1,6 @@
 // The browser side of the import door: Base's 64 KiB chunk upload, the saved
 // dry run, the reviewed apply and Undo, at /api/operator/import/*?source=<id>.
-export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'buffer' | 'hootsuite' | 'sprout-social' | 'brand24'
+export type ImportSourceId = 'outreach-md' | 'venues-csv' | 'buffer' | 'posts' | 'hootsuite' | 'sprout-social' | 'brand24'
   | 'hootsuite-inbox-contacts' | 'hootsuite-inbox-conversations' | 'hootsuite-inbox-messages' | 'hootsuite-inbox-users'
 const CHUNK = 65_536
 

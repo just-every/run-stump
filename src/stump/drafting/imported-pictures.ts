@@ -20,5 +20,5 @@ export function pictureFlag(options: Record<string, unknown> | null | undefined,
   if (missing <= 0) return null
   const left = pictures.filter(picture => picture.state !== 'attached').slice(0, missing)
   return { code: 'media_missing', blocking: true, missing, media: left.map(picture => ({ url: picture.url, type: picture.type, reason: picture.reason ?? null })),
-    reason: `This post had ${pictures.length} ${pictures.length === 1 ? 'picture' : 'pictures'} in Buffer and holds ${attached}. ${left.map(picture => picture.reason ?? 'It has not been fetched yet: an agent calls stump.data.import import_apply again with the same plan_id, a person opens Settings → Import.').join(' ')}` }
+    reason: `This post had ${pictures.length} ${pictures.length === 1 ? 'picture' : 'pictures'} in ${(options?.source_post as { from?: string } | undefined)?.from ?? 'Buffer'} and holds ${attached}. ${left.map(picture => picture.reason ?? 'It has not been fetched yet: an agent calls stump.data.import import_apply again with the same plan_id, a person opens Settings → Import.').join(' ')}` }
 }

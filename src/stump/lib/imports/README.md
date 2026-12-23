@@ -1,12 +1,13 @@
 # lib/imports
 
-Pure parsers and planners for the import door's three sources. No network, no storage, no imports from outside this folder.
+Pure parsers and planners for the import door's sources. No network, no storage, no imports from outside this folder.
 
 | Source | Input | Clauses |
 | --- | --- | --- |
 | `outreach-md` | the 19 Oct 2026 venue-list Markdown | STUMP-VENUE-004 |
 | `venues-csv` | a CSV whose header names the same keys | STUMP-VENUE-004 |
 | `buffer` | the saved answers of Buffer's GraphQL API, or a JSON bundle of its v1 API objects | STUMP-IMPORT-001 |
+| `posts` | a posts file: any other tool's accounts and posts in one JSON layout (`docs/switch-from-metricool.md`), read by `parsePostsFile(text, readTime)` | STUMP-IMPORT-010 |
 
 ## Flow
 

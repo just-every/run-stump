@@ -9,9 +9,9 @@ import { OWNER } from '../people/roles.ts'
 // stump.data.import: a move from another tool, previewed, applied, read back and undone (STUMP-IMPORT-001).
 // It has a scope of its own, which the owner gives an agent in Settings → Agents; no agent has it otherwise.
 // Listening mentions and Hootsuite inbox history hold other people's words, so those two stay in the owner's screen.
-const PRODUCTS: Record<string, string> = { buffer: 'Buffer', hootsuite: 'Hootsuite', 'sprout-social': 'Sprout Social', 'venues-csv': 'a venue list', 'outreach-md': 'an outreach list' }
+const PRODUCTS: Record<string, string> = { buffer: 'Buffer', posts: 'a posts file', hootsuite: 'Hootsuite', 'sprout-social': 'Sprout Social', 'venues-csv': 'a venue list', 'outreach-md': 'an outreach list' }
 const MAX_ARGUMENT = 2_500_000
-const source = { type: 'string' as const, enum: Object.keys(PRODUCTS), description: 'What the file comes from.' }
+const source = { type: 'string' as const, enum: Object.keys(PRODUCTS), description: 'What the file comes from. posts is for every tool not named here (Metricool, Later, a spreadsheet, an X archive): you write one JSON file from what that tool gives, {"format":"stump-posts","from":"Metricool","time_zone":"Europe/London","accounts":[{"id","network","handle"}],"posts":[{"id","account","status":"scheduled, draft or sent","text","at","pictures":[{"url","alt"}],"campaign","note","url","results":{"likes":12}}]}. Its records carry the name in from. Send the whole file again after late changes, with the same ids. docs/switch-from-metricool.md has every field and the order of a move.' }
 const plan_id = { type: 'string' as const, minLength: 1, maxLength: 64, description: 'From import_plan, or import_status.' }
 const file = {
   type: 'object' as const, additionalProperties: false, required: ['name'],
@@ -97,7 +97,7 @@ async function applied(run: ActionRun, planId: string) {
   const done = written && !after?.pictures?.waiting && !after?.checks_waiting
   return { plan_id: planId, state: job.state, records: { done: job.checkpoint, total: job.total }, ...after, done,
     next: !done ? 'Call import_apply again with the same plan_id and a new idempotency_key.'
-      : run.name === 'buffer' ? 'Read it back with import_status. The queued posts, and the drafts and posts that waited for approval, stay held until each account is connected and the owner records that Buffer no longer holds them.' : 'Read it back with import_status.' }
+      : run.name === 'buffer' || run.name === 'posts' ? `Read it back with import_status. The queued posts, and the drafts and posts that waited for approval, stay held until each account is connected and the owner records that ${run.name === 'buffer' ? 'Buffer' : 'the old tool'} no longer holds them.` : 'Read it back with import_status.' }
 }
 
 async function takenBack(run: ActionRun, planId: string, before: boolean) {
@@ -129,8 +129,8 @@ async function standing(run: ActionRun) {
 
 export const importTools: StumpTool[] = [{
   name: 'stump.data.import', title: 'Move in from another tool',
-  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. Queued posts and Buffer drafts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
-  scope: 'stump:import', classes: ['standard', 'sensitive', 'destructive'], clauses: ['STUMP-IMPORT-001', 'STUMP-IMPORT-003', 'STUMP-IMPORT-005', 'STUMP-VENUE-004'],
+  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. A tool without a source of its own, such as Metricool or Later, comes in with source posts. Queued posts and drafts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
+  scope: 'stump:import', classes: ['standard', 'sensitive', 'destructive'], clauses: ['STUMP-IMPORT-001', 'STUMP-IMPORT-003', 'STUMP-IMPORT-005', 'STUMP-IMPORT-010', 'STUMP-VENUE-004'],
   // Names and reasons in the answers are the file's own words.
   untrusted: true,
   actions: {

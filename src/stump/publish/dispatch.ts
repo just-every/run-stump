@@ -4,8 +4,7 @@ import type { PolicyDocument, Rule } from '../../modules/agent-door/policy/docum
 import { answersSends } from '../../modules/agent-door/standing.ts'
 import type { ClassId } from '../../modules/agent-door/policy/catalogue.ts'
 import type { StumpEnv } from '../env.ts'
-import { bufferId } from '../imports/social-targets.ts'
-import { sentTargetId } from '../lib/imports/buffer.ts'
+import { originOf } from '../imports/origin.ts'
 import { NOT_PAUSED } from '../items/state.ts'
 import { EDITORS } from '../people/roles.ts'
 import { SIGNOFF_PENDING } from '../signoff/store.ts'
@@ -33,15 +32,15 @@ export interface SendRow {
 }
 
 /**
- * The ledger entry of an imported post that Buffer itself sent, as a later file showed. It is
+ * The ledger entry of an imported post that the tool it came from sent itself, as a later file showed. It is
  * read by the entry's own id: an Undo that keeps an edited entry no longer lists it as imported.
  */
 export async function sentElsewhere(db: D1Database, row: Pick<SendRow, 'options'>) {
-  const options = parse<{ imported_from?: string; buffer_update_id?: string }>(row.options)
-  if (options?.imported_from !== 'buffer' || !options.buffer_update_id) return null
-  const sent = await db.prepare('SELECT id,url,posted_at FROM stump_ledger WHERE id=?').bind(bufferId(sentTargetId(options.buffer_update_id)))
+  const origin = originOf(parse(row.options))
+  if (!origin) return null
+  const sent = await db.prepare('SELECT id,url,posted_at FROM stump_ledger WHERE id=?').bind(origin.sent)
     .first<{ id: string; url: string | null; posted_at: number | null }>()
-  return sent && { ...sent, posted_at: sent.posted_at === null ? null : new Date(sent.posted_at).toISOString() }
+  return sent && { ...sent, tool: origin.tool, posted_at: sent.posted_at === null ? null : new Date(sent.posted_at).toISOString() }
 }
 
 interface ScheduledBy { standing?: string; person_id?: string; agent?: { id?: string } | null; consent?: string | null; approved_by?: unknown[] }
@@ -208,10 +207,10 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
  */
 export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled' | 'partly_posted', sender: Sender, now: number, reason: string, prefix?: { count: number; accountRevision: number }): Promise<Claim> {
   const db = env.DB
-  // Buffer may have sent it after its release here: a file imported since shows that, and it holds instead of going out twice.
+  // The old tool may have sent it after its release here: a file imported since shows that, and it holds instead of going out twice.
   const elsewhere = from === 'scheduled' ? await sentElsewhere(db, row) : null
   if (elsewhere) return { claimed: false, stop: { kind: 'already_posted', code: 'already_posted',
-    reason: `Buffer already sent this post${elsewhere.posted_at ? ` at ${elsewhere.posted_at}` : ''}, so it is not sent again. Discard this copy; the ledger holds the one that went out (${elsewhere.id}).` } }
+    reason: `${elsewhere.tool} already sent this post${elsewhere.posted_at ? ` at ${elsewhere.posted_at}` : ''}, so it is not sent again. Discard this copy; the ledger holds the one that went out (${elsewhere.id}).` } }
   const base = `id=? AND state=? AND revision=? AND scheduled_at IS ? AND account_id IS ? AND ${NOT_PAUSED('stump_items')}
     AND NOT ${SIGNOFF_PENDING('stump_items', 'stump_items.account_id')}${prefix ? `
     AND (SELECT COUNT(*) FROM stump_item_parts WHERE item_id=stump_items.id)=?

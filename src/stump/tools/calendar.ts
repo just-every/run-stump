@@ -38,7 +38,7 @@ async function queued(ctx: ActionContext, args: Args) {
 }
 const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
   items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
-// Buffer has no live queue reader here. A signed-in editor can record removal
+// The tool a post came from has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
 async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   const account = row.account_id && await readAccount(ctx.db, row.account_id)
@@ -50,14 +50,14 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   const { post, links, evidence } = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
   const saved = row.hold && JSON.parse(row.hold).clearance
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
-    refuse('confirm_source_cleared', { item_id: row.id, reason: 'Missing or changed Buffer clearance.' })
+    refuse('confirm_source_cleared', { item_id: row.id, reason: `Missing or changed ${source?.tool ?? 'import'} clearance.` })
   }
-  return { account, due, evidence, line: `Buffer ${source} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
+  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} →${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
 }
 
 /**
- * Records on a draft that a person confirmed it is gone from Buffer, so it can be scheduled like any other.
- * It stays a draft: Buffer's own time for it is only in options.buffer, and nobody decided to send it yet.
+ * Records on a draft that a person confirmed it is gone from the tool it came from, so it can be scheduled like any other.
+ * It stays a draft: that tool's own time for it is only in options, and nobody decided to send it yet.
  */
 async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string, guard: { sql: string; values: (string | number | null)[] }) {
   const hold = heldForImport(row) || !row.hold ? null : JSON.stringify({ ...JSON.parse(row.hold), clearance: undefined }), now = ctx.now()
@@ -193,7 +193,7 @@ export const calendarTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.calendar.plan', title: 'Plan the calendar, queue and campaigns',
-  description: `Read the calendar, manage queue slots, release imported posts, drafts included, using hold.clearance.id as clearance_id after an editor records Buffer removal (a queued post goes back to its time, a draft stays a draft you can then schedule), and group posts, pitches, hand-offs and launches into campaigns with recorded results. Of these only release_import can send. ${FIRST_YES}`,
+  description: `Read the calendar, manage queue slots, release imported posts, drafts included, using hold.clearance.id as clearance_id after an editor records their removal from the old tool (a queued post goes back to its time, a draft stays a draft you can then schedule), and group posts, pitches, hand-offs and launches into campaigns with recorded results. Of these only release_import can send. ${FIRST_YES}`,
   scope: 'stump:calendar', untrusted: true, classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   standing: SEND_WORDS,
   actions: {
@@ -357,7 +357,7 @@ export const calendarTools: StumpTool[] = [{
           const hold = shownHold(row)!
           if (args.confirm_source_cleared) hold.clearance = { id, person_id: ctx.person.id, at, evidence, scheduled_at: row.scheduled_at, time_zone: row.time_zone }
           else delete hold.clearance
-          const reason = args.confirm_source_cleared ? `Buffer ${source} cleared (${id})` : 'Buffer clearance withdrawn'
+          const reason = args.confirm_source_cleared ? `${source.tool} ${source.id} cleared (${id})` : `${source.tool} clearance withdrawn`
           const [written] = await ctx.db.batch([
             ctx.db.prepare("UPDATE stump_items SET hold=? WHERE id=? AND state=? AND revision=? AND hold IS ? AND options=? AND account_id IS ? AND scheduled_at IS ?")
               .bind(JSON.stringify(hold), item, row.state, row.revision, row.hold, row.options, row.account_id, row.scheduled_at),
@@ -372,7 +372,7 @@ export const calendarTools: StumpTool[] = [{
     release_import: {
       roles: EDITORS,
       properties: { item_ids: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: accountId }, confirm_source_cleared: { type: 'boolean' },
-        clearance_id: { ...accountId, description: 'Agents supply hold.clearance.id from drafts.revise get. Only a signed-in editor records Buffer removal.' } },
+        clearance_id: { ...accountId, description: 'Agents supply hold.clearance.id from drafts.revise get. Only a signed-in editor records removal from the old tool.' } },
       required: ['item_ids', 'confirm_source_cleared'],
       async classify(args, ctx, completed) {
         if (completed) {
@@ -411,7 +411,7 @@ export const calendarTools: StumpTool[] = [{
             skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
             continue
           }
-          const reason = ctx.agent ? `import released (Buffer ${imported}, clearance ${args.clearance_id})` : 'import released'
+          const reason = ctx.agent ? `import released (${imported.tool} ${imported.id}, clearance ${args.clearance_id})` : 'import released'
           if (waitingDraft(row)) {
             if (await confirmDraft(ctx, row, reason, guard)) drafts.push(id)
             else skipped.push({ item_id: id, reason: 'conflict' })
@@ -439,7 +439,7 @@ export const calendarTools: StumpTool[] = [{
           }
         }
         return { released, held_overdue: overdue, still_paused: stillPaused, skipped, drafts,
-          ...(drafts.length ? { next: 'The posts in drafts were drafts in Buffer and are still drafts here: nothing sends them yet. Schedule each with stump.items.schedule once its text is agreed; options.buffer.due_at is the time Buffer had, if any.' } : {}) }
+          ...(drafts.length ? { next: 'The posts in drafts were drafts in the old tool and are still drafts here: nothing sends them yet. Schedule each with stump.items.schedule once its text is agreed; due_at in options.buffer or options.source_post is the time it had there, if any.' } : {}) }
       },
     },
   },

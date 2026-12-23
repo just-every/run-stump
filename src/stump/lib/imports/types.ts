@@ -6,7 +6,7 @@
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 export type JsonObject = { [key: string]: Json };
 
-export type ImportSource = 'outreach-md' | 'venues-csv' | 'buffer';
+export type ImportSource = 'outreach-md' | 'venues-csv' | 'buffer' | 'posts';
 
 /** A normalized source row, ready to become one or more effects. */
 export interface ImportRow {
@@ -55,6 +55,8 @@ export interface BufferSummary { channels: number; sent: number; queued: number;
 
 export type ParsedVenueList = ParsedImport<'outreach-md' | 'venues-csv', VenueListSummary>;
 export type ParsedBuffer = ParsedImport<'buffer', BufferSummary>;
+/** A posts file reads into Buffer's row kinds, with the name of the tool it came from. */
+export type ParsedPosts = ParsedImport<'posts', BufferSummary> & { from: string };
 
 export interface ImportLimits {
   /** Largest input text accepted, in UTF-16 code units. */

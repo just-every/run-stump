@@ -8,10 +8,10 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 24 | 61 | 59 | 144 |
+| Core | 24 | 62 | 58 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 9 | 9 |
-| Full target | 29 | 80 | 72 | 181 |
+| Full target | 29 | 81 | 71 | 181 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -2227,9 +2227,9 @@ Core · target · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
 #### STUMP-IMPORT-010 — Later, Publer and Metricool
 
-Core · target · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
+Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 
-**Requirement.** Stump imports the CSV exports of Later, Publer and Metricool through a mapping profile for each, which maps their columns to Stump's accounts, times, text, links, media URLs and results; the profiles ship with Stump, and a person can adjust a copy. Published posts with their results, and any scheduled posts an export holds, arrive with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Any other tool's CSV, such as Hypefury's, goes through the same mapper with a profile the person builds.
+**Requirement.** Stump imports the CSV exports of Later, Publer and Metricool through a mapping profile for each, which maps their columns to Stump's accounts, times, text, links, media URLs and results; the profiles ship with Stump, and a person can adjust a copy. Published posts with their results, and any scheduled posts an export holds, arrive with the same dry run, apply, undo and paused-queue rules as STUMP-IMPORT-001. Any other tool's CSV, such as Hypefury's, goes through the same mapper with a profile the person builds. An agent the owner allows can instead write what any tool gives, with the tool's name, as one posts file in the layout `docs/switch-from-metricool.md` states, under the same rules; every record keeps that name.
 
 **Acceptance.** Through the import screen, against each tool's export fixture:
 1. A Later export, mapped by its profile, brings published posts and results into the ledger, and its scheduled posts arrive paused.
@@ -2238,9 +2238,10 @@ Core · target · **missing** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 4. A person adjusts a copy of a profile, and the shipped profile stays unchanged.
 5. A profile a person builds for another tool's CSV imports through the same dry run and apply.
 6. Running any import again changes nothing, and undo removes what it created.
+7. An agent imports a posts file that names Metricool: past posts reach the ledger under that name with only the results the file states, queued posts wait paused until the owner confirms Metricool no longer holds them, a later file changes a post in place and names one it no longer lists, and a post for a network Stump does not publish to is refused by name.
 
-**Evidence.** None.
-**Gap.** Not built: no Later, Publer or Metricool import.
+**Evidence.** `tests/stump/data.test.mjs` "an agent moves a company in from a tool without a reader of its own: its name stays on every record, late changes land in place, and nothing goes out twice"
+**Gap.** A posts file an agent writes from any tool's export imports (point 7, and 6 for it). The mapping profiles for the CSV exports of Later, Publer and Metricool, and their import screen (points 1 to 5), are not built.
 
 #### STUMP-IMPORT-007 — Your own post history
 

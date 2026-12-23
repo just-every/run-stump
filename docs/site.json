@@ -110,6 +110,12 @@
           "summary": "Bring channels, sent posts and schedules across, with queued posts paused until you confirm."
         },
         {
+          "slug": "switch-from-metricool",
+          "title": "Switch from Metricool or another tool",
+          "file": "switch-from-metricool.md",
+          "summary": "Bring planned posts, drafts and history across from Metricool, Later or any tool without a guide of its own."
+        },
+        {
           "slug": "switch-from-hootsuite",
           "title": "Switch from Hootsuite",
           "file": "switch-from-hootsuite.md",

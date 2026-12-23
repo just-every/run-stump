@@ -128,7 +128,7 @@ export const stumpAnswers = {
   held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${f.rule === 'near_duplicate' ? repeated(f.hold as Fields) : ''}${because(f)}`,
     next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats.${takeDown(matchesOf(f.hold as Fields | undefined), 'save this one again')}${changeWindow(matchesOf(f.hold as Fields | undefined), 'save the same words again')}`
       : f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and request decide_answer from an independent authorized reviewer or escalate to an editor in Compose.'
-      : f.release ? `${f.clearance_id ? 'An editor recorded its removal from Buffer.' : 'Ask an editor to remove it from Buffer and choose Record removal only in Settings → Import. You cannot make that statement for them.'} Then read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}). A draft stays a draft after that: schedule it as you meant to.`
+      : f.release ? `${f.clearance_id ? `An editor recorded its removal from ${text(f.from ?? 'Buffer')}.` : `Ask an editor to remove it from ${text(f.from ?? 'Buffer')} and choose Record removal only in Settings → Import. You cannot make that statement for them.`} Then read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}). A draft stays a draft after that: schedule it as you meant to.`
       : 'Read the hold and fix what it names (stump.drafts.revise), or ask a person to release it; carry on with other posts.' }),
   claim_not_current: f => ({ message: `Claim ${text(f.claim_id)} is not current: it is banned, retired or due for review.`,
     next: 'Use a current claim (stump.brand.manage, action claim_list) or leave the claim out.' }),
@@ -218,7 +218,7 @@ export const stumpAnswers = {
   person_only: f => ({ message: `${text(f.field ?? f.action)} is for a signed-in person, not an agent.${because(f)}`,
     next: f.field === 'app_password' ? 'Ask the person you work for to connect the account in Stump under Settings › Accounts, where they type the app password. Then read stump.accounts.connect list for its account id.'
       : 'Leave it out of the call (send the rest without it), and ask the person you work for to do this step in Stump.' }),
-  already_posted: f => ({ message: `Buffer already sent item ${text(f.item_id)}${f.posted_at ? ` at ${text(f.posted_at)}` : ''}, so it is not sent again.`,
+  already_posted: f => ({ message: `${text(f.from ?? 'Buffer')} already sent item ${text(f.item_id)}${f.posted_at ? ` at ${text(f.posted_at)}` : ''}, so it is not sent again.`,
     next: `Read it on the ledger (stump.ledger.search get, entry_id ${text(f.entry_id)}) and drop this copy with stump.drafts.revise discard.` }),
   confirm_source_cleared: f => ({ message: `The posts are not released until a person confirms the tool they came from no longer holds them.${because(f)}`,
     next: 'Read hold.clearance.id with stump.drafts.revise get. If missing or stale, have an editor verify removal and choose Record removal only in Settings → Import. Retry release_import with the current clearance_id.' }),

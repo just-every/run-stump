@@ -23,6 +23,11 @@ export const HOOTSUITE_IMPORT_TABLE = 'stump_hootsuite_imports'
 
 /** A target's native id: stable for the same target, so a rerun and Undo find it. */
 export const bufferId = (targetId: string) => `buf_${sha256(targetId).slice(0, 24)}`
+export const postsId = (targetId: string) => `pst_${sha256(targetId).slice(0, 24)}`
+/** Buffer's records and a posts file's share one side table; the start of each target id tells whose it is, and no import reads the other's. */
+export const BUFFER_TARGETS = 'buffer-', POSTS_TARGETS = 'posts-'
+type SocialSource = 'buffer' | 'hootsuite' | 'posts'
+const ours = (scope: string, column = 'target_id') => scope ? `substr(${column},1,${scope.length})='${scope}'` : '1'
 /** The page where an account waiting for its owner is connected. */
 export const reconnectPath = (accountId: string) => `/app/settings/accounts?reconnect=${encodeURIComponent(accountId)}`
 
@@ -64,24 +69,26 @@ function writeSlots(value: Value): D1Sql[] {
     ON CONFLICT(account_id) DO UPDATE SET time_zone=excluded.time_zone,slots=excluded.slots,updated_by=excluded.updated_by,updated_at=excluded.updated_at`,
   value.account_id, value.time_zone, JSON.stringify(value.slots), value.created_by)]
 }
-function writeEntry(value: Value, source: 'buffer' | 'hootsuite'): D1Sql[] {
+function writeEntry(value: Value, source: SocialSource): D1Sql[] {
   const results = value.results as { values: Record<string, number>; read_at?: number } | null
   return importedEntrySql(String(value.id), {
     network: String(value.network), account_id: value.account_id as string | null, url: value.url as string | null, network_id: value.network_id as string | null, text: String(value.text),
     posted_at: Number(value.posted_at), by: typeof value.by === 'string' ? value.by : source === 'buffer' ? 'Buffer' : 'Hootsuite',
+    // The network itself never confirmed an entry a posts file lists.
     confirmation: source === 'buffer' && value.confirmation !== null ? 'network' : null, campaign: (value.campaign as string | undefined) ?? null,
-    results: results ? { source, values: results.values, read_at: results.read_at ?? null } : null,
+    // A posts file names the tool it was written from, and every record keeps that name.
+    results: results ? { source: source === 'posts' ? String(value.from) : source, values: results.values, read_at: results.read_at ?? null } : null,
   }, Date.now()).map(statement => sql(statement.sql, ...statement.params))
 }
-function writeItem(value: Value): D1Sql[] {
-  const id = value.id
+function writeItem(value: Value, source: SocialSource): D1Sql[] {
+  const id = value.id, tool = source === 'posts' ? String((value.source_post as Value).from) : 'Buffer'
   const media = value.media as { photo?: string } | null
   // Buffer gives links to its copies of the pictures; pictures.ts puts the pictures themselves on the post.
   const pictures = value.pictures ?? (media?.photo ? [{ url: media.photo, type: null, alt: null }] : null)
-  const options = { imported_from: 'buffer', buffer_update_id: value.update_id, ...(media ? { media } : {}), ...(pictures ? { pictures } : {}), ...(value.link ? { link: value.link } : {}), ...(value.content_warning ? { content_warning: value.content_warning } : {}), ...(value.buffer ? { buffer: value.buffer } : {}) }
+  const options = { ...(source === 'posts' ? { imported_from: 'posts', source_post: value.source_post } : { imported_from: 'buffer', buffer_update_id: value.update_id }), ...(media ? { media } : {}), ...(pictures ? { pictures } : {}), ...(value.link ? { link: value.link } : {}), ...(value.content_warning ? { content_warning: value.content_warning } : {}), ...(value.buffer ? { buffer: value.buffer } : {}) }
   const parts = value.parts ? JSON.stringify(value.parts) : null, text = parts ? null : value.text
   const hold = value.state === 'paused'
-    ? { owner_id: value.person_id, reason: 'Imported from Buffer. Clear it from Buffer\'s queue, then release it here so it never posts twice.', next_attempt_at: null, kind: 'import' }
+    ? { owner_id: value.person_id, reason: `Imported from ${tool}. Clear it from ${tool}'s queue, then release it here so it never posts twice.`, next_attempt_at: null, kind: 'import' }
     : null
   return [
     // Each imported item waits for the draft check before anything schedules it (blocking until checked).
@@ -99,7 +106,7 @@ function writeItem(value: Value): D1Sql[] {
     sql(`INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,at) SELECT id,revision,text,parts,?,${NOW} FROM stump_items WHERE id=? ON CONFLICT(item_id,revision) DO UPDATE SET text=excluded.text,parts=excluded.parts`, value.person_id, id),
     // A post Buffer changed brings its pictures again; the ones a person attached stay.
     sql(`DELETE FROM stump_media WHERE item_id=? AND substr(id,1,${PICTURE_ID.length})='${PICTURE_ID}'`, id),
-    sql(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,reason,at) VALUES(lower(hex(randomblob(16))),?,NULL,?,?,'imported from Buffer',${NOW})`, id, value.state, value.person_id),
+    sql(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,reason,at) VALUES(lower(hex(randomblob(16))),?,NULL,?,?,?,${NOW})`, id, value.state, value.person_id, `imported from ${tool}`),
   ]
 }
 
@@ -111,24 +118,24 @@ const sideWrite = (side: SocialImportTable, kind: BufferKind, row: TargetRow, va
 }
 
 /** Native rows outside this import that use an imported account: Undo keeps the account they need. */
-const outsideQueries = (side: SocialImportTable) => [
-  ['stump_items', `SELECT id FROM stump_items WHERE account_id=? AND id NOT IN (SELECT native_id FROM ${side} WHERE kind='item')`],
-  ['stump_ledger', `SELECT id FROM stump_ledger WHERE account_id=? AND id NOT IN (SELECT native_id FROM ${side} WHERE kind='ledger_entry')`],
-  ['stump_queue_slots', `SELECT account_id AS id FROM stump_queue_slots WHERE account_id=? AND account_id NOT IN (SELECT native_id FROM ${side} WHERE kind='slots')`],
+const outsideQueries = (side: SocialImportTable, scope: string) => [
+  ['stump_items', `SELECT id FROM stump_items WHERE account_id=? AND id NOT IN (SELECT native_id FROM ${side} WHERE kind='item' AND ${ours(scope)})`],
+  ['stump_ledger', `SELECT id FROM stump_ledger WHERE account_id=? AND id NOT IN (SELECT native_id FROM ${side} WHERE kind='ledger_entry' AND ${ours(scope)})`],
+  ['stump_queue_slots', `SELECT account_id AS id FROM stump_queue_slots WHERE account_id=? AND account_id NOT IN (SELECT native_id FROM ${side} WHERE kind='slots' AND ${ours(scope)})`],
   ['stump_pause', 'SELECT scope_key AS id FROM stump_pause WHERE account_id=?'],
 ] as const
-async function outsideUse(db: D1Database, side: SocialImportTable, id: string): Promise<{ table: string; recordId: string; count: number } | null> {
-  for (const [table, query] of outsideQueries(side)) {
+async function outsideUse(db: D1Database, side: SocialImportTable, scope: string, id: string): Promise<{ table: string; recordId: string; count: number } | null> {
+  for (const [table, query] of outsideQueries(side, scope)) {
     const rows = (await db.prepare(query).bind(id).all<{ id: string }>()).results
     if (rows.length) return { table, recordId: rows[0]!.id, count: rows.length }
   }
   return null
 }
 // Plain placeholders only: the kit joins guard fragments into one statement, so numbered ones would bind the wrong values.
-const outsideCount = (side: SocialImportTable, id: string): D1Sql => sql(outsideQueries(side).map(([, query]) => `(SELECT COUNT(*) FROM (${query}))`).join('+'), id, id, id, id)
+const outsideCount = (side: SocialImportTable, scope: string, id: string): D1Sql => sql(outsideQueries(side, scope).map(([, query]) => `(SELECT COUNT(*) FROM (${query}))`).join('+'), id, id, id, id)
 
 function socialTargets(
-  side: SocialImportTable, source: 'buffer' | 'hootsuite', kinds: readonly BufferKind[], nativeId: (targetId: string) => string,
+  side: SocialImportTable, source: SocialSource, scope: string, kinds: readonly BufferKind[], nativeId: (targetId: string) => string,
 ): D1TargetAdapter {
   function targetShape(kind: string) {
     if (!kinds.some(allowed => allowed === kind)) throw new Error('IMPORT_TARGET_SCOPE_INVALID')
@@ -156,12 +163,12 @@ function socialTargets(
         : sql(`EXISTS(SELECT 1 ${join} AND i.kit_revision=? AND ${marker}=i.native_marker)`, id, canonicalJson(row.value), row.revision)
     },
     matchesCount(count) {
-      return sql(`(SELECT COUNT(*) FROM ${side})=?`, count)
+      return sql(`(SELECT COUNT(*) FROM ${side} WHERE ${ours(scope)})=?`, count)
     },
     write(row) {
       const kind = row.targetKind as BufferKind, value = row.value as Value
       targetShape(kind)
-      const native = kind === 'account' ? writeAccount(value) : kind === 'slots' ? writeSlots(value) : kind === 'ledger_entry' ? writeEntry(value, source) : writeItem(value)
+      const native = kind === 'account' ? writeAccount(value) : kind === 'slots' ? writeSlots(value) : kind === 'ledger_entry' ? writeEntry(value, source) : writeItem(value, source)
       return [...native, sideWrite(side, kind, row, value)]
     },
     remove(_destination, kind, id) {
@@ -178,7 +185,7 @@ function socialTargets(
     },
     async list(db, destination) {
       const rows: TargetRow[] = []
-      for (const kind of kinds) rows.push(...(await db.prepare(selectRows(side, kind, 'ORDER BY i.target_id')).all<Read>()).results.map(row => toRow(destination, kind, row)))
+      for (const kind of kinds) rows.push(...(await db.prepare(selectRows(side, kind, `AND ${ours(scope, 'i.target_id')} ORDER BY i.target_id`)).all<Read>()).results.map(row => toRow(destination, kind, row)))
       return rows
     },
     // Undo keeps an edited record and the account it needs, and an account something outside the import now uses.
@@ -193,7 +200,7 @@ function socialTargets(
           if (required) dependencies.push({ requiredEffectId: required, dependentEffectId: effect.provenance.id, cause: { table: SHAPES[kind].table, recordId: nativeOf(kind, value) }, evidence: { needs: `account ${String(value.account_target)}` } })
           continue
         }
-        const id = nativeOf(kind, value), used = await outsideUse(db, side, id), count = outsideCount(side, id)
+        const id = nativeOf(kind, value), used = await outsideUse(db, side, scope, id), count = outsideCount(side, scope, id)
         if (used) dependencies.push({ requiredEffectId: effect.provenance.id, cause: { table: used.table, recordId: used.recordId }, evidence: { used_by: used.count } })
         guards.push(sql(`(${count.sql})=?`, ...count.params!, used?.count ?? 0))
       }
@@ -209,5 +216,6 @@ function socialTargets(
 }
 
 export const hootsuiteId = (targetId: string) => `hts_${sha256(targetId).slice(0, 24)}`
-export const bufferTargets = socialTargets(BUFFER_IMPORT_TABLE, 'buffer', ['account', 'slots', 'ledger_entry', 'item'], bufferId)
-export const hootsuiteTargets = socialTargets(HOOTSUITE_IMPORT_TABLE, 'hootsuite', ['ledger_entry'], hootsuiteId)
+export const bufferTargets = socialTargets(BUFFER_IMPORT_TABLE, 'buffer', BUFFER_TARGETS, ['account', 'slots', 'ledger_entry', 'item'], bufferId)
+export const postsTargets = socialTargets(BUFFER_IMPORT_TABLE, 'posts', POSTS_TARGETS, ['account', 'ledger_entry', 'item'], postsId)
+export const hootsuiteTargets = socialTargets(HOOTSUITE_IMPORT_TABLE, 'hootsuite', '', ['ledger_entry'], hootsuiteId)

@@ -7,7 +7,8 @@ In **Listening**, **Export CSV** downloads the watches that match the current
 search. Searches match a name or category. The CSV contains the watch ID, name,
 category and polling interval in minutes. [Ledger exports](/docs/ledger) use the
 filters on that screen. Both downloads are useful for reporting.
-The import screen accepts supported source exports such as Buffer.
+The import screen accepts supported source exports such as Buffer. Your agent can
+bring in [any other tool](/docs/switch-from-metricool), such as Metricool or Later.
 Use the installation archive to restore watches and their settings.
 
 ## Back up an installation

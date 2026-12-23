@@ -253,6 +253,57 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual([taken.state, taken.kept.total, (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total], ['undone', 0, 0])
 })
 
+test('an agent moves a company in from a tool without a reader of its own: its name stays on every record, late changes land in place, and nothing goes out twice', async () => {
+  await app.owner()
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules: [{ id: 'all', class: '*', do: 'autonomous' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Cafe mover' })).body
+  await app.json('owner', `/app/api/agent-credentials/${agent.client_id}/import`, { allowed: true })
+  const call = async (tool, args) => { const answer = await app.mcp(agent.token, tool, args); assert.ok(answer.result?.structuredContent, JSON.stringify(answer)); return answer.result.structuredContent }
+  const preview = file => call('stump.data.import', { action: 'import_plan', source: 'posts', file: { name: 'posts.json', text: JSON.stringify(file) } })
+  const apply = async plan_id => { let moved; do moved = await call('stump.data.import', { action: 'import_apply', plan_id }); while (!moved.done); return moved }
+  const day = new Date((next + 86_400 * 9) * 1000).toISOString().slice(0, 10), queued = (id, text, more = {}) => ({ id, account: 'blue', status: 'scheduled', text, at: `${day}T08:30`, ...more })
+  const file = posts => ({ format: 'stump-posts', from: 'Metricool', time_zone: 'Asia/Kolkata', accounts: [{ id: 'blue', network: 'bluesky', handle: 'cafe.example' }, { id: 'insta', network: 'instagram', handle: 'cafe' }], posts })
+  const past = [{ id: 's1', account: 'blue', status: 'sent', text: 'Cafe drill: the seal is back.', at: '2026-01-14T09:00:00Z', url: 'https://bsky.app/profile/cafe.example/post/3kseal', results: { likes: 114, reposts: null } },
+    { id: 's2', account: 'insta', status: 'sent', text: 'Cafe drill: low tide, high cake.', at: '2026-01-15T09:00:00Z' }]
+  const queue = [queued('q1', 'Cafe drill: soup is tomato.', { pictures: [{ url: 'https://buffer-media.example.test/hall.png', alt: 'A bowl' }], campaign: 'soup' }), queued('q2', 'Cafe drill: thank you, Maureen.'), queued('q3', 'Cafe drill: quiz night.'),
+    { ...queued('d1', 'Cafe drill: meet Priti.', { note: 'Ask Priti first' }), status: 'draft' }, { ...queued('i1', 'Cafe drill: latte art.'), account: 'insta' }]
+
+  const typo = await preview(file([{ ...queue[1], first_comment: 'Order here' }, { ...past[0], network_id: 1900000000000000001 }]))
+  assert.deepEqual(typo.rejected.items.map(row => [/first_comment/.test(row.reason), /network_id is text/.test(row.reason)]), [[true, false], [false, true]], 'what Stump does not read is refused, never dropped in silence')
+  const first = await preview(file([...past, ...queue]))
+  assert.deepEqual([first.counts.sent, first.counts.queued, first.counts.drafts, first.counts.history_only], [2, 3, 1, 1])
+  assert.equal(first.rejected.total, 1)
+  assert.match(first.rejected.items[0].reason, /latte art.*Instagram.*Metricool/, 'a post Stump cannot send is named, with where it stays')
+  await apply(first.plan_id)
+  const list = async state => (await call('stump.drafts.revise', { action: 'list', state, q: 'Cafe drill' })).items
+  const waiting = await list('paused'), item = id => waiting.find(row => row.options.source_post.id === id), [draft] = await list('draft')
+  assert.deepEqual(waiting.map(row => [row.options.source_post.from, row.hold.kind, row.scheduled_at]), Array(3).fill(['Metricool', 'import', `${day}T03:00:00.000Z`]), 'times are read in the file\'s zone')
+  assert.deepEqual([draft.options.source_post.note, draft.hold.kind], ['Ask Priti first', 'import'])
+  assert.deepEqual([item('q1').campaign, (await call('stump.drafts.revise', { action: 'get', item_id: item('q1').id })).media.map(row => row.alt)], ['soup', ['A bowl']])
+  const history = (await call('stump.ledger.search', { action: 'search', q: 'Cafe drill' })).items
+  assert.deepEqual(history.map(row => [row.imported, row.confirmation, row.results?.values ?? null]).sort(), [['Metricool', null, null], ['Metricool', null, { likes: 114 }]].sort(), 'a number the old tool did not give is not shown as 0')
+
+  // The old tool goes on: the soup changes, Maureen's post is deleted there, and the quiz goes out from there.
+  const late = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
+  assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])
+  assert.ok(late.warnings.some(note => note.includes('Maureen')), 'a post the file no longer lists is named')
+  await apply(late.plan_id)
+  await call('stump.drafts.revise', { action: 'discard', item_id: item('q2').id })
+  const ids = [item('q1').id, item('q3').id, draft.id], release = { action: 'release_import', item_ids: ids, confirm_source_cleared: true }
+  const early = await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: ids[0], account_id: item('q1').account_id, at: item('q1').scheduled_at })
+  assert.deepEqual([early.error?.code, early.error?.from], ['held', 'Metricool'])
+  const cleared = await act('stump.calendar.plan', { action: 'record_clearance', item_ids: ids, confirm_source_cleared: true })
+  assert.deepEqual(cleared.skipped.map(row => [row.item_id, row.reason, row.fields.from]), [[ids[1], 'already_posted', 'Metricool']])
+  const asked = await app.mcp(agent.token, 'stump.calendar.plan', { ...release, clearance_id: cleared.clearance_id })
+  const { summary } = (await app.json('owner', '/agents/api/approvals/' + asked.result._meta['com.runeditrun/approval'].id)).body.approval
+  assert.match(JSON.stringify(summary), /Metricool/)
+  assert.doesNotMatch(JSON.stringify(summary), /Buffer/, 'the owner is asked about the tool they know')
+  const done = await act('stump.calendar.plan', release)
+  assert.deepEqual([done.released, done.drafts, done.skipped.map(row => row.item_id)], [[ids[0]], [ids[2]], [ids[1]]])
+  assert.equal((await call('stump.drafts.revise', { action: 'get', item_id: ids[0] })).text, 'Cafe drill: soup is carrot.')
+})
+
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {
   await app.owner()
   const pending = [0, 1].map(i => ({ id: 'blue-' + i, status: 'buffer', text: i ? 'Queue drill: Read the calendar guide.' : 'Queue drill: Blue sky update.', due_at: next + i * 3600 }))

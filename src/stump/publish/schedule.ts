@@ -170,10 +170,10 @@ async function availableVenue(ctx: ActionContext, row: FullItemRow, account: Acc
   return venue
 }
 
-/** A later file from Buffer can show that it sent a post, or a draft someone approved there, after the first import: it is out, and never goes out again from here. */
+/** A later file from the old tool can show that it sent a post, or a draft someone approved there, after the first import: it is out, and never goes out again from here. */
 export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow, 'id' | 'options'>) {
   const sent = await sentElsewhere(db, row)
-  if (sent) refuse('already_posted', { item_id: row.id, entry_id: sent.id, url: sent.url, posted_at: sent.posted_at })
+  if (sent) refuse('already_posted', { item_id: row.id, from: sent.tool, entry_id: sent.id, url: sent.url, posted_at: sent.posted_at })
 }
 
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */

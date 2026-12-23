@@ -3,6 +3,7 @@
 // was scheduled takes it off the schedule: whoever saved it is told, with the
 // time it had and the step that puts it back.
 import type { ItemState } from '../items/state.ts'
+import { originOf } from '../imports/origin.ts'
 import { iso, parse, type Row } from './records.ts'
 
 export interface AfterSave {
@@ -19,7 +20,7 @@ export function afterSave(row: Row, to: ItemState, now: number): AfterSave | nul
   const from = row.state as ItemState, at = typeof row.scheduled_at === 'number' ? row.scheduled_at : null
   const stands = { item_id: String(row.id), from, to, was_scheduled_at: iso(at), time_zone: (row.time_zone as string | null) ?? null }
   if (parse<{ clearance?: unknown } | null>(row.hold, null)?.clearance) return { ...stands,
-    message: 'The recorded removal from Buffer covered the version before this save, so it no longer counts. The post still waits.',
+    message: `The recorded removal from ${originOf(parse(row.options, {}))?.tool ?? 'Buffer'} covered the version before this save, so it no longer counts. The post still waits.`,
     next: 'Ask an editor to record the removal again for this version, then call stump.calendar.plan release_import with the new hold.clearance.id.' }
   const was = WAS[from]
   if (from === to || !was) return null

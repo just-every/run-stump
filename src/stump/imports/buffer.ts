@@ -14,14 +14,26 @@
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
-import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
+import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePostsFile, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type ParsedPosts, type RejectedRow } from '../lib/imports/index.ts'
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
-import { onSlot, type Slot, type Weekday } from '../publish/time.ts'
-import { BUFFER_IMPORT_TABLE, bufferId, type BufferKind, type Value } from './social-targets.ts'
+import { postsDraftId, postsQueuedId, toolKey } from '../lib/imports/posts.ts'
+import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
+import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
 
-export const BUFFER_DESTINATION = 'stump-buffer'
-const MAPPING_VERSION = 'stump-buffer-1'
+export const BUFFER_DESTINATION = 'stump-buffer', POSTS_DESTINATION = 'stump-posts'
+/** What differs between Buffer's own file and a posts file (any other tool, under the name the file gives). */
+interface Format {
+  version: string; scope: string; idPrefix: string; nativeId(targetId: string): string
+  read(text: string): ParsedBuffer | ParsedPosts
+  /** The records one post there may already be here: queued, or a draft. */
+  pending(update: string): string[]
+}
+const FORMATS: Record<'buffer' | 'posts', Format> = {
+  buffer: { version: 'stump-buffer-1', scope: BUFFER_TARGETS, idPrefix: 'buf_', nativeId: bufferId, read: text => parseBufferBundle(text), pending: update => [queuedTargetId(update), draftTargetId(update)] },
+  posts: { version: 'stump-posts-1', scope: POSTS_TARGETS, idPrefix: 'pst_', nativeId: postsId, pending: update => [postsQueuedId(update), postsDraftId(update)],
+    read: text => parsePostsFile(text, (at, zone) => zone && !validZone(zone) ? null : zone || /(Z|[+-]\d{2}:\d{2})$/.test(at) ? parseAt(at, zone ?? 'UTC') : null) },
+}
 const DAYS: Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
 const scheduleTarget = (profileId: string) => `buffer-schedule:${profileId}`
 
@@ -29,8 +41,8 @@ const scheduleTarget = (profileId: string) => `buffer-schedule:${profileId}`
 export interface Existing { kind: 'account' | 'slots' | 'ledger_entry' | 'item'; source_id: string; id: string; name: string | null; reason: string }
 
 /** What Stump holds now that the import could meet, read once per request. */
-async function known(db: D1Database) {
-  const ours = new Map((await db.prepare('SELECT target_id,kind,native_id FROM stump_buffer_imports').all<{ target_id: string; kind: BufferKind; native_id: string }>()).results.map(row => [row.target_id, row]))
+async function known(db: D1Database, { scope, idPrefix }: Format) {
+  const ours = new Map((await db.prepare('SELECT target_id,kind,native_id FROM stump_buffer_imports WHERE substr(target_id,1,?)=?').bind(scope.length, scope).all<{ target_id: string; kind: BufferKind; native_id: string }>()).results.map(row => [row.target_id, row]))
   const oursAccounts = new Set([...ours.values()].filter(row => row.kind === 'account').map(row => row.native_id))
   const accounts = new Map<string, { id: string; handle: string }>()
   const held = (await db.prepare('SELECT id,network,handle,display_name FROM stump_accounts').all<{ id: string; network: string; handle: string; display_name: string | null }>()).results.filter(row => !oursAccounts.has(row.id))
@@ -42,11 +54,12 @@ async function known(db: D1Database) {
     // One an Undo kept is found by its id too: its owner may have connected it under a newer name.
     accounts.set(row.id, { id: row.id, handle: row.handle })
   }
-  // Posts and entries a Buffer import wrote, with those an Undo kept because they were edited or sent since.
-  const items = new Map((await db.prepare("SELECT id,state FROM stump_items WHERE substr(id,1,4)='buf_'").all<{ id: string; state: string }>()).results.map(row => [row.id, row.state]))
-  const entries = new Set((await db.prepare("SELECT id FROM stump_ledger WHERE substr(id,1,4)='buf_'").all<{ id: string }>()).results.map(row => row.id))
+  // Posts and entries this import wrote, with those an Undo kept because they were edited or sent since.
+  const imported = (await db.prepare('SELECT id,state,substr(text,1,60) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string; state: string; words: string | null }>()).results
+  const items = new Map(imported.map(row => [row.id, row.state])), words = new Map(imported.map(row => [row.id, row.words ?? '']))
+  const entries = new Set((await db.prepare('SELECT id FROM stump_ledger WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string }>()).results.map(row => row.id))
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
-  return { ours, accounts, slotted, items, entries }
+  return { ours, accounts, slotted, items, words, entries }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
@@ -95,8 +108,9 @@ function notesOf(warnings: ImportWarning[]): string[] {
  * One request's source: its reader, its mapping (bound to what Stump holds now
  * and to the owner who imports) and the summary the reader counted.
  */
-export async function bufferSource(db: D1Database, ownerId: string) {
-  const state = await known(db)
+export async function bufferSource(db: D1Database, ownerId: string, name: 'buffer' | 'posts' = 'buffer') {
+  const format = FORMATS[name], nativeId = format.nativeId, state = await known(db, format)
+  let tool = 'Buffer'
   let summary: BufferSummary & { warnings?: string[] } | null = null, failure: string | null = null, rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, Value>()
   const existing = new Map<string, Existing>()
@@ -116,12 +130,12 @@ export async function bufferSource(db: D1Database, ownerId: string) {
 
   function mapChannel(record: SourceRecord): MappingResult {
     const p = record.payload as Record<string, Json>, network = String(p.network), handle = handleOf(network, String(p.handle))
-    const found = state.ours.has(record.sourceId) ? null : state.accounts.get(`${network}|${handle.toLowerCase()}`) ?? state.accounts.get(bufferId(record.sourceId))
+    const found = state.ours.has(record.sourceId) ? null : state.accounts.get(`${network}|${handle.toLowerCase()}`) ?? state.accounts.get(nativeId(record.sourceId))
     if (found) {
       accountFor.set(record.sourceId, { id: found.id, target: null, slotted: state.slotted.has(found.id) })
-      return keep('account', record.sourceId, found.id, handle, `Stump already has ${network} ${found.handle} (${found.id}); it is kept as it is and Buffer's posts attach to it.`)
+      return keep('account', record.sourceId, found.id, handle, `Stump already has ${network} ${found.handle} (${found.id}); it is kept as it is and ${tool}'s posts attach to it.`)
     }
-    const id = bufferId(record.sourceId)
+    const id = nativeId(record.sourceId)
     accountFor.set(record.sourceId, { id, target: record.sourceId, slotted: false })
     return effect('account', record, { id, network, handle, display_name: (p.display_name as string | null) ?? handle, ...(p.instance ? { instance: p.instance } : {}) })
   }
@@ -137,12 +151,12 @@ export async function bufferSource(db: D1Database, ownerId: string) {
     // A post of a channel Stump cannot publish to has no account here: it is history, found by its network.
     const p = record.payload as Record<string, Json>, account = p.channel_key === null ? { id: null, target: null } : accountFor.get(String(p.channel_key))
     if (!account) return { effects: [], rejection: `sent ${record.sourceId}: its channel is not imported` }
-    if (!state.ours.has(record.sourceId) && state.entries.has(bufferId(record.sourceId))) return keep('ledger_entry', record.sourceId, bufferId(record.sourceId), String(p.text).slice(0, 80), 'This post is already on the ledger; the entry is kept as it is.')
+    if (!state.ours.has(record.sourceId) && state.entries.has(nativeId(record.sourceId))) return keep('ledger_entry', record.sourceId, nativeId(record.sourceId), String(p.text).slice(0, 80), 'This post is already on the ledger; the entry is kept as it is.')
     const values = (p.results ?? {}) as Record<string, number>
     return effect('ledger_entry', record, {
-      id: bufferId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
+      id: nativeId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
       text: p.text!, posted_at: Date.parse(String(p.posted_at)), results: Object.keys(values).length ? { values, ...(p.results_read_at ? { read_at: Date.parse(String(p.results_read_at)) } : {}) } : null,
-      ...(p.confirmed === false ? { confirmation: null } : {}), ...(p.by && p.by !== 'Buffer' ? { by: p.by } : {}), ...(p.campaign ? { campaign: p.campaign } : {}),
+      ...(p.confirmed === false ? { confirmation: null } : {}), ...(p.by && p.by !== 'Buffer' ? { by: p.by } : {}), ...(p.campaign ? { campaign: p.campaign } : {}), ...(p.from ? { from: p.from } : {}),
     })
   }
 
@@ -152,25 +166,34 @@ export async function bufferSource(db: D1Database, ownerId: string) {
     const draft = record.kind === 'buffer_draft', at = !draft && typeof p.scheduled_at === 'string' ? Date.parse(p.scheduled_at) : null
     // One Buffer post is one post here, also once Buffer moved it between its drafts and its queue, or an Undo kept it: two copies could both go out.
     const update = (p.import_ref as { update_id: string }).update_id, held = state.ours.has(record.sourceId) ? undefined
-      : [queuedTargetId(update), draftTargetId(update)].map(bufferId).find(id => state.items.has(id))
+      : format.pending(update).map(nativeId).find(id => state.items.has(id))
     if (held) {
-      const buffer = p.buffer as { status?: string; due_at?: string | null } | undefined, due = p.scheduled_at ?? buffer?.due_at
-      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)}); it is kept as it is. Buffer now has it as ${String(buffer?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
+      const there = (p.source_post ?? p.buffer) as { status?: string; due_at?: string | null } | undefined, due = p.scheduled_at ?? there?.due_at
+      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)}); it is kept as it is. ${tool} now has it as ${String(there?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
     }
     const schedule = scheduleFor.get(String(p.channel_key))
     return effect('item', record, {
-      id: bufferId(record.sourceId), state: draft ? 'draft' : 'paused', network: p.network!, account_id: account.id, account_target: account.target, person_id: ownerId,
+      id: nativeId(record.sourceId), state: draft ? 'draft' : 'paused', network: p.network!, account_id: account.id, account_target: account.target, person_id: ownerId,
       text: p.text!, scheduled_at: at, time_zone: schedule?.zone ?? null, media: p.media ?? null, update_id: update,
       // A queued post that falls on one of the channel's slots sits in that slot, as it did in Buffer.
       queued: at !== null && !!schedule?.zone && onSlot(at, schedule.slots, schedule.zone),
-      ...Object.fromEntries(['parts', 'pictures', 'link', 'content_warning', 'campaign', 'buffer'].filter(key => p[key]).map(key => [key, p[key]!])),
+      ...Object.fromEntries(['parts', 'pictures', 'link', 'content_warning', 'campaign', 'buffer', 'source_post'].filter(key => p[key]).map(key => [key, p[key]!])),
     })
+  }
+
+  /** Posts of this tool that still wait or are due here and are not in this file: leaving one out changes nothing, so one deleted there has to be dropped here. */
+  function unlisted(parsed: ParsedPosts): string | null {
+    const listed = new Set(parsed.rows.flatMap(row => { const update = (row.payload.import_ref as { update_id?: string } | undefined)?.update_id; return update ? format.pending(update).map(nativeId) : [nativeId(row.sourceId.replace('posts-sent:', 'posts-queued:')), nativeId(row.sourceId.replace('posts-sent:', 'posts-draft:'))] }))
+    const own = [postsQueuedId(''), postsDraftId('')].map(start => `${start}${toolKey(parsed.from)}:`)
+    const left = [...state.ours.values()].filter(row => row.kind === 'item' && own.some(start => row.target_id.startsWith(start)) && !listed.has(row.native_id)
+      && ['draft', 'ready', 'held', 'paused', 'scheduled'].includes(state.items.get(row.native_id) ?? '')).map(row => row.native_id)
+    return left.length ? `${left.length} ${left.length === 1 ? 'post' : 'posts'} imported from ${tool} earlier and not sent yet ${left.length === 1 ? 'is' : 'are'} not in this file: ${left.slice(0, 20).map(id => `"${state.words.get(id)}" (${id})`).join(', ')}${left.length > 20 ? ', …' : ''}. This import leaves them as they are. If they were deleted in ${tool}, drop them here with stump.drafts.revise discard.` : null
   }
 
   const source: ImportDoorRawSource = {
     format: 'raw',
     mapping: {
-      version: MAPPING_VERSION,
+      version: format.version,
       map(record) {
         if (record.kind === REJECTED_KIND) return mapRecord(record as never)
         if (record.kind === 'channel') return mapChannel(record)
@@ -181,10 +204,12 @@ export async function bufferSource(db: D1Database, ownerId: string) {
       },
     },
     readRaw(upload) {
-      let parsed: ParsedBuffer
-      try { parsed = parseBufferBundle(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)) }
+      let parsed: ParsedBuffer | ParsedPosts
+      try { parsed = format.read(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)) }
       catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
-      const read = supportedOnly(parsed), notes = notesOf(parsed.warnings)
+      if ('from' in parsed) tool = parsed.from
+      const read = 'from' in parsed ? parsed : supportedOnly(parsed), notes = notesOf(parsed.warnings), gone = 'from' in parsed ? unlisted(parsed) : null
+      if (gone) notes.unshift(gone)
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
       const slotRows = new Map<string, ImportRow[]>()

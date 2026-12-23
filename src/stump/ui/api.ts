@@ -44,7 +44,7 @@ export function explain(error: unknown): string {
     mail_unavailable: 'Invitation email could not be sent.',
     previous_invitation_refused: 'The previous invitation email could not be sent. No automatic resend was attempted.',
   }
-  if (error.code === 'held' && error.fields.reason === 'import') return 'Buffer may still post this one. Remove it there, then confirm that under Settings, Import.'
+  if (error.code === 'held' && error.fields.reason === 'import') return `${typeof error.fields.from === 'string' ? error.fields.from : 'Buffer'} may still post this one. Remove it there, then confirm that under Settings, Import.`
   // A refusal that says why in plain words (a provider's error, a teammate who has not joined yet) shows that reason.
   const reason = typeof error.fields.reason === 'string' && error.fields.reason.trim() ? error.fields.reason.trim() : null
   return reason ?? words[error.code] ?? `Refused: ${error.code.replace(/_/g, ' ')}.`

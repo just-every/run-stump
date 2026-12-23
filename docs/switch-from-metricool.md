@@ -1,0 +1,94 @@
+Bring planned posts, drafts and past posts from Metricool into Stump, without anything posting twice. The same steps fit Later, a spreadsheet or any other tool without a guide of its own. The company's agent does the work with `stump.data.import`. The owner allows it, empties the old queue and confirms that.
+
+Buffer, Hootsuite, Sprout Social and Brand24 have [guides](/docs) of their own.
+
+## Check first that Stump fits
+
+Stump publishes to X, Bluesky, Mastodon and personal LinkedIn profiles. It does not publish to Instagram, Facebook, TikTok or LinkedIn pages, and it has no link page for a profile. A company that lives on those keeps the old tool for them. Say so before anything is moved.
+
+## What Metricool gives you
+
+These facts are from Metricool's help pages as search results showed them on 23 December 2026. Check them against the account in front of you.
+
+| In Metricool | What a customer gets |
+| --- | --- |
+| Planned posts and drafts | **Calendar → three-dots menu → Export CSV**, one file for each brand and date range ([calendar guide](https://help.metricool.com/how-to-manage-your-calendar-in-metricool-xhlbw), [CSV guide](https://help.metricool.com/how-to-schedule-posts-in-batch-with-a-csv-file-3zwxj)). Autolists export on their own |
+| Reports | PDF or slides. Numbers have to be read off the page |
+| Link page (SmartLinks) | No export found. Copy the links by hand |
+| Posts already sent | The calendar can show them. The help pages do not say whether its CSV holds them. The networks' own archives do: see [Bring the past](#bring-the-past) |
+
+The help pages do not publish the CSV's full header. Read the header of the file you have and do not guess. They do say this much: one row can go to several networks, picture addresses are in up to ten columns, dates and times have no time zone, and there is no post ID. Ask which time zone the brand uses.
+
+## Write one posts file
+
+Write everything into one JSON file and import it with `source: "posts"`:
+
+```json
+{
+  "format": "stump-posts",
+  "from": "Metricool",
+  "time_zone": "Europe/London",
+  "accounts": [
+    { "id": "cafe-x", "network": "x", "handle": "harbourcafe" },
+    { "id": "cafe-ig", "network": "instagram", "handle": "harbourcafe" }
+  ],
+  "posts": [
+    { "id": "row-14-x", "account": "cafe-x", "status": "scheduled", "text": "Quiz night tonight, 7.30pm.",
+      "at": "2027-03-24T08:30", "pictures": [{ "url": "https://example.com/quiz.png", "alt": "A chalkboard" }], "campaign": "events" },
+    { "id": "x-1900000000000000001", "account": "cafe-x", "status": "sent", "text": "The seal is back.",
+      "at": "2026-08-14T09:00", "url": "https://x.com/harbourcafe/status/1900000000000000001",
+      "results": { "likes": 341, "reposts": 77 }, "results_read_at": "2027-03-08T09:00" }
+  ]
+}
+```
+
+| Field | What it is |
+| --- | --- |
+| `from` | The tool's name. Every record, hold and history entry shows it. Use another file and another name for another source, such as `X archive`. Only one plan waits at a time, so apply one file before you plan the next, or put everything in one file and one decision |
+| `time_zone` | The zone of every time without an offset of its own |
+| `accounts` | `id` is yours to choose. `network` is `x`, `bluesky`, `mastodon`, `linkedin`, or another such as `instagram` for history. `handle` is the account's name there. Optional: `display_name`, and `instance` for Mastodon. A handle Stump already holds is matched, not added twice |
+| `id` | Yours, one for each post and account, and **the same in every later file**. Stump sees a change by it. A row number that moves when someone deletes a row is not lasting: match the rows to your first file and keep their IDs |
+| `status` | `scheduled`, `draft` or `sent` |
+| `text`, or `parts` for a thread | The words, exactly |
+| `at` | When it goes or went out. A draft may have none |
+| `pictures` | Up to four `{ "url", "alt" }`. Stump fetches public https addresses after the import. For a picture you only have as a file, use `null` as its `url`: the post then waits until you attach the file with `stump.items.media` `attach`. Do that before the owner records the removal, because a later change to the post needs it recorded again |
+| `campaign`, `content_warning` | Optional |
+| `note` | What a person needs to know, such as a first comment or "ask Priti first". It stays on the post and is never published |
+| `url`, `network_id`, `results`, `results_read_at` | For sent posts. `results` holds numbers such as `likes`, `reposts`, `replies`, `impressions`. Leave out a number the tool does not give: missing means unknown, and 0 means none |
+
+One post to three networks is three posts here. A field Stump does not know is refused, not dropped.
+
+## Bring the past
+
+The old tool's reports end when it goes, so fetch the history before you cancel. Use the networks' own archives:
+
+- **X**: the owner requests an archive under **Settings → Your account → Download an archive of your data**. Posts are in `data/tweets.js`, with `id_str`, `full_text`, `created_at`, `favorite_count` and `retweet_count`. X takes a day or more to prepare it, so ask on the first day. It ends on the day it was made.
+- **Bluesky**: the public feed of each account (`app.bsky.feed.getAuthorFeed`) has every post with its counts, and needs no sign-in.
+- Posts sent after the archive was made, and before Stump took over, are in neither. Add them as `sent` with their address, or tell the owner about the gap.
+
+Follower history, link page visits and the old reports do not come across. Keep the report files. Stump does not read new replies on Bluesky to posts the old tool sent, so a person looks at the account's notifications there for the first weeks.
+
+## Move in this order
+
+1. **The owner presses Allow imports** beside the agent under **Settings → Agents**, and [connects each account](/docs/accounts). X needs the company's own app keys.
+2. **Preview** with `stump.data.import` `import_plan`. It writes nothing. Compare `counts` with your own count of the old calendar, and tell the owner every row in `rejected`: a planned Instagram post is named there with its time, and stays in the old tool.
+3. **Apply** with `import_apply` until `done` is true. The owner's policy decides the whole import once. Queued posts arrive paused and drafts stay drafts, so nothing goes out yet. The old tool goes on sending meanwhile.
+4. **Read `flags`** on the arrived posts. A weekly post in the same words needs a [repeat window](/docs/agents#plan-from-last-year) shorter than a week. Settle that before you ask anyone to reword.
+5. **Export again on the day of the switch**, and send the whole file again with the same IDs. The preview names each change. `warnings` names posts that were in an earlier file and are missing from this one: ask whether they were deleted, and `discard` them here if so. A post whose time has passed was most likely sent by the old tool, whether or not its export still lists it: look at the network, then give it `status` `sent` and its address in your file.
+6. **The owner deletes the planned posts in the old tool**, for the accounts that moved, and then presses **Settings → Import → Record removal only**. An agent cannot say this for them.
+7. **Release** with `stump.calendar.plan` `release_import`: up to 500 posts in one decision. Posts go back to their own times, once. A post whose time has passed waits for you.
+8. **Watch the first post go out on each account** in the [ledger](/docs/ledger).
+
+The calls, their limits and Undo are the same as in [Run the move as the company's agent](/docs/switch-from-buffer#run-the-move-as-the-companys-agent) and [Take over a Buffer queue](/docs/agents#take-over-a-buffer-queue). Send `source: "posts"` where those say `buffer`, and read `options.source_post` where they say `options.buffer`.
+
+## When the old tool can go
+
+Tell the owner to cancel when all of these are true:
+
+- every account that moves is connected, and a post has gone out from Stump on each
+- no post still waits with the import hold
+- the history and the old reports are saved
+- the profile links to a page that does not depend on the old tool
+- nothing is still planned there for a network Stump does not publish to, or somebody will post it by hand
+
+Metricool's help says a cancelled plan runs to the end of the period already paid, that deleting the account does not stop billing, and that a plan bought through Apple or Google is cancelled there ([managing a plan](https://help.metricool.com/how-to-manage-my-plan-in-metricool-uhija)). Cancel a few days before the renewal date, not on it.
