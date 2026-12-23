@@ -20,7 +20,7 @@ import { isHttpUrl } from './url.ts';
 export const BUFFER_ANSWERS_FORMAT = 'buffer-graphql';
 /** The networks Stump publishes to. A LinkedIn page and a Facebook group are not among them: only a member's own profile and a Page connect. */
 export const PUBLISHED = ['x', 'bluesky', 'mastodon', 'linkedin', 'facebook', 'instagram'];
-const NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', pinterest: 'Pinterest' };
+export const NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', pinterest: 'Pinterest' };
 /** Networks that name an account rather than give it a handle: the name is kept as it is written. */
 export const NAMED = ['linkedin', 'facebook'];
 const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];

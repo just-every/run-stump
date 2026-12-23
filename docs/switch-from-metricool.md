@@ -4,7 +4,17 @@ Buffer, Hootsuite, Sprout Social and Brand24 have [guides](/docs) of their own.
 
 ## Check first that Stump fits
 
-Stump publishes to X, Bluesky, Mastodon and personal LinkedIn profiles. It does not publish to Instagram, Facebook, TikTok or LinkedIn pages, and it has no link page for a profile. A company that lives on those keeps the old tool for them. Say so before anything is moved.
+Stump publishes to X, Bluesky, Mastodon, personal LinkedIn profiles, Facebook Pages and Instagram professional accounts.
+
+Facebook and Instagram go through [the company's own Meta app](/docs/accounts#facebook-pages-and-instagram). The owner makes that app once, and Stump has to run at a public address, because Instagram fetches each picture from it. Do this before you count on moving either: Meta may ask the company to verify itself first. On both, Stump posts text and pictures. It posts no Reels, Stories, videos or first comments, and nothing to a Facebook group.
+
+These stay behind:
+
+- **TikTok and LinkedIn pages.** Stump does not publish to them.
+- **The link page** of a profile. Stump has none.
+- **Follower history and old reports.** Keep the files.
+
+A company that lives on those keeps the old tool for them. Say so before anything is moved.
 
 ## What Metricool gives you
 
@@ -34,7 +44,9 @@ Write everything into one JSON file and import it with `source: "posts"`:
   ],
   "posts": [
     { "id": "row-14-x", "account": "cafe-x", "status": "scheduled", "text": "Quiz night tonight, 7.30pm.",
-      "at": "2027-03-24T08:30", "pictures": [{ "url": "https://example.com/quiz.png", "alt": "A chalkboard" }], "campaign": "events" },
+      "at": "2027-03-24T08:30", "pictures": [{ "url": "https://example.com/quiz.jpg", "alt": "A chalkboard" }], "campaign": "events" },
+    { "id": "row-14-ig", "account": "cafe-ig", "status": "scheduled", "text": "Quiz night tonight, 7.30pm. #quiznight",
+      "at": "2027-03-24T08:30", "pictures": [{ "url": "https://example.com/quiz.jpg", "alt": "A chalkboard" }], "campaign": "events" },
     { "id": "x-1900000000000000001", "account": "cafe-x", "status": "sent", "text": "The seal is back.",
       "at": "2026-08-14T09:00", "url": "https://x.com/harbourcafe/status/1900000000000000001",
       "results": { "likes": 341, "reposts": 77 }, "results_read_at": "2027-03-08T09:00" }
@@ -46,17 +58,17 @@ Write everything into one JSON file and import it with `source: "posts"`:
 | --- | --- |
 | `from` | The tool's name. Every record, hold and history entry shows it. Use another file and another name for another source, such as `X archive`. Only one plan waits at a time, so apply one file before you plan the next, or put everything in one file and one decision |
 | `time_zone` | The zone of every time without an offset of its own |
-| `accounts` | `id` is yours to choose. `network` is `x`, `bluesky`, `mastodon`, `linkedin`, or another such as `instagram` for history. `handle` is the account's name there. Optional: `display_name`, and `instance` for Mastodon. A handle Stump already holds is matched, not added twice |
+| `accounts` | `id` is yours to choose. `network` is `x`, `bluesky`, `mastodon`, `linkedin`, `facebook`, `instagram`, or another such as `tiktok` for history. `handle` is the account's name there: for a Facebook Page, the Page's name or its username. Give a LinkedIn page or a Facebook group a network of its own, such as `linkedin-page`, so that only its history comes. Optional: `display_name`, and `instance` for Mastodon. A handle Stump already holds is matched, not added twice |
 | `id` | Yours, one for each post and account, and **the same in every later file**. Stump sees a change by it. A row number that moves when someone deletes a row is not lasting: match the rows to your first file and keep their IDs |
 | `status` | `scheduled`, `draft` or `sent` |
 | `text`, or `parts` for a thread | The words, exactly |
 | `at` | When it goes or went out. A draft may have none |
-| `pictures` | Up to four `{ "url", "alt" }`. Stump fetches public https addresses after the import. For a picture you only have as a file, use `null` as its `url`: the post then waits until you attach the file with `stump.items.media` `attach`. Do that before the owner records the removal, because a later change to the post needs it recorded again |
+| `pictures` | A list of `{ "url", "alt" }`, at most 1,900,000 bytes each. Up to ten for an Instagram post, which needs at least one: JPEG only, from 4 by 5 to 1.91 by 1. Up to four for X, Bluesky and Mastodon. Facebook takes JPEG, PNG or GIF. Stump fetches public https addresses after the import. For a picture you only have as a file, use `null` as its `url`: the post then waits until you attach the file with `stump.items.media` `attach`. Do that before the owner records the removal, because a later change to the post needs it recorded again |
 | `campaign`, `content_warning` | Optional |
 | `note` | What a person needs to know, such as a first comment or "ask Priti first". It stays on the post and is never published |
 | `url`, `network_id`, `results`, `results_read_at` | For sent posts. `results` holds numbers such as `likes`, `reposts`, `replies`, `impressions`. Leave out a number the tool does not give: missing means unknown, and 0 means none |
 
-One post to three networks is three posts here. A field Stump does not know is refused, not dropped.
+One post to three networks is three posts here. A field Stump does not know is refused, not dropped. The file cannot say that a post is a Reel, a Story or a video, so leave those out of it, and let the old tool or a person post them.
 
 ## Bring the past
 
@@ -66,12 +78,12 @@ The old tool's reports end when it goes, so fetch the history before you cancel.
 - **Bluesky**: the public feed of each account (`app.bsky.feed.getAuthorFeed`) has every post with its counts, and needs no sign-in.
 - Posts sent after the archive was made, and before Stump took over, are in neither. Add them as `sent` with their address, or tell the owner about the gap.
 
-Follower history, link page visits and the old reports do not come across. Keep the report files. Stump does not read new replies on Bluesky to posts the old tool sent, so a person looks at the account's notifications there for the first weeks.
+Follower history, link page visits and the old reports do not come across. Keep the report files. Stump does not read new replies on Bluesky to posts the old tool sent, nor new comments on Facebook or Instagram posts it sent, so a person looks at each account's notifications for the first weeks.
 
 ## Move in this order
 
-1. **The owner presses Allow imports** beside the agent under **Settings → Agents**, and [connects each account](/docs/accounts). X needs the company's own app keys.
-2. **Preview** with `stump.data.import` `import_plan`. It writes nothing. Compare `counts` with your own count of the old calendar, and tell the owner every row in `rejected`: a planned Instagram post is named there with its time, and stays in the old tool.
+1. **The owner presses Allow imports** beside the agent under **Settings → Agents**, and [connects each account](/docs/accounts). X needs the company's own app keys. Facebook and Instagram need its own Meta app.
+2. **Preview** with `stump.data.import` `import_plan`. It writes nothing. Compare `counts` with your own count of the old calendar, and tell the owner every row in `rejected`: a planned TikTok post is named there with its time, and stays in the old tool.
 3. **Apply** with `import_apply` until `done` is true. The owner's policy decides the whole import once. Queued posts arrive paused and drafts stay drafts, so nothing goes out yet. The old tool goes on sending meanwhile.
 4. **Read `flags`** on the arrived posts. A weekly post in the same words needs a [repeat window](/docs/agents#plan-from-last-year) shorter than a week. Settle that before you ask anyone to reword.
 5. **Export again on the day of the switch**, and send the whole file again with the same IDs. The preview names each change. `warnings` names posts that were in an earlier file and are missing from this one: ask whether they were deleted, and `discard` them here if so. A post whose time has passed was most likely sent by the old tool, whether or not its export still lists it: look at the network, then give it `status` `sent` and its address in your file.
@@ -89,7 +101,7 @@ Tell the owner to cancel when all of these are true:
 - no post still waits with the import hold
 - the history and the old reports are saved
 - the profile links to a page that does not depend on the old tool
-- nothing is still planned there for a network Stump does not publish to, or somebody will post it by hand
+- nothing is still planned there for a network Stump does not publish to, nor a Reel, Story or video, or somebody will post it by hand
 
 Metricool's help says a cancelled plan runs to the end of the period already paid, that deleting the account does not stop billing, and that a plan bought through Apple or Google is cancelled there ([managing a plan](https://help.metricool.com/how-to-manage-my-plan-in-metricool-uhija)). Cancel a few days before the renewal date, not on it.
 

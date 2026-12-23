@@ -267,18 +267,18 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const preview = file => call('stump.data.import', { action: 'import_plan', source: 'posts', file: { name: 'posts.json', text: JSON.stringify(file) } })
   const apply = async plan_id => { let moved; do moved = await call('stump.data.import', { action: 'import_apply', plan_id }); while (!moved.done); return moved }
   const day = new Date((next + 86_400 * 9) * 1000).toISOString().slice(0, 10), queued = (id, text, more = {}) => ({ id, account: 'blue', status: 'scheduled', text, at: `${day}T08:30`, ...more })
-  const file = posts => ({ format: 'stump-posts', from: 'Metricool', time_zone: 'Asia/Kolkata', accounts: [{ id: 'blue', network: 'bluesky', handle: 'cafe.example' }, { id: 'insta', network: 'instagram', handle: 'cafe' }], posts })
+  const file = posts => ({ format: 'stump-posts', from: 'Metricool', time_zone: 'Asia/Kolkata', accounts: [{ id: 'blue', network: 'bluesky', handle: 'cafe.example' }, { id: 'clips', network: 'tiktok', handle: 'cafe' }], posts })
   const past = [{ id: 's1', account: 'blue', status: 'sent', text: 'Cafe drill: the seal is back.', at: '2026-01-14T09:00:00Z', url: 'https://bsky.app/profile/cafe.example/post/3kseal', results: { likes: 114, reposts: null } },
-    { id: 's2', account: 'insta', status: 'sent', text: 'Cafe drill: low tide, high cake.', at: '2026-01-15T09:00:00Z' }]
+    { id: 's2', account: 'clips', status: 'sent', text: 'Cafe drill: low tide, high cake.', at: '2026-01-15T09:00:00Z' }]
   const queue = [queued('q1', 'Cafe drill: soup is tomato.', { pictures: [{ url: 'https://buffer-media.example.test/hall.png', alt: 'A bowl' }], campaign: 'soup' }), queued('q2', 'Cafe drill: thank you, Maureen.'), queued('q3', 'Cafe drill: quiz night.'),
-    { ...queued('d1', 'Cafe drill: meet Priti.', { note: 'Ask Priti first' }), status: 'draft' }, { ...queued('i1', 'Cafe drill: latte art.'), account: 'insta' }]
+    { ...queued('d1', 'Cafe drill: meet Priti.', { note: 'Ask Priti first' }), status: 'draft' }, { ...queued('i1', 'Cafe drill: latte art.'), account: 'clips' }]
 
   const typo = await preview(file([{ ...queue[1], first_comment: 'Order here' }, { ...past[0], network_id: 1900000000000000001 }]))
   assert.deepEqual(typo.rejected.items.map(row => [/first_comment/.test(row.reason), /network_id is text/.test(row.reason)]), [[true, false], [false, true]], 'what Stump does not read is refused, never dropped in silence')
   const first = await preview(file([...past, ...queue]))
   assert.deepEqual([first.counts.sent, first.counts.queued, first.counts.drafts, first.counts.history_only], [2, 3, 1, 1])
   assert.equal(first.rejected.total, 1)
-  assert.match(first.rejected.items[0].reason, /latte art.*Instagram.*Metricool/, 'a post Stump cannot send is named, with where it stays')
+  assert.match(first.rejected.items[0].reason, /latte art.*TikTok.*Metricool/, 'a post Stump cannot send is named, with where it stays')
   await apply(first.plan_id)
   const list = async state => (await call('stump.drafts.revise', { action: 'list', state, q: 'Cafe drill' })).items
   const waiting = await list('paused'), item = id => waiting.find(row => row.options.source_post.id === id), [draft] = await list('draft')

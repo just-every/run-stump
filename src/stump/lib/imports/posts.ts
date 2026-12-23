@@ -7,12 +7,11 @@
 // keeps the name of the tool it came from.
 import type { ImportLimits, ImportRow, ImportWarning, JsonObject, ParsedPosts, RejectedRow } from './types.ts';
 import { DEFAULT_LIMITS, ImportInputError } from './types.ts';
+// The networks Stump publishes to. History from any other network still comes along.
+import { NAMED, NAMES, PUBLISHED } from './buffer-graphql.ts';
 import { isHttpUrl } from './url.ts';
 
 export const POSTS_FORMAT = 'stump-posts';
-/** The networks Stump publishes to. History from any other network still comes along. */
-const PUBLISHED = ['x', 'bluesky', 'mastodon', 'linkedin'];
-const NAMES: Record<string, string> = { x: 'X', bluesky: 'Bluesky', mastodon: 'Mastodon', linkedin: 'LinkedIn', instagram: 'Instagram', facebook: 'Facebook', threads: 'Threads', tiktok: 'TikTok', youtube: 'YouTube', pinterest: 'Pinterest' };
 const EXPECTED = `Write what the other tool gives you as {"format":"${POSTS_FORMAT}","from":"Metricool","time_zone":"Europe/London","accounts":[{"id":"x","network":"x","handle":"company"}],"posts":[{"id":"your own lasting id","account":"x","status":"scheduled, draft or sent","text":"…","at":"2027-03-15T08:30"}]}. docs/switch-from-metricool.md has every field.`;
 
 type Obj = Record<string, unknown>;
@@ -66,8 +65,8 @@ export function parsePostsFile(input: string, readTime: (at: string, zone: strin
     if (!isObj(value) || !id) return reject(label, 'account', 'the account has no id for its posts to name');
     if (named.has(id)) return reject(label, 'account', 'an account with this id is already in the file');
     named.add(id);
-    const network = short(value.network, 40)?.toLowerCase(), handle = short(value.handle, 300)?.replace(network === 'linkedin' ? /^$/ : /^@/, ''), unknown = others(value, ACCOUNT);
-    if (!network || !handle) return reject(label, 'account', 'the account needs its network (x, bluesky, mastodon, linkedin, instagram, …) and its handle there');
+    const network = short(value.network, 40)?.toLowerCase(), handle = short(value.handle, 300)?.replace(NAMED.includes(network ?? '') ? /^$/ : /^@/, ''), unknown = others(value, ACCOUNT);
+    if (!network || !handle) return reject(label, 'account', 'the account needs its network (x, bluesky, mastodon, linkedin, facebook, instagram, …) and its handle there');
     if (unknown.length) return reject(label, 'account', `it has fields Stump does not read: ${unknown.join(', ')}`);
     const publishes = PUBLISHED.includes(network), instance = web(value.instance);
     accounts.set(id, { network, handle, publishes });
