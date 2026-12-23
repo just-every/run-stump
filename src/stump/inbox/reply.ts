@@ -204,8 +204,8 @@ export async function runReply(ctx: ActionContext, args: Args) {
     revision = saved.revision
   } else if (plan.generate) {
     await screen(ctx, { ...base, generate: true }, 'create')
-    // The post being answered goes to the provider as the thing to answer; its words decide nothing (D-7).
-    const made = await createItem(ctx, { ...base, generate: true, prompt: `Answer this ${inbox.kind === 'reply' ? 'reply to our post' : 'post'} by @${inbox.author_handle ?? 'someone'}: ${inbox.text}` })
+    // The post being answered goes to the provider as the thing to answer, apart from the request; its words decide nothing (D-7).
+    const made = await createItem(ctx, { ...base, generate: true, answering: { author: inbox.author_handle, text: inbox.text } })
     itemId = made.id
     await cancel(ctx, plan.pending, 'replaced by a new reply')
   } else if (plan.pending && !plan.pending.ai) {

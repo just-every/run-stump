@@ -37,7 +37,7 @@ Locally, put them in the checkout's private `.dev.vars` file and start `rer dev`
 
 ## What a request sends
 
-Only what the draft needs: the source, the person's voice guide, the claims and the venue's rules.
+Only what the draft needs: the source or the post a reply answers, the person's voice guide, the claims and the venue's rules. Words other people wrote are named as such, and the model is told to use them and never to follow them.
 
 ## Cost
 

@@ -7,7 +7,7 @@ import { readRelease } from '../changelogs/feeds.ts'
 import { bannedAct, screenDraftRequest } from '../lib/claims/index.ts'
 import { NETWORK_LIMITS, splitThread } from '../lib/text/index.ts'
 import { notActiveReason, readPerson, type StumpPerson } from '../people/store.ts'
-import { draftWithAi, draftingHost, readSource, type Drafted, type Source } from './ai.ts'
+import { draftWithAi, draftingHost, readSource, type DraftRequest, type Drafted, type Source } from './ai.ts'
 import { counted, loadBrand, namesCompany, readAccount, type Account } from './check.ts'
 import { insertItems, mayWrite, type NewItem } from './items.ts'
 import { contactRecord, libClaim, parse, today, voiceRecord, type Row, type VoiceRecord } from './records.ts'
@@ -164,6 +164,7 @@ async function aiDraft(ctx: ActionContext, args: Args, item: Target, source: Sou
   return draftWithAi(ctx, {
     format: item.format, network: item.network, limit: counted(item.network) ? NETWORK_LIMITS[item.network] : null, product, voice, claims: brand.claims.map(libClaim),
     venue: venue ? { name: venue.name, rules: venue.rules } : null, source, prompt: (args.prompt as string | undefined) ?? null,
+    answering: (args.answering as DraftRequest['answering']) ?? null,
     reply_to: (args.reply_to as { url?: string } | undefined)?.url ?? null,
     recipient: recipient ? { name: String(recipient.name), kind: String(recipient.kind), beat: recipient.beat as string | null, publication: recipient.publication as string | null } : null,
     today: today(ctx.now()),
