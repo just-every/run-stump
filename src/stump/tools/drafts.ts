@@ -542,7 +542,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.share', title: 'Share draft previews',
-  description: 'Create or revoke a link to one saved item revision for outside review, or read its links and review history.',
+  description: 'Create or revoke a link to one saved item revision for outside review, or read its links and review history. The page shows the words, not the pictures.',
   scope: 'stump:drafts', classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-014'],
   actions: {
     create: {

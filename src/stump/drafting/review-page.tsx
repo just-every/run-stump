@@ -53,6 +53,7 @@ export async function reviewPage(request: Request, env: StumpEnv, url: URL): Pro
             <p>{preview.text}</p>
             {preview.count ? <p>{preview.count.count} / {preview.count.limit} {preview.count.unit}</p> : null}
           </article>)}
+          <p>This page shows the words only. Ask the sender whether pictures or a link card go with them.</p>
           {revision.allow_comments === 1 ? <form method="post" action={url.pathname}>
             <label htmlFor="reviewer-name">Your name</label>
             <input id="reviewer-name" name="name" autoComplete="name" maxLength={NAME_LIMIT} required />
