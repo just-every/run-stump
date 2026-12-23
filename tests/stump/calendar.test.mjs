@@ -101,6 +101,18 @@ test('a master schedules the variant with a venue place and reports the variant 
     venues: account_ids.map(account_id => ({ account_id, venue_id: f.venue.id })),
   })
   const at = iso(f.blocked + 7 * DAY)
+  // An agent's first send waits: the owner reads each variant in full, under its account and time.
+  const words = 'Every page of the spring collection was photographed in daylight, so the greens on screen match the greens on the shelf when you visit us in person.'
+  const { master: asked } = await f.act('stump.drafts.write', { action: 'master', text: words, account_ids })
+  const document = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  for (const account_id of account_ids) await f.act('stump.accounts.connect', { action: 'record_label', account_id, automated_label: true, operator_bio: true })
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Planner' })).body
+  const waiting = await app.mcp(token, scheduler, { action: 'schedule_master', master_id: asked.id, at })
+  assert.ok(waiting.result, JSON.stringify(waiting.error))
+  const { summary } = (await app.json('owner', '/agents/api/approvals/' + waiting.result._meta['com.runeditrun/approval'].id)).body.approval
+  assert.deepEqual([summary.text.split(words).length, summary.text.split(at).length, summary.recipients.length], [3, 3, 2], JSON.stringify(summary))
+
   const result = await f.act(scheduler, { action: 'schedule_master', master_id: master.id, at })
   assert.equal(result.scheduled.length, 1)
   assert.equal(result.scheduled[0].scheduled_at, at)
