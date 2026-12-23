@@ -76,6 +76,18 @@ test('the company in the pictures is the one the demo opens', async () => {
   }
 })
 
+test('the keys and the mail in the pictures read as the tool writes them', async () => {
+  const keys = await html('Keys'), screen = await read('src/modules/agent-door/own-keys-page.ts')
+  for (const word of ['Keys', 'Look only', 'Look and work', 'Can call', 'end date', 'Last used', 'Not used yet', 'Stop']) {
+    assert.ok(keys.includes(word), `Keys shows ${word}`)
+    assert.ok(screen.includes(word), `the keys page has ${word}`)
+  }
+  const { goingOutWords, matterWords } = await load('stump/notices/words.ts'), at = Date.parse('2026-12-23T21:00:00Z')
+  const words = matterWords({ kind: 'failed', account: '@juniper_demo', network: 'x', due: at, zone: 'America/Denver', code: 'credits_exhausted' }, at)
+  const mail = (await html('Mail')).replaceAll('&#x27;', "'")
+  for (const text of [words.title, words.what, words.press, words.link, 'Still going out', goingOutWords({ posts: 0, next: null, paused: null })]) assert.ok(mail.includes(`>${text}<`), text)
+})
+
 test('the command on the page is the first one in the install doc', async () => {
   const [, command] = /```sh\n(.+)\n```/.exec(await read('docs/install.md'))
   assert.equal(/<code>(.*)<\/code>/.exec(await html('Terminal'))[1].replaceAll('<wbr/>', ''), command)

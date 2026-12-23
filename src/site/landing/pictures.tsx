@@ -65,7 +65,7 @@ export function Networks() {
   return <div className="lp-card lp-feature">
     <p className="lp-card-title">What you need first</p>
     <ul className="lp-rows lp-needs">{NETWORK_NEEDS.map(([network, needs]) => <li key={network}><span className="lp-row-name">{network}</span><span className="lp-row-meta">{needs}</span></li>)}</ul>
-    <p className="lp-note">Facebook and Instagram are new and have not been tried against the real Meta yet: check your first post yourself. Both need Stump at a public address, and Meta may ask to verify your business. X has to approve AI-written replies before you send any.</p>
+    <p className="lp-note">Mastodon’s own servers and the real Facebook and Instagram have not been tried yet: check your first post there yourself. Facebook and Instagram need Stump at a public address, and Meta may ask to verify your business. X has to approve AI-written replies before you send any.</p>
   </div>
 }
 
@@ -118,6 +118,28 @@ export function Checks() {
     <p className="lp-label">Nadia Flores · LinkedIn</p>
     <p className="lp-words">I work on Juniper Calendar. Juniper Calendar exports bookings as CSV.</p>
     <ul className="lp-checks">{checks.map(([title, detail]) => <li key={title}><Tick /><div><p className="lp-check-title">{title}</p>{detail ? <p className="lp-row-meta">{detail}</p> : null}</div></li>)}</ul>
+  </div>
+}
+
+/** The keys on /agents/keys: what each may do, when it was last used, and Stop. */
+export function Keys() {
+  const keys: Array<[name: string, access: string, used: string]> = [['Desk worker', 'Look and work', 'Last used Dec 23, 9:12 AM'], ['Morning reader', 'Look only', 'Not used yet']]
+  return <div className="lp-card lp-feature">
+    <p className="lp-card-title">Keys</p>
+    <ul className="lp-rows lp-keys">{keys.map(([name, access, used]) => <li key={name}><div><p className="lp-key-name"><span className="lp-row-name">{name}</span><span className="lp-chip">{access}</span></p><p className="lp-key-meta">Can call · end date Jan 22</p><p className="lp-key-meta">{used}</p></div><Pill kind="outline">Stop</Pill></li>)}</ul>
+  </div>
+}
+
+/** The mail about a post X refused, in the words src/stump/notices/words.ts writes. */
+export function Mail() {
+  return <div className="lp-card lp-feature">
+    <p className="lp-card-title">Not posted: @juniper_demo on X, due Wed 23 Dec, 14:00 (America/Denver)</p>
+    <p className="lp-small">X did not take this post (credits exhausted). It does not go out by itself.</p>
+    <p className="lp-small">Open the post, change it if it needs it, pick a new time and press Schedule.</p>
+    <div className="lp-pills"><Pill>Open the post</Pill></div>
+    <div className="lp-hairline" />
+    <p className="lp-label">Still going out</p>
+    <p className="lp-small">No other post is scheduled for the next 24 hours.</p>
   </div>
 }
 

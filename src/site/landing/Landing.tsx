@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { Footer } from '../shell/Footer'
 import { Header } from '../shell/Header'
 import { links } from '../shell/links'
-import { Checks, Composer, Handoff, Inbox, Ledger, Networks, Steps, Terminal, Tick, Venues } from './pictures'
+import { Checks, Composer, Handoff, Inbox, Keys, Ledger, Mail, Networks, Steps, Terminal, Tick, Venues } from './pictures'
 import '../styles/site.css'
 import '../styles/landing.css'
 
@@ -51,7 +51,7 @@ function Band({ id, eyebrow, title, children, card, flip, tuft }: { id: string; 
 }
 
 function Details() {
-  const tiles: Array<[string, string]> = [['Pause in one press', 'pause'], ['Sign-off before posting', 'team'], ['An inbox your team shares', 'inbox'], ['Reports by week and month', 'ledger'], ['Draft with your own AI', 'ai-provider'], ['Agents under your rules', 'agents'], ['Move from Buffer', 'switch-from-buffer'], ['Move from other tools', 'switch-from-metricool'], ['Take your data with you', 'data']]
+  const tiles: Array<[string, string]> = [['Pause in one press', 'pause'], ['Sign-off before posting', 'team'], ['An inbox your team shares', 'inbox'], ['Reports by week and month', 'ledger'], ['Draft with your own AI', 'ai-provider'], ['Short links of your own', 'links'],['Move from Buffer', 'switch-from-buffer'], ['Move from other tools', 'switch-from-metricool'], ['Take your data with you', 'data']]
   return <section className="lp-details" aria-labelledby="lp-details">
     <div className="site-wrap">
       <h2 id="lp-details">The quiet details.</h2>
@@ -78,13 +78,15 @@ export function Landing() {
     <main id="main">
       <Hero />
       <Band id="lp-composer" eyebrow="COMPOSER" title={<>One post, <span className="lp-keep">six networks.</span></>} card={<Composer />} tuft="right">Write it once and pick your accounts. Stump opens a variant for each, counts it the way that network does, and schedules them all on one calendar with one press. Add your own AI provider and it can draft from a changelog link too.</Band>
-      <Band id="lp-networks" eyebrow="NETWORKS" title="Your accounts, your keys." card={<Networks />} flip tuft="left">Stump posts text, links and pictures to these six. Bluesky and Mastodon only ask you to sign in. X, LinkedIn and Meta each want a developer app of your own first; Stump’s settings list the steps, and <a href={links.doc('accounts')}>the accounts guide</a> says what each needs. Anywhere else, a person posts by hand.</Band>
+      <Band id="lp-networks" eyebrow="NETWORKS" title="Your accounts, your keys." card={<Networks />} flip tuft="left">Stump posts text, links and pictures to these six. Bluesky and Mastodon only ask you to sign in, and so do other servers that speak Mastodon’s API. X, LinkedIn and Meta each want a developer app of your own first; Stump’s settings list the steps, and <a href={links.doc('accounts')}>the accounts guide</a> says what each needs. Anywhere else, a person posts by hand.</Band>
       <Band id="lp-venues" eyebrow="VENUES" title="Know where to show up." card={<Venues />} tuft="right">Keep your own list of the forums, newsletters, podcasts and journalists worth your time. You or your agent record each one’s rules and where you read them, and Stump offers only the routes those rules allow.</Band>
-      <Band id="lp-handoffs" eyebrow="HAND-OFFS" title="Members post by hand." card={<Handoff />} flip tuft="left">Where only members may post, the person you name gets a brief: the rules, the facts with their proof and the disclosure, with a draft where the rules allow one. They post it, paste the link back, and the ledger has it.</Band>
+      <Band id="lp-handoffs" eyebrow="HAND-OFFS" title="Members post by hand." card={<Handoff />} flip tuft="left">Where only members may post, the person you name gets a brief: the rules, the facts with their proof and the disclosure, with a draft where the rules allow one. They post it, paste the link back, and the ledger has it. For a page of your own that Stump cannot post to, such as a LinkedIn page, your agent prepares the words to copy and the picture.</Band>
       <Band id="lp-inbox" eyebrow="INBOX & LISTENING" title="Answer the people who asked." card={<Inbox />} tuft="right">Stump watches Hacker News, feeds, Bluesky and public Discourse forums for the words you choose, and Mastodon for hashtags. Press Check for new, and the inbox fetches replies from Bluesky, X, Facebook and Instagram.</Band>
       <Band id="lp-ledger" eyebrow="LEDGER" title="Every post, on the record." card={<Ledger />} flip tuft="left">Each post and hand-off keeps its text, author and link. Posts to Bluesky, Mastodon, Facebook and Instagram are counted daily for a week. Give Stump your website and each post’s links are tagged for your own analytics; <a href={links.doc('stack')}>connect Vane</a>, our separate analytics tool, to see visits and signups here.</Band>
       <Band id="lp-standards" eyebrow="STANDARDS" title="Your real voice, every time." card={<Checks />} tuft="right">Stump speaks only as real people and the company. It checks product claims against the proof you recorded and stops the phrases you banned. It holds a teammate’s post that should say they work with you and doesn’t, and near-duplicates until they are rewritten.</Band>
-      <Band id="lp-yours" title="Yours, start to finish." card={<Terminal />} flip tuft="left">Free and open source. With Git installed, this line starts Stump on your computer to try. Left alone for 12 hours it stops, scheduled posts too; <a href={links.doc('install')}>the install guide</a> has the command that keeps it on. To post with your computer off, <a href={links.doc('deploy')}>put it on your own Cloudflare account</a>. That takes someone used to a command line. Add a mail service and your team can sign in by email.</Band>
+      <Band id="lp-agents" eyebrow="AGENTS" title="Let your own agent in." card={<Keys />} flip tuft="left">Say once what agents may do: allow it, ask you first, or block it. Then make a key in the browser for the agent on your computer, such as Claude Code or Codex. It looks only, or looks and works under those answers, and you can stop it at once. <a href={links.doc('agents')}>The agents guide</a> has the steps.</Band>
+      <Band id="lp-mail" eyebrow="NEEDS YOU" title="Hear when a post is stuck." card={<Mail />} tuft="right">When a network refuses a post or does not confirm it, when Stump holds one, or when an agent’s post waits for your yes, the people who can act get one mail. It needs a deployed Stump with <a href={links.doc('notices')}>a mail service</a>. Without one, Today lists what needs you and your agent can read you the list.</Band>
+      <Band id="lp-yours" title="Yours, start to finish." card={<Terminal />} flip tuft="left">Free and open source. With Git installed, this line starts Stump on your computer. It posts while it runs and the computer is awake; after a restart, start it again with the command in <a href={links.doc('install')}>the install guide</a>. To post with your computer off, <a href={links.doc('deploy')}>put it on your own Cloudflare account</a>. That takes someone used to a command line. Add a mail service and your team can sign in by email.</Band>
       <Details />
       <Closing />
     </main>

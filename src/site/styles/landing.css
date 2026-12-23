@@ -63,6 +63,10 @@
 .lp-needs .lp-row-meta { text-align: right; }
 .lp-rows.lp-needs .lp-row-meta::before { content: none; }
 .lp-note { margin: 10px 0 0; padding-top: 16px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 14.5px; line-height: 1.5; }
+.lp-keys li { justify-content: space-between; padding: 14px 0; }
+.lp-key-name { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0 0 4px; }
+.lp-keys .lp-key-name .lp-chip { margin-left: 0; }
+.lp-key-meta { margin: 0; color: var(--muted); font-size: 15px; }
 .lp-row-text { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lp-master { margin: 0; padding: 18px 20px; border-radius: 14px; background: var(--focus-tint); font: 600 20px/1.35 var(--font); color: var(--ink); }
 .lp-master-link { color: var(--emerald-text); overflow-wrap: anywhere; }
