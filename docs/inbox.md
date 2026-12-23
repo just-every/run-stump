@@ -4,9 +4,9 @@ The inbox holds the replies to and mentions of your connected X accounts, the co
 
 Replies, mentions and quotes, each with its thread, author and link, rendered as text. On X, mentions are read at X's metered price from your [price table](/docs/networks).
 
-On Facebook and Instagram, choose a post Stump published and read the comments on it. Stump reads them when you ask and not by itself. This needs the comment permissions of the [sign-in](/docs/networks#meta-access). Meta may keep back who wrote a comment on Facebook.
+On Facebook and Instagram, **Check for new** reads the comments on the latest posts Stump published, or on one you choose. Stump reads them when you ask and not by itself. This needs the comment permissions of the [sign-in](/docs/networks#meta-access). Meta may keep back who wrote a comment on Facebook.
 
-The inbox is read when you or your agent ask. Ask your agent to read it each day: one call reads the replies to the 20 latest posts Stump published for a Bluesky account, without a charge. Replies to posts another tool sent are not read. Look for those in the account's notifications on Bluesky.
+The inbox is read when you or your agent ask. Ask your agent to read it each day: one call reads the answers to the 20 latest posts Stump published for a Bluesky, Facebook or Instagram account, without a charge. Answers to posts another tool sent are not read. Look for those in the account's notifications on its network.
 
 ## Working the inbox as a team
 

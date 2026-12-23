@@ -63,8 +63,9 @@ test('comments on Facebook and Instagram arrive without hidden words, past odd o
     // Among the comments one is null, one has no id Meta would give, and one has something else where its words belong.
     odd = (url, request) => request.method === 'GET' && /\/comments$/.test(url.pathname)
       ? network.edge(request).then(answer => answer.json()).then(body => Response.json({ ...body, data: [null, { id: 7, message: 'x', text: 'x' }, ...body.data, { id: '99_1', message: { a: 1 }, text: 5, from: 'nobody' }] })) : null
-    const read = await poll(account_id, entry)
-    assert.equal(read.added, 2)
+    // The daily read names no post: it covers the latest ones.
+    const daily = await act('inbox.read', { action: 'poll', account_id }), read = daily.entries.find(row => row.entry_id === entry.id)
+    assert.deepEqual([daily.added, read.added, daily.not_read], [2, 2, []])
     assert.match(read.incomplete, /Stump could not read/, 'a comment left out is said')
     odd = null
     const comments = await inbox(account_id)
