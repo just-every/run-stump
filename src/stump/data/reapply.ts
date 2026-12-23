@@ -10,7 +10,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { HOOTSUITE_NETWORKS, historyParticipant } from '../imports/hootsuite-identities.ts'
 import { foldName } from '../lib/imports/index.ts'
 import { erase, HANDLE_KEYS, scopeOf, type HandleKey, type Handles, type Scope, type Subject } from './erase.ts'
-import { JOURNALIST_SOURCE } from './erased-uploads.ts'
+import { JOURNALIST_ROUTE, JOURNALIST_SOURCE } from './erased-uploads.ts'
 import { digestsUnder, foldAuthor } from './tombstones.ts'
 
 /** The erasures of an installation: digests and the key they were made with, never a name, handle or address. */
@@ -75,10 +75,12 @@ async function named(db: D1Database): Promise<Named[]> {
 
 /** Who on the list this installation still holds, one entry per person and earlier erasure. */
 export interface Returned { erasure_id: string; scope: Scope }
+/** Whom the list erases again, and the press contacts it leaves: the name is on the list, the address is another. */
+export interface Found { people: Returned[]; same_name_contacts: string[] }
 
-export async function returned(ctx: ActionContext, erasures: Erasures): Promise<Returned[]> {
+export async function returned(ctx: ActionContext, erasures: Erasures): Promise<Found> {
   const wanted = new Map(erasures.people.map(person => [`${person.source}|${person.digest}`, person.erasure_id]))
-  if (!wanted.size) return []
+  if (!wanted.size) return { people: [], same_name_contacts: [] }
   const matched = new Map<string, Map<string, Set<string>>>()
   const people = await named(ctx.db), digests = await digestsUnder(erasures.key, [...new Set(people.map(person => person.name))])
   for (const { source, name, subject } of people) {
@@ -89,17 +91,24 @@ export async function returned(ctx: ActionContext, erasures: Erasures): Promise<
       matched.set(erasure, names.set(source, (names.get(source) ?? new Set()).add(subject)))
     }
   }
-  const found: Returned[] = []
+  const found: Returned[] = [], namesakes = new Set<string>()
   for (const [erasure_id, people] of matched) {
     const subjects: Subject[] = [...people.get(JOURNALIST_SOURCE) ?? []].map(contact_id => ({ kind: 'journalist', contact_id, handles: {} }))
     const handles: Handles = Object.fromEntries([...people].filter(([source]) => source !== JOURNALIST_SOURCE).map(([source, names]) => [source, [...names]]))
     if (Object.keys(handles).length) subjects.push({ kind: 'engager', contact_id: null, handles })
-    for (const subject of subjects) found.push({ erasure_id, scope: await scopeOf(ctx, subject) })
+    const routes = new Set(erasures.people.filter(person => person.source === JOURNALIST_ROUTE && person.erasure_id === erasure_id).map(person => person.digest))
+    for (const subject of subjects) {
+      const scope = await scopeOf(ctx, subject), address = scope.contact?.addresses[0]
+      // Two journalists can share a name. Where the erasure kept their address, a contact with another address is left and named in the answer.
+      if (routes.size && address && !(await digestsUnder(erasures.key, [foldAuthor(address)])).get(foldAuthor(address))!.some(digest => routes.has(digest))) namesakes.add(scope.contact!.id)
+      else found.push({ erasure_id, scope })
+    }
   }
-  return found
+  const erased = new Set(found.map(person => person.scope.contact?.id))
+  return { people: found, same_name_contacts: [...namesakes].filter(id => !erased.has(id)) }
 }
 
-export async function reapplyErasures(ctx: ActionContext, erasures: Erasures, people: Returned[]) {
+export async function reapplyErasures(ctx: ActionContext, erasures: Erasures, { people, same_name_contacts }: Found) {
   const { db } = ctx
   if (erasures.key) await db.prepare('INSERT OR IGNORE INTO stump_erasure_key(id,key,created_at) VALUES(1,?,?)').bind(erasures.key, ctx.now()).run()
   const own = (await db.prepare('SELECT key FROM stump_erasure_key WHERE id=1').first<{ key: string }>())?.key ?? null
@@ -112,5 +121,5 @@ export async function reapplyErasures(ctx: ActionContext, erasures: Erasures, pe
   ])
   const erased = []
   for (const { erasure_id, scope } of people) erased.push({ earlier_erasure_id: erasure_id, ...await erase(ctx, scope) })
-  return { erased, kept_out: new Set([...erasures.people, ...erasures.posts].map(row => row.erasure_id)).size }
+  return { erased, kept_out: new Set([...erasures.people, ...erasures.posts].map(row => row.erasure_id)).size, ...(same_name_contacts.length ? { same_name_contacts } : {}) }
 }

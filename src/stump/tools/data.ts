@@ -1,7 +1,7 @@
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { erase, HANDLE_KEYS, removedCount, scopeOf, subjectOf, type Scope } from '../data/erase.ts'
-import { JOURNALIST_SOURCE } from '../data/erased-uploads.ts'
-import { exportErasures, reapplyErasures, returned, type Erasures, type Returned } from '../data/reapply.ts'
+import { JOURNALIST_ROUTE, JOURNALIST_SOURCE } from '../data/erased-uploads.ts'
+import { exportErasures, reapplyErasures, returned, type Erasures, type Found, type Returned } from '../data/reapply.ts'
 import { ADMINS } from '../people/roles.ts'
 
 // stump.data.erase: erasure of a person outside the company (STUMP-DATA-002).
@@ -26,7 +26,7 @@ const erasures = {
   type: 'object', additionalProperties: false, required: ['key', 'people', 'posts'],
   properties: {
     key: { anyOf: [digest, { type: 'null' }], writeOnly: true },
-    people: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'source', 'digest'], properties: { erasure_id, source: { enum: [...HANDLE_KEYS, JOURNALIST_SOURCE] }, digest } } },
+    people: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'source', 'digest'], properties: { erasure_id, source: { enum: [...HANDLE_KEYS, JOURNALIST_SOURCE, JOURNALIST_ROUTE] }, digest } } },
     posts: { type: 'array', maxItems: 20_000, items: { type: 'object', additionalProperties: false, required: ['erasure_id', 'digest'], properties: { erasure_id, digest } } },
   },
 }
@@ -40,8 +40,8 @@ async function scope(args: Args, ctx: ActionContext): Promise<Scope> {
   scopes.set(ctx, read)
   return read
 }
-const lists = new WeakMap<ActionContext, Returned[]>()
-async function people(args: Args, ctx: ActionContext): Promise<Returned[]> {
+const lists = new WeakMap<ActionContext, Found>()
+async function people(args: Args, ctx: ActionContext): Promise<Found> {
   const found = lists.get(ctx)
   if (found) return found
   const read = await returned(ctx, args.erasures as Erasures)
@@ -89,7 +89,7 @@ export const dataTools: StumpTool[] = [{
       roles: ADMINS,
       properties: { erasures }, required: ['erasures'],
       async classify(args, ctx) {
-        const found = await people(args, ctx)
+        const { people: found } = await people(args, ctx)
         return [
           { class: 'destructive', facts: { measure: removed(found) } },
           { class: 'sensitive', facts: { measure: found.length, kind: 'people erased before' } },
@@ -98,7 +98,7 @@ export const dataTools: StumpTool[] = [{
       },
       // Names what the list does, never the list: its key is private and it can hold thousands of digests.
       async summary(args, ctx) {
-        const found = await people(args, ctx), list = args.erasures as Erasures
+        const { people: found } = await people(args, ctx), list = args.erasures as Erasures
         return { target: { name: `Erase again ${found.length} ${found.length === 1 ? 'person' : 'people'} a restored backup brought back: ${removed(found)} records` },
           items: [`Keep out everyone on a list of ${new Set([...list.people, ...list.posts].map(row => row.erasure_id)).size} earlier erasures`] }
       },

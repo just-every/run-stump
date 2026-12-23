@@ -10,6 +10,8 @@ import { erasedAuthors } from './tombstones.ts'
 
 /** The tombstone source a journalist's name is kept under. */
 export const JOURNALIST_SOURCE = 'journalist'
+/** The source their email address or phone number is kept under: it tells them from someone else of the same name. */
+export const JOURNALIST_ROUTE = 'journalist_route'
 const SEPARATORS = [' — ', ' – ', ' -- ', ' - ']
 const MAX_NAMES = 5_000
 
