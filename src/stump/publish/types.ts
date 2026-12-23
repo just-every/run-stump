@@ -41,7 +41,7 @@ export interface NetworkError { code: string; message: string }
  * parts that went out; held waits for its next attempt time or for a person.
  */
 export type PublishOutcome =
-  /** found: an earlier send had gone out, and this look sent nothing. */
+  /** found: an earlier send had gone out, and this look sent nothing; posted_at is then the network's own time where it gives one. */
   | { state: 'posted'; url: string; network_id: string; posted_at: number; text: string; followers?: number | null; found?: boolean }
   | { state: 'partly_posted'; url: string; network_id: string; posted_parts: number; error: NetworkError }
   | { state: 'failed'; error: NetworkError }

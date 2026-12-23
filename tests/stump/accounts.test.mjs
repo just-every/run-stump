@@ -167,9 +167,11 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
     const early = await settle()
     assert.equal(decision === 'posted' ? early.error.code : early.result.structuredContent.outcome, decision === 'posted' ? 'outcome_unconfirmed' : 'uncertain')
     x.lose = x.down = false
-    const { item } = (await settle()).result.structuredContent
-    const [last] = [...x.posts.keys()].slice(-1)
-    assert.deepEqual([item.state, item.network_id, x.posts.size], ['posted', last, before + 1])
+    const [last] = [...x.posts.keys()].slice(-1), up = new Date(Date.now() - 1_000).toISOString()
+    x.posts.set(last, { ...x.posts.get(last), created_at: up })
+    const { item, already_up } = (await settle()).result.structuredContent
+    // It was up all along: the record carries X's time, and a second try says that nothing went out again.
+    assert.deepEqual([item.state, item.network_id, x.posts.size, item.posted_at, already_up], ['posted', last, before + 1, up, decision === 'retry' ? true : undefined])
     const record = (await app.action('owner', 'stump.ledger.search', { action: 'search', network: 'x' })).body.result.items.find(row => row.network_id === last)
     assert.deepEqual([record.state, record.charge_usd], ['posted', 0.2])
   }

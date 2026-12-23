@@ -386,7 +386,8 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
   }
   if (!claimed.claimed) refuse('conflict', { item_id: row.id, state: (await readItem(ctx.db, row.id))?.state })
   const outcome = await deliver(ctx.env, row, mover(ctx))
-  return { outcome: outcome.state, item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
+  return { outcome: outcome.state, ...(outcome.state === 'posted' && outcome.found ? { already_up: true, note: 'An earlier try had reached the network. Stump found that post there and sent nothing again; posted_at is when it went up.' } : {}),
+    item: await itemView(ctx.db, (await readItem(ctx.db, row.id))!) }
 }
 
 /** Settle only the verified records. Sending any suffix is a separate external act. */

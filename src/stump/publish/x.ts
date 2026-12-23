@@ -42,6 +42,9 @@ async function sendsOf(item: Pick<DueItem, 'id' | 'scheduled_at'>, ctx: PublishC
   return { first: row?.first ?? item.scheduled_at, lost: row?.lost ?? null, unsettled: row?.unsettled === 1 }
 }
 
+/** When X says a post went up, or null when it gives no time that can be so. */
+const upSince = (createdAt: string | null, ctx: PublishContext) => { const at = Date.parse(createdAt ?? ''); return at <= ctx.now() ? at : null }
+
 type Post = { id: string; url: string }
 /** post: it is up, and saved as this item's. unknown: X could not say. elsewhere: only posts another item holds show this text. */
 type Look = { post: Post } | { post: null; elsewhere: boolean; unknown: NetworkError | null }
@@ -115,6 +118,7 @@ export const xPublisher: Publisher = {
     const parts = inputs(item, ctx.account.post_limit ?? 280, mediaIds)
     const replyTo = item.reply_to ? replyId(item.reply_to.url) : null
     let posted: Post[] = (await postedParts(ctx, item)).map(part => ({ id: part.network_id, url: part.url }))
+    let sentNow = false, wentUp: number | null = null
     const sends = await sendsOf(item, ctx)
     const look = () => lookFor(x, userId, item, { index: posted.length, text: parts[posted.length]!.text, under: posted.at(-1)?.id ?? replyTo }, sends, ctx)
     const stop = (error: NetworkError): PublishOutcome => posted[0]
@@ -130,6 +134,7 @@ export const xPublisher: Publisher = {
       const result = await publishXThread(x, {
         parts, ...(replyTo ? { replyToId: replyTo } : {}), posted,
         onPosted: async (part, charge) => {
+          sentNow = true
           await recordCall(ctx, { network: 'x', item_id: item.id, act: charge.act, units: charge.units, usd_micro: charge.usd_micro })
           await savePart(ctx, item, { part: part.index, network_id: part.id, url: part.url, ref: null, text: part.text })
         },
@@ -140,7 +145,7 @@ export const xPublisher: Publisher = {
       if (e.kind === 'unknown_outcome' || e.kind === 'duplicate_content') {
         // A lost answer, or X calling it a duplicate, may hide this very post: read the timeline first (D-5).
         const seen = await look()
-        if (seen.post) { posted = [...posted, seen.post]; continue }
+        if (seen.post) { posted = [...posted, seen.post]; sentNow ||= e.kind === 'unknown_outcome'; continue }
         // A lost first post is uncertain, and so is one X calls a duplicate after losing its answer; a lost later part leaves
         // the earlier ones up, partly posted, and resuming reads X again before it sends that part (STUMP-PUBLISH-004.4).
         if (e.kind === 'unknown_outcome' || (sends.unsettled && !seen.elsewhere)) return stop(error(e))
@@ -156,8 +161,9 @@ export const xPublisher: Publisher = {
       if (!back.ok) return { state: 'uncertain', error: { code: 'readback_failed', message: back.error.message } }
       texts.push(back.value.text)
       followers ??= back.value.authorFollowers
+      wentUp ??= upSince(back.value.createdAt, ctx)
     }
-    return { state: 'posted', url: posted[0]!.url, network_id: posted[0]!.id, posted_at: ctx.now(), text: texts.join('\n\n'), followers }
+    return { state: 'posted', url: posted[0]!.url, network_id: posted[0]!.id, posted_at: sentNow ? ctx.now() : wentUp ?? ctx.now(), text: texts.join('\n\n'), followers, ...(sentNow ? {} : { found: true }) }
   },
 
   async find(item, ctx) {
@@ -184,7 +190,7 @@ export const xPublisher: Publisher = {
     if (item && !await claimPart(ctx, item, { part: 0, network_id: back.value.id, url: back.value.url, ref: null, text: back.value.text }, back.value.versions, { network: 'x', ...quoteXPost(textsOf(item)[0]!, ctx.prices) })) {
       return { ok: false, message: `${url} is already recorded for another item.` }
     }
-    return { ok: true, url: back.value.url, network_id: back.value.id, text: back.value.text, followers: back.value.authorFollowers }
+    return { ok: true, url: back.value.url, network_id: back.value.id, text: back.value.text, followers: back.value.authorFollowers, posted_at: upSince(back.value.createdAt, ctx) }
   },
 
   async remove(entry, ctx) {
