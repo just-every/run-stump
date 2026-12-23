@@ -301,6 +301,11 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const late = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
   assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])
   assert.ok(late.warnings.some(note => note.includes('Maureen')), 'a post the file no longer lists is named')
+  const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
+  await policy([...document.rules, { id: 'ask', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const change = await app.mcp(agent.token, 'stump.data.import', { action: 'import_apply', plan_id: late.plan_id })
+  assert.deepEqual((await app.json('owner', '/agents/api/approvals/' + change.result._meta['com.runeditrun/approval'].id)).body.approval.summary.items.filter(line => /^Changes/.test(line)), ['Changes "Cafe drill: soup is carrot.": new words'], 'the owner reads which posts a later file changes')
+  await policy(document.rules)
   await apply(late.plan_id)
   await call('stump.drafts.revise', { action: 'discard', item_id: item('q2').id })
   const ids = [item('q1').id, item('q3').id, draft.id], release = { action: 'release_import', item_ids: ids, confirm_source_cleared: true }
