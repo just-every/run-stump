@@ -77,16 +77,18 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now'>, id: string) {
     format: string; target_url: string | null; requested_account_id: string | null
   }) | undefined
   const hn = isHackerNews(handoff.venue.url)
+  // The company's own channel has no rule to cite: a person posts there because Stump cannot.
+  const own = venue?.kind === 'own_channel' && prepared?.rule === 'posting' && !prepared.source_url
   const memberRequirement = postedRule?.value === 'members_only' ? {
     reason: postedRule.detail ?? 'Only members can post here.', source_url: postedRule.sourced ? postedRule.source_url : null, read_at: postedRule.read_at,
   } : null
   const requirement = hn ? {
     reason: handoff.show_hn ? 'The maker writes and submits their own post and links something readers can try.' : 'The author writes and posts their own words on Hacker News.',
     source_url: handoff.show_hn ? SHOW_HN_RULES : HN_GUIDELINES, read_at: '2026-12-13',
-  } : memberRequirement ?? (prepared?.rule !== 'posting' || handoff.venue.platform === 'linkedin' ? prepared ?? null : null)
+  } : memberRequirement ?? (own || prepared?.rule !== 'posting' || handoff.venue.platform === 'linkedin' ? prepared ?? null : null)
   const target = hn && !handoff.thread_url ? HN_SUBMIT : handoff.thread_url ?? handoff.venue.url
   const now = ctx.now()
-  const mayPost = row.state === 'open' && !!requirement?.source_url && !!target && person?.status === 'active' && person.role !== 'viewer'
+  const mayPost = row.state === 'open' && (own || !!requirement?.source_url) && !!target && person?.status === 'active' && person.role !== 'viewer'
     && (row.next_open_at === null || row.next_open_at <= now) && (row.due_at === null || now < row.due_at)
     && !!venue && eligibility(venue, row.person_id, member, now).eligible && !await currentRuleHold(ctx.db, venue, row, now)
   let checkedRevision: number | null = null
