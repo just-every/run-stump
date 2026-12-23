@@ -1,4 +1,3 @@
-import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import type { AccountRow } from '../accounts/store.ts'
@@ -129,30 +128,6 @@ export async function blueskyReplyAvailability(ctx: ActionContext, source: OwnPo
     restricted: read.restricted || reply.post.viewer?.replyDisabled === true,
     target: { root: reply.record.reply!.root, parent: { uri: reply.post.uri, cid: reply.post.cid } },
   }
-}
-
-/** How many of the account's latest posts one read without a chosen post covers. */
-const RECENT_POSTS = 20
-
-/** Replies to the account's latest posts in one call. A post whose thread could not be read is named, never counted as having no replies. */
-export async function pollRecentBlueskyReplies(ctx: ActionContext, account: AccountRow) {
-  const { results } = await ctx.db.prepare(`SELECT id,url,posted_at FROM stump_ledger WHERE account_id=? AND network='bluesky' AND route='published' AND state='posted'
-    AND confirmation='network' AND url IS NOT NULL AND network_id IS NOT NULL ORDER BY posted_at DESC LIMIT ?`).bind(account.id, RECENT_POSTS + 1).all<{ id: string; url: string; posted_at: number }>()
-  const answer = { account_id: account.id, entries: [] as Array<{ entry_id: string; added: number }>, not_read: [] as Array<{ entry_id: string; url: string; reason: string }>, reads: 0, charge_usd: 0, added: 0, offered: 0 }
-  const posts = results.slice(0, RECENT_POSTS)
-  for (const [index, post] of posts.entries()) {
-    try {
-      const read = await pollBlueskyReplies(ctx, account, post.id)
-      answer.entries.push({ entry_id: post.id, added: read.added }); answer.reads += read.reads; answer.added += read.added
-    } catch (error) {
-      if (!(error instanceof ToolRefusal)) throw error
-      // A limit covers every read after it too.
-      const left = error.code === 'rate_limited' ? posts.slice(index) : [post]
-      answer.not_read.push(...left.map(({ id, url }) => ({ entry_id: id, url, reason: error.code })))
-      if (left.length > 1) break
-    }
-  }
-  return { ...answer, covers: 'The latest posts Stump published for this account. Replies to posts sent any other way, imported ones included, are not read: a person finds them in the account\'s notifications on Bluesky.', posts_since: posts.length ? new Date(posts.at(-1)!.posted_at).toISOString() : null, older_posts: results.length > RECENT_POSTS }
 }
 
 export async function pollBlueskyReplies(ctx: ActionContext, account: AccountRow, entryId: string) {

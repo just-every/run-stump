@@ -6,7 +6,7 @@
 // drains over the next ones without reading (or paying for) a post twice.
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
-import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
+import { xPrices } from '../accounts/apps.ts'
 import { xFor } from '../accounts/clients.ts'
 import { isMeta } from '../accounts/meta.ts'
 import { needsReconnect, type AccountRow } from '../accounts/store.ts'
@@ -15,9 +15,10 @@ import { stripControls } from '../lib/discovery/text.ts'
 import { recordCall } from '../publish/parts.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
 import { offerInboxEngager } from '../stack/index.ts'
-import { pollBlueskyReplies, pollRecentBlueskyReplies } from './bluesky.ts'
+import { pollBlueskyReplies } from './bluesky.ts'
 import { engagedFirst, engagementOf, kindOf, publicEmailOf } from './engagement.ts'
 import { pollMetaComments } from './meta.ts'
+import { pollRecent } from './recent.ts'
 import { ownPostIds, type InboxRow } from './store.ts'
 
 /** One page of up to 100 mentions per read, and at most one thread post for each. */
@@ -42,12 +43,10 @@ export const collects = (account: Pick<AccountRow, 'network'>) => account.networ
 export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId?: string) {
   if (!collects(account)) refuse('network_unsupported', { network: account.network })
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
-  if (account.network === 'bluesky') {
-    return entryId ? pollBlueskyReplies(ctx, account, entryId) : pollRecentBlueskyReplies(ctx, account)
-  }
-  if (isMeta(account.network)) {
-    if (!entryId) refuse('invalid_arguments', { field: 'entry_id', reason: `Choose the published ${NETWORK_NAMES[account.network]} ledger entry to read comments on.` })
-    return pollMetaComments(ctx, account, account.network, entryId)
+  const network = account.network
+  if (network === 'bluesky' || isMeta(network)) {
+    const read = (id: string) => network === 'bluesky' ? pollBlueskyReplies(ctx, account, id) : pollMetaComments(ctx, account, network, id)
+    return entryId ? read(entryId) : pollRecent(ctx, account, read)
   }
   if (entryId) refuse('invalid_arguments', { field: 'entry_id', reason: 'An X poll reads the account’s mentions.' })
   const db = ctx.db, now = ctx.now()

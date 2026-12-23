@@ -2,11 +2,11 @@ The inbox holds the replies to and mentions of your connected X accounts and the
 
 ## What arrives
 
-Stump reads an account when you press the read button in Inbox or an agent calls `stump.inbox.read` with `poll`. Nothing arrives in between, so make it part of the day. For the agent, one `poll` of a Bluesky account covers the 20 latest posts Stump published for it, without a charge; an `entry_id` reads one older post. Replies to posts another tool sent are not read. Look for those in the account's notifications on Bluesky.
+Stump reads an account when you press the read button in Inbox or an agent calls `stump.inbox.read` with `poll`. Nothing arrives in between, so make it part of the day. One read of a Bluesky, Facebook or Instagram account covers the 20 latest posts Stump published for it, without a charge; for the agent, an `entry_id` reads one older post. Answers to posts another tool sent are not read. Look for those in the account's notifications on its network.
 
 Replies, mentions and quotes, each with its thread, author and link, rendered as text. On X, mentions are read at X's metered price from your [price table](/docs/networks).
 
-On Facebook and Instagram, choose a post Stump published and read the comments on it. Stump reads them when you ask and not by itself. This needs the comment permissions of the [sign-in](/docs/networks#meta-access). Meta may keep back who wrote a comment on Facebook.
+On Facebook and Instagram, **Check for new** reads the comments on the latest posts Stump published, or on one you choose. Stump reads them when you ask and not by itself. This needs the comment permissions of the [sign-in](/docs/networks#meta-access). Meta may keep back who wrote a comment on Facebook.
 
 Stump does not collect replies or mentions from Mastodon or LinkedIn. Look for them on the network itself. An agent that lists the inbox of such an account is told so in `not_collected`. On Mastodon it can still answer a post whose address you give it: `stump.drafts.write` with `format: reply` and the address in `reply_to.url`, then `stump.items.schedule`.
 

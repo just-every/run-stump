@@ -2,8 +2,9 @@ import { Link } from '@tanstack/react-router'
 import { useEffect, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../../base/hydration/unit'
 import type { ItemRecord } from '../drafting/records.ts'
-import type { Account } from '../drafting/view.ts'
+import { networkName, type Account } from '../drafting/view.ts'
 import type { Handoff } from '../handoffs/ui/words.ts'
+import type { QueueResult } from '../inbox/triage.ts'
 import { CONTRIBUTORS, EDITORS, READERS, type Role } from '../people/roles.ts'
 import { actionName, approvals, principal, reviews, toolTitles } from '../agent-door/ui/policy.ts'
 import { me, runAction } from '../ui/api.ts'
@@ -23,7 +24,7 @@ const page = <T,>(tool: string, args: Record<string, unknown>) => runAction<{ it
 async function loadWork() {
   const who = await me()
   const reader = READERS.includes(who.person.role as Role)
-  const [queue, held, uncertain, failed, drafts, scheduled, paused, accounts, venues, products, asks, marks, titles] = await Promise.all([
+  const [queue, held, uncertain, failed, drafts, scheduled, paused, accounts, venues, products, asks, marks, inbox, titles] = await Promise.all([
     page<Handoff>('stump.handoffs.manage', { action: 'queue' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'held' }),
     page<ItemRecord>('stump.drafts.revise', { action: 'list', state: 'uncertain' }),
@@ -36,11 +37,12 @@ async function loadWork() {
     page<{ id: string; name: string }>('stump.brand.manage', { action: 'product_list' }),
     // Agent calls that wait for a decision hold work as much as a flagged draft does (Base's approvals door, as Settings · Agents reads it).
     approvals(), reviews(''),
+    reader ? runAction<Pick<QueueResult, 'items'>>('stump.inbox.triage', { action: 'list', view: 'active' }) : null,
     toolTitles(),
   ])
   const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
   return {
-    waiting, olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
+    waiting, unanswered: (inbox?.items ?? []).filter(item => item.may_reply), olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
     who, queue: queue.items, items: [...held.items, ...uncertain.items, ...failed.items, ...drafts.items, ...scheduled.items, ...paused.items],
     accounts: new Map(accounts.items.map(account => [account.id, account])),
     venues: new Map((venues?.items ?? []).map(venue => [venue.id, venue.name])),
@@ -141,6 +143,8 @@ export function TodayPage() {
   // What Held lists by itself is not said twice above it.
   const shown = new Set(work.data?.items.map(item => item.id))
   const out = work.data && day ? goingOut(work.data.items, work.data.accounts, day) : null
+  // People the inbox has read who wait for an answer from the company.
+  const unanswered = work.data?.unanswered ?? []
   // A poster reads only their own work; Listening's findings are for the rest of the team.
   const reader = !work.data || READERS.includes(work.data.who.person.role as Role)
   const writer = !!work.data && CONTRIBUTORS.includes(work.data.who.person.role as Role)
@@ -150,7 +154,7 @@ export function TodayPage() {
   const shownHeld = held ? allHeld ? held : held.slice(0, heldLimit) : []
   // Everything has answered once before the panels show, so a quiet day opens on its empty state and never flashes four empty panels.
   const ready = !!day && !!work.data && (!reader || findings.data !== null || !!findings.error) && (week.data !== null || !!week.error) && (notices.data !== null || !!notices.error)
-  const quiet = ready && !(notices.data && needsYou(notices.data, shown).length) && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !findings.data?.items.length
+  const quiet = ready && !(notices.data && needsYou(notices.data, shown).length) && !!due && !due.rows.length && !due.next && !held?.length && !work.data?.olderApprovals && !work.data?.olderReviews && !work.data?.hasReviews && !out?.length && !unanswered.length && !findings.data?.items.length
   // This week shows once the ledger has something to count.
   const counted = !!week.data && (week.data.posted > 0 || week.data.handed > 0)
 
@@ -206,7 +210,14 @@ export function TodayPage() {
             {reader ? <section className="st-panel" aria-labelledby="today-worth">
               <PanelTitle icon="speech" id="today-worth">Worth answering</PanelTitle>
               <Failed error={findings.error} />
-              {findings.data && !findings.data.items.length ? <Nothing>
+              {unanswered.length ? <ul className="st-list">
+                {unanswered.slice(0, 3).map(item => <li className="st-row" key={item.id}>
+                  <div className="st-row-main"><div className="st-name">{item.author_name || item.author || 'Someone'} on {networkName(item.network)}</div><div className="st-meta">{item.text.slice(0, 120)}</div></div>
+                  <Link className="st-button quiet small" to="/app/inbox" search={{ account: item.account_id, item: item.id }}>Open in Inbox</Link>
+                </li>)}
+                {unanswered.length > 3 ? <li className="st-meta">And {unanswered.length - 3} more in the <Link to="/app/inbox">Inbox</Link></li> : null}
+              </ul> : null}
+              {findings.data && !findings.data.items.length && !unanswered.length ? <Nothing>
                 {findings.data.watches ? 'No new threads worth answering. Your watches keep looking.' : <>Nothing to answer yet. <Link to="/app/listening">Add a watch</Link> and threads worth answering show up here.</>}
               </Nothing> : null}
               {findings.data?.items.map(({ finding, chips, job }, index) => <div className="st-today-finding" key={finding.id}>

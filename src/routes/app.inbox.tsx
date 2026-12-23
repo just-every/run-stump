@@ -93,7 +93,8 @@ function InboxPage() {
     return { forAccount: accountId, items: result.items.filter(entry => entry.confirmation === 'network' && entry.network_id && entry.url) }
   }, accountId)
   const available = posts.data?.forAccount === accountId ? posts.data?.items ?? [] : []
-  const post = available.find(item => item.id === selectedPost) ?? available[0]
+  // Without a chosen post, one check covers the account's latest posts.
+  const post = available.find(item => item.id === selectedPost)
   useEffect(() => { void refreshInbox() }, [scope, accountId, search.item, refreshInbox])
   const queue = inbox.data?.scope === scope ? inbox.data.queue : null
   useEffect(() => {
@@ -137,9 +138,10 @@ function InboxPage() {
   }
 
   async function poll() {
-    if (!account || (byPost && !post)) return
-    await run(() => runAction<{ added: number; reads: number; charge_usd: number } | { added: 0; reads: null; charge_usd: null }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(byPost && post ? { entry_id: post.id } : {}) }),
-      done => done.reads === null ? 'X’s answer was lost, so it is not known whether anybody wrote, or what X charged. Read again later.' : done.added ? `${done.added} new · read ${done.reads} ${done.reads === 1 ? 'post' : 'posts'} for ${usd(done.charge_usd)}` : `Nothing new · ${done.reads ? `read ${done.reads} for ${usd(done.charge_usd)}` : 'no charge'}`)
+    if (!account || (byPost && !available.length)) return
+    await run(() => runAction<{ added: number; reads: number; charge_usd: number; not_read?: unknown[] } | { added: 0; reads: null; charge_usd: null }>('stump.inbox.read', { action: 'poll', account_id: account.id, idempotency_key: key(), ...(byPost && post ? { entry_id: post.id } : {}) }),
+      done => done.reads === null ? 'X’s answer was lost, so it is not known whether anybody wrote, or what X charged. Read again later.' : `${done.added ? `${done.added} new · read ${done.reads} ${done.reads === 1 ? 'post' : 'posts'} for ${usd(done.charge_usd)}` : `Nothing new · ${done.reads ? `read ${done.reads} for ${usd(done.charge_usd)}` : 'no charge'}`}${
+        done.not_read?.length ? ` · ${done.not_read.length} ${done.not_read.length === 1 ? 'post' : 'posts'} could not be read` : ''}`)
     await inbox.refresh()
   }
 
@@ -180,7 +182,7 @@ function InboxPage() {
         {view === 'active' && byPost && mayAct && account.state === 'connected' ? <div className="st-inbox-field">
           <label className="st-field">Published post
             <select className="st-select" value={post?.id ?? ''} onChange={event => setSelectedPost(event.target.value)} disabled={!available.length}>
-              {!available.length ? <option value="">No confirmed posts available</option> : null}
+              <option value="">{available.length ? 'The latest posts' : 'No confirmed posts available'}</option>
               {available.map(entry => <option key={entry.id} value={entry.id}>{entry.text?.slice(0, 86) || entry.url}</option>)}
             </select>
           </label>
@@ -194,8 +196,8 @@ function InboxPage() {
             {last?.at ? ` · checked ${shortTime(last.at)}` : ''}{last?.error?.message ? ` · last check stopped: ${last.error.message}` : ''}</span>
           {/* At phone width Check for new is a refresh icon at the meta line's right, with its words as the tooltip. */}
           {mayAct && account.state === 'connected' ? <>
-            <button className="st-button quiet st-inbox-check" type="button" disabled={busy || (byPost && !post)} onClick={() => void poll()}>Check for new</button>
-            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy || (byPost && !post)} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
+            <button className="st-button quiet st-inbox-check" type="button" disabled={busy || (byPost && !available.length)} onClick={() => void poll()}>Check for new</button>
+            <Tip label="Check for new" align="end" className="st-inbox-check-icon"><button className="st-icon-button" type="button" aria-label="Check for new" disabled={busy || (byPost && !available.length)} onClick={() => void poll()}><Icon name="refresh" /></button></Tip>
           </> : null}
         </div> : null}
         <Outcome message={message} />
