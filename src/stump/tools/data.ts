@@ -82,7 +82,12 @@ export const dataTools: StumpTool[] = [{
     },
     export: {
       roles: ADMINS, read: true,
-      classify: () => [],
+      // The list names nobody, but its key tells whether a name somebody already has is on it.
+      async classify(_args, ctx) {
+        const { people: hidden, posts } = await exportErasures(ctx.db)
+        return [{ class: 'sensitive', facts: { measure: new Set([...hidden, ...posts].map(row => row.erasure_id)).size, kind: 'people erased before' } }]
+      },
+      summary: () => ({ target: { name: 'Read the list of erasures made so far. This erases nobody' }, items: ['The list names nobody. It keeps those people out after an older backup is restored'] }),
       async run(_args, ctx) { return { erasures: await exportErasures(ctx.db), next_step: 'Keep this private, beside your backups. After restoring a backup older than an erasure, call reapply with it before anyone uses the installation.' } },
     },
     reapply: {
