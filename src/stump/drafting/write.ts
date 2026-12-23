@@ -281,7 +281,7 @@ export async function prepareMaster(ctx: ActionContext, args: Args, references?:
     .bind(id, author.id, (args.product_id as string | undefined) ?? null, text, JSON.stringify(accountIds), JSON.stringify(sources), ctx.person.id, now, now)
   const items: NewItem[] = variants.map(variant => ({
     id: crypto.randomUUID(), format: 'post', network: variant.network, account_id: variant.account!.id, venue_id: variant.venue_id, person_id: variant.person_id, product_id: variant.product_id,
-    master_id: id, text, parts: null, differs_from_master: 0, sources, ...(ai ? { ai } : {}),
+    master_id: id, text, parts: null, differs_from_master: 0, campaign: (args.campaign as string | undefined) ?? null, sources, ...(ai ? { ai } : {}),
   }))
   return { id, master, items }
 }

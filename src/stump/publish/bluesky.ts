@@ -5,7 +5,7 @@ import { buildPostRecord, parseAtUri, postRecordDigest, tidFromKey, webUrlFor, t
 import { publicReplyTarget } from '../lib/bluesky/public-thread.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { postedParts, partKey, partStatement, recordCall, savePart, textsOf, type PostedPart } from './parts.ts'
-import type { BlueskyReplyTarget, DueItem, PublishContext, PublishOutcome, Publisher, ReadBack } from './types.ts'
+import { unseen, type BlueskyReplyTarget, type DueItem, type PublishContext, type PublishOutcome, type Publisher, type ReadBack, type Unseen } from './types.ts'
 
 // Bluesky: posts and threads as reply chains on the account's own PDS, with
 // mentions, links and tags as facets, images with alt text and link cards. The
@@ -75,7 +75,7 @@ export const canVerifyBluesky = (item: Parameters<typeof isSingleBlueskyRecord>[
 /** The saved acknowledgements and, at most, one unacknowledged write must
  * form an exact prefix. Never search by text or promote a lone root URL. */
 export async function inspectBlueskyThread(item: DueItem, ctx: PublishContext, attempt?: PostAttempt, url?: string):
-Promise<{ ok: true; parts: PostedPart[] } | { ok: false; message: string }> {
+Promise<{ ok: true; parts: PostedPart[] } | Unseen> {
   const prior = await postedParts(ctx, item)
   // A restart can also fall just after the acknowledgement was saved.
   const last = prior.at(-1)
@@ -98,7 +98,7 @@ Promise<{ ok: true; parts: PostedPart[] } | { ok: false; message: string }> {
     if (url && index === count - 1 && url !== uri && url !== webUrlFor(did, key)) return mismatch
     const back = await client.getPost(uri)
     await recordCall(ctx, { network: 'bluesky', item_id: item.id, act: 'read' })
-    if (!back.ok) return { ok: false, message: back.error.message }
+    if (!back.ok) return unseen(back.error)
     const post = back.value
     if ((saved && post.cid !== saved.ref?.cid) || await postRecordDigest(post.value) !== digest) return mismatch
     const root = parts[0], parent = parts[index - 1]
@@ -142,7 +142,7 @@ Promise<(Extract<ReadBack, { ok: true }> & { cid: string }) | Extract<ReadBack, 
     digest = await postRecordDigest(buildPostRecord(draft, facets.value.facets, new Date(item.scheduled_at).toISOString()))
   }
   const back = await client.getPost(uri)
-  if (!back.ok) return { ok: false, message: back.error.message }
+  if (!back.ok) return unseen(back.error)
   const [part] = await postedParts(ctx, item)
   if ((part && (part.network_id !== uri || part.ref?.cid !== back.value.cid)) || await postRecordDigest(back.value.value) !== digest) {
     return { ok: false, message: 'The record at Bluesky does not match the scheduled revision.' }
@@ -242,7 +242,7 @@ export const blueskyPublisher: Publisher = {
     if (!uri) return { ok: false, message: `Bluesky could not find ${url}.` }
     if (parseAtUri(uri)?.repo !== opened.client.auth().did) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
     const back = await opened.client.getPost(uri)
-    if (!back.ok) return { ok: false, message: back.error.message }
+    if (!back.ok) return unseen(back.error)
     if (back.value.repo !== opened.client.auth().did) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
     const followers = await opened.client.followers()
     return { ok: true, url: back.value.webUrl, network_id: back.value.uri, text: back.value.text, followers: followers.ok ? followers.value : null }

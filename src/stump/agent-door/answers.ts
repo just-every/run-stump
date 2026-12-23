@@ -153,7 +153,7 @@ export const stumpAnswers = {
   outcome_unconfirmed: f => ({ message: `The network has not confirmed whether this send went out, so its outcome stays unknown.${because(f)}`,
     next: 'Check whether the post is on the network; if it is, resolve the item as posted, otherwise wait and check again.' }),
   not_found_at_network: f => ({ message: `${text(f.network ?? 'The network')} has no record of this post.${because(f)}`,
-    next: 'Read the item again; if the post was never sent, schedule it again, otherwise report the item id to the person you work for.' }),
+    next: 'Read the item again. While it reads uncertain, do not send it again: check once more later, and if the post stays missing give the item id to the person you work for.' }),
   not_resumable: f => ({ message: `${subject(f, 'The post')} cannot resume${state(f)}; only a partly posted thread resumes.`, next: 'Read its current state and act on that.' }),
   not_item_person: f => ({ message: `Item ${text(f.item_id)} belongs to a different person than the owner of account ${text(f.account_id)}.`,
     next: 'Schedule it on an account its author owns, or on a company account.' }),

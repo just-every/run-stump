@@ -19,7 +19,7 @@ In **Settings › Connections**, use **Try a link** to add UTM tags or bring a U
 
 Use **Edit destination and view history** to change where the same short link goes. The next click uses the new address, and the panel keeps the earlier destinations. **Refresh totals** shows the latest counts for clicks and known preview bots, including X, Slack and LinkedIn. Stump keeps aggregate counts and the redirect sets no cookies.
 
-The draft check an agent runs says beforehand whether a post's links can be counted (`link_results`). A direct link needs Vane Stats. A short link counts its own clicks. Each post needs its own: one made for another post cannot tell the two apart. Neither can be added to a post that is already out. Shortening a link to your product does not remove the need for a [disclosure](/docs/disclosure).
+The draft check an agent runs says beforehand whether a post's links can be counted (`link_results`). A direct link needs Vane Stats. A short link counts its own clicks. Each post needs its own: one made for another post cannot tell the two apart. Neither can be added to a post that is already out. A short link opens at the address Stump runs on, so one made on a Stump that runs on your own computer is dead for everyone else. The check and the new link both carry a `warning` then. Shortening a link to your product does not remove the need for a [disclosure](/docs/disclosure).
 
 ## Signups by post
 

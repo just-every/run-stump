@@ -85,4 +85,9 @@ export interface Publisher {
 export interface RemoveEntry { network: string; account_id: string; network_id: string }
 export interface RemoveOutcome { outcome: 'deleted' | 'not_found' | 'failed'; error?: string }
 
-export type ReadBack = { ok: true; url: string; network_id: string; text: string | null; followers?: number | null } | { ok: false; message: string }
+export type ReadBack = { ok: true; url: string; network_id: string; text: string | null; followers?: number | null } | Unseen
+
+/** A post the network did not show. unread: the read itself failed, so this says nothing about whether the post is up. */
+export interface Unseen { ok: false; message: string; unread?: true }
+const FAILED_READS = new Set(['server_error', 'network_error', 'rate_limited'])
+export const unseen = (error: { kind: string; message: string }): Unseen => ({ ok: false, message: error.message, ...(FAILED_READS.has(error.kind) ? { unread: true as const } : {}) })

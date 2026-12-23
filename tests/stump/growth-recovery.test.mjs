@@ -66,6 +66,7 @@ function provider() {
         state.reads.push({ repo, collection, key, authorization: request.headers.get('authorization') })
         assert.equal(request.method, 'GET')
         if (state.onRead) await state.onRead()
+        if (state.read === 'unavailable') return rpcError(502, 'UpstreamFailure', 'Bad gateway')
         if (state.read === 'redirect') return Response.redirect(REDIRECT, 302)
         const stored = state.records.get(key)
         if (!stored || state.read === 'missing' || (state.read === 'missing-created' && state.creates.at(-1)?.rkey === key)) return rpcError(404, 'RecordNotFound', 'The record is unavailable.')
@@ -165,6 +166,12 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
     const unresolved = await current(post.id)
     assert.deepEqual([unresolved.state, unresolved.hold, unresolved.network_id], ['uncertain', pending.hold, null], proof)
   }
+  // A network that cannot be read has not said the post is missing.
+  state.read = 'unavailable'
+  const unread = await act(SCHEDULE, resolve)
+  assert.equal(unread.error?.code, 'outcome_unconfirmed')
+  assert.match(unread.error.reason, /could not be read: Bad gateway/)
+  assert.equal((await current(post.id)).state, 'uncertain')
   assert.equal(state.creates.length, 1)
   assert.deepEqual(state.unexpected, [])
   assert.deepEqual(state.annotations, [])

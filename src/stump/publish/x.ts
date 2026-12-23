@@ -3,7 +3,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { deleteXPost, findOwnXPosts, getXPost, publishXThread, quoteXPost, quoteXRead, quoteXThread, sameXText, uploadXMedia, validateXPost, X_FIND_POSTS, type XContext, type XError, type XPostInput, type XPriceTable } from '../lib/x/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { claimPart, HELD_ELSEWHERE, postedParts, recordCall, savePart, textsOf } from './parts.ts'
-import type { DueItem, NetworkError, PublishContext, PublishOutcome, Publisher } from './types.ts'
+import { unseen, type DueItem, type NetworkError, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // X: posts, threads as reply chains, replies, polls and media with alt text
 // through the company's own X app, each call charged from the company's price
@@ -177,7 +177,7 @@ export const xPublisher: Publisher = {
     const opened = await xFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return { ok: false, message: opened.message }
     const back = await getXPost(opened.client, id, ctx.prices, { owned: true })
-    if (!back.ok) return { ok: false, message: back.error.message }
+    if (!back.ok) return unseen(back.error)
     await recordCall(ctx, { network: 'x', item_id: item?.id ?? null, act: back.value.charge.act, units: back.value.charge.units, usd_micro: back.value.charge.usd_micro })
     if (opened.credentials.network === 'x' && back.value.authorId && back.value.authorId !== opened.credentials.user_id) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
     // Settled by its address, it is this item's post, with the charge X made for it when its answer was lost.

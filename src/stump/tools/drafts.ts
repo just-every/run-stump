@@ -161,7 +161,7 @@ export const draftTools: StumpTool[] = [{
     },
     master: {
       // `venues` aims an account's variant at a venue (the instance, community or channel it posts in), so its rules apply and the ledger files it there.
-      roles: CONTRIBUTORS, properties: { text: writeFields.text, account_ids: ids(12), person_id: id, product_id: id, generate: writeFields.generate, source_url: url, release_id: id, prompt: writeFields.prompt, voice_id: id,
+      roles: CONTRIBUTORS, properties: { text: writeFields.text, account_ids: ids(12), person_id: id, product_id: id, campaign: writeFields.campaign, generate: writeFields.generate, source_url: url, release_id: id, prompt: writeFields.prompt, voice_id: id,
         venues: { type: 'array', maxItems: 12, items: { type: 'object', required: ['account_id', 'venue_id'], additionalProperties: false, properties: { account_id: id, venue_id: id } } } },
       required: ['account_ids'],
       async classify(args, ctx) { await screen(ctx, { ...args, person_id: args.person_id ?? ctx.person.id }, 'master'); return draftingClasses(ctx, args.generate === true ? 1 : 0, (args.account_ids as unknown[]).length) },

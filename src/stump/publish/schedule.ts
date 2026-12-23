@@ -26,7 +26,7 @@ import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } fro
 import { deliveryEvidence } from './evidence.ts'
 import { claimToSend, sentElsewhere } from './dispatch.ts'
 import { parseAt, validZone } from './time.ts'
-import type { BlueskyReplyTarget, DueItem } from './types.ts'
+import type { BlueskyReplyTarget, DueItem, Unseen } from './types.ts'
 
 // Scheduling and delivery truth (STUMP-PUBLISH-006, STUMP-DRAFT-010). Every
 // door schedules through prepare(): the same checks, in the same order, before
@@ -320,6 +320,12 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
   }
 }
 
+/** A network that could not be read says nothing about the post; one that was read and does not show it does. */
+function notShown(back: Unseen, fields: Record<string, unknown>): never {
+  if (back.unread) refuse('outcome_unconfirmed', { ...fields, reason: `The network could not be read: ${back.message}` })
+  return refuse('not_found_at_network', { ...fields, message: back.message })
+}
+
 /** Sends a scheduled or partly posted item now and answers what the network said. */
 export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' | 'partly_posted') {
   const row = await item(ctx, id)
@@ -334,7 +340,7 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
     const due = await sendable(ctx.db, row, account)
     const before = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
     const checked = await inspectBlueskyThread(due, { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now })
-    if (!checked.ok) refuse('not_found_at_network', { item_id: row.id, message: checked.message })
+    if (!checked.ok) notShown(checked, { item_id: row.id })
     if (checked.parts.some(part => part.text !== due.parts?.[part.part])) refuse('revision_conflict', { item_id: row.id })
     // PDS reads may outlast a destination edit or another resume. Only claim
     // the exact prefix and destination we just inspected.
@@ -374,7 +380,7 @@ async function settleBlueskyRecord(ctx: ActionContext, row: FullItemRow, url: st
   const back = row.format === 'thread'
     ? await inspectBlueskyThread(due, publish, hold?.bluesky_attempt, url)
     : await inspectBlueskyRecord(due, publish, hold?.bluesky_attempt, url, row.updated_at)
-  if (!back.ok) refuse('not_found_at_network', { item_id: row.id, network: 'bluesky', message: back.message })
+  if (!back.ok) notShown(back, { item_id: row.id, network: 'bluesky' })
   const parts = 'parts' in back ? back.parts : [{ part: 0, network_id: back.network_id, url: back.url, ref: { cid: back.cid }, text: back.text }]
   const first = parts[0]!
   const complete = parts.length === textsOf(due).length
@@ -431,7 +437,7 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
       url = found.url
     }
     const back = await publisher.readBack(url, reader, due)
-    if (!back.ok) refuse('not_found_at_network', { url, network: account.network, message: back.message })
+    if (!back.ok) notShown(back, { item_id: row.id, url, network: account.network })
     // Confirming the first post of an X thread says nothing about the parts after it: those not on record wait for a resume.
     const posts = textsOf(due).length, up = account.network === 'x' && posts > 1 ? (await postedParts(reader, row)).length : posts
     if (up < posts) {

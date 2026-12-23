@@ -3,7 +3,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import type { MastodonClient, NetworkError as MastodonError, Result, StatusDraft, ThreadItem, ThreadPosted, Visibility } from '../lib/mastodon/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { partKey, postedParts, recordCall, savePart, textsOf } from './parts.ts'
-import type { DueItem, Problem, PublishContext, PublishOutcome, Publisher } from './types.ts'
+import { unseen, type DueItem, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // Mastodon: statuses on the account's own instance at that instance's limits,
 // with content warnings, visibility, polls, media with alt text and threads
@@ -140,11 +140,11 @@ export async function mastodonReadBack(url: string, ctx: PublishContext) {
   const opened = await mastodonFor(ctx.env, ctx.account)
   if (!opened.ok) return { ok: false as const, message: opened.message }
   const found = await replyTarget(opened.client, url)
-  if (!found.ok) return { ok: false as const, message: found.error.message }
+  if (!found.ok) return unseen(found.error)
   const id = found.value
   if (!id) return { ok: false as const, message: `${opened.client.origin} could not find ${url}.` }
   const back = await opened.client.readBack(id)
-  if (!back.ok) return { ok: false as const, message: back.error.message }
+  if (!back.ok) return unseen(back.error)
   if (back.value.accountId && opened.credentials.network === 'mastodon') {
     const me = await opened.client.account()
     if (me.ok && me.value.id !== back.value.accountId) return { ok: false as const, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }

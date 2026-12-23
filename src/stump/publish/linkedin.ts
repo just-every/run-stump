@@ -5,7 +5,7 @@ import {
 } from '../lib/linkedin/index.ts'
 import { credentialsRefused, notReady, removeEach } from './held.ts'
 import { postedParts, recordCall, savePart } from './parts.ts'
-import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
+import { unseen, type DueItem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // LinkedIn member posts through the company's app (Share on LinkedIn): text,
 // an article link with its preview text, and images with alt text, within
@@ -88,7 +88,7 @@ export const linkedinPublisher: Publisher = {
     if (back.ok) return { ok: true, url: back.value.url, network_id: back.value.urn, text: back.value.text }
     // Without a read scope the URN the owner gives stands, and the text is the one Stump sent.
     if (back.error.kind === 'permission_denied') return { ok: true, url: `https://www.linkedin.com/feed/update/${urn}/`, network_id: urn, text: null }
-    return { ok: false, message: back.error.message }
+    return unseen(back.error)
   },
 
   async remove(entry, ctx) {
