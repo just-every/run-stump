@@ -20,6 +20,15 @@ export function wallClock(ms: number, zone: string): Wall {
     weekday: parts.weekday!.slice(0, 3).toLowerCase() as Weekday }
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const two = (n: number) => String(n).padStart(2, '0')
+
+/** An instant as a person in the zone reads it off the wall, with the zone named: "Wed 6 Jan 2027, 07:30 (Australia/Adelaide)". */
+export function wallTime(ms: number, zone: string): string {
+  const { weekday, day, month, year, hour, minute } = wallClock(ms, zone)
+  return `${weekday[0]!.toUpperCase()}${weekday.slice(1)} ${day} ${MONTHS[month - 1]} ${year}, ${two(hour)}:${two(minute)} (${zone})`
+}
+
 const offset = (ms: number, zone: string) => {
   const wall = wallClock(ms, zone)
   return Date.UTC(wall.year, wall.month - 1, wall.day, wall.hour, wall.minute, wall.second) - Math.floor(ms / 1000) * 1000

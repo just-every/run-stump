@@ -21,6 +21,7 @@ import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, m
 import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
+import { wallTime } from '../publish/time.ts'
 import { lookUpCeiling } from '../publish/x.ts'
 
 // stump.items.schedule and stump.items.media: schedule, publish, resume and
@@ -35,7 +36,7 @@ const timeZone = { type: 'string', minLength: 1, maxLength: 64 }
 const TOOL = 'stump.items.schedule'
 
 /** Include the resolved schedule so a change to the post or its time needs fresh approval. */
-const when = (plan: Plan) => `${new Date(plan.at).toISOString()} (${plan.zone})`
+const when = (plan: Plan) => wallTime(plan.at, plan.zone)
 const summary = async (ctx: ActionContext, plans: Plan[], verb: string, includeSchedule = false) => ({
   ...outgoingWords(plans.map(plan => ({ ...plan, ...(includeSchedule ? { when: when(plan) } : {}) }))),
   target: { name: `${verb} ${plans.length === 1 ? `on ${plans[0]!.account.network} ${shownHandle(plans[0]!.account)}` : `${plans.length} posts`}` },

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium, expect } from '@playwright/test'
-import { stump } from './instance.mjs'
+import { stump, wallTime } from './instance.mjs'
 
 const DAY = 86_400_000
 const day = at => new Date(at).toISOString().slice(0, 10)
@@ -136,7 +136,7 @@ test('a master schedules the variant with a venue place and reports the variant 
   const waiting = await app.mcp(token, scheduler, { action: 'schedule_master', master_id: asked.id, at })
   assert.ok(waiting.result, JSON.stringify(waiting.error))
   const { summary } = (await app.json('owner', '/agents/api/approvals/' + waiting.result._meta['com.runeditrun/approval'].id)).body.approval
-  assert.deepEqual([summary.text.split(words).length, summary.text.split(at).length, summary.recipients.length], [3, 3, 2], JSON.stringify(summary))
+  assert.deepEqual([summary.text.split(words).length, summary.text.split(wallTime(at, 'UTC')).length, summary.recipients.length], [3, 3, 2], JSON.stringify(summary))
 
   const result = await f.act(scheduler, { action: 'schedule_master', master_id: master.id, at })
   assert.equal(result.scheduled.length, 1)

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomBytes } from 'node:crypto'
 import { after, before, test } from 'node:test'
-import { stump } from './instance.mjs'
+import { stump, wallTime } from './instance.mjs'
 
 // X's OAuth 2.0 token, users and posts endpoints and Vane's annotation door at the network edge, in their published shapes.
 const USER = { id: '1500000000000000001', username: 'synthetic_co', name: 'Synthetic Co', public_metrics: { followers_count: 2400, following_count: 3, tweet_count: 9, listed_count: 0 } }
@@ -290,7 +290,7 @@ test('a schedule approval shows the resolved time and refuses a changed account 
 
   await zone('UTC')
   const original = await requestApproval()
-  assert.ok(original.summary.items[0].includes(`${day}T16:00:00.000Z (UTC)`))
+  assert.ok(original.summary.items[0].includes(wallTime(`${day}T16:00:00.000Z`, 'UTC')))
   await zone('Asia/Tokyo')
   const stale = await decide(original.id, 'approve')
   assert.deepEqual([stale.state, stale.code], ['refused', 'approval_evidence_changed'])
@@ -299,7 +299,7 @@ test('a schedule approval shows the resolved time and refuses a changed account 
 
   const fresh = await requestApproval()
   const resolved = `${day}T07:00:00.000Z`
-  assert.ok(fresh.summary.items[0].includes(`${resolved} (Asia/Tokyo)`))
+  assert.ok(fresh.summary.items[0].includes(wallTime(resolved, 'Asia/Tokyo')))
   const posts = x.posts.size
   assert.equal((await decide(fresh.id, 'approve')).state, 'executed')
   const scheduled = await read()

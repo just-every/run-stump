@@ -13,6 +13,7 @@ import { approvalLine, asApproved, deliveryEvidence } from '../publish/evidence.
 import { itemOutcome } from '../publish/outcome.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { sendable } from '../publish/tick.ts'
+import { wallTime } from '../publish/time.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
@@ -36,7 +37,7 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
-const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
+const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${wallTime(plan.at, plan.zone)}` },
   items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
 /** The slots as they would be, and every queued post they move or hold. */
 async function slotsSummary(args: Args, ctx: ActionContext) {
@@ -44,7 +45,7 @@ async function slotsSummary(args: Args, ctx: ActionContext) {
   const moves = await offSlot(ctx.db, account.id, next, ctx.now())
   return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
     items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
-      ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${new Date(item.scheduled_at).toISOString()}, ${item.to === null ? 'as no slot is left for it' : `to ${new Date(item.to).toISOString()}`}`)] }
+      ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${wallTime(item.scheduled_at, next.time_zone)}, ${item.to === null ? 'as no slot is left for it' : `to ${wallTime(item.to, next.time_zone)}`}`)] }
 }
 // The tool a post came from has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
@@ -94,7 +95,7 @@ async function releasable(ctx: ActionContext, args: Args) {
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
     if (waitingDraft(row)) { drafts++; continue }
-    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: new Date(row.scheduled_at).toISOString() }) })
+    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: wallTime(row.scheduled_at, row.time_zone ?? 'UTC') }) })
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
