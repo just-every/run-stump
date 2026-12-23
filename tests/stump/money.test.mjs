@@ -355,9 +355,11 @@ for (const scenario of ['completed', 'competing charge', 'uncertain']) test(`dai
     }
     return
   }
-  const approved = (await approving).body.approval
+  const answered = await approving, approved = answered.body.approval
   if (scenario === 'competing charge') {
-    assert.deepEqual([approved.state, approved.code], ['refused', 'policy_blocked'])
+    // The day's limit is spent, which ends by itself: nothing ran, and the request waits for a yes on the next day.
+    assert.deepEqual([answered.status, answered.body.code, approved.state], [409, 'policy_blocked', 'pending'])
+    assert.equal(Date.parse(approved.returned.again_from), Date.parse(new Date(now).toISOString().slice(0, 10)) + 86400_000)
     const retry = await call()
     assert.equal(retry.error.code, 'policy_blocked')
     assert.equal(retry.result._meta[receipt], undefined)

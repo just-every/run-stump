@@ -84,8 +84,8 @@ test('local and Business discovery follow the same sponsor through a role change
   }
   assert.deepEqual(await names(backlog), [])
   const decision = await app.json('owner', path + '/approve', { revision, summary_sha256 })
-  // The door redacts native failures during pre-execution checks.
-  assert.deepEqual([decision.body.approval.state, decision.body.approval.code], ['refused', 'execution_failed'])
+  // Nothing had started, so the door says why the app refused: the sponsor's role no longer writes ideas.
+  assert.deepEqual([decision.body.approval.state, decision.body.approval.code], ['refused', 'forbidden'])
   assert.equal((await app.action('owner', ideas, list)).body.result.total, 1)
 
   await adopt(3, autonomousPolicy())

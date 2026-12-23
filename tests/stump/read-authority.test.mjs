@@ -76,7 +76,9 @@ test('only the installation in signed settings can use the policy head and disco
 })
 
 test('mixed reads lose authority across network waits, redirects, approval polls and Stop', async t => {
-  let during, reads = 0
+  // The page changes with every read, unless it is `still`.
+  let during, reads = 0, still = null
+  const name = () => still ?? 'Private Orchard ' + reads
   const { app, token, context, adopt, settings, sync } = await paired(t, async request => {
     if (request.url !== site.url) return null
     reads++
@@ -84,7 +86,7 @@ test('mixed reads lose authority across network waits, redirects, approval polls
     during = undefined
     const response = await change?.()
     return response instanceof Response ? response : new Response(
-      `<title>Private Orchard ${reads}</title><p>Seasonal produce</p>`, { headers: { 'content-type': 'text/html' } })
+      `<title>${name()}</title><p>Seasonal produce</p>`, { headers: { 'content-type': 'text/html' } })
   })
   const iat = Math.floor(Date.now() / 1000), exp = iat + 600
   const read = async (jti, state) => app.mcp(await token(scope, { jti, iat, exp }), brand, site, state)
@@ -103,7 +105,7 @@ test('mixed reads lose authority across network waits, redirects, approval polls
     assert.equal(reads, before + 1)
     withheld(answer, code)
   }
-  const visible = answer => assert.equal(answer.result?.structuredContent?.name, 'Private Orchard ' + reads)
+  const visible = answer => assert.equal(answer.result?.structuredContent?.name, name())
   const open = autonomousPolicy()
   await adopt(open)
   visible(await read('first'))
@@ -132,6 +134,7 @@ test('mixed reads lose authority across network waits, redirects, approval polls
   assert.equal(await app.db.prepare("SELECT 1 FROM agent_door_approvals WHERE instr(result,'Private Orchard')>0").first(), null)
   const allowed = await hold('original')
   assert.equal((await allowed.approve()).state, 'executed')
+  still = name()
   const before = reads
   withheld(await app.mcp(await token(scope, { act: { sub: 'another-agent', name: 'Another' } }), brand, site, allowed.state), 'invalid_arguments')
   assert.equal(reads, before)
@@ -145,6 +148,11 @@ test('mixed reads lose authority across network waits, redirects, approval polls
   const fresh = await allowed.poll('fresh')
   visible(fresh)
   assert.deepEqual(fresh.result._meta[receipt], done.result._meta[receipt])
+  // The yes covered the page as it was. Other words need a yes of their own.
+  const approvedPage = still
+  still = null
+  withheld(await allowed.poll('fresh'), 'approval_evidence_changed')
+  still = approvedPage
   await interrupt(() => retire('original'), () => allowed.poll('fresh'), 'approval_authority_lost')
   withheld(await allowed.poll('fresh'), 'approval_authority_lost')
   await adopt(open, { revision: 3 })
