@@ -5353,11 +5353,11 @@
       "executable": false
     },
     "src/stump/lib/mastodon/statuses.ts": {
-      "sha256": "ce7f9dbfa632c28ecb23382b0b4665e0fe5e3493b900e386a52e50248b2621fa",
+      "sha256": "a121d03f05271b078012c3565eb6d52be3b333723280d6e3e5cb2086d67125fb",
       "executable": false
     },
     "src/stump/lib/mastodon/text.ts": {
-      "sha256": "eb5df2bed4738af65fab773d43f65e386cb7c304c133c0d9300ff51ccfcc5049",
+      "sha256": "afe2917fcb4da86798b41c4cc4e58dbda1adb0875d9d27eccedf11fb2d45151c",
       "executable": false
     },
     "src/stump/lib/mastodon/thread.ts": {
@@ -5621,7 +5621,7 @@
       "executable": false
     },
     "src/stump/publish/mastodon.ts": {
-      "sha256": "5048142660b081f1dbad5d30cbbbea4d4d0f16b56f147ed06dd7ba479a997bad",
+      "sha256": "70c17f5746d705b49006b1d3fb509a8b4f4b4c507c00c36f05f3628bb3fa2cb6",
       "executable": false
     },
     "src/stump/publish/meta-find.ts": {
@@ -6233,7 +6233,7 @@
       "executable": false
     },
     "tests/stump/fediverse.test.mjs": {
-      "sha256": "b476d3fd9f685c8ed3913a8e3ebc46280d81863df1477f027e13bb1266ed4ed3",
+      "sha256": "d4310d3fd4fc26dcec966ea0c2c6339bf6b25db5e28465a52341659e726e1902",
       "executable": false
     },
     "tests/stump/first-outcome.test.mjs": {
