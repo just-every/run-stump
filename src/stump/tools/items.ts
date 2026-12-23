@@ -166,7 +166,9 @@ async function heldLine(ctx: ActionContext, hold: MasterHold) {
 
 async function masterSummary(ctx: ActionContext, plan: MasterPlan) {
   const said = await summary(ctx, plan.plans, 'Schedule every variant', true)
-  return { ...said, items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
+  // With every variant held, a yes puts nothing on the schedule and takes off what was planned: say so first.
+  return { ...said, ...(plan.plans.length ? {} : { target: { name: 'Nothing would be scheduled: every variant is held, and what was planned comes off the schedule' } }),
+    items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
 }
 
 async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: MasterHold) {

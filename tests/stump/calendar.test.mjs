@@ -147,6 +147,21 @@ test('a master schedules the variant with a venue place and reports the variant 
   assert.equal(approval.summary.items.length, 2)
   assert.match(approval.summary.items[0], /\(Europe\/London\)$/)
   assert.match(approval.summary.items[1], /^Not scheduled: x @.+, .* this week is full/)
+
+  // In a company that approves each public send, an owner asked about a schedule with every variant held reads that a yes sends nothing, and why.
+  const asks = { ...document, rules: [...document.rules, { id: 'ask', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }] }
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: asks }, 'PUT')).status, 200)
+  assert.equal((await f.act(scheduler, { action: 'schedule_master', master_id: asked.id, at })).scheduled.length, 2)
+  const { master: stuck, variants: copies } = await f.act('stump.drafts.write', { action: 'master', text: words, account_ids })
+  // With nothing planned either there is nothing to say yes to, and nobody is asked.
+  const marked = await app.mcp(token, scheduler, { action: 'schedule_master', master_id: stuck.id, at })
+  assert.deepEqual([marked.result?.structuredContent.scheduled, marked.result?.structuredContent.held.length], [[], 2], JSON.stringify(marked))
+  await app.db.prepare("UPDATE stump_items SET state='scheduled',hold=NULL,scheduled_at=? WHERE id=?").bind(f.blocked + 8 * DAY, copies[0].id).run()
+  const none = await app.mcp(token, scheduler, { action: 'schedule_master', master_id: stuck.id, at })
+  assert.ok(none.result?._meta['com.runeditrun/approval'], JSON.stringify(none))
+  const empty = (await app.json('owner', '/agents/api/approvals/' + none.result._meta['com.runeditrun/approval'].id)).body.approval.summary
+  assert.match(empty.target.name, /^Nothing would be scheduled/)
+  assert.deepEqual(empty.items.map(line => /^Not scheduled: /.test(line)), [true, true], JSON.stringify(empty))
 })
 
 test('an agent marks a post that cannot go out without a yes, and that call never changes the schedule', async t => {
