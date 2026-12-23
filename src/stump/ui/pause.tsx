@@ -165,6 +165,6 @@ export function PauseBanner() {
   if (!all) return null
   return <div className="st-banner" role="status">
     <span className="st-disc" aria-hidden="true"><Icon name="pause" /></span>
-    <span className="st-banner-text">{pausedLine(all, name)}</span>
+    <span className="st-banner-text">{pausedLine(all, name)}. Scheduled posts wait; one whose time passes stays held until someone schedules it again.</span>
   </div>
 }
