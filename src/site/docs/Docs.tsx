@@ -9,7 +9,7 @@ import '../styles/docs.css'
 // The docs site (final design SPEC §5): the homepage header with Docs current,
 // the section nav, the article and "On this page", on the landing's paper.
 
-export const docsLead = 'Run Stump, load the venues worth showing up in, turn releases into posts in your own voice, hand members-only venues to the people who belong there, and see what each post brought.'
+export const docsLead = 'Run Stump, connect your own accounts, list the venues worth showing up in with their rules, hand members-only venues to the people who belong there, and keep every post on one record.'
 
 function NavList({ sections, current, prefix }: { sections: DocsSection[]; current?: string; prefix: string }) {
   return <>

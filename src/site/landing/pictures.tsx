@@ -1,0 +1,131 @@
+import type { ReactNode } from 'react'
+
+// The homepage's pictures of Stump, as live text. Each one is a tidier copy of a
+// screen in src/routes: its words, fields and results are the screen's own, and
+// its company is the invented one `rer dev --demo` opens (src/stump/demo).
+// tests/stump/site-landing.test.mjs holds them to the tool.
+
+const Check = () => <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+export const Tick = ({ size = 'md' }: { size?: 'sm' | 'md' }) => <span className={`lp-tick lp-tick--${size}`} aria-hidden="true"><Check /></span>
+const Pill = ({ kind = 'ink', children }: { kind?: 'ink' | 'outline'; children: ReactNode }) => <span className={`lp-pill lp-pill--${kind}`}>{children}</span>
+
+/** The three hero cards: a post written, a hand-off recorded, and what the network counted. */
+export function Steps() {
+  return <ol className="lp-steps" aria-label="Stump at work: one post written for four networks, a hand-off Nadia posted in a forum, and the likes a Bluesky post had on its second day.">
+    <li className="lp-card lp-step">
+      <div className="lp-step-head"><span className="lp-num" aria-hidden="true">1</span><p className="lp-step-title">Written once</p></div>
+      <p className="lp-step-main">Juniper Calendar exports bookings as CSV.</p>
+      <ul className="lp-chips" aria-label="Networks"><li>Bluesky</li><li>X</li><li>LinkedIn</li><li>Mastodon</li></ul>
+      <p className="lp-step-foot"><Tick />1 claim matched</p>
+    </li>
+    <li className="lp-card lp-step">
+      <div className="lp-step-head"><span className="lp-num" aria-hidden="true">2</span><p className="lp-step-title">Handed off</p></div>
+      <p className="lp-step-main">Field Notes Forum · Nadia posts by hand</p>
+      <p className="lp-step-quiet">Disclosure: I work on Juniper Calendar.</p>
+      <p className="lp-step-foot"><Tick />Posted · link recorded</p>
+    </li>
+    <li className="lp-card lp-step">
+      <div className="lp-step-head"><span className="lp-num" aria-hidden="true">3</span><p className="lp-step-title">On the record</p></div>
+      <p className="lp-step-main">Elena Park · Bluesky</p>
+      <p className="lp-big"><span>14</span> likes by day 2</p>
+    </li>
+  </ol>
+}
+
+/** Venues: each place with its kind, and the route its rules allow. */
+export function Venues() {
+  const rows: Array<[string, string, string]> = [['Field Notes Forum', 'Forum', 'Hand off with brief'], ['The Dispatch Roundup', 'Newsletter', 'Pitch'], ['Hacker News', 'Forum', 'Hand off with brief'], ['Workshop Radio', 'Podcast', 'Candidate']]
+  return <div className="lp-card lp-feature">
+    <p className="lp-card-title">Venues</p>
+    <ul className="lp-rows">{rows.map(([name, kind, chip]) => <li key={name}><span className="lp-row-text"><span className="lp-row-name">{name}</span><span className="lp-row-meta">{kind}</span></span><span className="lp-chip">{chip}</span></li>)}</ul>
+  </div>
+}
+
+/** Compose: one post, its variants counted as each network counts (tagged link included), and the one press. */
+export function Composer() {
+  const variants: Array<[string, string]> = [['Bluesky', '258 / 300'], ['X', '161 / 280'], ['LinkedIn', '259 / 3,000'], ['Mastodon', '161 / 500']]
+  return <div className="lp-card lp-feature">
+    <p className="lp-master">Planning Monday on paper? Juniper Calendar exports bookings as CSV. Print the list, or open it in the spreadsheet your crew already uses. <span className="lp-master-link">https://juniper-fieldwork.example/docs/export-bookings</span></p>
+    <ul className="lp-variants">{variants.map(([network, count]) => <li key={network}><span className="lp-variant-name">{network}</span><span className="lp-variant-count">{count}</span></li>)}</ul>
+    <div className="lp-pills"><Pill>Schedule all</Pill><Pill kind="outline">Add to queue</Pill></div>
+  </div>
+}
+
+/** What a company needs before Stump can post to each network: the whole list, from docs/accounts.md. */
+export const NETWORK_NEEDS: Array<[network: string, needs: string]> = [
+  ['Bluesky', 'Your account'],
+  ['Mastodon', 'Your account'],
+  ['X', 'Your own X app, paid per post'],
+  ['LinkedIn', 'Personal profiles, your own app'],
+  ['Facebook', 'A Page, your own Meta app'],
+  ['Instagram', 'Professional account, same Meta app'],
+]
+
+export function Networks() {
+  return <div className="lp-card lp-feature">
+    <p className="lp-card-title">What you need first</p>
+    <ul className="lp-rows lp-needs">{NETWORK_NEEDS.map(([network, needs]) => <li key={network}><span className="lp-row-name">{network}</span><span className="lp-row-meta">{needs}</span></li>)}</ul>
+    <p className="lp-note">Facebook and Instagram are new and have not been tried against the real Meta yet: check your first post yourself. Both need Stump at a public address, and Meta may ask to verify your business. X has to approve AI-written replies before you send any.</p>
+  </div>
+}
+
+/** A hand-off's brief, for a venue that takes no AI-written text. */
+export function Handoff() {
+  return <div className="lp-card lp-feature">
+    <p className="lp-card-title">Post in: Field Notes Forum</p>
+    <p className="lp-label">Rules</p>
+    <ul className="lp-rules">{['Members post', 'No AI-written text'].map(rule => <li key={rule}><Tick size="sm" /><span>{rule}</span><span className="lp-row-meta">source · read Dec 21</span></li>)}</ul>
+    <div className="lp-hairline" />
+    <p className="lp-small">Facts: Juniper Calendar exports bookings as CSV. (export bookings)</p>
+    <p className="lp-small">Disclosure: I work on Juniper Calendar.</p>
+    <div className="lp-pills"><Pill>Copy your words</Pill><Pill kind="outline">Record the link</Pill></div>
+  </div>
+}
+
+/** A finding in Listening above a reply in the Inbox. */
+export function Inbox() {
+  return <div className="lp-card lp-feature">
+    <p className="lp-card-title">What should go in a cover dispatcher’s handover?</p>
+    <ul className="lp-chips lp-chips--quiet"><li>asks a question</li><li>matches handover</li><li>fits Juniper Calendar</li></ul>
+    <Pill>Hand off with brief</Pill>
+    <div className="lp-hairline" />
+    <div className="lp-reply"><div><p className="lp-reply-who">@tomas_reed replied on X</p><p className="lp-small">Does the CSV include the crew assigned to each visit?</p></div><Pill kind="outline">Reply</Pill></div>
+  </div>
+}
+
+/** The Ledger, with one entry's daily counts from its network. */
+export function Ledger() {
+  const rows: Array<[string, string, string, string]> = [['Dec 23', 'X', 'Elena Park', 'Published'], ['Dec 23', 'Field Notes Forum', 'Nadia Flores', 'Handed off'], ['Dec 20', 'Bluesky', 'Elena Park', 'Published']]
+  return <div className="lp-card lp-feature lp-ledger">
+    <table>
+      <thead><tr><th scope="col">When</th><th scope="col">Where</th><th scope="col">Who</th><th scope="col">Route</th><th scope="col">State</th></tr></thead>
+      <tbody>{rows.map(([when, where, who, route]) => <tr key={where}><td>{when}</td><td>{where}</td><td>{who}</td><td>{route}</td><td><span className="lp-chip">Posted</span></td></tr>)}</tbody>
+    </table>
+    <div className="lp-counts">
+      <p className="lp-check-title">First-week performance</p>
+      <p className="lp-row-meta">Bluesky · Day 2</p>
+      <ul><li>Likes: <strong>14</strong></li><li>Reposts: <strong>3</strong></li><li>Replies: <strong>4</strong></li></ul>
+    </div>
+  </div>
+}
+
+/** Compose's Checks panel. */
+export function Checks() {
+  const checks: Array<[string, string?]> = [['1 claim matched', 'Juniper Calendar exports bookings as CSV. · export bookings'], ['Disclosure · in place', 'I work on Juniper Calendar.'], ['No near-duplicates']]
+  return <div className="lp-card lp-feature">
+    <ul className="lp-checks">{checks.map(([title, detail]) => <li key={title}><Tick /><div><p className="lp-check-title">{title}</p>{detail ? <p className="lp-row-meta">{detail}</p> : null}</div></li>)}</ul>
+  </div>
+}
+
+/** The install doc's first line, with its Copy button. */
+export function Terminal() {
+  return <div className="lp-terminal" data-copy-scope>
+    <p className="lp-command"><span className="lp-prompt" aria-hidden="true">&gt; </span><code>curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump</code></p>
+    <span className="lp-tip">
+      <button type="button" className="lp-copy" data-copy aria-label="Copy command" hidden>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="8" y="8" width="11" height="11" rx="2.5" fill="none" stroke="currentColor" strokeWidth="1.75" /><path d="M5 15V6.5A1.5 1.5 0 0 1 6.5 5H15" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" /></svg>
+      </button>
+      <span role="tooltip">Copy command</span>
+    </span>
+  </div>
+}

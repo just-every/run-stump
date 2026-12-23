@@ -17,7 +17,7 @@ import { links } from './shell/links'
 import { siteDocument } from './shell/document'
 import run from './run.json'
 
-const DESCRIPTION = 'Stump turns your changelog into posts for the communities worth showing up in, then shows which posts brought signups.'
+const DESCRIPTION = 'Write a post once and publish it to your own Bluesky, Mastodon, X, LinkedIn, Facebook and Instagram accounts. Free, open source, and yours to run.'
 
 /** A page that moved: the header, then one link on to where it lives now. */
 function Moved({ to, title }: { to: string; title: string }) {
