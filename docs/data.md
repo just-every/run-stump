@@ -46,7 +46,10 @@ rer dev
 
 Open the local owner entry and check a few known records and exports.
 Connected accounts need to be reconnected, scheduled posts arrive paused,
-and agent credentials arrive revoked. Re-enter provider credentials and
+and agent credentials arrive revoked. An older archive brings back the lasting
+yeses it held, also one taken back since: look under **Goes out without asking
+you** in **Settings, Agents** before you give an agent new access. They count
+only at the address they were given on. Re-enter provider credentials and
 alert destinations as needed. External sign-in is off after restore. Relink
 the identity provider before enabling it again. Each export advances the
 archived sign-in generation, so re-exporting a restored installation changes
