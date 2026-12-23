@@ -67,6 +67,27 @@ test('people join only by invitation, with the invited role, through the person 
   assert.equal(banned.body.code, 'act_refused'); assert.equal(banned.body.rule, 'D-4'); assert.ok(banned.body.source)
   const crossSite = await app.request('owner', '/app/api/actions/stump.team.manage', { method: 'POST', body: JSON.stringify({ action: 'list' }), headers: { origin: 'https://elsewhere.example' } })
   assert.equal(crossSite.status, 403)
+
+  // Someone who left can still sign in, holding nothing, and may name any address there. The next invitation to that
+  // address reaches the person who reads its mail, and gives the one who left nothing.
+  assert.equal((await app.action('owner', 'stump.team.manage', remove)).body.result.status, 'removed')
+  const signInAgain = async () => { assert.ok((await app.json('friend', '/auth/magic-link', { email })).status < 300); assert.equal(await app.signIn('friend', email), 303) }
+  await signInAgain()
+  const next = app.email('next')
+  assert.equal((await app.json('friend', '/auth/email', { email: next })).status, 200)
+  const hired = await app.action('owner', 'stump.team.manage', { action: 'invite', email: next, display_name: 'Synthetic Successor', role: 'admin' })
+  assert.equal(hired.status, 200)
+  assert.notEqual(hired.body.result.id, id)
+  assert.equal(await app.signIn('next', next), 303)
+  assert.equal((await app.json('next', '/app/api/me')).body.person.role, 'admin')
+  assert.equal((await app.json('friend', '/app/api/me')).status, 401)
+  await signInAgain()
+  assert.equal((await app.json('friend', '/app/api/me')).status, 403)
+  // Invited back at their own address, they join again as themselves from their next sign-in.
+  assert.equal((await invite()).body.result.id, id)
+  assert.equal((await app.json('friend', '/app/api/me')).status, 401)
+  await signInAgain()
+  assert.equal((await app.json('friend', '/app/api/me')).body.person.role, 'contributor')
 })
 
 test('the owner cannot be removed or demoted until ownership is transferred, and the transfer is recorded', async () => {

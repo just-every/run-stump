@@ -48,6 +48,27 @@ export function invitationHooks(restoredId?: string): AuthHooks {
 }
 
 /**
+ * Whether an active sign-in that names this address may be invited as its holder.
+ * A signed-in person can put any address on their sign-in without proving it, so
+ * only the address they joined Stump with counts as theirs. Any other goes back
+ * to being nobody's, and Base invites its real holder afresh. Whoever is invited
+ * signs in again: nothing opened before the invitation carries over into it.
+ */
+async function holdsAddress(db: D1Database, id: string, email: string): Promise<boolean> {
+  const known = await db.prepare(`SELECT o.role='owner' OR p.status='active' AS settled,p.email FROM oa_operators o
+    LEFT JOIN stump_people p ON p.id=o.id WHERE o.id=?`).bind(id).first<{ settled: number | null; email: string | null }>()
+  if (known?.settled) return true
+  const theirs = known?.email === email, now = Date.now()
+  await db.batch([
+    db.prepare('UPDATE oa_sessions SET revoked_at=? WHERE operator_id=? AND revoked_at IS NULL').bind(now, id),
+    db.prepare('UPDATE oa_tokens SET revoked_at=? WHERE operator_id=? AND consumed_at IS NULL AND revoked_at IS NULL').bind(now, id),
+    ...(theirs ? [] : [db.prepare(`UPDATE oa_operators SET email=COALESCE((SELECT p.email FROM stump_people p WHERE p.id=oa_operators.id
+      AND NOT EXISTS(SELECT 1 FROM oa_operators o WHERE o.email=p.email)),id||'@released.invalid') WHERE id=? AND email=?`).bind(id, email)]),
+  ])
+  return theirs
+}
+
+/**
  * Base sends the sign-in invitation and keeps the operator; Stump keys its
  * person by that operator id and keeps the role, connection and disclosure
  * lines. Someone Base already knows signs in as themselves.
@@ -68,7 +89,7 @@ export function baseInvite(env: StumpEnv, sender: Sender, notice?: { owner: bool
     },
     async invite({ email, displayName }) {
       const existing = await operator(email)
-      if (existing && existing.status !== 'inactive') {
+      if (existing && existing.status !== 'inactive' && (existing.status !== 'active' || await holdsAddress(env.DB, existing.id, email))) {
         if (notice && existing.status === 'invited') {
           // Reissue revokes older rows and cancellation changes the operator version.
           // Base revokes the newest unconsumed invitation of a pending operator when delivery fails.
