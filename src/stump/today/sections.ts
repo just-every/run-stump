@@ -6,6 +6,7 @@ import { flagLine, networkName, spanOf } from '../drafting/view.ts'
 import type { ItemRecord } from '../drafting/records.ts'
 import type { Handoff } from '../handoffs/ui/words.ts'
 import { rowTitle } from '../handoffs/ui/words.ts'
+import { notPosted } from '../publish/outcome.ts'
 import type { FindingView } from '../watches/ui-types.ts'
 
 /** Where a row opens: the screen that owns the record. */
@@ -90,7 +91,7 @@ const variantsName = (networks: string[]) => {
 
 /**
  * Everything held from going out, with its reason: items the draft check stops
- * (a blocking flag), items held or awaiting delivery confirmation, and held hand-offs. A master's
+ * (a blocking flag), items held or awaiting delivery confirmation, items a network did not take, and held hand-offs. A master's
  * variants that share one problem are one row; an item that belongs to a
  * hand-off is the hand-off's, so only a held hand-off shows here, with its own
  * hold. The person's own come first, then the most recently changed.
@@ -102,15 +103,17 @@ export function heldRows(items: ItemRecord[], queue: Handoff[], personId: string
   const rows = new Map<string, HeldRow & { networks: string[] }>()
   for (const item of items) {
     const flags = blockingOf(item)
-    if (item.state !== 'held' && item.state !== 'uncertain' && !(item.state === 'draft' && flags.length)) continue
+    const failed = item.state === 'failed'
+    if (item.state !== 'held' && item.state !== 'uncertain' && !failed && !(item.state === 'draft' && flags.length)) continue
     if (handedOff.has(item.id)) continue
     const flag = flags[0]
     const over = flag?.code === 'over_limit'
+    const network = networkName(String(item.network ?? (item.account_id ? accounts.get(String(item.account_id))?.network ?? '' : '')) || null)
     // A claim reads as the claim itself ("'50% faster' differs from proof (30%)"), as Compose quotes it.
     const reason = over ? `${String(flag!.count)}\u00a0/\u00a0${String(flag!.limit)}\u00a0characters`
       : flag ? flagLine(flag, spanOf(flag))
+      : failed ? notPosted(network, item.error as { code?: string; message?: string } | null)
       : String((item.hold as { reason?: string } | null)?.reason ?? 'Held for a person to look at')
-    const network = networkName(String(item.network ?? (item.account_id ? accounts.get(String(item.account_id))?.network ?? '' : '')) || null)
     // Every held row has its one action: the draft opens in Compose (its master post, or the item alone), a claim with its span selected.
     const master = typeof item.master_id === 'string' ? item.master_id : null
     const draft = master ? { master } : { item: item.id }
