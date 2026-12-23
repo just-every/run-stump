@@ -363,7 +363,11 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   const stale = await record(attest)
   assert.deepEqual(stale.recorded, item_ids)
   const release = { action: 'release_import', item_ids, confirm_source_cleared: true, clearance_id: stale.clearance_id }
+  const utcDay = add => new Date((next + add * 86_400) * 1000).toISOString().slice(0, 10)
+  const says = async () => (await record({ action: 'range', from: utcDay(0), to: utcDay(2) })).items.find(row => row.id === item_ids[0]).next_step
+  assert.match(await says(), /removal from the old tool is recorded/)
   await record({ ...attest, confirm_source_cleared: false })
+  assert.match(await says(), /^Imported from Buffer\. Clear it/)
   assert.equal((await call(release)).error.code, 'confirm_source_cleared')
   const { clearance_id } = await record(attest)
   await app.restart()

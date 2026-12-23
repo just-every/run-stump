@@ -138,7 +138,7 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
     }
   }
   return <div className="st-spaced">
-    <h3>Waiting until {tools} no longer {tools.includes(' and ') ? 'hold' : 'holds'} them</h3>
+    <h3>{items.every(item => item.hold?.clearance) ? `Removed from ${tools}, waiting to be released here` : `Waiting until ${tools} no longer ${tools.includes(' and ') ? 'hold' : 'holds'} them`}</h3>
     <ul className="st-list st-box">{items.map(item => {
       const account = item.account_id ? accounts.get(item.account_id) : undefined
       return <li className="st-row" key={item.id}><span className="st-row-main">
