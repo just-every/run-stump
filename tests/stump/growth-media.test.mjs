@@ -100,6 +100,8 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
   assert.deepEqual(attached.item.media.map(image => image.sha256), [attached.media.sha256])
   const target = { action: 'publish', account_id, item_id }
   const stale = await ask({ ...target, idempotency_key: 'old' })
+  // Whoever decides reads what goes out beside the words: the picture's public description.
+  assert.match((await app.json('owner', stale)).body.approval.summary.items[0], /with one image .*described as "A square"/)
   const alt = 'A solid blue square'
   const edit = { action: 'set_alt', media_id: attached.media.id, alt }
   const revised = await act('items.media', edit)

@@ -35,11 +35,11 @@ const TOOL = 'stump.items.schedule'
 
 /** Include the resolved schedule so a change to the post or its time needs fresh approval. */
 const when = (plan: Plan) => `${new Date(plan.at).toISOString()} (${plan.zone})`
-const summary = async (plans: Plan[], verb: string, includeSchedule = false) => ({
+const summary = async (ctx: ActionContext, plans: Plan[], verb: string, includeSchedule = false) => ({
   ...outgoingWords(plans.map(plan => ({ ...plan, ...(includeSchedule ? { when: when(plan) } : {}) }))),
   target: { name: `${verb} ${plans.length === 1 ? `on ${plans[0]!.account.network} ${shownHandle(plans[0]!.account)}` : `${plans.length} posts`}` },
   items: await Promise.all(plans.map(async plan => {
-    const post = await approvalLine(plan.item, plan.account.id, plan.due)
+    const post = await approvalLine(ctx, plan.item, plan.account.id, plan.due)
     return includeSchedule ? `${post} for ${when(plan)}` : post
   })),
   ...money(plans.reduce((sum, plan) => sum + plan.charge_micro, 0)),
@@ -145,7 +145,7 @@ async function heldLine(ctx: ActionContext, hold: MasterHold) {
 }
 
 async function masterSummary(ctx: ActionContext, plan: MasterPlan) {
-  const said = await summary(plan.plans, 'Schedule every variant', true)
+  const said = await summary(ctx, plan.plans, 'Schedule every variant', true)
   return { ...said, items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
 }
 
@@ -201,12 +201,12 @@ export const itemTools: StumpTool[] = [{
         await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
         return [...completed]
       },
-      async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
+      async summary(args, ctx) { return summary(ctx, [await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
       async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'schedule', args)]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const plan = await prepare(ctx, 'schedule', args)
-        await asApproved(ctx, () => summary([plan], 'Schedule a post', true))
+        await asApproved(ctx, () => summary(ctx, [plan], 'Schedule a post', true))
         return { item: await commit(ctx, plan) }
       },
       outcome: itemOutcome,
@@ -219,12 +219,12 @@ export const itemTools: StumpTool[] = [{
         await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
         return [...completed]
       },
-      async summary(args, ctx) { return summary([await prepare(ctx, 'publish', args, { now: true })], 'Publish now') },
+      async summary(args, ctx) { return summary(ctx, [await prepare(ctx, 'publish', args, { now: true })], 'Publish now') },
       async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'publish', args, { now: true })]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const plan = await prepare(ctx, 'publish', args, { now: true })
-        await asApproved(ctx, () => summary([plan], 'Publish now'))
+        await asApproved(ctx, () => summary(ctx, [plan], 'Publish now'))
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
         await commit(ctx, plan)
@@ -249,7 +249,7 @@ export const itemTools: StumpTool[] = [{
       async summary(args, ctx) {
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return { target: { id: reconnect.owner_id, name: reconnect.reason }, items: [row.id] }
-        return plan ? summary([plan], 'Resume') : (await rest(ctx, row, 'Resume')).summary
+        return plan ? summary(ctx, [plan], 'Resume') : (await rest(ctx, row, 'Resume')).summary
       },
       // The rest of a thread that is partly out carries on a send already decided; a post that never went out is one of its own.
       async kind(args, ctx) { const { plan } = await resumable(ctx, args); return plan ? kindOf(ctx, [plan]) : null },
@@ -258,7 +258,7 @@ export const itemTools: StumpTool[] = [{
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return { outcome: 'held', item: await itemView(ctx.db, row) }
         if (!plan) return sendNow(ctx, row.id, 'partly_posted')
-        await asApproved(ctx, () => summary([plan], 'Resume'))
+        await asApproved(ctx, () => summary(ctx, [plan], 'Resume'))
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
         await commit(ctx, plan)

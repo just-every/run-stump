@@ -107,6 +107,26 @@ export async function runAsPerson(tool: StumpTool, input: Args, ctx: ActionConte
   return action.run(args, ctx)
 }
 
+const SHOWN = 1000
+const said = (value: string) => value.length > SHOWN ? `${value.slice(0, SHOWN)}… (${value.length} characters in all)` : value
+
+/** One argument in words. A secret stays out; an address given as a secret says which host it reaches. */
+function argumentWords(value: unknown, declared: JsonSchema | undefined): string {
+  const schema = declared as { writeOnly?: boolean; items?: JsonSchema; properties?: Record<string, JsonSchema> } | undefined
+  if (schema?.writeOnly) return typeof value === 'string' && /^https?:/i.test(value) && URL.canParse(value) ? `an address at ${new URL(value).host}` : 'given, not shown'
+  if (typeof value === 'string') return /^[A-Za-z0-9+/=_-]{200,}$/.test(value) ? `${value.length} characters of data` : said(value)
+  if (Array.isArray(value)) return value.map(item => argumentWords(item, schema?.items)).join(', ') || 'none'
+  if (value && typeof value === 'object') return Object.entries(value).map(([key, item]) => `${key.replace(/_/g, ' ')} ${argumentWords(item, schema?.properties?.[key])}`).join(', ')
+  return String(value)
+}
+
+/** What the call asks for beyond the record its summary already names, so whoever decides reads the values that will be set. */
+function argumentLines(action: StumpAction, args: Args, target: ApprovalSummary): string[] {
+  const named = [target.target?.id, target.target?.name, target.target?.email, target.role]
+  return Object.entries(action.properties ?? {}).filter(([key]) => args[key] !== undefined && !named.includes(String(args[key])))
+    .map(([key, schema]) => `${key[0]!.toUpperCase()}${key.slice(1).replace(/_/g, ' ')}: ${argumentWords(args[key], schema)}`)
+}
+
 /** The summary last computed for a call's arguments: at an approved run, the one compared with the approver's. */
 const summaries = new WeakMap<Args, ApprovalSummary>()
 
@@ -128,9 +148,12 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
     async classify(args, toolContext, completed) { const { ctx, action } = await resolved(args, toolContext); return action.classify(args, ctx, completed) },
     async summary(args, toolContext) {
       const { ctx, action } = await resolved(args, toolContext)
-      const said = action.summary ? await action.summary(args, ctx) : { target: { name: `${tool.name} ${String(args.action)}` } }
-      summaries.set(args, said)
-      return said
+      const own: ApprovalSummary = action.summary ? await action.summary(args, ctx) : { target: { name: `${tool.name} ${String(args.action)}` } }
+      // An action that names no facts of its own shows what it was asked to do. As `text`, which the door lets go of when the request closes.
+      const asked = own.items || own.text ? [] : argumentLines(action, args, own)
+      const summary = asked.length ? { ...own, text: asked.join('\n') } : own
+      summaries.set(args, summary)
+      return summary
     },
     async target(args, toolContext) { const { ctx, action } = await resolved(args, toolContext); return action.target ? action.target(args, ctx) : null },
     ...(tool.standing ? { standing: { words: tool.standing, async kind(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.kind ? action.kind(args, ctx) : null } } } : {}),

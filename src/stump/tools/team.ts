@@ -181,9 +181,8 @@ export const teamTools: StumpTool[] = [{
       required: ['person_id'],
       async classify(args, ctx) { return access((await updating(ctx, args)).widens ? 'widens' : 'narrows') },
       async summary(args, ctx) {
-        const change = await updating(ctx, args)
-        return { target: { id: change.target.id, name: change.target.display_name },
-          ...(change.connectionChanged ? { connection: { from: change.target.connection, to: change.connection } } : {}), ...(change.linesChanged ? { disclosure_lines_changed: true } : {}) }
+        const { target } = await updating(ctx, args)
+        return { target: { id: target.id, name: target.display_name } }
       },
       target: args => ({ kind: 'person', id: String(args.person_id) }),
       // Read before the role check, so a caller who would widen their own reach is told self_escalation.
@@ -309,8 +308,10 @@ teamTools.push({
         return { subject: ctx.person.id, widens: !!current || namesSponsor }
       },
       async summary(args, ctx) {
-        const account = await companyAccount(ctx, String(args.account_id))
-        return { target: { id: account.id, name: account.display_name || account.handle }, items: (args.steps as SignoffStep[]).map((_, index) => `Sign-off step ${index + 1}`) }
+        const account = await companyAccount(ctx, String(args.account_id)), people = new Map((await listPeople(ctx.db)).map(person => [person.id, person.display_name]))
+        const who = (step: SignoffStep) => 'role' in step ? `${step.mode === 'all' ? 'every' : 'one'} ${step.role}` : `${step.mode === 'all' ? 'all' : 'one'} of ${step.person_ids.map(id => people.get(id) ?? id).join(', ')}`
+        return { target: { id: account.id, name: account.display_name || account.handle },
+          items: (args.steps as SignoffStep[]).length ? (args.steps as SignoffStep[]).map((step, index) => `Sign-off step ${index + 1}: ${who(step)}`) : ['No sign-off from now on'] }
       },
       async run(args, ctx) {
         const { id } = await companyAccount(ctx, String(args.account_id))

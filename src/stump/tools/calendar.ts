@@ -35,8 +35,8 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
-const queueSummary = async (plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
-  items: [await approvalLine(plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
+const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
+  items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
 // Buffer has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
 async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
@@ -310,13 +310,13 @@ export const calendarTools: StumpTool[] = [{
       properties: { item_id: accountId, account_id: accountId }, required: ['item_id', 'account_id'],
       // A queued post goes out in public at its slot and X charges for it, as any schedule does.
       async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...scheduleClasses([await queued(ctx, args)])] },
-      async summary(args, ctx) { return queueSummary(await queued(ctx, args)) },
+      async summary(args, ctx) { return queueSummary(ctx, await queued(ctx, args)) },
       async kind(args, ctx) { const plan = await queued(ctx, args); return sendKind(ctx, [{ item: plan.item, account_id: plan.account.id }]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }),
       revision: async (args, ctx) => (await readSchedulable(ctx, args.item_id)).revision,
       async run(args, ctx) {
         const plan = await queued(ctx, args)
-        await asApproved(ctx, () => queueSummary(plan))
+        await asApproved(ctx, () => queueSummary(ctx, plan))
         return { item: await commit(ctx, plan, { queued: true }) }
       },
       outcome: itemOutcome,

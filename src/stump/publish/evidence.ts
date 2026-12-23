@@ -23,11 +23,15 @@ async function approvalDetails(item: { id: string; revision: number }, accountId
   const words = textsOf(due).join(' / ').replace(/\s+/g, ' ').trim()
   const excerpt = words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1)}…` : words
   const images = media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}` : ''
-  return { content, post: `"${excerpt}"${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})` }
+  const { poll, link, content_warning, visibility } = due.options
+  const beside = [...(due.reply_to ? [`answers ${due.reply_to.url}`] : []), ...(poll ? [`poll: ${poll.options.join(' | ')}`] : []), ...(link ? [`link card to ${link.url}`] : []),
+    ...(content_warning ? [`content warning: ${content_warning}`] : []), ...(visibility ? [`visible to ${visibility}`] : []), ...media.flatMap(file => file.alt ? [`image described as "${file.alt}"`] : [])]
+  return { content, post: [`"${excerpt}"${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})`, ...beside].join(' · ') }
 }
 
-export async function approvalLine(item: { id: string; revision: number }, accountId: string, due: DueItem): Promise<string> {
-  return (await approvalDetails(item, accountId, due)).post
+/** The post as the approval shows it, with everything that goes out beside its words and where each of the company's short links leads now. */
+export async function approvalLine(ctx: Pick<ActionContext, 'db' | 'env'>, item: { id: string; revision: number }, accountId: string, due: DueItem): Promise<string> {
+  return [(await approvalDetails(item, accountId, due)).post, ...await destinations(ctx.db, ctx.env.AUTH_ORIGIN, due)].join(' · ')
 }
 
 /**
