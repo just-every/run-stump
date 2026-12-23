@@ -123,6 +123,15 @@ test('a master schedules the variant with a venue place and reports the variant 
   assert.equal(held.state, 'held')
   assert.equal(held.hold.fields.rule, 'shared_limit')
   assert.equal(held.hold.next_attempt_at, day(f.blocked + 13 * DAY) + 'T00:00:00.000Z')
+
+  // A variant that would stay behind is on the approval with its reason, so a yes to the rest is not taken for a yes to all.
+  const { master: mixed } = await f.act('stump.drafts.write', { action: 'master', text: 'Our spring opening hours are on the door from Monday.', account_ids, venues: [{ account_id: account_ids[1], venue_id: f.venue.id }] })
+  const partly = await app.mcp(token, scheduler, { action: 'schedule_master', master_id: mixed.id, at, time_zone: 'Europe/London' })
+  assert.ok(partly.result, JSON.stringify(partly.error))
+  const { approval } = (await app.json('owner', '/agents/api/approvals/' + partly.result._meta['com.runeditrun/approval'].id)).body
+  assert.equal(approval.summary.items.length, 2)
+  assert.match(approval.summary.items[0], /\(Europe\/London\)$/)
+  assert.match(approval.summary.items[1], /^Not scheduled: x @.+, .* this week is full/)
 })
 
 for (const width of [1440, 390]) {

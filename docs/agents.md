@@ -107,7 +107,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
-| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at) |
+| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone); its approval names any variant that stays behind and why |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt). Both are a save: see [After a save](#after-a-save) |
 | `stump.ledger.search` | `search` (optional account_id, from, to and other filters, `rank_by` for the best past posts first), `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |

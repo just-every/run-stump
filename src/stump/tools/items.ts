@@ -30,6 +30,7 @@ import { lookUpCeiling } from '../publish/x.ts'
 
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const at = { type: 'string', minLength: 10, maxLength: 40 }
+const timeZone = { type: 'string', minLength: 1, maxLength: 64 }
 const TOOL = 'stump.items.schedule'
 
 /** Include the resolved schedule so a change to the post or its time needs fresh approval. */
@@ -124,7 +125,7 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
   const plans: Plan[] = [], held: MasterPlan['held'] = []
   for (const variant of rows) {
     try {
-      const plan = await prepare(ctx, 'schedule_master', { item_id: variant.id, at: args.at }, { holdFlagged: true })
+      const plan = await prepare(ctx, 'schedule_master', { item_id: variant.id, at: args.at, ...(args.time_zone ? { time_zone: args.time_zone } : {}) }, { holdFlagged: true })
       const flagged = blockingFlags(plan.item)
       if (flagged.length) held.push({ item_id: variant.id, reason: flagged[0]!.code, flag: flagged[0] })
       else plans.push(plan)
@@ -135,6 +136,12 @@ async function masterPlan(ctx: ActionContext, args: Args): Promise<MasterPlan> {
     }
   }
   return { plans, held }
+}
+
+/** What a yes to the master leaves behind, for the person deciding: the variant and why it does not go out. */
+async function heldLine(ctx: ActionContext, hold: MasterHold) {
+  const row = await item(ctx, hold.item_id), account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
+  return `Not scheduled: ${account ? `${account.network} ${shownHandle(account)}` : `item ${row.id}`}, ${typeof hold.fields?.reason === 'string' ? hold.fields.reason : hold.reason}`
 }
 
 async function holdMasterVariant(ctx: ActionContext, row: FullItemRow, hold: MasterHold) {
@@ -183,7 +190,7 @@ export const itemTools: StumpTool[] = [{
   actions: {
     schedule: {
       roles: EDITORS,
-      properties: { item_id: id, account_id: id, at, previous_at: at, time_zone: { type: 'string', minLength: 1, maxLength: 64 } }, required: ['item_id', 'account_id', 'at'],
+      properties: { item_id: id, account_id: id, at, previous_at: at, time_zone: timeZone }, required: ['item_id', 'account_id', 'at'],
       async classify(args, ctx, completed) {
         if (!completed) return scheduleClasses([await prepare(ctx, 'schedule', args)])
         await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
@@ -297,9 +304,12 @@ export const itemTools: StumpTool[] = [{
     },
     schedule_master: {
       roles: EDITORS,
-      properties: { master_id: id, at }, required: ['master_id', 'at'],
+      properties: { master_id: id, at, time_zone: timeZone }, required: ['master_id', 'at'],
       async classify(args, ctx) { const plan = await masterPlan(ctx, args); return scheduleClasses(plan.plans, plan.held.length) },
-      async summary(args, ctx) { return summary((await masterPlan(ctx, args)).plans, 'Schedule every variant', true) },
+      async summary(args, ctx) {
+        const plan = await masterPlan(ctx, args), said = await summary(plan.plans, 'Schedule every variant', true)
+        return { ...said, items: [...said.items, ...await Promise.all(plan.held.map(hold => heldLine(ctx, hold)))] }
+      },
       async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },
       target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
       async run(args, ctx) {
