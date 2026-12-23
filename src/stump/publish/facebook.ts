@@ -2,11 +2,11 @@ import { metaFor } from '../accounts/clients.ts'
 import {
   answerPageComment, facebookPostUrl, publishPagePhoto, publishPagePost, readPageComment, readPageComments, readPagePost, recentPagePosts, uploadPagePhoto, type MetaOutcome,
 } from '../lib/meta/index.ts'
-import { answersOf, atAddress, findSent, sendsOf, type ReadSince } from './meta-find.ts'
+import { answersOf, findSent, metaUnread, readBackAt, sendsOf, type ReadSince } from './meta-find.ts'
 import { answerTo, metaError, metaFault, sharedProblems, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
 import { notReady } from './held.ts'
-import { claimPart, postedParts, recordCall, savePart } from './parts.ts'
+import { postedParts, recordCall, savePart } from './parts.ts'
 import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
 
 // Posts on the company's own Facebook Page through its Meta app: text, a link
@@ -87,18 +87,14 @@ export const facebookPublisher: Publisher = {
 
   async readBack(url, ctx, item) {
     const opened = await metaFor(ctx.env, ctx.db, ctx.account)
-    if (!opened.ok) return { ok: false, message: opened.message }
-    const saved = item && (await postedParts(ctx, item)).find(part => part.url === url)
-    if (saved) {
-      const back = item.format === 'reply' ? await readPageComment(opened.client, saved.network_id) : await readPagePost(opened.client, saved.network_id)
-      return back.ok ? { ok: true, url: 'url' in back.value ? back.value.url : url, network_id: saved.network_id, text: back.value.text } : { ok: false, message: back.error.message }
-    }
-    const posts = await recentPagePosts(opened.client, opened.credentials.page_id)
-    if (!posts.ok) return { ok: false, message: posts.error.message }
-    const post = atAddress(posts.value, url)
-    if (!post) return { ok: false, message: `${url} is not among the Page's newest 100 posts. Give the address Facebook shows for the post itself.` }
-    if (item && !await claimPart(ctx, item, { part: 0, network_id: post.id, url: post.url, ref: null, text: post.text }, [post.id], { network: 'facebook', act: 'found', units: 1, usd_micro: 0 })) return { ok: false, message: `${url} is already recorded for another item.` }
-    return { ok: true, url: post.url, network_id: post.id, text: post.text }
+    if (!opened.ok) return metaUnread(opened.message)
+    const page: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }, comment = item ? await targetComment(ctx, item) : null
+    if (item?.format === 'reply' && !comment) return metaUnread('The comment this answers is no longer in the inbox, so Stump cannot look under it.')
+    return readBackAt(ctx, url, item, item ? published(page, item, comment) : since => recentPagePosts(page.api, page.creds.page_id, since), async id => {
+      if (!comment) return readPagePost(page.api, id)
+      const back = await readPageComment(page.api, id)
+      return back.ok ? { ok: true, value: { text: back.value.text } } : back
+    })
   },
 
   remove: metaRemove,

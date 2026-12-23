@@ -19,8 +19,10 @@ async function approvalDetails(item: { id: string; revision: number }, accountId
   const content = await hex(enc.encode(JSON.stringify({ account_id: accountId, format: due.format, text: due.text, parts: due.parts, reply_to: due.reply_to, options: due.options, media })))
   const words = textsOf(due).join(' / ').replace(/\s+/g, ' ').trim()
   const excerpt = words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1)}…` : words
-  const images = media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}` : ''
-  return { content, post: `"${excerpt}"${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})` }
+  // The post's own words are shown in full beside this line; what goes out with them is named here, each picture with its description.
+  const pictures = due.media.map(file => `${file.name}, described as "${file.alt ?? ''}"`).join('; '), link = due.options.link
+  const images = `${media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}: ${pictures}` : ''}${link ? `${media.length ? ',' : ''} with a link card to ${link.url}` : ''}`
+  return { content, post: `${excerpt ? `"${excerpt}"` : 'No words'}${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})` }
 }
 
 export async function approvalLine(item: { id: string; revision: number }, accountId: string, due: DueItem): Promise<string> {

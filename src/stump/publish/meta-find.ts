@@ -1,6 +1,7 @@
-import type { MetaComment, MetaError, MetaList } from '../lib/meta/index.ts'
-import { claimPart } from './parts.ts'
-import type { DueItem, NetworkError, PublishContext } from './types.ts'
+import { shownHandle } from '../accounts/handle.ts'
+import type { MetaComment, MetaError, MetaList, MetaOutcome } from '../lib/meta/index.ts'
+import { claimPart, postedParts } from './parts.ts'
+import type { DueItem, NetworkError, PublishContext, ReadBack, Unseen } from './types.ts'
 
 // How a Facebook or Instagram post whose answer was lost is found again instead
 // of being sent twice (D-5). Only a complete list, read once the network has had
@@ -54,4 +55,33 @@ export const answersOf = (read: MetaList<MetaComment>, own: (row: MetaComment) =
 export function atAddress(posts: Seen[], address: string): Seen | null {
   const key = (value: string) => { const url = URL.parse(value); return url ? `${url.hostname.replace(/^(?:www|m|web)\./, '')}${url.pathname.replace(/\/+$/, '')}${url.search.replace(/[?&](?:utm_\w+|igsh|igshid|mibextid|rdid)=[^&]*/g, '')}` : value }
   return posts.find(post => key(post.url) === key(address)) ?? null
+}
+
+export const metaUnread = (message: string): Unseen => ({ ok: false, message, unread: true })
+
+/**
+ * The post at an address a person gave, or the one on record there. Meta says the same words of a post that is gone and
+ * of one this access may not see, and may list a new one late, so only the account's own complete list, read after that,
+ * says a post is not there. Every other answer leaves its outcome open.
+ */
+export async function readBackAt(ctx: PublishContext, url: string, item: DueItem | undefined, read: ReadSince, one: (id: string) => Promise<MetaOutcome<{ text: string; url?: string }>>): Promise<ReadBack> {
+  const saved = item && (await postedParts(ctx, item)).find(part => part.url === url)
+  if (saved) {
+    const back = await one(saved.network_id)
+    if (back.ok) return { ok: true, url: back.value.url || url, network_id: saved.network_id, text: back.value.text }
+    if (back.error.kind !== 'not_found') return metaUnread(back.error.message)
+  }
+  const sends = item ? await sendsOf(ctx, item) ?? { first: item.scheduled_at, last: item.scheduled_at, lost: true } : null
+  const seen = await read((sends?.first ?? ctx.now()) - CLOCKS_MS)
+  if (!seen.ok) return metaUnread(seen.error.message)
+  const post = saved ? seen.value.find(row => row.id === saved.network_id) ?? null : atAddress(seen.value, url)
+  if (!post) {
+    if (!seen.complete) return metaUnread('Meta did not list far enough back to show whether it is there.')
+    if (sends && ctx.now() < sends.last + SETTLES_MS) return metaUnread('Meta does not list it yet. It can take a few minutes: look again after five minutes.')
+    return { ok: false, message: `${url} is not among what ${shownHandle(ctx.account)} has published since it was sent. Give the address the network shows for the post itself.` }
+  }
+  // Meta names nobody as its author: the address says which one is meant, and its words have to be the item's.
+  if (post.own === false && !same(post.text, item?.text ?? '')) return { ok: false, message: `${url} has other words than this item, and Meta does not say who wrote it.` }
+  if (!saved && item && !await claimPart(ctx, item, { part: 0, network_id: post.id, url: post.url, ref: null, text: post.text }, [post.id], { network: item.network, act: 'found', units: 1, usd_micro: 0 })) return { ok: false, message: `${url} is already recorded for another item.` }
+  return { ok: true, url: post.url, network_id: post.id, text: post.text }
 }

@@ -2,13 +2,12 @@ import { metaFor } from '../accounts/clients.ts'
 import {
   answerMediaComment, captionProblems, INSTAGRAM_ALT_MAX, INSTAGRAM_PICTURES_MAX, publishContainer, readCommentReplies, readMedia, readMediaComment, readPublishingLimit, recentMedia, type MetaError, type MetaOutcome,
 } from '../lib/meta/index.ts'
-import { shownHandle } from '../accounts/handle.ts'
 import { notReady } from './held.ts'
 import { keptContainer, prepareContainer } from './instagram-container.ts'
-import { answersOf, atAddress, findSent, sendsOf, type ReadSince } from './meta-find.ts'
+import { answersOf, findSent, metaUnread, readBackAt, sendsOf, type ReadSince } from './meta-find.ts'
 import { answerTo, metaError, metaFault, sharedProblems, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
-import { claimPart, postedParts, recordCall, savePart } from './parts.ts'
+import { postedParts, recordCall, savePart } from './parts.ts'
 import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
 
 // Posts on the company's own Instagram professional account through its Meta
@@ -55,18 +54,16 @@ export const instagramPublisher: Publisher = {
 
   async readBack(url, ctx, item) {
     const opened = await metaFor(ctx.env, ctx.db, ctx.account)
-    if (!opened.ok) return { ok: false, message: opened.message }
-    const saved = item && (await postedParts(ctx, item)).find(part => part.url === url)
-    if (saved) {
-      const back = item.format === 'reply' ? await readMediaComment(opened.client, saved.network_id) : await readMedia(opened.client, saved.network_id)
-      return back.ok ? { ok: true, url, network_id: saved.network_id, text: back.value.text } : { ok: false, message: back.error.message }
-    }
-    const posts = await recentMedia(opened.client, opened.credentials.ig_id!)
-    if (!posts.ok) return { ok: false, message: posts.error.message }
-    const post = atAddress(posts.value, url)
-    if (!post) return { ok: false, message: `${url} is not among the newest 100 posts of ${shownHandle(ctx.account)}.` }
-    if (item && !await claimPart(ctx, item, { part: 0, network_id: post.id, url: post.url, ref: null, text: post.text }, [post.id], { network: 'instagram', act: 'found', units: 1, usd_micro: 0 })) return { ok: false, message: `${url} is already recorded for another item.` }
-    return { ok: true, url: post.url, network_id: post.id, text: post.text }
+    if (!opened.ok) return metaUnread(opened.message)
+    const account: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }
+    if (item?.format !== 'reply') return readBackAt(ctx, url, item, ownPosts(account), id => readMedia(account.api, id))
+    const comment = await targetComment(ctx, item), thread = comment ? await threadOf(account, comment) : null
+    if (!thread) return metaUnread('The comment this answers is no longer in the inbox, so Stump cannot look under it.')
+    if (!thread.ok) return metaUnread(thread.error.message)
+    return readBackAt(ctx, url, item, ownAnswers(account, item, thread.value), async id => {
+      const back = await readMediaComment(account.api, id)
+      return back.ok ? { ok: true, value: { text: back.value.text } } : back
+    })
   },
 
   remove: metaRemove,

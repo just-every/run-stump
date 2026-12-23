@@ -2,6 +2,7 @@ import { usdFromMicros } from '../lib/x/charge.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
+import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
 import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
@@ -106,8 +107,10 @@ export const inboxTools: StumpTool[] = [{
       properties: { inbox_item_id: id, account_id: id, text, generate: { type: 'boolean' } }, required: ['inbox_item_id', 'account_id'],
       async classify(args, ctx) { const plan = await planReply(ctx, args); return replyClasses(plan, plan.generate ? await draftingHost(ctx.env, ctx.db) : null) },
       async summary(args, ctx) {
-        const plan = await planReply(ctx, args)
-        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text }), target: { id: plan.inbox.id, name: `Reply to @${plan.inbox.author_handle ?? 'someone'} on ${plan.account.network}` }, recipients: [...(plan.inbox.author_handle ? [`@${plan.inbox.author_handle.replace(/^@/, '')}`] : []), plan.inbox.url],
+        const plan = await planReply(ctx, args), { author_handle, network } = plan.inbox
+        // Facebook names people and has no handles, and Meta may keep a name back.
+        const who = author_handle ? shownHandle({ network, handle: author_handle }) : null
+        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text }), target: { id: plan.inbox.id, name: `Reply to ${who ?? 'someone'} on ${plan.account.network}` }, recipients: [...(who ? [who] : []), plan.inbox.url],
           ...(plan.charge_micro > 0 ? { amount: { value: usdFromMicros(plan.charge_micro), currency: 'USD' }, payee: 'X' } : {}) }
       },
       // X holds an AI-drafted reply for a person, so that one sends nothing.
