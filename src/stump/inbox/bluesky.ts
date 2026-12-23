@@ -49,8 +49,16 @@ async function sources(db: D1Database, account: AccountRow, key: { entryId: stri
   }
   if (!results.length || ('uri' in key && results.length !== 1) || results.some(row => !own(row.network_id) || !own(row.ledger_uri)
     || (row.network_id !== row.ledger_uri && (!row.cid || !row.root_cid))))
-    refuse('not_found', { account_id: account.id, ...('entryId' in key ? { entry_id: key.entryId } : {}), reason: 'The inbox reads replies to a network-confirmed Bluesky post on this account.' })
+    await refuseSource(db, account, key)
   return results
+}
+
+/** Says why a post's replies cannot be read: it is ours but not confirmed yet, or it is no post of this account. */
+async function refuseSource(db: D1Database, account: AccountRow, key: { entryId: string } | { uri: string }): Promise<never> {
+  const entry = 'entryId' in key ? await db.prepare("SELECT item_id FROM stump_ledger WHERE id=? AND account_id=? AND network='bluesky' AND state='uncertain'")
+    .bind(key.entryId, account.id).first<{ item_id: string | null }>() : null
+  if (entry) refuse('outcome_unconfirmed', { ...(entry.item_id ? { item_id: entry.item_id } : {}), account_id: account.id, reason: 'Replies can be read once Bluesky confirms the post.' })
+  return refuse('not_found', { ...('entryId' in key ? { entry_id: key.entryId } : {}), account_id: account.id, reason: 'The inbox reads replies to a network-confirmed Bluesky post on this account.' })
 }
 
 export async function blueskySource(db: D1Database, account: AccountRow, key: { uri: string }) {

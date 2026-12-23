@@ -288,6 +288,9 @@ test('an agent schedules a source-backed Bluesky post, then settles the exact re
   const createsBeforeReply = state.creates.length
   const unconfirmed = await publish(reply.id)
   assert.equal(unconfirmed.outcome, 'uncertain')
+  const waiting = (await result('stump.ledger.search', { action: 'search', account_id: account.id })).items.find(entry => entry.item_id === reply.id)
+  const early = await act('stump.inbox.read', { action: 'poll', account_id: account.id, entry_id: waiting.id })
+  assert.equal(early.error?.code, 'outcome_unconfirmed', JSON.stringify(early))
   const landed = state.creates.at(-1)
   assert.equal(landed.record.reply.parent.uri, final.network_id)
   assert.equal(state.records.has(landed.rkey), true)
