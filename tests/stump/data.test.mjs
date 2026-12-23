@@ -284,6 +284,8 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   const first = { ...release, item_ids: [item_ids[0]], clearance_id, idempotency_key: 'first' }
   await policy([...document.rules, { id: 'block', class: 'live', do: 'blocked' }])
   assert.equal((await call(first)).error.code, 'policy_blocked')
+  // Reading whether publishing is paused changes nothing, so what governs changes to it does not hold it.
+  assert.deepEqual((await app.mcp(agent.token, 'stump.calendar.pause', { action: 'state' })).result.structuredContent.paused, [])
   await policy([...document.rules, { id: 'review', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
   const held = await call({ ...first, idempotency_key: 'reviewed' })
   const approval = held.result?.structuredContent?.approval ?? held.result?._meta?.['com.runeditrun/approval']

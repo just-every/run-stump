@@ -122,8 +122,8 @@ const scopeArgs = (target: Scope) => target.scope === 'all' ? [] : [target.accou
 
 export const calendarTools: StumpTool[] = [{
   name: 'stump.calendar.pause', title: 'Pause or resume publishing',
-  description: 'Pause all publishing or one account for an incident. Queued items hold; resuming lists what will go out and keeps overdue items held until they are rescheduled or dropped. Every action here, state included, follows the policy answer for running services. To see only whether anything is paused, read stump.calendar.plan range (paused).',
-  scope: 'stump:calendar', classes: ['live'], clauses: ['STUMP-PLAN-007'],
+  description: 'Pause all publishing or one account for an incident. Queued items hold; resuming lists what will go out and keeps overdue items held until they are rescheduled or dropped. state only reads what is paused.',
+  scope: 'stump:calendar', classes: ['standard', 'live'], clauses: ['STUMP-PLAN-007'],
   actions: {
     pause: {
       roles: EDITORS,
@@ -176,7 +176,8 @@ export const calendarTools: StumpTool[] = [{
     },
     state: {
       roles: EVERYONE, read: true,
-      classify: () => live('publishing', 0),
+      // Reading the pause changes nothing, so it never waits for a yes.
+      classify: () => standard(0),
       async run(_args, ctx) {
         // A poster sees only the Pause over all publishing and over their own accounts (STUMP-TEAM-001.2).
         const own = ctx.person.role === 'poster' ? " WHERE scope='all' OR account_id IN (SELECT id FROM stump_accounts WHERE owner_kind='person' AND owner_person_id=?)" : ''

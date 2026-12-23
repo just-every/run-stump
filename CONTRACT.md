@@ -2304,7 +2304,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 | `stump.calendar.plan` | Keep the calendar, queue slots, campaigns and rotation, and release imported queued posts | STUMP-PLAN-001, STUMP-PLAN-002, STUMP-PLAN-003, STUMP-PLAN-004, STUMP-PLAN-007, STUMP-IMPORT-001 | standard or live (+ external · money) | planned |
 | `stump.calendar.pacing` | Set posting budgets and intervals | STUMP-PLAN-005 | live | planned |
 | `stump.calendar.bulk` | Schedule items from a CSV or bulk-composer file | STUMP-PLAN-006 | external (+ money) | planned |
-| `stump.calendar.pause` | Pause or resume publishing | STUMP-PLAN-007 | live | planned |
+| `stump.calendar.pause` | Pause or resume publishing | STUMP-PLAN-007 | standard or live | planned |
 | `stump.inbox.read` | Read replies, mentions, quotes and Hootsuite history | STUMP-INBOX-001, STUMP-IMPORT-003, STUMP-SURFACE-015 | standard (+ money, sensitive) | planned |
 | `stump.inbox.reply` | Answer someone who engaged first | STUMP-INBOX-002, STUMP-TRUTH-003, STUMP-TRUTH-004 | external (+ money · gated) | planned |
 | `stump.inbox.triage` | Assign, snooze, hide or route an inbox item, and keep saved replies and response times | STUMP-INBOX-003, STUMP-INBOX-004 | standard or external | planned |
