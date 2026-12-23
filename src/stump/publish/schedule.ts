@@ -144,15 +144,19 @@ function providerStep(row: FullItemRow, account: AccountRow): { provider: string
 /**
  * The item's draft check for the account it goes out on. Disclosure, near-duplicates and the
  * network's count depend on the account, so an item checked for another account (or none) is
- * checked again for this one, and that check decides (D-2, STUMP-TRUTH-004).
+ * checked again for this one, and that check decides (D-2, STUMP-TRUTH-004). A repeat depends on
+ * the time as well: one the check found is measured again from the time it is given now.
  */
-async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow): Promise<Plan['checked']> {
-  if (row.account_id === account.id) return null
-  const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null,
+async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null): Promise<Plan['checked']> {
+  const same = row.account_id === account.id, flags = JSON.parse(row.flags) as Array<{ code: string }>, repeats = (flag: { code: string }) => REPEATS.includes(flag.code)
+  if (same && !flags.some(repeats)) return null
+  const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null, scheduled_at: at,
     reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown> }
   const check = await checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, row.person_id), ctx.now())
+  if (same) return { flags: JSON.stringify([...flags.filter(flag => !repeats(flag)), ...check.flags.filter(repeats)]), claims_used: row.claims_used }
   return { flags: JSON.stringify(check.flags), claims_used: JSON.stringify(check.claims_used) }
 }
+const REPEATS = ['near_duplicate', 'repeats_outside_window']
 
 async function availableVenue(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number) {
   const venue = await readVenue(ctx.db, row.venue_id)
@@ -201,7 +205,10 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const step = providerStep(row, account)
   if (step) refuse('held', { item_id: row.id, ...step })
   const signoff = await requireSignoff(ctx.db, row, account.id)
-  const checked = await checkedFor(ctx, stored, account)
+  const slots = await ctx.db.prepare('SELECT time_zone FROM stump_queue_slots WHERE account_id=?').bind(account.id).first<{ time_zone: string }>()
+  const zone = typeof input.time_zone === 'string' ? input.time_zone : row.time_zone ?? slots?.time_zone ?? 'UTC'
+  const at = options.now ? ctx.now() : typeof input.at === 'string' && validZone(zone) ? parseAt(input.at, zone) : null
+  const checked = await checkedFor(ctx, stored, account, at)
   if (checked) row = { ...stored, flags: checked.flags }
   const flagged = blockingFlags(row)
   if (flagged.length && !options.holdFlagged) refuse('item_flagged', { item_id: row.id, flag: flagged[0]!.code, flags: flagged })
@@ -214,10 +221,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (missingPicture) refuse('item_flagged', { item_id: row.id, flag: missingPicture.code, flags: [missingPicture] })
   const publisher = publishers[account.network]
   if (!publisher) refuse('network_unsupported', { network: account.network })
-  const slots = await ctx.db.prepare('SELECT time_zone FROM stump_queue_slots WHERE account_id=?').bind(account.id).first<{ time_zone: string }>()
-  const zone = typeof input.time_zone === 'string' ? input.time_zone : row.time_zone ?? slots?.time_zone ?? 'UTC'
   if (!validZone(zone)) refuse('invalid_arguments', { field: 'time_zone' })
-  const at = options.now ? ctx.now() : typeof input.at === 'string' ? parseAt(input.at, zone) : null
   if (at === null) refuse('invalid_arguments', { field: 'at' })
   if (at < ctx.now() - 60_000) refuse('in_the_past', { at: new Date(at).toISOString() })
   const venue = await availableVenue(ctx, row, account, at)

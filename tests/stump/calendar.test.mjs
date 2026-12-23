@@ -89,6 +89,21 @@ test('the calendar action applies date bounds and combined filters inside the si
   })
   assert.equal(stale.body.code, 'conflict')
   assert.deepEqual(await read('owner', { venue_id: f.venue.id }), placed)
+
+  // The same words every week, planned ahead: the window is counted between the posts, so the next week passes a six-day one and the next day does not.
+  const quiz = [f.original, f.original + 7 * DAY]
+  const write = () => f.act('stump.drafts.write', { action: 'create', format: 'post', account_id: 'field-account', text: 'Quiz night tonight at the harbour, teams of up to six.' })
+  const first = await write()
+  await f.act(scheduler, { action: 'schedule', item_id: first.id, account_id: 'field-account', at: iso(quiz[0]) })
+  const again = await write()
+  assert.deepEqual([again.state, again.hold.reason], ['held', 'near_duplicate'])
+  const weekly = at => app.action('owner', scheduler, { action: 'schedule', item_id: again.id, account_id: 'field-account', at: iso(at) })
+  assert.equal((await weekly(quiz[1])).body.code, 'item_flagged')
+  await f.act('stump.drafts.check', { action: 'set_duplicate_window', days: 6 })
+  assert.equal(ok(await weekly(quiz[1])).item.state, 'scheduled')
+  const closer = await weekly(quiz[0] + DAY)
+  assert.deepEqual([closer.body.code, closer.body.flags[0].matches[0].days_apart], ['item_flagged', 1])
+  assert.equal((await read('owner', { account_id: 'field-account' })).find(item => item.id === again.id).at, iso(quiz[1]))
 })
 
 test('a master schedules the variant with a venue place and reports the variant it holds', async t => {

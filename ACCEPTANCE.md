@@ -891,7 +891,7 @@ Core · published · **partial** · From new · Cites BASE-DOCS-001 · Rules D-4
 
 Core · published · **partial** · From new
 
-**Requirement.** Before an item can be marked ready, scheduled or handed off, Stump compares it with the ledger and the queue. An item that nearly repeats one posted or queued in another community, or on the same account, within the window the company sets, is held with links to its matches, because platforms treat near-identical posts as spam. The company's own announcement adapted for each of its own accounts on different networks is not a near-duplicate. A post that was taken down, its ledger entry marked removed, no longer counts, so its correction can go out. Rewriting clears the hold; nothing posts the duplicate unchanged while the earlier post is up.
+**Requirement.** Before an item can be marked ready, scheduled or handed off, Stump compares it with the ledger and the queue. An item that nearly repeats one posted or queued in another community, or on the same account, within the window the company sets, is held with links to its matches, because platforms treat near-identical posts as spam. The company's own announcement adapted for each of its own accounts on different networks is not a near-duplicate. A post that was taken down, its ledger entry marked removed, no longer counts, so its correction can go out. The window is counted between the two posts, from the time the item is to go out once it has one, so a weekly post planned a month ahead passes a six-day window. Rewriting clears the hold, and so does a time outside the window; nothing posts the duplicate unchanged inside it while the earlier post is up.
 
 **Acceptance.** Through the app, the API and MCP:
 1. A reply that repeats an earlier reply in another subreddit with only names changed is held, linking the earlier one.
@@ -899,7 +899,7 @@ Core · published · **partial** · From new
 3. One announcement scheduled to the company's own Bluesky and Mastodon accounts passes.
 4. Two near-identical posts to one X account in the company's window are held.
 5. A person and an agent submitting the same item get the same result.
-6. The hold names its matches, and only a rewrite, or taking the earlier post down, clears it.
+6. The hold names its matches, and only a rewrite, a time outside the window, or taking the earlier post down, clears it.
 7. On the labelled near-duplicate fixture, at least 95% of near-duplicate pairs are held and at most 5% of distinct pairs, and the measured rates are published in `docs/measures.md`.
 
 **Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A18

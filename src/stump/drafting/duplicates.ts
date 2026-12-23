@@ -8,6 +8,8 @@ export interface DuplicateMatch {
   posted_at?: string; scheduled_at?: string
   /** The network never confirmed it, so it may be up already. */
   uncertain?: true
+  /** Days between the two posts, once both have a time. */
+  days_apart?: number
 }
 
 /** The days the window may be set to; 30 until someone changes it. */
@@ -16,11 +18,12 @@ export const WINDOW_DAYS = { minimum: 1, maximum: 365 } as const
 export const CHANGE_WINDOW = { tool: 'stump.drafts.check', action: 'set_duplicate_window', days: WINDOW_DAYS, roles: EDITORS } as const
 
 const when = (match: DuplicateMatch) =>
-  match.uncertain ? 'may already be posted' : match.posted_at ? `posted ${match.posted_at.slice(0, 10)}` : match.scheduled_at ? `due ${match.scheduled_at.slice(0, 10)}`
-    : match.kind === 'ledger' ? 'already recorded' : 'not sent yet'
+  match.uncertain ? 'may already be posted' : `${match.posted_at ? `posted ${match.posted_at.slice(0, 10)}` : match.scheduled_at ? `due ${match.scheduled_at.slice(0, 10)}`
+    : match.kind === 'ledger' ? 'already recorded' : 'not sent yet'}${match.days_apart === undefined ? '' : `, ${match.days_apart} days apart`}`
 
-/** The window reaches back, so a shorter one never lets go of a post that is still due. */
-const windowMatters = (matches: readonly DuplicateMatch[]) => matches.some(match => !match.scheduled_at)
+/** A post still due is let go by another time for this one; the window itself matters once both have a time, or the earlier one is out. */
+const windowMatters = (matches: readonly DuplicateMatch[]) => matches.some(match => !match.scheduled_at || match.days_apart !== undefined)
+const waitsForTime = (matches: readonly DuplicateMatch[]) => matches.some(match => (match.scheduled_at || match.posted_at) && match.days_apart === undefined && !match.uncertain)
 
 /** The earlier posts by link or record id, each with its date, and the window they fall in. */
 export function repeats(matches: readonly DuplicateMatch[], windowDays: unknown) {
@@ -32,6 +35,7 @@ export function repeats(matches: readonly DuplicateMatch[], windowDays: unknown)
 export const takeDown = (matches: readonly DuplicateMatch[], then: string) => matches.some(match => match.posted_at)
   ? ` If the earlier post is wrong and this corrects it, get that one down first: find its entry with stump.ledger.search and call stump.ledger.correct mark_removed. That deletes a post Stump published from a company account; anywhere else it only records the removal, so have its poster take it down before you record it. Then ${then}.` : ''
 
-/** The step that changes the window, as an agent calls it, and what to do `then`; nothing where the window does not matter. */
-export const changeWindow = (matches: readonly DuplicateMatch[], then: string) => windowMatters(matches)
-  ? ` An owner, admin or editor can change the window for the whole company with ${CHANGE_WINDOW.tool} ${CHANGE_WINDOW.action} (days, ${WINDOW_DAYS.minimum} to ${WINDOW_DAYS.maximum}), then ${then}.` : ''
+/** The step that changes the window, as an agent calls it, and what to do `then`; nothing where the window does not matter. A post meant to come round again passes at a time further from the others than the window. */
+export const changeWindow = (matches: readonly DuplicateMatch[], then: string) => (waitsForTime(matches)
+  ? ' If it is meant to come round again, the same words pass at a time further from these than the window: schedule it as it is with stump.items.schedule and that time.' : '') + (windowMatters(matches)
+  ? ` An owner, admin or editor can change the window for the whole company with ${CHANGE_WINDOW.tool} ${CHANGE_WINDOW.action} (days, ${WINDOW_DAYS.minimum} to ${WINDOW_DAYS.maximum}), then ${then}.` : '')

@@ -57,6 +57,8 @@ export interface Draft {
   ai?: unknown; agent?: unknown
   /** The campaign its links are tagged with. */
   campaign?: string | null
+  /** When it goes out, once it has a time: the duplicate window is counted from then. */
+  scheduled_at?: number | null
 }
 export interface Account { id: string; network: string; handle: string; display_name: string | null; owner_kind: 'person' | 'company'; owner_person_id: string | null }
 
@@ -257,10 +259,19 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
 
   // Near-duplicates of what is queued or posted in the company's window (STUMP-TRUTH-004).
   const { texts, earlier } = await earlierTexts(db, draft, now, brand.window_days)
-  const repeat = nearDuplicates(text, texts, { window_days: brand.window_days, now: new Date(now).toISOString(),
+  const repeat = nearDuplicates(text, texts, { window_days: brand.window_days, now: new Date(now).toISOString(), limit: texts.length,
     scope: { network: network ?? undefined, account_id: draft.account_id ?? undefined, venue_id: draft.venue_id ?? undefined, own_account: account?.owner_kind === 'company', group_id: draft.master_id ?? undefined } })
-  const duplicates = repeat.held ? repeat.matches.map(match => ({ ...earlier.get(match.id)!, score: Math.round(match.score * 1000) / 1000 })) : []
+  // Two posts that both have a time are as far apart as their times, so a weekly post passes a shorter window however far ahead it is planned.
+  const due = draft.scheduled_at ? Math.max(draft.scheduled_at, now) : null
+  const found = repeat.matches.map(match => {
+    const other = earlier.get(match.id)!, at = other.uncertain ? undefined : other.posted_at ?? other.scheduled_at
+    return { ...other, score: Math.round(match.score * 1000) / 1000, ...(due !== null && at ? { days_apart: Math.round(Math.abs(due - Date.parse(at)) / 8_640_000) / 10 } : {}) }
+  })
+  const apart = (match: DuplicateMatch) => match.days_apart !== undefined && match.days_apart > brand.window_days
+  const duplicates = found.filter(match => !apart(match)).slice(0, 5), elsewhen = found.filter(apart).slice(0, 5)
   if (duplicates.length) flags.push({ code: 'near_duplicate', blocking: true, rule: 'STUMP-TRUTH-004', window_days: brand.window_days, change_window: CHANGE_WINDOW, matches: duplicates })
+  // It passes at this time only, so the check runs again when its time moves (publish/schedule.ts).
+  else if (elsewhen.length) flags.push({ code: 'repeats_outside_window', blocking: false, rule: 'STUMP-TRUTH-004', window_days: brand.window_days, matches: elsewhen })
 
   // A draft passes when nothing stops it and every claim it makes is matched (STUMP-BRAND-004.1, .4): a statement only flagged for a
   // person to back leaves it free to be marked ready, but it has not passed until someone backs or removes it. A figure alone fails nothing.
