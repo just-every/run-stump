@@ -329,13 +329,17 @@ export const itemTools: StumpTool[] = [{
         const row = await item(ctx, args.item_id)
         if (canVerifyBluesky(row)) {
           return { target: { id: row.id, name: 'Verify the scheduled Bluesky record' },
-            items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`] }
+            items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`,
+              ...(args.url ? [`At ${String(args.url)}`] : [])] }
         }
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary
         // The approver reads the post's words, never an id, and that a look sends nothing.
         const look = await lookCost(ctx, row, args), words = row.text ?? parse<string[]>(row.parts, [])[0] ?? ''
+        // The address given goes on the ledger as this post's, and not every network lets Stump read whose post is there.
+        const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
         return { target: { id: row.id, name: look > 0 ? 'Look whether it is on X. Nothing is sent' : args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' },
-          items: [words.length > 100 ? `${words.slice(0, 100)}…` : words || row.id], ...money(look) }
+          items: [words.length > 100 ? `${words.slice(0, 100)}…` : words || row.id, ...(account ? [`On ${account.network} ${shownHandle(account)}`] : []),
+            ...(args.decision === 'posted' && args.url ? [`At ${String(args.url)}`] : [])], ...money(look) }
       },
       async kind(args, ctx) { const row = await item(ctx, args.item_id); return args.decision === 'retry' ? sendKind(ctx, [{ item: row, account_id: row.account_id }]) : null },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision, reads: itemReads,
