@@ -43,15 +43,17 @@ test('the composer picture counts its post as the tool counts it, tagged link in
 
 test('the pictures use the words of the screens they copy', async () => {
   const [{ ROUTE_LABELS, STATUS_LABELS }, { JOB_WORDS }] = await Promise.all([load('stump/venues/kinds.ts'), load('stump/watches/finding-view.ts')])
-  const venueWords = [...Object.values(ROUTE_LABELS), ...Object.values(STATUS_LABELS), 'Pitch']
-  for (const chip of items(await html('Venues'), 'lp-chip')) assert.ok(venueWords.includes(chip), chip)
+  const venues = await html('Venues'), routes = items(venues, 'lp-chip'), statuses = items(venues, 'lp-row-status')
+  assert.deepEqual([routes.length, statuses.length], [3, 4])
+  for (const route of routes) assert.ok([...Object.values(ROUTE_LABELS), 'Pitch'].includes(route), route)
+  for (const status of statuses) assert.ok(Object.values(STATUS_LABELS).includes(status), status)
   // A finding away from the company's own accounts goes to a person; the page never shows Stump answering it.
   assert.ok((await html('Inbox')).includes(JOB_WORDS.handoff_brief))
   assert.ok(!(await html('Inbox')).includes(JOB_WORDS.reply))
   const screens = {
     Composer: ['src/routes/app.compose.tsx', ['Schedule all', 'Add to queue']],
     Checks: ['src/routes/app.compose.tsx', ['claim', 'matched', 'Disclosure · ', 'in place', 'No near-duplicates']],
-    Handoff: ['src/stump/handoffs/ui/', ['Copy your words', 'Record the link', 'Post in: ', 'Members post', 'No AI-written text']],
+    Handoff: ['src/stump/handoffs/ui/', ['Your own words', 'Copy your words', 'Record the link', 'Post in: ', 'Members post', 'No AI-written text']],
     Ledger: ['src/routes/app.ledger.tsx', ['When', 'Where', 'Who', 'Route', 'State', 'First-week performance', 'Likes', 'Reposts', 'Replies']],
   }
   for (const [name, [path, words]] of Object.entries(screens)) {
@@ -76,5 +78,5 @@ test('the company in the pictures is the one the demo opens', async () => {
 
 test('the command on the page is the first one in the install doc', async () => {
   const [, command] = /```sh\n(.+)\n```/.exec(await read('docs/install.md'))
-  assert.equal(/<code>([^<]*)<\/code>/.exec(await html('Terminal'))[1], command)
+  assert.equal(/<code>(.*)<\/code>/.exec(await html('Terminal'))[1].replaceAll('<wbr/>', ''), command)
 })
