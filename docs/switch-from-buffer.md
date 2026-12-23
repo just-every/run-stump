@@ -81,6 +81,8 @@ The colleague finds it under **Hand-offs**, posts it and records the link.
 
 Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
 
+Buffer tells you when a post fails and reminds a phone when one has to be posted by hand. Stump does neither: failures wait on **Today**. Look there every day, or have your agent do [the daily check](/docs/agents#the-daily-check).
+
 Cancelling the paid plan does not stop Buffer's queue: posts already scheduled [still go out on the free plan](https://support.buffer.com/article/597-what-happens-when-you-downgrade-to-the-free-plan), except on channels Buffer locks, so empty it first. The free plan shows only the last 30 days of sent posts. (Read on 23 December 2026.)
 
 To go back, or on to another service, see [Take everything to another service](/docs/data#take-everything-to-another-service).
