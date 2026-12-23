@@ -11,6 +11,13 @@ export const imageAlt = { type: 'string', maxLength: 2000 }
 
 export interface ImageSummary { id: string; name: string; type: string; size: number; alt: string | null; sha256: string }
 
+/** An image's bytes as base64, in steps a call can take as arguments. */
+export function imageBase64(bytes: Uint8Array): string {
+  let text = ''
+  for (let at = 0; at < bytes.length; at += 0x8000) text += String.fromCharCode(...bytes.subarray(at, at + 0x8000))
+  return btoa(text)
+}
+
 export async function readImage(upload: unknown, altText: unknown) {
   const file = upload as { name: string; type: string; base64: string }
   let bytes: Uint8Array

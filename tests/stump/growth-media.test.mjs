@@ -98,6 +98,7 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
   assert.deepEqual(await act('items.media', attach), attached)
   assert.equal(attached.media.sha256, createHash('sha256').update(bytes).digest('hex'))
   assert.deepEqual(attached.item.media.map(image => image.sha256), [attached.media.sha256])
+  assert.ok(Buffer.from((await act('items.media', { action: 'get', media_id: attached.media.id })).base64, 'base64').equals(bytes), 'a picture can be taken out again')
   const target = { action: 'publish', account_id, item_id }
   const stale = await ask({ ...target, idempotency_key: 'old' })
   // Whoever decides reads what goes out beside the words: the picture's public description.
