@@ -19,15 +19,14 @@ installation only.
 ## Start it, and keep it running
 
 ```sh
-rer dev --idle-timeout 31536000
+rer dev --detach
 ```
 
-Posts go out only while Stump runs, on a computer that is awake. Without
-`--idle-timeout`, `rer dev` stops the server after 12 hours in which nobody
-opened Stump, also when posts are scheduled: the scheduler does not count as
-a visit. The number is seconds, here a year. An already running server keeps the
-limit it was started with, so stop it first with `rer dev --stop`. Start it again after the
-computer restarts, or [deploy it](#deployment) so it does not depend on one.
+Posts go out only while Stump runs, on a computer that is awake. It runs until
+someone stops it with `rer dev --stop` or the computer restarts, also when
+nobody opens it. With `--detach` it goes on after the terminal closes. Nothing
+starts it again by itself: run the command after a restart, or
+[deploy it](#deployment) so it does not depend on one computer.
 
 `rer dev` also installs the locked dependencies and applies the database
 migrations that are pending. Its output does not mention the migrations. Setup
@@ -105,6 +104,9 @@ rer dev --stop
 git switch --detach <the revision you noted>
 rer dev --idle-timeout 31536000
 ```
+
+`--idle-timeout` is for v0.1.58 and older, which otherwise stop after 12 hours
+in which nobody opened them; the number is seconds, here a year.
 
 [Back up](#back-up) first. If the version before refuses the database, restore the backup from
 before the update in a new folder, and tell the owner that everything made since

@@ -1,4 +1,4 @@
-A post that mentions the company, its products or a competitor, from someone connected to the company, anywhere but the company's own accounts, says that connection before it moves on. This covers everyone whose connection is recorded. The owner starts without one, and the Team screen cannot add it: ask your agent to record it with `stump.team.manage` and its `update` action.
+A post that mentions the company, its products or a competitor, from someone connected to the company, anywhere but the company's own accounts, says that connection before it moves on. This covers everyone whose connection is recorded. The owner starts without one, and the Team screen cannot add it: ask an agent to record it with `stump.team.manage` and its `update` action. That agent needs the credential the owner creates under **Connect an agent** in **Settings › Agents**; a key from **Let your own agent in** cannot change the team.
 
 ## How it is said
 

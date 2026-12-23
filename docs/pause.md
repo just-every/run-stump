@@ -17,7 +17,7 @@ Press **Resume publishing**. Stump then lists what happens to the posts that wer
 
 ## When Stump itself was not running
 
-Stump posts only while it runs, and a local one stops by itself after 12 hours without a visit unless you [start it to keep running](/docs/install#start-it-again). A post whose time passed while it was off, by three hours or more, stays held in the same way once it is back: reschedule or drop it. A post less than three hours late goes out on the first run.
+Stump posts only while it runs, and a local one ends when the computer restarts, until you [start it again](/docs/install#start-it-again). A post whose time passed while it was off, by three hours or more, stays held in the same way once it is back: reschedule or drop it. A post less than three hours late goes out on the first run.
 
 ## History
 

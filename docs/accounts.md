@@ -72,6 +72,8 @@ Name the account by its handle or its DID. Stump reads who the account is from i
 
 Name the instance by its https address on the public web, such as mastodon.social. Stump checks the address before it sends the instance anything, and talks only to that address: an instance that answers with a redirect to another address is refused, so name the address the instance itself answers on. A copy of Stump running on your own computer (`rer dev`) also accepts an instance on that computer, such as `http://127.0.0.1:3000`, so you can try publishing against a test server; a deployed Stump accepts only public instances.
 
+Servers that speak Mastodon's API without being Mastodon connect the same way. Mastodon's own servers have not been tried yet, so look at your first post there yourself.
+
 A post goes out to everyone unless its draft says otherwise: an agent can write one with `visibility` `unlisted` or `private` (followers only), and the approval names who will see it.
 
 The connection records the account's bot flag and whether the instance's rules require it. An agent publishes to that account only when the flag is set where the rules ask for it.
