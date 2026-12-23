@@ -624,6 +624,9 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   const heldRow = async id => { const row = await app.db.prepare('SELECT state,saved FROM agent_door_approvals WHERE id=?').bind(id).first(); return { state: row.state, saved: JSON.parse(row.saved) } }
   // An erasure that waits for the owner says what it does and never who it is about, nor the list or key an earlier one left.
   const list = (await act('stump.data.erase', { action: 'export' })).erasures
+  // An agent's own read of that list waits under the policy for personal data, and its page says nobody is erased.
+  const { id: reading } = (await app.mcp(agent.token, 'stump.data.erase', { action: 'export', idempotency_key: 'hold-erasure-export' })).result._meta['com.runeditrun/approval']
+  assert.match((await app.json('owner', '/agents/api/approvals/' + reading)).body.approval.summary.target.name, /erases nobody$/)
   for (const [name, args] of [['subject', { action: 'erase', subject: { kind: 'engager', handles: { x: 'synthetic-waiting' } } }], ['list', { action: 'reapply', erasures: list }]]) {
     const { id } = (await app.mcp(agent.token, 'stump.data.erase', { ...args, idempotency_key: 'hold-erasure-' + name })).result._meta['com.runeditrun/approval']
     const { summary } = (await app.json('owner', '/agents/api/approvals/' + id)).body.approval
