@@ -85,7 +85,8 @@ export async function engagementPlan(ctx: ActionContext, args: Args) {
   const price = post.network === 'x' ? quoteXRead(1, await xPrices(ctx.db)).usd_micro : 0
   const problem = await availability(ctx, post, account)
   const blocked = typeof problem === 'string' ? { status: problem, retry_at: null } : problem
-  const state = JSON.stringify([post, account.revision, account.network_user_id, account.token_expires_at, price, ctx.person.id, ctx.agent?.id, ctx.consent])
+  // Not the access token's expiry: X's lasts two hours, and its refresh would void every read still waiting for the owner's yes. A reconnect moves the revision.
+  const state = JSON.stringify([post, account.revision, account.network_user_id, price, ctx.person.id, ctx.agent?.id, ctx.consent])
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(state))
   const selection_id = Array.from(new Uint8Array(digest), n => n.toString(16).padStart(2, '0')).join('')
   const { entry_id, account_id, network_id } = post

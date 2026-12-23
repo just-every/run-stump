@@ -93,10 +93,10 @@ export async function connect(app, network) {
   return (await person(app, name, { action: 'complete', connection_id: start.connection_id, code: crypto.randomUUID() })).account.id
 }
 
-export async function published(app, network) {
+export async function published(app, network, words) {
   await person(app, 'stump.setup.apps', { action: 'set', network, client_id: crypto.randomUUID(), client_secret: crypto.randomUUID() })
   const account_id = await connect(app, network)
-  const text = network === 'x' ? 'The calendar now shows local times.' : 'See your booking history on the dashboard.'
+  const text = words ?? (network === 'x' ? 'The calendar now shows local times.' : 'See your booking history on the dashboard.')
   const draft = await person(app, 'stump.drafts.write', { action: 'create', format: 'post', person_id: (await app.owner()).id, account_id, network, text })
   const sent = await person(app, 'stump.items.schedule', { action: 'publish', item_id: draft.id, account_id })
   assert.equal(sent.item.state, 'posted')
