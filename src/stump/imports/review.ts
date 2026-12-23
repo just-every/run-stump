@@ -7,6 +7,7 @@ import { REJECTED_KIND } from '../lib/imports/index.ts'
 import type { PlanRow } from '../venues/import/changes.ts'
 import { VENUE_DESTINATION } from '../venues/import/source.ts'
 import { BRAND24_DESTINATION } from './brand24-targets.ts'
+import { changedPosts } from './changed-posts.ts'
 import { IMPORT_DOOR_KEY } from './door-key.ts'
 import type { ImportSource } from './sources.ts'
 
@@ -92,11 +93,6 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
     return refused('source_erased', 409, { reason: NAMES_ERASED })
   }
   const result = answer.body as unknown as Preview, d = result.differences, bundle = result.bundleSha256
-  // The counts this plan would write are kept beside the file's own, for whoever approves it later.
-  const { planned: _planned, ...stored } = entry.summary() ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
-  await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')
-    .bind(name, bundle, JSON.stringify({ ...stored, planned: { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length } })).run()
-  result.summary = { ...result.summary, ...stored }
   // Refused rows are the file's own; a changed row the import will not take is a conflict, listed with the changes.
   const keyed = (key: string) => { const [kind, sourceId] = JSON.parse(key) as [string, string]; return { kind, sourceId } }
   const reasons = new Map(result.rejected.map(row => [`${row.kind}|${row.sourceId}`, row.reason]))
@@ -106,6 +102,11 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
   const additions = entry.includeAdditions ? d.additions.map(key => ({ ...keyed(key), conflict: false, reason: null })) : []
   result.changes = await entry.changes([...rows, ...additions])
   result.existing = entry.existing()
+  // What this plan would write, and the posts it changes, are kept beside the file's own counts, for whoever approves it later.
+  const { planned: _planned, ...stored } = entry.summary() ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
+  await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')
+    .bind(name, bundle, JSON.stringify({ ...stored, planned: { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length, changed: changedPosts(result.changes) } })).run()
+  result.summary = { ...result.summary, ...stored }
   if (entry.preview) Object.assign(result, entry.preview(d.additions.map(keyed)))
   const nothing = !d.additions.length && !d.replacements.length && !rows.some(row => row.conflict)
   if (catchup && nothing) {

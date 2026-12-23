@@ -40,7 +40,7 @@ async function bytesOf(given: { text?: string; gzip?: string }): Promise<Uint8Ar
   return bytes ?? wrong(over)
 }
 
-interface Planned { name: string; file: string | null; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number } } }
+interface Planned { name: string; file: string | null; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number; changed?: string[] } } }
 /** The plan a call names, with where its import stands. */
 async function planned(ctx: ActionContext, args: Args): Promise<Planned> {
   const row = await ctx.db.prepare(`SELECT p.namespace,j.id AS job,j.state,j.checkpoint,j.total,s.summary,(SELECT u.name FROM ik_door_uploads u WHERE u.installation_id=p.installation_id
@@ -159,9 +159,9 @@ export const importTools: StumpTool[] = [{
       async summary(args, ctx) {
         const plan = await planned(ctx, args), from = PRODUCTS[plan.name]
         if (args.undo === true) return { target: { id: String(args.plan_id), name: `Take back the import from ${from}: ${plan.checkpoint} records` } }
-        const { created, updated } = plan.summary.planned ?? { created: 0, updated: 0 }
+        const { created, updated, changed = [] } = plan.summary.planned ?? { created: 0, updated: 0 }
         return { target: { id: String(args.plan_id), name: `Bring ${created} new and ${updated} changed records from ${from} into Stump` },
-          items: [...plan.file ? [`File: ${plan.file}`] : [], ...Object.entries(numbers(plan.summary)).map(([key, value]) => `${COUNTED[key] ?? key.replace(/_/g, ' ')}: ${value}`)] }
+          items: [...plan.file ? [`File: ${plan.file}`] : [], ...Object.entries(numbers(plan.summary)).map(([key, value]) => `${COUNTED[key] ?? key.replace(/_/g, ' ')}: ${value}`), ...changed] }
       },
       async run(args, ctx) {
         const planId = String(args.plan_id), plan = await planned(ctx, args)
