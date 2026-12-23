@@ -506,7 +506,7 @@ export const draftTools: StumpTool[] = [{
     set_duplicate_window: {
       roles: EDITORS, properties: { days: { type: 'integer', ...WINDOW_DAYS } }, required: ['days'],
       // A shorter window lets the same words go out sooner on every account, so company policy decides it as a change to what publishes.
-      classify: async (args, ctx) => Number(args.days) < (await loadBrand(ctx.db)).window_days ? [{ class: 'live', facts: { measure: 1, service: 'the repeat check' } }] : standard(),
+      classify: async (args, ctx, completed) => completed ? [...completed] : Number(args.days) < (await loadBrand(ctx.db)).window_days ? [{ class: 'live', facts: { measure: 1, service: 'the repeat check' } }] : standard(),
       summary: async (args, ctx) => ({ target: { name: `Repeat check for every account: hold the same words for ${Number(args.days)} days instead of ${(await loadBrand(ctx.db)).window_days}` } }),
       async run(args, ctx) {
         await ctx.db.prepare('UPDATE stump_drafting_settings SET duplicate_window_days=?,updated_by=?,updated_at=? WHERE id=1').bind(Number(args.days), ctx.person.id, ctx.now()).run()

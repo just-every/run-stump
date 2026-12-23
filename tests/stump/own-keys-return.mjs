@@ -52,6 +52,10 @@ test('people, roles, credentials and a waiting request of v0.1.58 survive the up
   assert.equal((await app.json('editor', '/app/api/me')).body.person.role, 'editor')
   assert.equal((await approve(app, waiting, { yes: 'once' })).approval.state, 'executed')
   assert.deepEqual(posted(), ['The shop is closed on Monday.'])
+  // Mail reaches this owner, so they sign in with a mailed link before making a key.
+  const owner = 'synthetic-stump-owner@example.com'
+  assert.ok((await app.request('owner', '/auth/magic-link', { method: 'POST', body: JSON.stringify({ email: owner }) })).status < 400)
+  assert.equal(await app.signIn('owner', owner), 303)
   const key = (await app.json('owner', '/agents/api/keys', { name: 'Desk worker', access: 'work', days: 30 })).body.key
   const later = await write(key.token, 'Two places left in the workshop.'), open = await write(key.token, 'Open late on Thursday.'), at = Date.now() + 600_000
   assert.equal((await approve(app, await ask(key.token, later, { action: 'schedule', at: new Date(at).toISOString() }), { yes: 'once' })).approval.state, 'executed')
