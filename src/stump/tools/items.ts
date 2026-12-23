@@ -384,7 +384,7 @@ export const itemTools: StumpTool[] = [{
 }, {
   name: 'stump.items.media', title: 'Attach media with alt text',
   description: 'Attach an image to an item with its alt text, put one in the place of another, or change an image\'s alt text. Each is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
-  scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016'],
+  scope: 'stump:items', untrusted: true, classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016'],
   actions: {
     attach: {
       roles: CONTRIBUTORS,

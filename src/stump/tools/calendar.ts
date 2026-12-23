@@ -192,7 +192,7 @@ export const calendarTools: StumpTool[] = [{
 }, {
   name: 'stump.calendar.plan', title: 'Plan the calendar, queue and campaigns',
   description: `Read the calendar, manage queue slots, release imported posts, drafts included, using hold.clearance.id as clearance_id after an editor records Buffer removal (a queued post goes back to its time, a draft stays a draft you can then schedule), and group posts, pitches, hand-offs and launches into campaigns with recorded results. Of these only release_import can send. ${FIRST_YES}`,
-  scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
+  scope: 'stump:calendar', untrusted: true, classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
   standing: SEND_WORDS,
   actions: {
     range: {
