@@ -31,7 +31,7 @@ Stump runs with your company's own developer apps and keys, so nothing depends o
 | LinkedIn | An app with Share on LinkedIn, and Community Management API access for a company page |
 | Facebook Page and Instagram | One Meta app of the company's own for both, with a role on it for each person who connects |
 
-The setup screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
+Enter the keys under **Settings › Publishing**. That screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
 
 ## X
 
