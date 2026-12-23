@@ -92,3 +92,13 @@ Tell the owner to cancel when all of these are true:
 - nothing is still planned there for a network Stump does not publish to, or somebody will post it by hand
 
 Metricool's help says a cancelled plan runs to the end of the period already paid, that deleting the account does not stop billing, and that a plan bought through Apple or Google is cancelled there ([managing a plan](https://help.metricool.com/how-to-manage-my-plan-in-metricool-uhija)). Cancel a few days before the renewal date, not on it.
+
+## Go back, or on to another tool
+
+An agent can take everything out with the tools it already has:
+
+- **Planned posts and drafts**: `stump.calendar.plan` `range`, and `stump.drafts.revise` `list` for `draft`, `held`, `paused` and `scheduled`. Write them in the layout of the new tool's own import file. If the CSV once exported from Metricool is still there, use its header.
+- **Past posts**: `stump.ledger.search` `export_csv`, and `get` for the results of one post.
+- **Pictures**: the originals, from the draft that holds each one.
+
+Every post must have one owner at a time. **Pause** publishing in Stump first. Load the file into the new tool as drafts, take the same posts off Stump's schedule, and only then let the new tool send. Stump keeps the record of approvals and its connections to the networks. They do not move.
