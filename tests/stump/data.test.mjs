@@ -301,6 +301,7 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const late = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
   assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])
   assert.ok(late.warnings.some(note => note.includes('Maureen')), 'a post the file no longer lists is named')
+  assert.ok(late.warnings.some(note => /has sent still waits here.*quiz night.*discard/.test(note)), JSON.stringify(late.warnings))
   const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
   await policy([...document.rules, { id: 'ask', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
   const change = await app.mcp(agent.token, 'stump.data.import', { action: 'import_apply', plan_id: late.plan_id })

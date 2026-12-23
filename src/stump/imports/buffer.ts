@@ -223,7 +223,8 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       const read = 'from' in parsed ? parsed : supportedOnly(parsed), notes = notesOf(parsed.warnings), gone = 'from' in parsed ? unlisted(parsed) : null
       if (gone) notes.unshift(gone)
       const planned = read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(row => format.pending((row.payload.import_ref as { update_id: string }).update_id).map(nativeId))
-      notes.unshift(...pastWaiting([...new Set(planned)], state.items, state.words, tool))
+      const sentThere = 'from' in parsed ? parsed.rows.filter(row => row.kind === 'sent').flatMap(row => ['posts-queued:', 'posts-draft:'].map(kind => nativeId(row.sourceId.replace('posts-sent:', kind)))) : []
+      notes.unshift(...pastWaiting([...new Set(planned)], sentThere, state.items, state.words, tool))
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
       const slotRows = new Map<string, ImportRow[]>()
