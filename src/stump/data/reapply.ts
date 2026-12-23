@@ -92,15 +92,17 @@ export async function returned(ctx: ActionContext, erasures: Erasures): Promise<
     }
   }
   const found: Returned[] = [], namesakes = new Set<string>()
+  // Of every erasure on the list: two people of one name share its digest, which is kept once, under the first erasure.
+  const routes = new Set(erasures.people.filter(person => person.source === JOURNALIST_ROUTE).map(person => person.digest))
   for (const [erasure_id, people] of matched) {
     const subjects: Subject[] = [...people.get(JOURNALIST_SOURCE) ?? []].map(contact_id => ({ kind: 'journalist', contact_id, handles: {} }))
     const handles: Handles = Object.fromEntries([...people].filter(([source]) => source !== JOURNALIST_SOURCE).map(([source, names]) => [source, [...names]]))
     if (Object.keys(handles).length) subjects.push({ kind: 'engager', contact_id: null, handles })
-    const routes = new Set(erasures.people.filter(person => person.source === JOURNALIST_ROUTE && person.erasure_id === erasure_id).map(person => person.digest))
+    const known = erasures.people.some(person => person.source === JOURNALIST_ROUTE && person.erasure_id === erasure_id)
     for (const subject of subjects) {
       const scope = await scopeOf(ctx, subject), address = scope.contact?.addresses[0]
-      // Two journalists can share a name. Where the erasure kept their address, a contact with another address is left and named in the answer.
-      if (routes.size && address && !(await digestsUnder(erasures.key, [foldAuthor(address)])).get(foldAuthor(address))!.some(digest => routes.has(digest))) namesakes.add(scope.contact!.id)
+      // Two journalists can share a name. Where the erasure kept their address, a contact with an address nobody on the list had is left and named in the answer.
+      if (known && address && !(await digestsUnder(erasures.key, [foldAuthor(address)])).get(foldAuthor(address))!.some(digest => routes.has(digest))) namesakes.add(scope.contact!.id)
       else found.push({ erasure_id, scope })
     }
   }
