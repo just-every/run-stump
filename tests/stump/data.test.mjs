@@ -260,6 +260,9 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const [two] = (await act('stump.drafts.revise', { action: 'list', state: 'draft', q: 'two pictures' })).items, pair = (await act('stump.drafts.revise', { action: 'get', item_id: two.id })).media
   const bare = (await act('stump.items.media', { action: 'remove', media_id: pair[0].id })).item
   assert.deepEqual([pair.length, bare.media.map(row => row.name), bare.flags.some(flag => flag.code === 'media_missing')], [2, ['hall.png'], false])
+  const behind = new Map(stands.left_out.items.map(row => [row.source_id.split(':').at(-1), row.reason]))
+  assert.equal(behind.size, stands.records.left_out)
+  assert.match(behind.get('g-threads'), /Threads/, 'a later helper can still read what stayed behind and why')
   let taken; do taken = body(await move({ ...apply, undo: true })); while (!taken.done)
   assert.deepEqual([taken.state, taken.kept.total, (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total], ['undone', 1, 0])
 })
