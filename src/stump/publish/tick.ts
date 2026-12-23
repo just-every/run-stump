@@ -161,6 +161,20 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
   ]
 }
 
+/** Longer than any Worker waits for a network. */
+const ABANDONED = 30 * 60_000
+/**
+ * A send whose Worker ended before the network answered has an unknown outcome, which waits for a person (D-5).
+ * A Bluesky thread that recorded its attempt is settled from that instead (items.schedule resolve).
+ */
+async function settleAbandoned(env: StumpEnv, mover: Mover) {
+  const rows = (await env.DB.prepare(`SELECT * FROM stump_items WHERE state='posting' AND updated_at<=? AND COALESCE(json_extract(hold,'$.kind'),'')<>'bluesky_thread' ORDER BY updated_at,id LIMIT 25`)
+    .bind(mover.now() - ABANDONED).all<ItemRow>()).results
+  for (const row of rows) {
+    await env.DB.batch(await apply(env.DB, mover, { ...row, state: 'posting' }, { state: 'uncertain', error: { code: 'send_interrupted', message: 'Stump stopped before the network answered.' } }, env.AUTH_ORIGIN))
+  }
+}
+
 const missed = { kind: 'overdue', code: 'overdue', reason: 'Its time passed while Stump was not running. Reschedule or drop it.' } satisfies Stop
 
 /**
@@ -175,6 +189,7 @@ const missed = { kind: 'overdue', code: 'overdue', reason: 'Its time passed whil
 export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Readonly<Record<string, Publisher>> = registered) {
   const db = env.DB, mover: Mover = { db, person: null, agent: null, now: () => now }
   const sent: string[] = [], held: string[] = [], failures: unknown[] = []
+  try { await settleAbandoned(env, mover) } catch (error) { failures.push(error) }
   const waiting = (await db.prepare(`SELECT * FROM stump_items i WHERE state='held' AND json_extract(hold,'$.kind') IN ('rate_limit','day_limit')
     AND json_extract(hold,'$.next_attempt_at') IS NOT NULL AND json_extract(hold,'$.next_attempt_at')<=? AND ${NOT_PAUSED('i')} LIMIT 25`).bind(new Date(now).toISOString()).all<ItemRow>()).results
   for (const item of waiting) {
