@@ -440,6 +440,9 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   const held = naming.find(entry => entry.text.startsWith('@synthetic-alice asked'))
   await act('stump.ledger.correct', { action: 'legal_hold', entry_id: held.id, reason: 'Dispute on file' })
 
+  // A finished restore leaves the archive it read in the database.
+  await app.db.batch([app.db.prepare("INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES('restored','import','rer-cli','complete','{}')"),
+    app.db.prepare("CREATE TABLE rer_portability_stage_1 AS SELECT author FROM stump_findings WHERE author='synthetic-alice'")])
   const erased = await act('stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { hn: 'synthetic-alice', x: '@synthetic-alice', mastodon: 'synthetic-alice@mastodon.example' } } })
   assert.deepEqual(erased.deletion_requests.map(request => request.ledger_id).sort(), naming.map(entry => entry.id).sort())
   assert.ok(erased.deletion_requests.every(request => request.network && request.outcome))
@@ -453,6 +456,7 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   const kept = await act('stump.ledger.search', { action: 'get', entry_id: held.id })
   assert.deepEqual([kept.text, kept.legal_hold.reason], [held.text, 'Dispute on file'])
   assert.deepEqual(erased.sent_to_seeds, [{ offer_id: 'o1', seed: 'orbit', sent_at: new Date(2).toISOString(), event_id: 'stump-engager-o1', signal_id: 'synthetic-signal-1', outcome: 'manual' }], 'what Orbit already holds is listed')
+  assert.deepEqual((await app.db.prepare("SELECT name FROM sqlite_master WHERE name GLOB 'rer_portability_stage_*'").all()).results, [], 'what a restore left of them goes too')
   // The engager stays erased: the agent's earlier read answers current records, and later polls and a backfill do not collect them again.
   assert.doesNotMatch(JSON.stringify((await read()).result), /synthetic-alice/)
   assert.equal((await act('stump.watches.manage', { action: 'poll', watch_id: watch.id })).added, 0)

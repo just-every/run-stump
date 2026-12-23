@@ -10,6 +10,8 @@
 // each ledger entry comes back with its outcome; an entry under legal hold is
 // kept and named as kept. What was already sent to Orbit is listed so it can be
 // erased there too. The erasure is audited by counts, outcomes and references only.
+import { toD1Sql } from '@runeditrun/rer/modules/erasure/fence'
+import { invalidateTransfersStatements, redactionStatements } from '@runeditrun/rer/modules/portability/journal'
 import { xPrices } from '../accounts/apps.ts'
 import { readAccount } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
@@ -345,6 +347,9 @@ export async function erase(ctx: ActionContext, scope: Scope) {
   }
   if (scope.offers.length) statements.push(sql(`DELETE FROM stump_stack_offers WHERE id IN (${list(scope.offers)})`, ...scope.offers))
   if (scope.subject.kind === 'engager') for (const source of ENGAGER_DATA) statements.push(...source.remove(scope.subject.handles))
+  // A restore keeps the archive's rows in the database and an export its snapshot: the person is in those copies too.
+  // The checkpoint makes a later restore that is given this installation's journal refuse any archive that still holds them.
+  statements.push(...[...await invalidateTransfersStatements(db), ...await redactionStatements(db)].map(toD1Sql))
   const trace = traceOf(scope)
   const residue = await residueStatements(db, trace, id)
   statements.push(...residue.statements, ...heldCalls([...trace.ids, ...scope.contact?.addresses ?? []], now))
