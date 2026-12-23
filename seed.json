@@ -8,7 +8,7 @@
     "id": "earned-channels",
     "record": "an item for a venue, published from an account or handed to a member, and its ledger entry read back from the network"
   },
-  "description": "Earned-channels marketing desk: find where your customers gather, show up in your own voice, and see what it brings in.",
+  "description": "Earned-channels marketing desk: show up where your customers already are, in your own voice, and keep every post on one record.",
   "capabilities": [],
   "nonGoals": [
     "Personas, composite identities or account pools: Stump speaks only as real people and the company",

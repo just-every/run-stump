@@ -1,10 +1,10 @@
 # Stump
 
-Find where your customers gather, show up in your own voice, and see what it brings in.
+Show up where your customers already are, in your own voice, and keep every post on one record.
 
 An alternative to Hootsuite, Buffer and Brand24.
 
-Stump keeps the communities, newsletters, podcasts, directories and journalists where your customers already are, with each venue’s rules. An agent can turn a release into a checked post, publish to an eligible account, verify what appeared and follow up under company policy. A named member gets the facts and the specific step that the venue reserves for them.
+Stump keeps your list of the communities, newsletters, podcasts, directories and journalists where your customers already are, with the rules you record for each venue. An agent can turn a release into a checked post, publish to an eligible account, verify what appeared and follow up under company policy. A named member gets the facts and the specific step that the venue reserves for them.
 
 ## Let your own agent in
 

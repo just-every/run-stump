@@ -40,7 +40,7 @@ export function describeLinkedInApp(input: { redirectUri: string | string[] }): 
       'On the Auth tab add the redirect URL shown here exactly as written (https, no parameters, no #).',
       'Copy the Client ID and Client Secret into Stump.',
       'Each person then connects their own profile from their account; the token lasts 60 days and they reconnect when it ends.',
-      'Posting to a company page, and reading results, need the Community Management API, which LinkedIn vets separately.',
+      'Stump posts to personal profiles only. For a company page, hand the post to the person who manages it.',
     ],
     callback_urls: callbacks,
     scopes: [...LINKEDIN_MEMBER_SCOPES],
