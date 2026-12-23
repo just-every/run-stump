@@ -4,7 +4,9 @@
 // result keeps its shape with each record that names them replaced by a marker
 // naming the erasure, so a repeated call answers that marker and a write is
 // never run twice; a refusal record keeps its rule and ids without their handle
-// or address.
+// or address. agent_door_standing_approvals needs no step here: a lasting yes
+// holds the owner who gave it, the kind of send and the rule's classes, never the
+// person a post or reply is about.
 import type { D1Sql } from '../../modules/import-kit/src/d1/index.ts'
 
 /** What names the person in a stored copy: ids of their erased records, and their handles or name as words. */
