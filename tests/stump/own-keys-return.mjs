@@ -17,7 +17,7 @@ const careful = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1'
 const done = answer => { assert.equal(answer.error, null, JSON.stringify(answer.error ?? answer.rpcError)); assert.equal(answer.status, 200); return answer.result.structuredContent }
 const asked = answer => { const approval = answer.result?._meta?.['com.runeditrun/approval']; assert.ok(approval, JSON.stringify(answer.error ?? answer.rpcError)); return approval.id }
 async function update(app) {
-  for (const name of ['0776_business_open', '0777_stump_inbox_waiting']) {
+  for (const name of ['0776_business_open', '0777_stump_inbox_waiting', '0778_stump_notices']) {
     await app.db.batch(unstable_splitSqlQuery(await readFile(`migrations/core/${name}.sql`, 'utf8')).map(sql => app.db.prepare(sql)))
   }
   await app.restart(process.cwd())
@@ -96,4 +96,64 @@ test('a tool paired on v0.1.58 keeps its Business grant and what waits; its owne
   await app.restart(process.cwd())
   await adopt(autonomousPolicy(), { revision: 2 })
   done(await idea('Plan the next one'))
+})
+
+test('a waiting yes, a scheduled post and a queue of v0.1.58 go through the update and back; trouble is told once, and never on the way back', async t => {
+  let now = Date.parse('2027-02-01T08:00:00Z'), reject = false
+  const HOUR = 3_600_000, network = testNetwork(), OWNER = 'synthetic-stump-owner@example.com', PLAN = 'stump.calendar.plan'
+  const app = await stump({ checkout: old, restartable: true, clock: () => now, edge: request => {
+    if (new URL(request.url).hostname === 'api.sendgrid.com') return null
+    if (reject && request.url.endsWith('com.atproto.repo.createRecord')) network.faults.create = 'reject'
+    return network.handle(request)
+  } })
+  t.after(() => app.stop())
+  await app.owner()
+  const act = async (tool, args) => { const answer = await app.action('owner', tool, args); assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
+  const { connection_id } = await act('stump.accounts.connect', { action: 'start', network: 'bluesky', owner: 'company', handle: network.company.handle })
+  const account_id = (await act('stump.accounts.connect', { action: 'complete', connection_id, app_password: APP_PASSWORD })).account.id
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: careful }, 'PUT')).status, 200)
+  const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Marketer' })).body
+  const slots = ['09:00', '15:00'], everyDay = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun']
+  await act(PLAN, { action: 'set_slots', account_id, time_zone: 'UTC', slots: [{ days: everyDay, times: slots }] })
+  const write = async text => (await act(DRAFT, { action: 'create', format: 'post', network: 'bluesky', account_id, text })).id
+  const item = id => act('stump.drafts.revise', { action: 'get', item_id: id })
+  const ask = async (tool, item_id, more) => asked(await app.mcp(token, tool, { item_id, account_id, ...more }))
+  const told = () => app.sentTo(OWNER).filter(message => message.subject.startsWith('Stump: ')).length, posted = () => [...network.records.values()].map(row => row.value.text)
+  const until = async end => { while (now < end) { now += HOUR / 2; await app.scheduled(now) } }
+
+  // On v0.1.58: one post the network refused, one with a time, two in the queue, and two requests that wait for the owner.
+  const failed = await write('The north gate is shut.')
+  await act(SCHEDULE, { action: 'schedule', item_id: failed, account_id, at: new Date(now + HOUR / 2).toISOString() })
+  reject = true; await until(now + HOUR / 2); reject = false
+  assert.equal((await item(failed)).state, 'failed')
+  const timed = await write('The south gate opens at noon.'), queue = [await write('First of the queue.'), await write('Second of the queue.')]
+  await act(SCHEDULE, { action: 'schedule', item_id: timed, account_id, at: '2027-02-01T12:00:00Z' })
+  for (const item_id of queue) await act(PLAN, { action: 'queue', item_id, account_id })
+  const publish = await write('A yes given after the update.'), next = await write('Third of the queue.')
+  const waits = [await ask(SCHEDULE, publish, { action: 'publish' }), await ask(PLAN, next, { action: 'queue' })]
+  const times = () => Promise.all([timed, ...queue].map(async id => (await item(id)).scheduled_at)), planned = await times()
+  assert.equal(told(), 0)
+
+  await update(app)
+  assert.deepEqual(await times(), planned)
+  assert.equal((await approve(app, waits[0], { yes: 'once' })).approval.state, 'executed')
+  // The approval of a queue now names the slots, so an older request does nothing and is asked again.
+  assert.equal((await approve(app, waits[1], { yes: 'once' })).approval.code, 'approval_evidence_changed')
+  assert.equal((await item(next)).state, 'draft')
+  assert.equal((await approve(app, await ask(PLAN, next, { action: 'queue' }), { yes: 'once' })).approval.state, 'executed')
+  await until(Date.parse('2027-02-01T12:00:00Z'))
+  assert.deepEqual(posted().toSorted(), ['A yes given after the update.', 'First of the queue.', 'The south gate opens at noon.'].toSorted())
+  assert.equal(told(), 1, 'the first run tells what was open, once')
+
+  // Back on v0.1.58 the queue goes on, and nobody is mailed.
+  await app.restart(old)
+  reject = true; await until(Date.parse('2027-02-01T15:00:00Z')); reject = false
+  assert.equal((await item(queue[1])).state, 'failed')
+  assert.equal(told(), 1)
+
+  // Forward once more: what failed meanwhile is told once, what was told is not told again, and the rest goes out.
+  await app.restart(process.cwd())
+  await until(Date.parse('2027-02-02T10:00:00Z'))
+  assert.equal(told(), 2)
+  assert.deepEqual([posted().length, posted().filter(text => text === 'Third of the queue.').length], [4, 1])
 })
