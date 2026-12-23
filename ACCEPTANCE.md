@@ -697,7 +697,7 @@ Core · published · **partial** · From new
 4. After publishing to the network fakes, the read-back text equals the preview text.
 
 **Evidence.** `agent-surface.json` journey steps preview; held-out acceptance A12
-**Gap.** Link cards and the LinkedIn "see more" mark in previews (points 1 and 2) are not built. Thread parts in the preview (point 3) are built and not proven.
+**Gap.** The item preview a tool returns names the link card; link cards on the Compose screen and the LinkedIn "see more" mark (points 1 and 2) are not built. Thread parts in the preview (point 3) are built and not proven.
 
 #### STUMP-DRAFT-006 — AI provider, cost and failure
 

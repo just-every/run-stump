@@ -22,7 +22,8 @@ import { queueGuard } from '../publish/dispatch.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { mayPublishTo } from '../publish/schedule.ts'
 import { linkResults } from '../links/results.ts'
-import { previewText } from '../publish/outgoing.ts'
+import { previewCard, previewText } from '../publish/outgoing.ts'
+import type { DueItem } from '../publish/types.ts'
 import { venueOrRefuse } from '../venues/model.ts'
 import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
 import { routesFor } from '../venues/rules.ts'
@@ -493,7 +494,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.preview', title: 'Preview items',
-  description: 'Preview an item or each master variant, including its utm_content and tagged_text, or list the accounts a person can draft for.',
+  description: 'Preview an item or each master variant, including its utm_content and tagged_text and, for one item, the link_card its network will show with it, or list the accounts a person can draft for.',
   scope: 'stump:drafts', classes: ['standard'], clauses: ['STUMP-DRAFT-004'],
   actions: {
     master: {
@@ -522,8 +523,9 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const item = itemRecord(await readItem(ctx, args.item_id))
         const items = previewParts(item.network, item.text, item.parts)
-        const preview = await previewText(ctx.db, { id: item.id, utm_content: item.utm_content, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null, text: itemText(item) })
-        return plain({ item_id: item.id, items, total: items.length, utm_content: item.utm_content, ...preview })
+        const outgoing = { id: item.id, utm_content: item.utm_content, state: String(item.state), network: item.network as string | null, campaign: item.campaign as string | null }
+        const [preview, link_card] = await Promise.all([previewText(ctx.db, { ...outgoing, text: itemText(item) }), previewCard(ctx.db, { ...outgoing, options: item.options as DueItem['options'] })])
+        return plain({ item_id: item.id, items, total: items.length, utm_content: item.utm_content, ...preview, link_card })
       },
     },
     targets: {
