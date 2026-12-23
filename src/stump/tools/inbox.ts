@@ -6,7 +6,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { isMeta } from '../accounts/meta.ts'
 import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
-import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
+import { checkReply, collects, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
 import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, listQueue, type InboxQueue } from '../inbox/triage.ts'
 import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
@@ -72,7 +72,11 @@ export const inboxTools: StumpTool[] = [{
         const measure = Math.min(200, Math.max(0, total - Number(args.offset ?? 0)))
         return [{ class: 'standard' as const, facts: { measure } }]
       },
-      async run(args, ctx) { return listInbox(ctx.db, (await account(ctx, args)).id, args.network_id as string | undefined, Number(args.offset ?? 0)) },
+      async run(args, ctx) {
+        const row = await account(ctx, args), listed = await listInbox(ctx.db, row.id, args.network_id as string | undefined, Number(args.offset ?? 0))
+        // An empty list here is not "nobody answered": Stump never looked.
+        return collects(row) ? listed : { ...listed, not_collected: { network: row.network, message: `Stump does not collect replies or mentions from ${row.network}, so this list cannot show whether anybody answered. Look at the account on ${row.network} itself.${row.network === 'mastodon' ? ' To answer a post there, write a draft with format reply and its address in reply_to.url.' : ''}` } }
+      },
     },
     hootsuite_history: {
       roles: OWNER, read: true,

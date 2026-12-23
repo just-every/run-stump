@@ -35,9 +35,12 @@ function stopped(error: XError) {
   return { kind: error.kind, status: error.status, message: error.message, reset_at: error.resetAt }
 }
 
+/** The networks whose replies and mentions Stump reads. On any other, an empty inbox says nothing. */
+export const collects = (account: Pick<AccountRow, 'network'>) => account.network === 'x' || account.network === 'bluesky' || isMeta(account.network)
+
 /** Reads the account's new mentions and replies, stores each once, and offers engagers to Orbit. */
 export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId?: string) {
-  if (account.network !== 'x' && account.network !== 'bluesky' && !isMeta(account.network)) refuse('network_unsupported', { network: account.network })
+  if (!collects(account)) refuse('network_unsupported', { network: account.network })
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   if (account.network === 'bluesky') {
     return entryId ? pollBlueskyReplies(ctx, account, entryId) : pollRecentBlueskyReplies(ctx, account)

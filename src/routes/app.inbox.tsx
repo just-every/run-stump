@@ -162,7 +162,7 @@ function InboxPage() {
       </div> : null}
       {search.history && context.data?.who.person.role === 'owner' ? <HootsuiteHistory /> : <>
       {context.data && !account ? <Empty title="Connect a Bluesky, X, Facebook or Instagram account" actions={<a className="st-button primary" href="/app/settings/accounts">Connect an account</a>}>
-        Mentions of the account and replies to its posts arrive here, and you answer the people who engaged first.</Empty> : null}
+        Mentions of the account and replies to its posts arrive here, and you answer the people who engaged first. Stump does not collect them from Mastodon or LinkedIn: look there for answers to your posts.</Empty> : null}
       {account ? <>
         <nav className="st-inbox-views" aria-label="Inbox views">
           {queues.map(name => <button className={name === view ? 'st-button primary' : 'st-button quiet'} type="button" key={name}
