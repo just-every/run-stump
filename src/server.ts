@@ -76,7 +76,11 @@ const worker: ExportedHandler<Bindings> = {
             try { await snapshotDuePosts(bindings, now) }
             finally {
               try { await pollDueChangelogs(bindings, now) }
-              finally { await expireAuthority(bindings.DB, now) }
+              finally {
+                try { await expireAuthority(bindings.DB, now) }
+                // Attempt counters from past windows only hold storage, and anyone at the sign-in page can add them.
+                finally { await operatorAuth(bindings).expireLimits() }
+              }
             }
           }
         }
