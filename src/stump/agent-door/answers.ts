@@ -119,8 +119,8 @@ export const stumpAnswers = {
   checks_failed: f => ({ message: `${subject(f, 'The draft')} failed its checks: ${list(f.codes)}${Array.isArray(f.words) && f.words.length ? ` (words: ${list(f.words)})` : ''}. Nothing changed.`, next: recheck }),
   item_flagged: f => ({ message: `${subject(f, 'The post')} has an unresolved check: ${list(f.flags ?? f.flag)}.${repeatFlag(f)} Nothing was sent.`, next: clearFlags(f) }),
   variant_flagged: f => ({ message: `${subject(f, 'The variant')} has unresolved checks${Array.isArray(f.flags) && f.flags.length ? `: ${list(f.flags)}` : ''}.${repeatFlag(f)}${because(f)}`, next: clearFlags(f) }),
-  variant_mismatch: f => ({ message: `This is not the checked variant for this hand-off.${because(f)}`,
-    next: 'Use the variant stump.drafts.check checked for this venue and target, and resend.' }),
+  variant_mismatch: f => ({ message: `This draft is not the one checked for this hand-off.${because(f)}`,
+    next: 'Put right what it names, or use the draft stump.drafts.check checked for this venue and target, and resend.' }),
   variant_unavailable: f => ({ message: `${subject(f, 'The variant')} cannot be handed off${state(f)}.${because(f)}`,
     next: 'Read the item and resolve its delivery or hold first, or hand off another variant.' }),
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
@@ -232,7 +232,9 @@ export const stumpAnswers = {
       : f.cause === 'owner_required' ? 'Access changed while this ran, and nothing of this call was written. Check that agents are on and that the owner still allows imports, then call again with a new idempotency_key.'
       : f.requiresNewPlan ? 'Nothing of this call was written. Take the import back with undo true, then plan the file again.'
       : 'Nothing of this call was written. Correct what the reason names, or read import_status, then call again with a new idempotency_key.' }),
-  act_refused: f => ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
+  // A teammate who has not signed in yet is a wait and not a forbidden act (people/store.ts notActiveReason).
+  act_refused: f => f.rule === 'D-1' && f.person_id && f.reason ? { message: `Stump writes and hands off only for people on the team who have signed in.${because(f)}`,
+    next: 'Have them sign in from their invitation, or have the owner invite them, then send this again. Never put their words under another name meanwhile.' } : ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
     next: f.route === 'handoff' ? 'Software may not send this reply. If the thread is worth answering, a named person can post it themselves: stump.handoffs.prepare with format reply and the post as thread_url. Otherwise skip it.'
       : 'Skip it and do not try it another way; carry on with permitted work.' }),
   unknown_action: f => ({ message: `There is no action ${text(f.action)} here. Actions: ${list(f.actions)}.`, next: 'Resend with one of those actions.' }),
