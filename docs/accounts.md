@@ -22,7 +22,7 @@ Stump runs with your company's own developer apps and keys, so nothing depends o
 | X | A developer app on pay-per-use pricing |
 | LinkedIn | An app with Share on LinkedIn, and Community Management API access for a company page |
 
-The setup screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
+Enter the keys under **Settings › Publishing**. That screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
 
 ## X
 
