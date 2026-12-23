@@ -285,6 +285,9 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.equal((await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total, 0, 'a preview writes nothing')
   await policy([{ id: 'ask', class: 'sensitive', do: 'blocked' }])
   assert.equal((await move(apply)).error.code, 'policy_blocked', 'company policy decides the import with its records counted')
+  await policy([{ id: 'ask', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const asked = (await app.json('owner', '/agents/api/approvals/' + (await move(apply)).result._meta['com.runeditrun/approval'].id)).body.approval.summary
+  assert.deepEqual(asked.items.filter(line => /^File|planned|drafts/.test(line)), ['File: buffer.json', 'planned posts, which wait on hold: 3', 'drafts, which stay drafts: 4'], 'the owner reads which file they say yes to, and that nothing goes out')
   await policy([])
   await allow(false)
   assert.equal((await move(apply)).rpcError.data.code, 'insufficient_scope', 'the owner can take the permission back')

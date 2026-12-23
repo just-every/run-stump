@@ -40,18 +40,19 @@ async function bytesOf(given: { text?: string; gzip?: string }): Promise<Uint8Ar
   return bytes ?? wrong(over)
 }
 
-interface Planned { name: string; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number } } }
+interface Planned { name: string; file: string | null; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number } } }
 /** The plan a call names, with where its import stands. */
 async function planned(ctx: ActionContext, args: Args): Promise<Planned> {
-  const row = await ctx.db.prepare(`SELECT p.namespace,j.id AS job,j.state,j.checkpoint,j.total,s.summary FROM ik_door_plans p
+  const row = await ctx.db.prepare(`SELECT p.namespace,j.id AS job,j.state,j.checkpoint,j.total,s.summary,(SELECT u.name FROM ik_door_uploads u WHERE u.installation_id=p.installation_id
+      AND u.namespace=p.namespace AND u.bundle_sha256=p.bundle_sha256 ORDER BY u.rowid DESC LIMIT 1) AS file FROM ik_door_plans p
     LEFT JOIN ik_jobs j ON j.id=p.job_id OR (p.job_id IS NULL AND j.operation_key='door:'||p.id)
     LEFT JOIN stump_import_summaries s ON s.namespace=p.namespace AND s.bundle_sha256=p.bundle_sha256 WHERE p.id=? AND p.installation_id=? AND p.complete=1`)
-    .bind(args.plan_id, IMPORT_DOOR_KEY).first<{ namespace: string; job: string | null; state: string | null; checkpoint: number | null; total: number | null; summary: string | null }>()
+    .bind(args.plan_id, IMPORT_DOOR_KEY).first<{ namespace: string; job: string | null; state: string | null; checkpoint: number | null; total: number | null; summary: string | null; file: string | null }>()
   // A source this tool does not carry reads as missing: its plan is the owner's.
   const summary = JSON.parse(row?.summary ?? '{}') as Planned['summary']
   // A plan nothing was written from needs its own counts, which policy decides on: one without them was replaced, or made before they were kept.
   if (!row || !Object.hasOwn(PRODUCTS, row.namespace) || !row.job && summary.planned?.plan_id !== args.plan_id) return refuse('import_refused', { cause: 'plan_not_found', plan_id: args.plan_id })
-  return { name: row.namespace, job: row.job, state: row.state, checkpoint: row.checkpoint ?? 0, total: row.total ?? 0, summary }
+  return { name: row.namespace, file: row.file, job: row.job, state: row.state, checkpoint: row.checkpoint ?? 0, total: row.total ?? 0, summary }
 }
 const records = (plan: Planned) => (plan.summary.planned?.created ?? 0) + (plan.summary.planned?.updated ?? 0)
 const undone = (plan: Planned) => plan.state !== null && ['undoing', 'rolling_back', 'undone', 'rolled_back'].includes(plan.state)
@@ -68,6 +69,8 @@ function applyClasses(plan: Planned, undo: boolean): ClassAndFacts[] {
 const some = <T>(items: T[], max: number) => ({ total: items.length, items: items.slice(0, max) })
 const numbers = (summary: Record<string, unknown>) => Object.fromEntries(Object.entries(summary).filter(([, value]) => typeof value === 'number')
   .map(([key, value]) => [key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase()), value]))
+/** What an owner who is asked reads for each count: one post for two accounts is two. */
+const COUNTED: Record<string, string> = { sent: 'past posts for the ledger', queued: 'planned posts, which wait on hold', drafts: 'drafts, which stay drafts', history_only: 'past posts among them from accounts Stump does not post to' }
 /** A refused row by its own kind and id; the reader numbers them `rejected:<n>:<kind>:<id>`. */
 const refusedRow = (row: Preview['rejected'][number]) => {
   const own = /^rejected:\d+:([^:]+):(.+)$/s.exec(row.sourceId)
@@ -158,7 +161,7 @@ export const importTools: StumpTool[] = [{
         if (args.undo === true) return { target: { id: String(args.plan_id), name: `Take back the import from ${from}: ${plan.checkpoint} records` } }
         const { created, updated } = plan.summary.planned ?? { created: 0, updated: 0 }
         return { target: { id: String(args.plan_id), name: `Bring ${created} new and ${updated} changed records from ${from} into Stump` },
-          items: Object.entries(numbers(plan.summary)).map(([key, value]) => `${key.replace(/_/g, ' ')}: ${value}`) }
+          items: [...plan.file ? [`File: ${plan.file}`] : [], ...Object.entries(numbers(plan.summary)).map(([key, value]) => `${COUNTED[key] ?? key.replace(/_/g, ' ')}: ${value}`)] }
       },
       async run(args, ctx) {
         const planId = String(args.plan_id), plan = await planned(ctx, args)
