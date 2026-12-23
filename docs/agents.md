@@ -330,11 +330,11 @@ existing reservation. Reconcile that hand-off before preparing another.
 
 Stump sends no mail or message when a post fails, when a hand-off is due or when a reply comes in. The owner sees it on **Today**, and an agent has to look. Do this once a day, and soon after a post that matters was due:
 
-1. `stump.drafts.revise` with `{"action":"list","state":"uncertain"}`, then `failed`, `held` and `partly_posted`. Each row says why. Tell the owner the same day.
+1. `stump.drafts.revise` with `{"action":"list","state":"uncertain"}`, then `failed`, `held`, `partly_posted` and `paused`. Each row says why. A paused post does not go out at its time, and `range` does not list it. Tell the owner the same day.
 2. `stump.calendar.plan` `range` for the day before and the day ahead: every post that was due should read `posted`.
 3. `stump.handoffs.manage` `queue`: tell each person what they still have to post, and which of their links are missing. A hand-off with the lapse `next_slot` moves to the next day when it is missed.
 4. `stump.inbox.read` `poll` for each X and Bluesky account, then `list`. An X read costs money. Stump does not read comments on LinkedIn, Instagram or other networks: someone looks there.
-5. Read the expiry date of each account in `stump.accounts.connect` `list`, and ask for a reconnect a week before.
+5. Read `reconnect_by` of each account in `stump.accounts.connect` `list`, and ask for a reconnect a week before. `access_expires_at` alone needs nobody: where `reconnect_by` is null, Stump renews the access itself.
 
 ### Measure one published post
 
