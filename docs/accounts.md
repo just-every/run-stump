@@ -1,6 +1,6 @@
 Connect the network accounts Stump publishes to, in **Settings › Accounts**. Each account belongs to one person or to the company, and there is no pool of shared accounts.
 
-Connect at least one before you write a post: [Compose](/docs/compose) opens a variant for each connected account you pick, and with none connected it has nothing to open variants for. A Mastodon account needs no app of your own, so it is the quickest first one.
+Stump posts to six networks: Bluesky, Mastodon, X, LinkedIn, Facebook Pages and Instagram. You can [write a draft](/docs/compose) for one before you connect its account, but posting needs the account. A Mastodon account needs no app of your own, so it is the quickest first one.
 
 ## Who owns an account
 
@@ -9,7 +9,7 @@ Connect at least one before you write a post: [Compose](/docs/compose) opens a v
 
 Disconnecting an account takes every post queued on it off the schedule and lists them for whoever can reschedule them.
 
-Some networks end an account's access on a date that only its owner can move, such as LinkedIn for most apps and Instagram after 90 days. The account shows that date and reads as expired once it passes. A post scheduled for later than that is accepted with a warning. It goes out at its time if the owner has reconnected by then, and is held if not.
+Some networks end an account's access on a date that only its owner can move, such as LinkedIn for most apps and Instagram after 90 days. Your agent can read that date, and is warned when it schedules a post past it. The app shows neither: there, the account reads as expired once the date passes. A post planned past the date goes out at its time if the owner has reconnected by then, and is held if not.
 
 ## When an account stops working
 
@@ -27,15 +27,18 @@ Stump runs with your company's own developer apps and keys, so nothing depends o
 | --- | --- |
 | Bluesky | Nothing: sign in through your Bluesky server, or with an app password where it has no OAuth |
 | Mastodon | Nothing: Stump registers itself on each instance |
-| X | A developer app on pay-per-use pricing |
-| LinkedIn | An app with Share on LinkedIn, and Community Management API access for a company page |
-| Facebook Page and Instagram | One Meta app of the company's own for both, with a role on it for each person who connects |
+| X | A developer app on pay-per-use pricing, with credits on it: X charges for each post |
+| LinkedIn | An app with Share on LinkedIn, which LinkedIn gives without a review. Personal profiles only, no company page |
+| Facebook | A Page, one Meta app of the company's own with a role on it for each person who connects, and Stump at a public address |
+| Instagram | A professional account linked to that Page, and the same Meta app |
+
+Anywhere else, Google Business Profile, Threads, TikTok, YouTube, Pinterest and Reddit included, a person posts by hand from a [hand-off](/docs/handoffs).
 
 The setup screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
 
 ## X
 
-Each X post's charge from your price table is kept on its ledger entry, and an agent's X post shows its charge on the approval before it goes out. An agent publishes to an X account only when the account carries X's Automated label with its operator named in the bio. Prices and limits are in [Networks](/docs/networks).
+Each X post's charge from your price table is kept on its ledger entry, and an agent's X post shows its charge on the approval before it goes out. An agent publishes to an X account only when the account carries X's Automated label with its operator named in the bio. Stump cannot see the label: once it is on, record it and the operator on the account in **Settings › Accounts**. Prices and limits are in [Networks](/docs/networks).
 
 ## Facebook Pages and Instagram
 

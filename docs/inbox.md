@@ -1,4 +1,4 @@
-The inbox holds the replies to and mentions of your connected X accounts, the company's and your people's, and the comments on your Facebook and Instagram posts, so you answer the people who engaged with you first.
+The inbox holds the replies to and mentions of your connected X accounts, the replies to your Bluesky posts, and the comments on your Facebook and Instagram posts, so you answer the people who engaged with you first. Replies on Mastodon and LinkedIn are not read: look for those on the network.
 
 ## What arrives
 

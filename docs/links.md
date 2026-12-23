@@ -1,4 +1,4 @@
-Every link to your own sites in a post carries UTM tags, so you can see which posts brought visits and signups.
+Name your own sites under **Settings › Connections › Link tags**, and every link to them in a post carries UTM tags, so your analytics can tell which post brought a visit or a signup.
 
 ## Tags
 
@@ -15,7 +15,7 @@ You set your own domains and naming rules once. An address in an Instagram capti
 
 ## Branded short links
 
-In **Settings › Connections**, use **Try a link** to add UTM tags or bring a URL you’ve already tagged. Under **Branded short links**, paste the tagged destination and choose **Shorten URL**. Owners, admins and editors can copy the resulting `/s/` link on the installation’s domain and share it wherever the tagged destination would go.
+In **Settings › Connections**, use **Try a link** to see the UTM tags. It labels every link `preview`, so put your own `utm_content` in its place before you shorten one. Under **Branded short links**, paste the tagged destination and choose **Shorten URL**. Owners, admins and editors can copy the resulting `/s/` link on the installation’s domain and share it wherever the tagged destination would go.
 
 Use **Edit destination and view history** to change where the same short link goes. The next click uses the new address, and the panel keeps the earlier destinations. **Refresh totals** shows the latest counts for clicks and known preview bots, including X, Slack and LinkedIn. Stump keeps aggregate counts and the redirect sets no cookies.
 

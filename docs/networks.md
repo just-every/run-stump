@@ -27,9 +27,6 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 | LinkedIn (Share on LinkedIn) | Post length | 3,000 characters | https://learn.microsoft.com/en-us/linkedin/consumer/integrations/self-serve/share-on-linkedin | 30 Oct 2026 |
 | LinkedIn (Share on LinkedIn) | Requests per member | 150 a day | same | 30 Oct 2026 |
 | LinkedIn (Community Management, Development tier) | Requests | 500 per app and 100 per member a day | https://learn.microsoft.com/en-us/linkedin/marketing/community-management/community-management-overview | 30 Oct 2026 |
-| Threads | Post length | 500 characters | https://developers.facebook.com/docs/threads/overview | 30 Oct 2026 |
-| Threads | API posts per profile | 250 per 24 hours | same | 30 Oct 2026 |
-| Threads | Replies per profile | 1,000 per 24 hours | same | 30 Oct 2026 |
 | Facebook Page | Post length | 63,206 characters. No Meta page read states a figure; Facebook's own answer decides | none found | 22 Dec 2026 |
 | Facebook Page | Picture | JPEG, PNG or GIF, up to 10 MB | https://developers.facebook.com/docs/graph-api/reference/page/photos | 22 Dec 2026 |
 | Facebook Page | Calls | 4,800 for each person engaged with the Page in 24 hours; Meta's answer says when it is reached | https://developers.facebook.com/docs/graph-api/overview/rate-limiting | 22 Dec 2026 |
@@ -41,7 +38,6 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 | Google Business Profile | Picture | JPEG or PNG, 10 KB to 5 MB, each side at least 250 pixels; Stump prepares one | https://support.google.com/business/answer/6103862 | 22 Dec 2026 |
 | Google Business Profile | Phone number in the text | May be turned down; use the Call button | https://support.google.com/business/answer/7342169 | 22 Dec 2026 |
 | Every network | Picture attached in Stump | 1,900,000 bytes, below the figures above | Stump's own limit | 22 Dec 2026 |
-| YouTube | Project quota | 10,000 units a day; uploads counted against it | https://developers.google.com/youtube/v3/guides/quota_and_compliance_audits | 30 Oct 2026 |
 
 ## Gates
 
@@ -49,14 +45,12 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 | --- | --- | --- |
 | X | A developer app on pay-per-use; the Automated label and operator bio for automated accounts; X's prior approval for AI-generated replies | No app: X not connected. No label: agent-initiated publishing refused (D-4). No approval: AI-drafted X replies gated. |
 | LinkedIn member | Share on LinkedIn (self-serve, `w_member_social`) | Not connected |
-| LinkedIn page and member analytics | Community Management API (vetted: Development, then Standard tier with a screencast). LinkedIn asks for it on a new app with no other product. Member post analytics need `r_member_postAnalytics`. `r_member_social` (reading members' posts) is closed. | Page not connected; member post results are not read |
+| LinkedIn page and member analytics | Community Management API (vetted: Development, then Standard tier with a screencast). LinkedIn asks for it on a new app with no other product. Member post analytics need `r_member_postAnalytics`. `r_member_social` (reading members' posts) is closed. | Stump connects personal profiles only and has no connection to a company page. Member post results are not read |
 | Facebook Page, Instagram | The company's own Meta app, published, with each person who connects holding a role on it. See [Meta access](#meta-access) | Not connected: each post is a hand-off |
-| Threads | Meta App Review for people without a role on the app (Business Verification where Meta asks) | Only role holders and invited testers connect |
-| YouTube | API audit (and Google OAuth verification for the upload scope) | Uploads from unaudited projects stay private |
-| TikTok | Content Posting API audit | Posts from unaudited clients stay private |
-| Pinterest | Standard access | Trial limits |
 | Google Business Profile | [Business Profile API access](https://developers.google.com/my-business/content/prereqs) that Google grants on application, for a profile verified and active for 60 days or more (quota is 0 until then) | Stump has no connection to it. Each update is a hand-off |
-| Reddit | Written approval for commercial use of its data; a licensed supplier | "Reddit: not watched" unless a supplier or alert tool covers it |
+| Reddit | Written approval for commercial use of its data; a licensed supplier | Stump does not watch Reddit |
+
+Stump has no connection to Threads, YouTube, TikTok or Pinterest. A person posts there from a [hand-off](/docs/handoffs).
 
 ## Meta access
 
@@ -89,7 +83,7 @@ Anyone else needs App Review, which only Meta can give.
 
 **How long access lasts.** A Page's access carries no end date of its own.
 Instagram's ends 90 days after the person last signed in, and only that person
-can renew it. Stump shows the date and warns when a post is planned past it. A
+can renew it. Your agent can read the date, and is warned when it schedules a post past it. A
 changed password, a lost role on the Page or 90 days without any use of the app
 can end access sooner; the account then reads as expired or revoked and its
 posts wait.
@@ -164,17 +158,9 @@ or 15 minutes for X. No background polling is added.
 | --- | --- |
 | Bluesky | Public AppView API: the post record and its author DID |
 | Mastodon | The instance's statuses API |
-| X | oEmbed, or an owned read where the post is the company's |
-| Threads | Threads API for the company's profiles; otherwise person-confirmed |
+| X | X's public oEmbed |
 | Hacker News | Algolia HN API item and author |
-| GitHub | REST API |
-| Product Hunt | Product Hunt API |
-| DEV | DEV API |
-| YouTube | oEmbed or the Data API |
-| Stack Exchange | Stack Exchange API |
-| Public Discourse forums | The forum's public JSON for the post |
-| Reddit | Person-confirmed unless a licensed supplier verifies it; no request to reddit.com |
 | LinkedIn | Person-confirmed; no request to linkedin.com |
 | Facebook, Instagram, Google Business Profile | Person-confirmed; no request to the link |
 | Members-only venues (Slack, Discord, private forums) | Person-confirmed |
-| Other public pages | Person-confirmed unless the venue's recorded terms allow a single fetch |
+| Every other site, Reddit and forums included | Person-confirmed; no request to the link |

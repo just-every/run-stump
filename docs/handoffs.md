@@ -19,8 +19,8 @@ An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `pro
 While no connected account reaches the company's Facebook Page or Instagram account, a post for it is a hand-off. An update for a Google Business Profile always is, because Google grants that access company by company.
 
 1. Record the place under **Venues** with its own address, such as `https://www.facebook.com/yourcompany`, `https://www.instagram.com/yourcompany/` or the profile's Google Maps link. Record who may post there and add the person who manages it as a member. Without that the brief shows its join steps first.
-2. Write the draft for that venue and attach its picture. The check says what the network would refuse, with the limit and what to change.
-3. Hand it off. A draft the network would refuse is not handed off, and the answer says why. The brief carries the text, the picture, the tagged link and the place.
+2. Ask your agent to write the draft for that venue and attach its picture. The **Hand off** form in the app takes text only. The check says what the network would refuse, with the limit and what to change.
+3. The agent hands it off. A draft the network would refuse is not handed off, and the answer says why. The brief carries the text, the picture, the tagged link and the place.
 4. The person posts it and records the link they get from **Share**. The post then counts as posted, confirmed by that person. Its likes and comments stay unknown.
 
 ## What a brief holds
