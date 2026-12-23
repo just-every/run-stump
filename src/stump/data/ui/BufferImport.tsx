@@ -117,6 +117,8 @@ export function BufferImport() {
 /** Queued posts and drafts from Buffer, or the tool a posts file names, that wait until the person confirms it no longer holds them. */
 function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map<string, Account>; onReleased(text: string): Promise<void> }) {
   const tools = [...new Set(items.map(item => item.options.source_post?.from ?? 'Buffer'))].join(' and ')
+  // Only a queued post goes back on the schedule; a draft stays one.
+  const posts = items.filter(item => item.state === 'paused').length
   const { busy, message, run } = useRun()
   const [cleared, setCleared] = useState(false)
   async function record(confirmed: boolean) {
@@ -148,7 +150,7 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
     <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from {tools}, drafts and posts waiting for approval included</label>
     <p className="st-meta">Releasing puts queued posts back at their times. Drafts stay drafts, and you can schedule them after. Record removal to keep these posts waiting for release under your agent policy. Withdraw clearance before release to keep them on hold.</p>
     <Outcome message={message} />
-    <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>Release {plural(items.length, 'post')}</button>
+    <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>{posts ? `Release ${plural(posts, 'post')}${posts < items.length ? `, keep ${plural(items.length - posts, 'draft')} as drafts` : ''}` : `Free ${plural(items.length, 'draft')} for editing`}</button>
       <button className="st-button" type="button" disabled={busy || !cleared} onClick={() => void record(true)}>Record removal only</button>
       {items.some(item => item.hold?.clearance) ? <button className="st-button" type="button" disabled={busy} onClick={() => void record(false)}>Withdraw clearance</button> : null}
     </div>
