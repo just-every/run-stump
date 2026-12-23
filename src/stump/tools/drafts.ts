@@ -396,7 +396,12 @@ export const draftTools: StumpTool[] = [{
         const brand = await loadBrand(ctx.db), rows = await variants(ctx, current.id), statements: D1PreparedStatement[] = []
         statements.push(ctx.db.prepare('UPDATE stump_masters SET text=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?').bind(text, ctx.now(), current.id, current.revision))
         // Variants nobody edited follow the master; edited ones keep their text and stay marked as differing (STUMP-DRAFT-010.4).
-        const following = rows.filter(row => Number(row.differs_from_master) === 0 && !['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled'].includes(String(row.state)))
+        const waiting = rows.filter(row => Number(row.differs_from_master) === 0 && !['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled'].includes(String(row.state)))
+        // A variant for an account this person does not write for keeps its words and its slot, and is marked as differing.
+        const following = waiting.filter(row => canWriteItem(ctx, row.person_id))
+        for (const row of waiting.filter(row => !following.includes(row))) {
+          statements.push(ctx.db.prepare('UPDATE stump_items SET differs_from_master=1 WHERE id=? AND revision=? AND EXISTS(SELECT 1 FROM stump_masters WHERE id=? AND revision=?)').bind(row.id, row.revision, current.id, Number(current.revision) + 1))
+        }
         const afterSaves: AfterSave[] = []
         for (const row of following) {
           const saved = await prepareSave(ctx, brand, row, { text, parts: null, differs_from_master: 0 }, 'master changed')
