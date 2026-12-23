@@ -256,6 +256,9 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual((await act('stump.drafts.revise', { action: 'list', state: 'paused', q: 'Hall drill' })).items.map(row => [row.id, row.hold.kind]), [[thread.id, 'import']], 'nothing goes out before the owner confirms the old queue is empty')
   const stands = body(await move({ action: 'import_status', source: 'buffer' })).applied
   assert.deepEqual([stands.plan_id, stands.records.as_imported, stands.changed_since.total], [planned.plan_id, planned.counts.created, 0])
+  const behind = new Map(stands.left_out.items.map(row => [row.source_id.split(':').at(-1), row.reason]))
+  assert.equal(behind.size, stands.records.left_out)
+  assert.match(behind.get('g-insta'), /does not publish to Instagram/, 'a later helper can still read what stayed behind and why')
   let taken; do taken = body(await move({ ...apply, undo: true })); while (!taken.done)
   assert.deepEqual([taken.state, taken.kept.total, (await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total], ['undone', 0, 0])
 })

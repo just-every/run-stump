@@ -123,9 +123,10 @@ async function standing(run: ActionRun) {
   if (!head_id) return { source: run.name, pending: waiting, applied: null }
   const head = await job(head_id)
   if (head?.state !== 'completed') return { source: run.name, pending: waiting, applied: { plan_id: head_id, state: head?.state, records: { done: head?.checkpoint, total: head?.total } } }
-  const found = answered<{ sourceIds: Array<{ kind: string; sourceId: string; status: string }>; counts: { sourceRecords: number; present: number; explained: number; byKind: Record<string, number> } }>(await run.kit('reconcile', { planId: head_id }))
+  const found = answered<{ sourceIds: Array<{ kind: string; sourceId: string; status: string; reason?: string }>; counts: { sourceRecords: number; present: number; explained: number; byKind: Record<string, number> } }>(await run.kit('reconcile', { planId: head_id }))
   return { source: run.name, pending: waiting, applied: {
     plan_id: head_id, state: head.state, records: { file: found.counts.sourceRecords, as_imported: found.counts.present, left_out: found.counts.explained, by_kind: found.counts.byKind },
+    left_out: some(found.sourceIds.filter(row => row.status === 'explained').map(row => ({ kind: row.kind, source_id: row.sourceId, reason: row.reason })), 100),
     changed_since: some(found.sourceIds.filter(row => row.status === 'mismatched').map(row => ({ kind: row.kind, source_id: row.sourceId })), 100),
     ...await run.entry.settled?.(),
   } }
