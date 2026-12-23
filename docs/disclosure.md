@@ -1,4 +1,4 @@
-A post that mentions the company, its products or a competitor, from someone connected to the company, anywhere but the company's own accounts, says that connection before it moves on.
+A post that mentions the company, its products or a competitor, from someone connected to the company, anywhere but the company's own accounts, says that connection before it moves on. This covers everyone whose connection is recorded. The owner starts without one, and the Team screen cannot add it: ask your agent to record it with `stump.team.manage` and its `update` action.
 
 ## How it is said
 
@@ -12,4 +12,4 @@ Before the post can be marked ready, scheduled, handed off or recorded as posted
 
 ## Connections
 
-Each person records their connection to the company when they are invited: founder, employee, contractor, investor, advisor, friend or family. Someone outside the company who recommends a product gets talking points and facts only, and says the words are their own.
+Whoever invites a person records that person's connection to the company: founder, employee, contractor, investor, advisor, friend or family. Someone outside the company who recommends a product gets talking points and facts only, and says the words are their own.

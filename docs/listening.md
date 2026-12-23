@@ -5,12 +5,13 @@ A watch finds the threads worth answering on open sources, ranks them, and says 
 - **Hacker News**, through its public search: stories and comments, with points, author and time.
 - **RSS and Atom feeds**: blogs, newsletters, podcasts and release feeds. Podcast transcripts linked from a feed are matched too.
 - **Bluesky** search, and **Mastodon** hashtags on the instances you choose.
+- **Public Discourse forums**, at the addresses you name.
 
 Reddit feeds are not a source. Feeds, transcripts and instances are read from public web addresses only.
 
 ## A watch
 
-A watch holds its terms (all of, any of, none of, and exact phrases), its sources and its products. A new match arrives once as a finding, linked to where it was found. Posts by your own team never become findings, and you keep a list of blocked authors.
+A watch holds its terms (all of, any of, none of, and exact phrases), its sources and its products. A new match arrives once as a finding, linked to where it was found. Posts from your connected accounts, and from the handles recorded for venue members, never become findings, and you keep a list of blocked authors.
 
 Set an optional category to group watches by topic or team. Search **Your
 watches** by name or category, then use **Export CSV** for the matching

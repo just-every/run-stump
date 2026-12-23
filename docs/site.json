@@ -30,31 +30,31 @@
           "slug": "venues",
           "title": "Venues and rules",
           "file": "venues.md",
-          "summary": "Every place worth showing up, with its rules, their sources and the routes they allow."
+          "summary": "Your list of places worth showing up, with their rules, the sources and the routes they allow."
         },
         {
           "slug": "compose",
           "title": "Compose and schedule",
           "file": "compose.md",
-          "summary": "Write a post once, get a variant for each network, and schedule them all with one press."
+          "summary": "Write a post once, get a variant for each account, and schedule them all with one press."
         },
         {
           "slug": "handoffs",
           "title": "Hand-offs",
           "file": "handoffs.md",
-          "summary": "Hand members-only venues to the named member, with a brief, facts and a draft in their voice."
+          "summary": "Hand members-only venues to the named member, with a brief, the facts and a draft where the rules allow one."
         },
         {
           "slug": "listening",
           "title": "Listening",
           "file": "listening.md",
-          "summary": "Watch Hacker News, feeds, Bluesky and Mastodon for threads worth answering."
+          "summary": "Watch Hacker News, feeds, Bluesky, Mastodon and public Discourse forums for threads worth answering."
         },
         {
           "slug": "inbox",
           "title": "Inbox",
           "file": "inbox.md",
-          "summary": "Answer the people who engaged with your accounts first."
+          "summary": "Answer the people who replied to you on Bluesky, X, Facebook and Instagram."
         },
         {
           "slug": "ledger",
@@ -66,7 +66,7 @@
           "slug": "links",
           "title": "Tracked links",
           "file": "links.md",
-          "summary": "UTM tags on your own links, and the signups each post brought."
+          "summary": "Tag the links to your own sites, so your analytics can tell which post brought a visit."
         },
         {
           "slug": "local-company",
@@ -83,7 +83,7 @@
           "slug": "accounts",
           "title": "Accounts and network apps",
           "file": "accounts.md",
-          "summary": "Connect your own and the company's accounts with your own network apps and keys."
+          "summary": "The six networks Stump posts to, and what each one needs from you first."
         },
         {
           "slug": "brand",
@@ -95,7 +95,7 @@
           "slug": "team",
           "title": "Team and roles",
           "file": "team.md",
-          "summary": "Invite people with a role and their connection to the company."
+          "summary": "Invite people with a role, and decide whose posts wait for a yes."
         },
         {
           "slug": "switch-from-brand24",
@@ -137,13 +137,13 @@
           "slug": "ai-provider",
           "title": "Your AI provider",
           "file": "ai-provider.md",
-          "summary": "Draft with your own AI provider and model, with every request's cost recorded."
+          "summary": "Draft with your own AI provider and model, in the cloud or on your own computer."
         },
         {
           "slug": "stack",
           "title": "Orbit and Vane",
           "file": "stack.md",
-          "summary": "Send engaged people to Orbit and see each post's signups in Vane."
+          "summary": "Connect two separate tools: Orbit for the people you meet, Vane for visits and signups."
         }
       ]
     },

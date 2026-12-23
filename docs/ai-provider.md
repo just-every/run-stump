@@ -41,7 +41,7 @@ Only what the draft needs: the source or the post a reply answers, the person's 
 
 ## Cost
 
-Each request records its model and its cost in US dollars on the draft.
+Each request records its model on the draft, and its cost in US dollars when the provider reports one.
 
 ## When the provider fails
 

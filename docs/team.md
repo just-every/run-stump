@@ -13,6 +13,10 @@ Everyone in Stump signed in by invitation, with a role and their connection to t
 
 A role change applies from the person's next request.
 
+## Sign-off before posting
+
+A post can wait for a yes before it is scheduled. In **Settings › Accounts**, the owner sets the steps for a company account under **Post sign-off**: who looks at it, named people or a role, and whether one of them or all of them must agree. An account with no steps needs no sign-off.
+
 ## Inviting someone
 
 An owner or admin invites a person by email with their name, role and connection: founder, employee, contractor, investor, advisor, friend or family. They may add the person's disclosure lines. The person joins when they sign in with that email. Nobody joins without an invitation.
