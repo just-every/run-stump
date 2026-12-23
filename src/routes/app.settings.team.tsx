@@ -45,7 +45,7 @@ function TeamPage() {
       {notices.data ? <YourMail mail={notices.data.mail} onChange={() => void notices.refresh()} /> : null}
       {data?.me.person.role === 'owner' ? <div className="st-panel">
         <div className="st-panel-head"><PanelTitle icon="people" id="owner-key-title">Your owner key</PanelTitle></div>
-        <p>Sign in without email and without anyone else: make an owner key, keep it in your password manager, and use <strong>Sign in with your owner key</strong> on the sign-in page.</p>
+        <p>A sign-in ends after 30 days, also when you use Stump every day. Then sign in again by email, or without email and without anyone else: make an owner key, keep it in your password manager, and use <strong>Sign in with your owner key</strong> on the sign-in page.</p>
         <a className="st-button" href="/auth/owner-key">Owner key</a>
       </div> : null}
       {invited.length ? <div className="st-panel">
