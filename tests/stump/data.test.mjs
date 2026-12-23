@@ -215,6 +215,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
 
   // Buffer sends one after its release here: the file that shows it holds the copy at its time.
   const last = (await plan(file(queue1.filter(row => row.id !== 'g3'), [...history1, wentOut(open[2], 'https://dance.example.test/@hall/117')]))).body
+  assert.match(last.summary.warnings[0], /^Buffer has sent 1 post Stump still holds: /)
   await until('apply', last, ['completed'])
   await app.scheduled(Date.parse(due) + 60_000)
   const copy = await act('stump.drafts.revise', { action: 'get', item_id: thread.id })

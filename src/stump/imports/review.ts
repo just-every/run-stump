@@ -89,8 +89,8 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
     .bind(name, bundle, JSON.stringify({ ...stored, planned: { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length } })).run()
   // What a newer file leaves out depends on what Stump holds now, so it is said with this plan and not kept with the file.
   const keyed = (key: string) => { const [kind, sourceId] = JSON.parse(key) as [string, string]; return { kind, sourceId } }
-  const missing = await entry.missing?.(d.gone.map(keyed))
-  result.summary = { ...result.summary, ...stored, ...(missing ? { warnings: [missing, ...stored.warnings ?? []] } : {}) }
+  const missing = await entry.missing?.(d.gone.map(keyed)) ?? []
+  result.summary = { ...result.summary, ...stored, ...(missing.length ? { warnings: [...missing,...stored.warnings ?? []] } : {}) }
   // Refused rows are the file's own; a changed row the import will not take is a conflict, listed with the changes.
   const reasons = new Map(result.rejected.map(row => [`${row.kind}|${row.sourceId}`, row.reason]))
   result.rejected = entry.rejected() ?? result.rejected.filter(row => row.kind === REJECTED_KIND)
