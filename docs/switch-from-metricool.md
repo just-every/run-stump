@@ -77,6 +77,7 @@ The old tool's reports end when it goes, so fetch the history before you cancel.
 - **X**: the owner requests an archive under **Settings → Your account → Download an archive of your data**. Posts are in `data/tweets.js`, with `id_str`, `full_text`, `created_at`, `favorite_count` and `retweet_count`. X takes a day or more to prepare it, so ask on the first day. It ends on the day it was made.
 - **Bluesky**: the public feed of each account (`app.bsky.feed.getAuthorFeed`) has every post with its counts, and needs no sign-in.
 - Posts sent after the archive was made, and before Stump took over, are in neither. Add them as `sent` with their address, or tell the owner about the gap.
+- An archive or a report may list posts Stump sent itself. Give each sent post its `url`: Stump keeps the entry it has for that address, and `existing` in the preview names it.
 
 Follower history, link page visits and the old reports do not come across. Keep the report files. Stump does not read new replies on Bluesky to posts the old tool sent, nor new comments on Facebook or Instagram posts it sent, so a person looks at each account's notifications for the first weeks.
 
