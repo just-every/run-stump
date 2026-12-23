@@ -2850,6 +2850,62 @@
       ]
     },
     {
+      "path": "src/modules/owner-claim/README.md",
+      "originPath": "modules/owner-claim/README.md",
+      "revision": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+      "files": {
+        "src/modules/owner-claim/README.md": "f80d3b2297b27649b006b3cbcb499e5c4ba4529e823eaa7d7be8ba344ad394bc"
+      },
+      "modes": {
+        "src/modules/owner-claim/README.md": "100644"
+      },
+      "originFiles": [
+        "modules/owner-claim/README.md"
+      ]
+    },
+    {
+      "path": "src/modules/owner-claim/index.d.mts",
+      "originPath": "modules/owner-claim/index.d.mts",
+      "revision": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+      "files": {
+        "src/modules/owner-claim/index.d.mts": "2f222f66519836c8fdc2bf6615bc26c479e8c620e3a94a0a4636f181695d6dcb"
+      },
+      "modes": {
+        "src/modules/owner-claim/index.d.mts": "100644"
+      },
+      "originFiles": [
+        "modules/owner-claim/index.d.mts"
+      ]
+    },
+    {
+      "path": "src/modules/owner-claim/index.mjs",
+      "originPath": "modules/owner-claim/index.mjs",
+      "revision": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+      "files": {
+        "src/modules/owner-claim/index.mjs": "e28664eff0a52a5fa12f3c0bdbd9301ed6beaf5c49b09204877352660965ee54"
+      },
+      "modes": {
+        "src/modules/owner-claim/index.mjs": "100644"
+      },
+      "originFiles": [
+        "modules/owner-claim/index.mjs"
+      ]
+    },
+    {
+      "path": "src/modules/owner-claim/page.mjs",
+      "originPath": "modules/owner-claim/page.mjs",
+      "revision": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+      "files": {
+        "src/modules/owner-claim/page.mjs": "f1ba29327ceefd0447fd0a708fdaf65d475bbfa8ef0f93cd84a7b2b1f69d4503"
+      },
+      "modes": {
+        "src/modules/owner-claim/page.mjs": "100644"
+      },
+      "originFiles": [
+        "modules/owner-claim/page.mjs"
+      ]
+    },
+    {
       "path": "src/modules/owner-claim/import-switch.mjs",
       "originPath": "modules/owner-claim/import-switch.mjs",
       "revision": "a4492b07312521036c1ae6f57fa4bc959d7721fc",

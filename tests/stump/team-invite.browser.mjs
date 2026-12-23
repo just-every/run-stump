@@ -39,6 +39,11 @@ for (const width of [1440, 390]) {
     })
     let browser
     try {
+      // Anybody can open the claim page before the owner does. It waits for the owner's claim and names nobody.
+      const claim = await app.request('stranger', '/auth/owner-claim')
+      assert.equal(claim.status, 200)
+      const waiting = await claim.text()
+      assert.match(waiting, /<button disabled>Claim your workspace/); assert.doesNotMatch(waiting, /synthetic-stump-owner@/)
       await app.owner()
       browser = await chromium.launch()
       const context = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width, height: 900 }, permissions: ['clipboard-read', 'clipboard-write'] })
@@ -62,6 +67,7 @@ for (const width of [1440, 390]) {
         assert.equal(attempts.length, 1)
         const mailedToken = attempts[0].text?.match(/\/auth\/confirm\?token=([A-Za-z0-9_-]+)/)?.[1]
         assert.ok(mailedToken, 'relay submission carried an invitation token')
+        let grant = mailedToken
         if (outcome !== 'refused') {
           assert.equal(invitationDelivery?.state, 'submitted')
           assert.ok(!invitationDelivery?.handoff, 'accepted or ambiguous submissions expose no handoff')
@@ -72,9 +78,10 @@ for (const width of [1440, 390]) {
           const { url, expiresAt } = invitationDelivery.handoff
           assert.ok(expiresAt > Date.now(), 'native expiry is in the future')
           const parsed = new URL(url)
-          assert.ok(parsed.origin === app.origin && parsed.pathname === '/auth/confirm' && parsed.searchParams.get('token') === mailedToken,
-            'handoff is the original single-use grant')
-          assert.ok(!JSON.stringify(result).includes(mailedToken), 'shared tool result contains no invitation credential')
+          grant = parsed.searchParams.get('token')
+          assert.ok(parsed.origin === app.origin && parsed.pathname === '/auth/confirm' && grant && grant !== mailedToken,
+            'the owner is handed a link of their own, which takes the place of the one in the refused mail')
+          assert.ok([mailedToken, grant].every(token => !JSON.stringify(result).includes(token)), 'shared tool result contains no invitation credential')
           await expect(panel.getByText(`Email could not be sent to ${email}.`)).toBeVisible()
           await expect(panel.getByText(/Share this one-time link privately/)).toBeVisible()
           const field = panel.getByLabel('One-time invitation link')
@@ -86,14 +93,14 @@ for (const width of [1440, 390]) {
           assert.ok(await page.evaluate(() => navigator.clipboard.readText()) === url, 'copy returns the exact native link')
 
           const listed = await app.action('owner', team, { action: 'list' })
-          assert.ok(!JSON.stringify(listed.body).includes(mailedToken), 'the link is not available from Team list')
+          assert.ok([mailedToken, grant].every(token => !JSON.stringify(listed.body).includes(token)), 'the link is not available from Team list')
           await panel.getByRole('button', { name: 'Dismiss' }).click()
           await expect(panel).toHaveCount(0)
           const repeated = await submitInvite(page, email, label)
           assert.equal(repeated.status(), 200)
           const readback = await repeated.json()
           assert.equal(readback.invitationDelivery?.state, 'existing')
-          assert.ok(!JSON.stringify(readback).includes(mailedToken), 'repeat returns no credential')
+          assert.ok([mailedToken, grant].every(token => !JSON.stringify(readback).includes(token)), 'repeat returns no credential')
           assert.equal(records.filter(record => record.to === email).length, 1, 'repeat makes no second relay submission')
           await expect(page.getByText(`No new invitation email was sent to ${email}.`, { exact: true })).toBeVisible()
           await page.reload()
@@ -103,18 +110,19 @@ for (const width of [1440, 390]) {
 
         assert.equal((await app.json(invitee, '/app/api/me')).status, 401)
         if (outcome === 'refused') {
-          const confirmation = await app.request(invitee, '/auth/confirm?token=' + mailedToken)
+          const confirmation = await app.request(invitee, '/auth/confirm?token=' + grant)
           assert.equal(confirmation.status, 200)
           await confirmation.text()
           assert.equal((await app.json(invitee, '/app/api/me')).status, 401, 'opening the link grants no session')
+          assert.equal((await app.json('replay', '/auth/confirm', { token: mailedToken })).status, 400, 'the link in the refused mail no longer works')
         }
-        assert.equal((await app.json(invitee, '/auth/confirm', { token: mailedToken })).status, 303)
+        assert.equal((await app.json(invitee, '/auth/confirm', { token: grant })).status, 303)
         const { person } = (await app.json(invitee, '/app/api/me')).body
         assert.equal(person.id, result.id)
         assert.equal(person.email, email)
         assert.equal(person.role, 'viewer')
         assert.equal(person.connection, 'contractor')
-        assert.equal((await app.json('replay', '/auth/confirm', { token: mailedToken })).status, 400)
+        assert.equal((await app.json('replay', '/auth/confirm', { token: grant })).status, 400)
         assert.equal((await app.json('replay', '/app/api/me')).status, 401)
       }
       assert.equal(records.length, 3)
