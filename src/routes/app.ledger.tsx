@@ -129,7 +129,7 @@ function LedgerEntries() {
           return <Fragment key={entry.id}>
             {/* The whole row opens its entry; its links and buttons keep their own actions. */}
             <tr className={`entry${open ? ' open' : ''}`} onClick={event => { if (!(event.target as HTMLElement).closest('a, button')) setOpenId(open ? null : entry.id) }}>
-              <td className="when"><button className="st-row-button" type="button" aria-expanded={open} aria-controls={`entry-${entry.id}`} onClick={() => setOpenId(open ? null : entry.id)}>{at ? when(at) : 'Not posted'}</button></td>
+              <td className="when"><button className="st-row-button" type="button" aria-expanded={open} aria-controls={`entry-${entry.id}`} onClick={() => setOpenId(open ? null : entry.id)}>{at ? when(at) : entry.state === 'uncertain' ? 'Not confirmed' : 'Not posted'}</button></td>
               <td className="where">{entry.venue_name ?? networkName(entry.network)}</td>
               <td className="who">{who(entry)}
                 {handedOff(entry) && entry.agent ? <span className="st-quiet">agent: {entry.agent.name}</span> : null}</td>
@@ -140,7 +140,7 @@ function LedgerEntries() {
               <td className="st-phone">
                 <button className="st-row-button" type="button" aria-expanded={open} aria-controls={`entry-${entry.id}`} onClick={() => setOpenId(open ? null : entry.id)}>
                   <span className="st-phone-main">{[entry.venue_name ?? networkName(entry.network), who(entry)].filter(Boolean).join(' · ')}</span>
-                  <span className="st-phone-meta">{[at ? when(at) : 'Not posted', ROUTE_WORDS[entry.route as string] ?? entry.route, STATE_WORDS[entry.state as string] ?? entry.state].filter(Boolean).join(' · ')}</span>
+                  <span className="st-phone-meta">{[at ? when(at) : entry.state === 'uncertain' ? 'Not confirmed' : 'Not posted', ROUTE_WORDS[entry.route as string] ?? entry.route, STATE_WORDS[entry.state as string] ?? entry.state].filter(Boolean).join(' · ')}</span>
                 </button>
                 {entry.url ? <a href={String(entry.url)} target="_blank" rel="noreferrer noopener" aria-label={`View post on ${networkName(entry.network) || 'the network'}`}>View ↗</a> : null}
               </td>

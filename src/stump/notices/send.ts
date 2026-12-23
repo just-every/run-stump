@@ -3,14 +3,14 @@ import { operatorMail } from '../../mail.server.mjs'
 import type { StumpEnv } from '../env.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { DAY, HOUR, MINUTE, openMatters, yesIsDue, zoneOf, accountWords, type Matter } from './matters.ts'
-import { noticeMail, type GoingOut } from './words.ts'
+import { noticeMail, type GoingOut, type Waiting } from './words.ts'
 
 // Mail to the people who can act on a post that needs them, through the one
 // sender this installation already has (src/mail.server.mjs), so a person who
 // closed the browser still hears of it.
 
 /** How far back a post that ended is still told. Older ones stay in the list a person or agent reads. */
-const TOLD_WITHIN = 3 * DAY
+export const TOLD_WITHIN = 3 * DAY
 /** After one mail the next waits this long, so an outage that fails posts one by one is not a mail each. */
 const GATHER = 15 * MINUTE
 /** How long a claimed mail may run before it reads as unconfirmed. */
@@ -56,7 +56,7 @@ export async function tellPeople(env: StumpEnv, now: number): Promise<{ sent: nu
   const done = { sent: 0, refused: 0, unconfirmed: 0 }, sender = mailWorks(env) ? operatorMail(env) : undefined
   if (!sender) return done
   const db = env.DB, { matters, people } = await openMatters(env, now, now - TOLD_WITHIN)
-  const tell = matters.filter(matter => matter.kind !== 'approval' || yesIsDue(matter, now))
+  const tell = matters.filter(matter => matter.kind === 'approval' ? yesIsDue(matter, now) : matter.kind !== 'reconnected')
   if (!tell.length) return done
   const told = new Set((await db.prepare('SELECT event,person_id FROM stump_notices WHERE event IN (SELECT value FROM json_each(?))').bind(JSON.stringify(tell.map(matter => matter.event)))
     .all<{ event: string; person_id: string }>()).results.map(row => `${row.person_id} ${row.event}`))
@@ -67,7 +67,10 @@ export async function tellPeople(env: StumpEnv, now: number): Promise<{ sent: nu
     // A yes that is needed within the hour does not wait to be gathered.
     const urgent = fresh.some(matter => matter.kind === 'approval' && matter.due !== null && matter.due - now <= HOUR)
     if (own?.last_at && now - own.last_at < GATHER && !urgent) continue
-    const result = await tellOne(env, sender, person, fresh, own?.refusals ?? 0, now)
+    const later = matters.filter(matter => matter.kind === 'approval' && matter.due !== null && matter.due - now > DAY && matter.people.includes(person.id))
+      .sort((a, b) => a.due! - b.due!)
+    const waiting: Waiting = { requests: later.length, next: later[0] ? { at: later[0].due!, zone: later[0].zone } : null }
+    const result = await tellOne(env, sender, person, fresh, waiting, own?.refusals ?? 0, now)
     if (result) done[result]++
   }
   return done
@@ -75,9 +78,9 @@ export async function tellPeople(env: StumpEnv, now: number): Promise<{ sent: nu
 
 type Sender = NonNullable<ReturnType<typeof operatorMail>>
 
-async function tellOne(env: StumpEnv, sender: Sender, person: StumpPerson, matters: Matter[], refusals: number, now: number): Promise<'sent' | 'refused' | 'unconfirmed' | null> {
+async function tellOne(env: StumpEnv, sender: Sender, person: StumpPerson, matters: Matter[], waiting: Waiting, refusals: number, now: number): Promise<'sent' | 'refused' | 'unconfirmed' | null> {
   const db = env.DB, mailId = crypto.randomUUID()
-  const mail = noticeMail({ product: branding.name, accent: branding.primaryColor, origin: env.AUTH_ORIGIN, matters, out: await goingOut(db, person, now), now, escape })
+  const mail = noticeMail({ product: branding.name, accent: branding.primaryColor, origin: env.AUTH_ORIGIN, matters, waiting, out: await goingOut(db, person, now), now, escape })
   try {
     await db.batch([
       ...matters.map(matter => db.prepare("INSERT INTO stump_notices(event,person_id,kind,subject_id,mail_id,state,told_at) VALUES(?,?,?,?,?,'sending',?)")

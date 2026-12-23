@@ -29,15 +29,17 @@ export function matterWords(matter: Matter, now: number): MatterWords {
       press: 'Open the post and press Post the rest.', link: 'Open the post' }
     case 'uncertain': return { title: `Not confirmed: ${where}${timed}`, what: `${network} never answered, so this post may or may not be out. Stump does not send it again by itself.`,
       press: matter.code === 'cut_off' ? 'Look at the account. If the post is not there, write it again as a new post: this one stays as it is.'
-        : matter.network === 'bluesky' ? 'Open the post and press Look for it on Bluesky.' : 'Look at the account first. Then open the post and press It is there or It is not there.', link: 'Open the post' }
+        : matter.network === 'bluesky' ? 'Open the post and press Look for it on Bluesky. If it is not found yet, look again later.' :'Look at the account first. Then open the post and press It is there or It is not there.', link: 'Open the post' }
     case 'held': return { title: `Held: ${where}${timed}`, what: `${matter.step ?? `Stump stopped this post before it went out${because(matter.code)}.`} It does not go out by itself.`,
       press: 'Open the post, mend what stopped it, pick a new time and press Schedule.', link: 'Open the post' }
     case 'reconnect': {
       const held = matter.held ? `${count(matter.held, 'post is', 'posts are')} held and ${matter.held === 1 ? 'does' : 'do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.` : ''
       const scheduled = matter.scheduled ? `${count(matter.scheduled, 'post is', 'posts are')} still scheduled${matter.held || matter.due === null ? '' : `, the first for ${clock(matter.due, matter.zone)}`}: ${matter.scheduled === 1 ? 'it goes' : 'they go'} out on time if you connect the account before then.` : ''
       return { title: `Connect again: ${where}`, what: [matter.step ?? 'The account no longer lets Stump post.', held, scheduled].filter(Boolean).join(' '),
-        press: matter.held ? 'Connect the account again, then schedule each held post again.' : 'Connect the account again.', link: 'Connect the account' }
+        press: matter.held ? 'Connect the account again. Then open Today, which lists the held posts, and give each a new time.' : 'Connect the account again.', link: 'Connect the account' }
     }
+    case 'reconnected': return { title: `Still held: ${where}`, what: `The account is connected again, but ${count(matter.held, 'post that was held while it was not needs', 'posts that were held while it was not need')} a new time. ${matter.held === 1 ? 'It does' : 'They do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.`,
+      press: 'Open each held post on Today, pick a new time and press Schedule.', link: 'Open Today' }
     case 'approval': {
       const posts = matter.scheduled > 1 ? `${matter.scheduled} posts` : 'a post', late = matter.due !== null && matter.due <= now
       return { title: `Waiting for a yes: ${posts}${matter.account || matter.network ? ` for ${where}` : ''}${timed}`,
@@ -57,24 +59,30 @@ export function goingOutWords(out: GoingOut): string {
   return `${count(out.posts, 'other post goes', 'other posts go')} out in the next 24 hours, the next for ${accountOf(out.next)} at ${clock(out.next.at, out.next.zone)}.${some}`
 }
 
+/** Requests whose own mail comes later: a person who is about to close the browser again can answer them all now. */
+export interface Waiting { requests: number; next: { at: number; zone: string } | null }
+const waitingWords = ({ requests, next }: Waiting) =>
+  `${count(requests, 'more request to post waits', 'more requests to post wait')} for your yes${next ? `, the next due ${clock(next.at, next.zone)}` : ''}. You can answer ${requests === 1 ? 'it' : 'them'} now, or wait for the mail about ${requests === 1 ? 'it' : 'each'} a day before it is due.`
+
 /** A mail names this many; the rest are counted, and the link shows them all. */
 export const NAMED = 10
 
 export interface NoticeMail { subject: string; text: string; html: string }
 
-export function noticeMail(input: { product: string; accent: string; origin: string; matters: Matter[]; out: GoingOut; now: number; escape(value: string): string }): NoticeMail {
+export function noticeMail(input: { product: string; accent: string; origin: string; matters: Matter[]; out: GoingOut; waiting: Waiting; now: number; escape(value: string): string }): NoticeMail {
   const { product, matters, origin, escape } = input
   const words = matters.slice(0, NAMED).map(matter => ({ ...matterWords(matter, input.now), url: matter.url })), more = matters.length - words.length
   const one = words[0]!, today = `${origin}/app`, settings = `${origin}/app/settings/team#your-mail`
   const heading = matters.length === 1 ? one.title : `${matters.length} things need you in ${product}`
   const subject = `${product}: ${matters.length === 1 ? one.title : `${matters.length} things need you, first: ${one.title}`}`.replace(/[\r\n\t]+/g, ' ')
   const rest = more > 0 ? `And ${more} more. See them all on Today: ${today}` : null
+  const also = input.waiting.requests ? waitingWords(input.waiting) : null, approvals = `${origin}/agents/approvals`
   const why = `You get this mail because you can act on it. Each of these is told once. To stop these mails for yourself, open ${settings}`
   const text = [heading, ...words.map((item, index) => `${matters.length > 1 ? `${index + 1}. ${item.title}\n` : ''}${item.what}\nWhat to press: ${item.press}\n${item.url}`),
-    ...(rest ? [rest] : []), `Still going out: ${goingOutWords(input.out)}`, why].join('\n\n')
+    ...(rest ? [rest] : []), ...(also ? [`Not due yet: ${also}\n${approvals}`] : []), `Still going out: ${goingOutWords(input.out)}`, why].join('\n\n')
   const button = `display:inline-block;padding:10px 18px;border-radius:8px;border:2px solid ${input.accent};color:#172033;font-weight:bold;text-decoration:none`
   const html = `<!doctype html><html lang="en"><head><meta charset="utf-8"><title>${escape(heading)}</title></head><body style="margin:0;font-family:Arial,sans-serif;background:#fff;color:#172033"><main style="max-width:480px;margin:0 auto;padding:32px 24px"><h1 style="font-size:22px">${escape(heading)}</h1>${words.map(item =>
     `<section style="margin:0 0 28px">${matters.length > 1 ? `<h2 style="font-size:16px;margin:0 0 8px">${escape(item.title)}</h2>` : ''}<p style="margin:0 0 8px">${escape(item.what)}</p><p style="margin:0 0 12px">${escape(item.press)}</p><a href="${escape(item.url)}" style="${button}">${escape(item.link)}</a></section>`).join('')
-  }${rest ? `<p>And ${more} more. <a href="${escape(today)}">See them all on Today</a>.</p>` : ''}<h2 style="font-size:16px;margin:0 0 8px">Still going out</h2><p>${escape(goingOutWords(input.out))}</p><p style="font-size:13px;color:#475569">You get this mail because you can act on it. Each of these is told once. <a href="${escape(settings)}">Stop these mails for yourself</a>.</p></main></body></html>`
+  }${rest ? `<p>And ${more} more. <a href="${escape(today)}">See them all on Today</a>.</p>` : ''}${also ? `<h2 style="font-size:16px;margin:0 0 8px">Not due yet</h2><p>${escape(also)} <a href="${escape(approvals)}">Open the requests</a>.</p>` : ''}<h2 style="font-size:16px;margin:0 0 8px">Still going out</h2><p>${escape(goingOutWords(input.out))}</p><p style="font-size:13px;color:#475569">You get this mail because you can act on it. Each of these is told once. <a href="${escape(settings)}">Stop these mails for yourself</a>.</p></main></body></html>`
   return { subject: subject.length > 200 ? `${subject.slice(0, 199)}…` : subject, text, html }
 }

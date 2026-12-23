@@ -12,11 +12,15 @@ Stump sends you a mail when a post needs you, so you can close the browser once 
 
 A post that waits for a network's limit and is tried again by itself is not a mail. Nor is a request that is no post, such as a change to access: those wait on **Today**.
 
+When you say yes before the mail about a request is due, no mail comes. When its time passes without an answer, the post does not go out and no second mail comes. A post that went out is no mail either: the **Ledger** lists those.
+
+A post that was held because its account had to be connected keeps waiting after you connect it: **Today** lists it under **Held** until you give it a new time.
+
 After one mail, the next waits fifteen minutes and gathers what happened in between, unless a yes is needed within the hour.
 
 ## What it says
 
-Each mail says what happened, what to press, with a link, and what still goes out in the next day. It names accounts, times and error codes. It never quotes a post, a customer or the network's own message: open the link to read those.
+Each mail says what happened, what to press, with a link, and what still goes out in the next day. When other requests wait for your yes for later posts, it counts them, so you can answer them all in one sitting. It names accounts, times and error codes. It never quotes a post, a customer or the network's own message: open the link to read those.
 
 Each thing is told once. When the mail provider refuses a mail, Stump tries again, first after five minutes and then up to an hour apart. When the provider's answer is lost, the mail may have arrived, so Stump does not send it again; the list shows it as unconfirmed.
 
@@ -33,7 +37,7 @@ Open **Settings › Team** and choose **Stop these mails** under **Your mail**. 
 Stump uses the same mail as sign-in and invitations: see [Deploy](/docs/deploy). With `MAIL_PROVIDER=none`, and on your own computer, **nobody is told**. Today says so, and so does the agent's daily read. Then your agent can read the same list and tell you itself:
 
 ```json
-{"name": "stump.calendar.notices", "arguments": {"action": "list"}}
+{"name": "stump.calendar.notices", "arguments": {"action": "list", "idempotency_key": "daily-read-1"}}
 ```
 
-It answers `items`, each with `title`, `what`, `press`, `url`, the network's own `reason` and `told` (`sent`, `unconfirmed` or `not_told`), and `mail`, which says whether anybody is told at all.
+It answers `items`, each with `title`, `what`, `press`, `url`, the network's own `reason` and `told` (`sent`, `unconfirmed` or `not_told`) and `mail_from`, the earliest time of a mail still to come. When `told` is not `sent` and `mail_from` is null, no mail told the person or will, so the agent does. `mail` says whether the person is told at all.

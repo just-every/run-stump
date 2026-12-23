@@ -111,11 +111,18 @@ test('an account to connect again is one mail however many posts wait, a yes is 
   const asked = await app.mcp(agent.token, SCHEDULE, { action: 'schedule', item_id: waiting, account_id: account.id, at: new Date(due).toISOString() })
   const approval = asked.result?._meta?.['com.runeditrun/approval']
   assert.ok(approval, JSON.stringify(asked.error ?? asked.result))
+  const further = await draft(account)
+  await app.mcp(agent.token, SCHEDULE, { action: 'schedule', item_id: further, account_id: account.id, at: new Date(due + DAY).toISOString() })
   await tick(HOUR); await tick(DAY)
   assert.equal(told().length, 0, 'a yes that is not needed yet is no mail')
+  // An agent that reads the list sees that a mail is still to come, and when.
+  const early = await act(NOTICES, { action: 'list' })
+  assert.deepEqual(early.items.map(item => [item.told, item.mail_from]).sort(), [['not_told', new Date(due - DAY).toISOString()], ['not_told', new Date(due).toISOString()]])
   await tick(DAY - HOUR)
   await tick(); await tick(HOUR)
   assert.equal(told().length, 1)
+  assert.match(told()[0].text, /1 more request to post waits for your yes, the next due /)
+  await act('stump.drafts.revise', { action: 'discard', item_id: further })
   assert.match(told()[0].subject, /Waiting for a yes: a post for @\S+ on Bluesky, due /)
   assert.ok(told()[0].text.includes(`${app.origin}/agents/approvals/${approval.id}`))
 
@@ -137,6 +144,11 @@ test('an account to connect again is one mail however many posts wait, a yes is 
   assert.match(needs_you.note, /^Nobody is told by mail/)
   const list = (await app.mcp(agent.token, NOTICES, { action: 'list' })).result.structuredContent
   assert.deepEqual(list.items.map(item => item.kind).sort(), ['approval', 'reconnect'])
+  // Connecting the account again sends nothing by itself, so its held posts stay in the list until they have a new time.
+  net.revoked = false
+  await connect()
+  const after = (await act(NOTICES, { action: 'list' })).items.find(item => item.kind === 'reconnected')
+  assert.deepEqual([after.subject_id, after.posts_held, after.told, after.mail_from], [account.id, 5, 'not_told', null])
   // Whether a person is told is theirs to decide, not their agent's.
   assert.ok((await app.mcp(agent.token, NOTICES, { action: 'set_mail', on: false })).error)
 })

@@ -13,7 +13,7 @@ import { parseAt, validZone } from '../publish/time.ts'
 // connected again while posts wait on them, and agents' requests to post that
 // wait for a yes. The mail (send.ts), the tool and Today all read this one list.
 
-export type MatterKind = 'failed' | 'partly_posted' | 'uncertain' | 'held' | 'reconnect' | 'approval'
+export type MatterKind = 'failed' | 'partly_posted' | 'uncertain' | 'held' | 'reconnect' | 'reconnected' | 'approval'
 
 export interface Matter {
   /** Names this one happening, the same on every read: a post that fails again later is a new one. */
@@ -105,6 +105,12 @@ async function accountMatters(env: StumpEnv, people: StumpPerson[]): Promise<Mat
   const found: Matter[] = []
   for (const row of rows) {
     const view = await readableView(env, row)
+    // The person who connected it again was told that its held posts need a new time; the list keeps them until they have one.
+    if (view.state === 'connected' && row.held) found.push({
+      event: `reconnected:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnected', subject_id: row.id, account: accountWords(row), network: row.network,
+      at: row.connected_at, due: null, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: null, step: null,
+      held: row.held, scheduled: 0, asked_by: null, url: `${env.AUTH_ORIGIN}/app`, people: actors(people, row, EDITORS),
+    })
     if (view.state !== 'expired') continue
     found.push({
       event: `account:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnect', subject_id: row.id, account: accountWords(row), network: row.network,
@@ -176,9 +182,12 @@ export async function openMatters(env: StumpEnv, now: number, since: number): Pr
  * goes out on the yes, so only the asking counts.
  */
 export function yesIsDue(matter: Matter, now: number): boolean {
-  const settled = matter.at === null || now - matter.at >= 10 * MINUTE
-  if (matter.due === null) return settled
-  const left = matter.due - now
-  return left > -DAY && left <= DAY && (settled || left <= HOUR)
+  return yesDueAt(matter, now) <= now && (matter.due === null || matter.due - now > -DAY)
+}
+
+/** When a waiting yes is mailed about, at the earliest. */
+export function yesDueAt(matter: Matter, now: number): number {
+  const settled = matter.at === null ? now : matter.at + 10 * MINUTE
+  return matter.due === null ? settled : Math.max(matter.due - DAY, Math.min(settled, matter.due - HOUR))
 }
 export { DAY, HOUR, MINUTE }
