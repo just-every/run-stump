@@ -1,7 +1,16 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { after, before, test } from 'node:test'
 import { gzipSync } from 'node:zlib'
+import { canonicalJson, sha256 } from '@runeditrun/rer/modules/portability'
+import { ArchiveVerifier, ContentVerifier, makePart } from '@runeditrun/rer/modules/portability/format'
+import { journal, sourceIdentity } from '@runeditrun/rer/modules/portability/journal'
+import { commandAdapter } from '../../scripts/installer/local.mjs'
+import archivePolicy from '../../scripts/stump/archive-policy.mjs'
+import { refusesOlderThanErasure } from '../../scripts/stump/later-backup.mjs'
 import { installation } from './paired.mjs'
 import { accessToken, autonomousPolicy, policyEnvelope } from '../../src/modules/agent-door/conformance/crypto.mjs'
 import surface from '../../agent-surface.json' with { type: 'json' }
@@ -26,9 +35,23 @@ async function outbound(request) {
   return Response.json({ hits: [hit(1, 'synthetic-alice'), hit(2, 'synthetic-bob')], nbHits: 2, page: 0, nbPages: 1, hitsPerPage: 1000 })
 }
 
-let app
-before(async () => { app = await stump({ edge: outbound, restartable: true }) })
-after(() => app?.stop())
+let app, folder
+before(async () => { app = await stump({ edge: outbound, restartable: true }); folder = await mkdtemp(join(tmpdir(), 'stump-archives-')) })
+after(async () => { await app?.stop(); if (folder) await rm(folder, { recursive: true }) })
+/** What a backup made now says of the erasures so far, in the archive `rer export` writes: its marks of them and the digests they left. */
+async function archived(name, marks = {}) {
+  const source = await sourceIdentity(app.db), { epoch } = await app.db.prepare('SELECT epoch FROM rer_portability_state').first(), path = join(folder, name + '.rer'), table = 'stump_erased_authors'
+  const { sql } = await app.db.prepare('SELECT sql FROM sqlite_master WHERE name=?').bind(table).first()
+  const columns = (await app.db.prepare('SELECT name,type,"notnull",pk FROM pragma_table_info(?)').bind(table).all()).results
+  const rows = (await app.db.prepare(`SELECT * FROM ${table} ORDER BY source,handle_hash`).all()).results
+  const manifest = { kind: 'manifest', format: 'runeditrun-portability', version: 2, product: archivePolicy.product, sourceIdentity: source, exportedAt: new Date().toISOString(), epoch,
+    journal: await journal(app.db, source), partCount: rows.length ? 1 : 0, schema: await sha256(canonicalJson([{ name: table, sql }])), tables: [{ name: table, sql, columns, dependencies: [], count: rows.length, rowidAlias: null }],
+    objects: [], payloads: [], excludedColumns: {}, requiredConfiguration: [], ...marks }
+  const parts = rows.length ? [await makePart(0, rows.map((row, index) => ({ kind: 'row', table, index, row })))] : [], content = new ContentVerifier(manifest), whole = new ArchiveVerifier(manifest)
+  for (const part of parts) { whole.add(part); for (const item of part.items) content.add(item) }
+  await writeFile(path, [manifest, ...parts, { kind: 'closing', partCount: parts.length, contentHash: content.digest(), archiveHash: whole.digest() }].map(record => JSON.stringify(record) + '\n').join(''))
+  return path
+}
 
 const bundle = {
   format: 'buffer-api-v1',
@@ -532,7 +555,8 @@ test('erasing a person: an engager leaves findings, the inbox and offers, a jour
   await act('stump.ledger.correct', { action: 'legal_hold', entry_id: held.id, reason: 'Dispute on file' })
 
   // What a backup made now holds of them.
-  const backup = {}
+  // An installation restored from a backup counts its erasures afresh, so an older backup can hold as high a count.
+  const older = await archived('older'), counted = await archived('counted', { epoch: 9 }), backup = {}
   for (const [table, where] of [['stump_findings', "author='synthetic-alice'"], ['stump_stack_offers', "id='o1'"], ['stump_inbox_items', "id='i1'"]]) backup[table] = (await app.db.prepare(`SELECT * FROM ${table} WHERE ${where}`).all()).results
   // A finished restore leaves the archive it read in the database.
   await app.db.batch([app.db.prepare("INSERT INTO rer_portability_jobs(id,kind,actor,phase,metadata) VALUES('restored','import','rer-cli','complete','{}')"),
@@ -664,6 +688,11 @@ Hi Jordan, recurring bookings for small clinics shipped today.
   for (const table of tables) for (const row of (await app.db.prepare(`SELECT * FROM "${table}"`).all()).results) if (Object.values(row).flatMap(cells).some(text => /jordan/i.test(text))) holding.push(table)
   assert.deepEqual([...new Set(holding)], [])
   assert.equal((await uploadList()).body.error, 'source_erased')
+
+  // `rer import --journal` with a later backup does not bring an older one back: it says to restore the later one.
+  const later = await archived('later'), rest = refusesOlderThanErasure({ import: async () => 'restored' })
+  for (const path of [older, counted]) await assert.rejects(commandAdapter.portability.import({ path, journal: later }), error => error.exitCode === 4 && /someone was erased after .* Restore the later backup alone/.test(error.message))
+  assert.deepEqual([await rest.import({ path: older }), await rest.import({ path: later, journal: later })], ['restored', 'restored'])
 
   // A backup made before both erasures is restored: the people are back and the erasures unknown, until they are applied again.
   const { erasures } = await act('stump.data.erase', { action: 'export' })

@@ -6,6 +6,7 @@ import { commandAdapter as createCommandAdapter } from '@runeditrun/rer/adapter'
 import { ownerDeploy } from '@runeditrun/rer/deploy';
 import { localPortability } from '@runeditrun/rer/portability';
 import * as model from './ui/seed.mjs';
+import { refusesOlderThanErasure } from '../stump/later-backup.mjs';
 import { LOCAL_ONLY } from '../stump/local-only.mjs';
 
 export { selectLocalState };
@@ -28,7 +29,8 @@ export const commandAdapter = createCommandAdapter(lifecycle, {
  dev: developmentTarget, preview: previewTarget, verify: ['pnpm', ['run', 'verify:app']], deploy: ownerDeploy('deploy.json', lifecycle),
  mailOffSignIn: 'rer signin',
  // rer export and rer import: every Stump record and no token or key (scripts/stump/archive-policy.mjs).
- portability: localPortability({ database: 'foundation', policyModule: 'scripts/stump/archive-policy.mjs', transient: ['local runtime caches and logs'] }),
+ // A backup made before an erasure is not restored through --journal (scripts/stump/later-backup.mjs).
+ portability: refusesOlderThanErasure(localPortability({ database: 'foundation', policyModule: 'scripts/stump/archive-policy.mjs', transient: ['local runtime caches and logs'] })),
  setup: { manifestFile: 'rer-setup.json' }, browserModule: 'scripts/installer/ui/seed.mjs',
  // The run site (rer build --site, rer deploy --site, RER_SITE): pages from
  // edition identity and Run data, written to an ignored folder; its domain is in deploy-site.json.

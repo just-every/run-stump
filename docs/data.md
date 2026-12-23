@@ -112,7 +112,7 @@ made since. Restore the newest one you have if you can. If it has to be an older
 
 With no saved list, erase each person again from your own record of who asked.
 `rer import --journal` is no way around this: it refuses a backup older than an
-erasure and restores nothing.
+erasure and restores nothing. Restore the later backup alone instead.
 
 ## Update
 
