@@ -2834,8 +2834,9 @@ Agent surface · target · **done** · From new · Cites BASE-AGENT-006, BASE-AG
 4. After a person approves an agent's prepared post, the ledger shows the person as approver and the agent as preparer.
 5. An agent's edit to an approved item that carries a stale expected revision returns `revision_conflict`, and the approved revision stays the one that publishes.
 6. The approval shows the values it decides on. It shows a secret only as given, and does not name a person to be erased.
+7. A yes to a waiting post stays good while an account's followers move by a tenth or less, or by 25 or fewer on a small account, and while other posts fill its queue. A larger move, a move past a limit in the company's policy, or changed queue slots ask again. The post is decided once more with the network's exact count when it goes out.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; `tests/stump/growth-media.test.mjs` reads a picture's description on the approval, and `tests/stump/data.test.mjs` finds no erased person or key there (6); held-out acceptance A06
+**Evidence.** `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; `tests/stump/growth-media.test.mjs` reads a picture's description on the approval, and `tests/stump/data.test.mjs` finds no erased person or key there (6); `tests/stump/steady-yes.test.mjs` "six yeses pressed together all go out while followers arrive; a jump, a passed limit or changed slots ask again" (7); held-out acceptance A06
 **Gap.** None.
 
 #### STUMP-SURFACE-010 — Product refusals under every policy

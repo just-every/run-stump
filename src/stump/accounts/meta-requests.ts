@@ -44,7 +44,7 @@ async function forget(env: StumpEnv, kind: Kind, signed: string, asked: SignedRe
   const accounts = holders.filter(holder => !holder.startsWith('connection:')), choices = holders.filter(holder => holder.startsWith('connection:')).map(holder => holder.slice('connection:'.length))
   for (const id of accounts) {
     await releaseAccount({ db, person: null, agent: null, now: () => now }, { id }, kind === 'deauthorize' ? 'app removed at Meta' : 'data deletion asked for at Meta')
-    await db.prepare("UPDATE stump_accounts SET credentials=NULL,network_user_id=NULL,follower_count=NULL,state_reason=? WHERE id=? AND state='disconnected'")
+    await db.prepare("UPDATE stump_accounts SET credentials=NULL,network_user_id=NULL,follower_count=NULL,audience=NULL,state_reason=? WHERE id=? AND state='disconnected'")
       .bind(kind === 'deauthorize' ? 'The person who connected it removed Stump at Meta.' : 'The person who connected it asked Meta for their data to be deleted.', id).run()
   }
   const code = crypto.randomUUID().replaceAll('-', '')

@@ -660,6 +660,8 @@ A held call waits as long as the policy rule's `wait` says, up to 30 days; Stump
 
 At the yes, Stump decides the request again under the policy then in force. What is now blocked does not run (`policy_blocked`). If other people must now approve, or the target or facts changed, it answers `approval_evidence_changed` and the agent asks again. If the Business policy envelope is late or missing, the yes answers `policy_unavailable` and the request keeps waiting.
 
+New followers do not end a waiting yes. A request to post states each account's audience, and that number moves only when the network's count is more than a tenth away from it (more than 25 followers on a small account), or passes a limit in the company's policy. The account itself always shows the network's exact count, and the exact count decides again when the post goes out. A yes to `queue` is for the account's next open slot at that moment, so other posts filling the queue do not end it; changing the slots does.
+
 For an approved read, repeat the exact tool and arguments with the returned `requestState` in MCP params. For a mutation keep its original `idempotency_key` and arguments. Check current access first. A successful retry includes the original approval and decision in `_meta["com.runeditrun/receipt"]`. The current decision and a fresh report can differ from that receipt. Pending and refused calls withhold report values and receipts. Authorized people can check the full evidence in approvals and audit. Keep report values out of policy rule names.
 
 - Reject a pending request to decline it. A refusal describes this attempt only. Reconcile earlier work against native records and receipts. Never switch keys or raise limits to recover a reply.

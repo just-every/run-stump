@@ -27,6 +27,7 @@ import { partStatement, postedParts, textsOf } from './parts.ts'
 import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } from './tick.ts'
 import { deliveryEvidence } from './evidence.ts'
 import { claimToSend, sentElsewhere } from './dispatch.ts'
+import { audience } from './audience.ts'
 import { parseAt, validZone } from './time.ts'
 import type { BlueskyReplyTarget, DueItem, Unseen } from './types.ts'
 
@@ -223,40 +224,35 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
 /** The charge in US dollars as the approval summary's amount, paid to X. */
 export const money = (micro: number) => micro === 0 ? {} : { amount: { value: usdFromMicros(micro), currency: 'USD' }, payee: 'X' }
 
-/** The people a post on these accounts reaches: each account's follower count as the network last reported it, once per account. */
-export function audience(accounts: Array<Pick<AccountRow, 'id' | 'follower_count'>>): number {
-  return [...new Map(accounts.map(account => [account.id, account.follower_count ?? 0])).values()].reduce((sum, count) => sum + count, 0)
-}
-
 /**
  * The classes sending posts computes (V1 "Agent door"): external to the public,
- * measured by the followers of the accounts it goes to; money for what X charges
+ * measured by the followers of the accounts it goes to (audience.ts); money for what X charges
  * for this one call in US dollars, priced once from the company's table (only X
  * charges per post, so X is the counterparty); and variants held for a person.
  * The agent door's adapted policy copy takes a money measure to the millionth.
  */
-export function publishClasses(followers: number, micro: number, held = 0) {
+export async function publishClasses(ctx: ActionContext, accounts: AccountRow[], micro: number, held = 0) {
   const charge = usdFromMicros(micro)
   return [
-    { class: 'external' as const, facts: { measure: followers, counterparty: 'public' as const } },
+    { class: 'external' as const, facts: { measure: await audience(ctx.db, accounts), counterparty: 'public' as const } },
     ...(charge > 0 ? [{ class: 'money' as const, facts: { measure: charge, currency: 'usd', counterparty: 'x' } }] : []),
     ...(held > 0 ? [{ class: 'gated' as const, facts: { measure: held, provider: 'stump', step: 'rewrite_flagged_variant' } }] : []),
   ]
 }
 
 /** The classes a schedule computes from its plans. */
-export const scheduleClasses = (plans: Plan[], held = 0) =>
-  publishClasses(audience(plans.map(plan => plan.account)), plans.reduce((sum, plan) => sum + plan.charge_micro, 0), held)
+export const scheduleClasses = (ctx: ActionContext, plans: Plan[], held = 0) =>
+  publishClasses(ctx, plans.map(plan => plan.account), plans.reduce((sum, plan) => sum + plan.charge_micro, 0), held)
 
-/** The posts of an item not yet out at its network, and what sending them costs from the company's price table (STUMP-SURFACE-004). */
-export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{ posts: number; charge_micro: number; followers: number }> {
+/** The posts of an item not yet out at its network, the account they go to, and what sending them costs from the company's price table (STUMP-SURFACE-004). */
+export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{ posts: number; charge_micro: number; accounts: AccountRow[] }> {
   const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
-  if (!account) return { posts: 0, charge_micro: 0, followers: 0 }
-  const due = await sendable(ctx.db, row, account), texts = textsOf(due), followers = audience([account])
+  if (!account) return { posts: 0, charge_micro: 0, accounts: [] }
+  const due = await sendable(ctx.db, row, account), texts = textsOf(due), accounts = [account]
   const done = (await ctx.db.prepare('SELECT COUNT(*) AS n FROM stump_item_parts WHERE item_id=?').bind(row.id).first<{ n: number }>())?.n ?? 0
-  if (done >= texts.length) return { posts: 0, charge_micro: 0, followers }
+  if (done >= texts.length) return { posts: 0, charge_micro: 0, accounts }
   const rest: DueItem = due.format === 'thread' ? { ...due, parts: texts.slice(done) } : due
-  return { posts: texts.length - done, charge_micro: publishers[account.network]?.quote?.(rest, await xPrices(ctx.db, account.network)) ?? 0, followers }
+  return { posts: texts.length - done, charge_micro: publishers[account.network]?.quote?.(rest, await xPrices(ctx.db, account.network)) ?? 0, accounts }
 }
 
 /**

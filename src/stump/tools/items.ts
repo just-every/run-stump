@@ -219,7 +219,7 @@ export const itemTools: StumpTool[] = [{
       roles: EDITORS,
       properties: { item_id: id, account_id: id, at, previous_at: at, time_zone: timeZone }, required: ['item_id', 'account_id', 'at'],
       async classify(args, ctx, completed) {
-        if (!completed) return scheduleClasses([await prepare(ctx, 'schedule', args)])
+        if (!completed) return scheduleClasses(ctx, [await prepare(ctx, 'schedule', args)])
         await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
         return [...completed]
       },
@@ -237,7 +237,7 @@ export const itemTools: StumpTool[] = [{
       roles: EDITORS,
       properties: { item_id: id, account_id: id }, required: ['item_id'],
       async classify(args, ctx, completed) {
-        if (!completed) return scheduleClasses([await prepare(ctx, 'publish', args, { now: true })])
+        if (!completed) return scheduleClasses(ctx, [await prepare(ctx, 'publish', args, { now: true })])
         await mayReadPublication(ctx, await item(ctx, args.item_id), args.account_id)
         return [...completed]
       },
@@ -264,9 +264,9 @@ export const itemTools: StumpTool[] = [{
         }
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return [{ class: 'gated', facts: { measure: 1, provider: 'bluesky', step: 'reconnect_account' } }]
-        if (plan) return scheduleClasses([plan])
+        if (plan) return scheduleClasses(ctx, [plan])
         const { left } = await rest(ctx, row, 'Resume')
-        return publishClasses(left.followers, left.charge_micro)
+        return publishClasses(ctx, left.accounts, left.charge_micro)
       },
       async summary(args, ctx) {
         const { row, plan, reconnect } = await resumable(ctx, args)
@@ -312,7 +312,7 @@ export const itemTools: StumpTool[] = [{
         if (args.decision !== 'retry') return [gated, ...(look > 0 ? [{ class: 'money' as const, facts: { measure: usdFromMicros(look), currency: 'usd', counterparty: 'x' } }] : [])]
         // Sending it again posts what the network has not confirmed, and X charges for it.
         const { left } = await rest(ctx, row, 'Send again')
-        return [gated, ...publishClasses(left.followers, left.charge_micro)]
+        return [gated, ...await publishClasses(ctx, left.accounts, left.charge_micro)]
       },
       async summary(args, ctx) {
         const row = await item(ctx, args.item_id)
@@ -348,7 +348,7 @@ export const itemTools: StumpTool[] = [{
         const plan = await masterPlan(ctx, args)
         // With nothing to schedule and nothing to take off the schedule there is nothing to say yes to: the answer names what stops each
         // account. Marking a variant that has no time as held is upkeep, and run() keeps the call to that.
-        return plan.plans.length || plan.planned ? scheduleClasses(plan.plans, plan.held.length) : [{ class: 'standard', facts: { measure: plan.held.length } }]
+        return plan.plans.length || plan.planned ? scheduleClasses(ctx, plan.plans, plan.held.length) : [{ class: 'standard', facts: { measure: plan.held.length } }]
       },
       async summary(args, ctx) { return masterSummary(ctx, await masterPlan(ctx, args)) },
       async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },

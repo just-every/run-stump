@@ -15,7 +15,7 @@ import { sendable } from '../publish/tick.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
-import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
+import { checkSlots, nextOpen, readSlots, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
 const scope = { enum: ['all', 'account'] }
@@ -35,8 +35,16 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
-const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` },
-  items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
+/**
+ * A yes to the queue is a yes to the account's next open slot, whichever that is when it is given: which one is open moves
+ * with the clock and with every other queued post, so the request names the account's slots instead, and changing those asks again.
+ */
+async function queueSummary(ctx: ActionContext, plan: Plan) {
+  const slots = (await readSlots(ctx.db, plan.account.id))!
+  return { ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for its next open slot` },
+    items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due),
+      `Goes out at the first free slot after your yes: ${slots.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')}`).join('; ')} (${slots.time_zone})`], ...money(plan.charge_micro) }
+}
 // Buffer has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.
 async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
@@ -75,7 +83,7 @@ async function releasable(ctx: ActionContext, args: Args) {
   if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
   const items: string[] = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
-  const reach = new Map<string, number>()
+  const accounts: AccountRow[] = []
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
     if (!row || !waitingUpdate(row)) continue
@@ -88,9 +96,9 @@ async function releasable(ctx: ActionContext, args: Args) {
     posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: new Date(row.scheduled_at).toISOString() }) })
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
-    if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
+    if (left.posts) accounts.push(...left.accounts)
   }
-  return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
+  return { items, posts, drafts, charge_micro, accounts }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
 const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
@@ -309,7 +317,7 @@ export const calendarTools: StumpTool[] = [{
       roles: EDITORS,
       properties: { item_id: accountId, account_id: accountId }, required: ['item_id', 'account_id'],
       // A queued post goes out in public at its slot and X charges for it, as any schedule does.
-      async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...scheduleClasses([await queued(ctx, args)])] },
+      async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...await scheduleClasses(ctx, [await queued(ctx, args)])] },
       async summary(args, ctx) { return queueSummary(ctx, await queued(ctx, args)) },
       async kind(args, ctx) { const plan = await queued(ctx, args); return sendKind(ctx, [{ item: plan.item, account_id: plan.account.id }]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }),
@@ -369,10 +377,10 @@ export const calendarTools: StumpTool[] = [{
           }
           return [...completed]
         }
-        const { followers, charge_micro, drafts } = await releasable(ctx, args), posts = (args.item_ids as string[]).length - drafts
+        const { accounts, charge_micro, drafts } = await releasable(ctx, args), posts = (args.item_ids as string[]).length - drafts
         // Confirming drafts puts nothing on the schedule; each is weighed when it is scheduled.
         if (drafts && !posts) return standard(drafts)
-        return [{ class: 'live', facts: { measure: posts, service: 'publishing queue' } }, ...publishClasses(followers, charge_micro)]
+        return [{ class: 'live', facts: { measure: posts, service: 'publishing queue' } }, ...await publishClasses(ctx, accounts, charge_micro)]
       },
       async summary(args, ctx) {
         const { items, posts, charge_micro, drafts } = await releasable(ctx, args)

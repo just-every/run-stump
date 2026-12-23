@@ -3,6 +3,7 @@ import type { LinkedInTokenSet } from '../lib/linkedin/index.ts'
 import type { XTokenSet } from '../lib/x/index.ts'
 import type { StumpEnv } from '../env.ts'
 import type { Network } from './apps.ts'
+import { saveCount } from '../publish/audience.ts'
 import { shownHandle } from './handle.ts'
 import { canOpen, seal, unseal } from './seal.ts'
 
@@ -16,6 +17,8 @@ export interface AccountRow {
   id: string; network: Network; handle: string; display_name: string | null; owner_kind: 'person' | 'company'; owner_person_id: string | null
   connected_by: string | null; connected_at: number | null; state: AccountState; state_reason: string | null; reconnect_url: string | null; instance: string | null; credentials: string | null
   follower_count: number | null
+  /** The count a request to post states: follower_count, held still through ordinary movement (publish/audience.ts). */
+  audience: number | null
   automated_label: number; operator_bio: string | null; operator_named: number; network_user_id: string | null; bot: number; bot_rules: string; post_limit: number | null
   token_expires_at: number | null; disconnected_at: number | null; disconnected_by: string | null; revision: number; created_at: number; updated_at: number
 }
@@ -127,7 +130,7 @@ export const reconnectStep = (row: Pick<AccountRow, 'network' | 'handle' | 'disp
 /** The account's follower count as the network last reported it; an unknown count stays as it was. */
 export async function saveFollowers(db: D1Database, accountId: string, followers: number | null | undefined, now: number) {
   if (typeof followers !== 'number' || !Number.isSafeInteger(followers) || followers < 0) return
-  await db.prepare('UPDATE stump_accounts SET follower_count=?,updated_at=? WHERE id=?').bind(followers, now, accountId).run()
+  await saveCount(db, accountId, followers, now).run()
 }
 
 /**
