@@ -4,7 +4,7 @@ import type { XTokenSet } from '../lib/x/index.ts'
 import type { StumpEnv } from '../env.ts'
 import type { Network } from './apps.ts'
 import { shownHandle } from './handle.ts'
-import { seal, unseal } from './seal.ts'
+import { canOpen, seal, unseal } from './seal.ts'
 
 // Connected accounts (STUMP-PUBLISH-001, STUMP-CONNECT-001). Each belongs to one
 // person or to the company and never changes owner. Credentials are sealed and
@@ -50,6 +50,17 @@ export async function openCredentials(env: StumpEnv, row: AccountRow): Promise<C
   return row.credentials ? unseal<Credentials>(env, `account:${row.id}`, row.credentials) : null
 }
 
+/** Why a connected account cannot be used: its sign-in was sealed with an installation key this installation no longer has. */
+export const unreadableStep = (row: Pick<AccountRow, 'network' | 'handle' | 'display_name'>) =>
+  `Reconnect ${shownHandle(row)} in Settings, Accounts: this installation no longer has the key its saved sign-in was locked with. Then schedule this post again: it does not go out by itself.`
+
+/** The account as its owner needs to see it: one whose saved sign-in no longer opens reads expired, with the way back. Nothing stored changes, so the old key brings it back too. */
+export async function readableView(env: StumpEnv, row: AccountRow): Promise<AccountView> {
+  const view = accountView(row)
+  if (row.state !== 'connected' || !row.credentials || await canOpen(env, row.credentials)) return view
+  return { ...view, state: 'expired', state_reason: 'This installation no longer has the key its saved sign-in was locked with.', reconnect_url: reconnectUrl(env, row.id) }
+}
+
 export const sealCredentials = (env: StumpEnv, accountId: string, credentials: Credentials) => seal(env, `account:${accountId}`, credentials)
 
 /**
@@ -70,10 +81,11 @@ export const reconnectUrl = (env: Pick<StumpEnv, 'AUTH_ORIGIN'>, accountId: stri
 
 /**
  * When an account's access ends, or ended, unless its owner reconnects it: LinkedIn gives most apps no way to renew it.
- * Null when Stump renews the access itself or the network gave no end.
+ * Null when Stump renews the access itself, the network gave no end, or the saved sign-in no longer opens.
  */
 export async function accessEndsAt(env: StumpEnv, row: AccountRow): Promise<number | null> {
   if (row.state === 'disconnected' || row.token_expires_at === null || !['linkedin', 'x'].includes(row.network)) return null
+  if (row.credentials && !await canOpen(env, row.credentials)) return null
   const held = await openCredentials(env, row)
   if (held?.network === 'linkedin' && held.tokens.refreshToken) return held.tokens.refreshTokenExpiresAt ? Date.parse(held.tokens.refreshTokenExpiresAt) : null
   if (held?.network === 'x' && held.tokens.refreshToken) return null
