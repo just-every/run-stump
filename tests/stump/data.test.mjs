@@ -237,6 +237,14 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const shorter = (await plan(file(queue1.filter(row => row.id !== 'g9'), history1))).body
   assert.match(shorter.summary.warnings[0], /^1 unsent post .*"Hall drill: a picture that moved\." \(bluesky, draft, buf_/)
 
+  // Two Pages of one name in Buffer: neither takes the place of the connected one of that name.
+  await app.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,state,created_at,updated_at) VALUES('hall-page','facebook','hallcafe','Hall Cafe','company','connected',1,1)").run()
+  const pages = names => JSON.stringify({ format: 'buffer-graphql', answers: [{ data: { channels: names.map((name, n) => channel(`g-page${n}`, 'facebook', name, { type: 'page' })) } }, page([post('g11', 'g-page0', 'scheduled', 'Hall drill: cake.')])] })
+  assert.deepEqual((await plan(pages(['Hall Cafe', 'Hall Books']))).body.existing.map(row => row.id), ['hall-page'])
+  const twins = (await plan(pages(['Hall Cafe', 'Hall Cafe']))).body
+  assert.deepEqual(twins.existing, []); assert.match(twins.summary.warnings[0], /does not say which/)
+  await app.db.prepare("DELETE FROM stump_accounts WHERE id='hall-page'").run()
+
   // Buffer sends one after its release here: the file that shows it holds the copy at its time.
   const last = (await plan(file(queue1.filter(row => row.id !== 'g3'), [...history1, wentOut(open[2], 'https://dance.example.test/@hall/117')]))).body
   assert.match(last.summary.warnings[0], /^Buffer has sent 1 post Stump still holds: /)

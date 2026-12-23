@@ -49,10 +49,10 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
   const accounts = new Map<string, { id: string; handle: string }>()
   const held = (await db.prepare('SELECT id,network,handle,display_name FROM stump_accounts').all<{ id: string; network: string; handle: string; display_name: string | null }>()).results.filter(row => !oursAccounts.has(row.id))
   // Buffer knows a Facebook Page by its name, and a connected one goes by its username. A name two Pages share names neither.
-  const named = held.filter(row => row.network === 'facebook' && row.display_name).map(row => ({ key: `facebook|${row.display_name!.trim().toLowerCase()}`, row }))
+  const named = held.filter(row => row.network === 'facebook').flatMap(row => [...new Set([row.display_name ?? '', row.handle].map(name => name.trim().toLowerCase()).filter(Boolean))].map(name => ({ key: `facebook|${name}`, row })))
   for (const { key, row } of named) if (named.filter(other => other.key === key).length === 1) accounts.set(key, { id: row.id, handle: row.handle })
   for (const row of held) {
-    accounts.set(`${row.network}|${row.handle.toLowerCase()}`, { id: row.id, handle: row.handle })
+    if (row.network !== 'facebook') accounts.set(`${row.network}|${row.handle.toLowerCase()}`, { id: row.id, handle: row.handle })
     // One an Undo kept is found by its id too: its owner may have connected it under a newer name.
     accounts.set(row.id, { id: row.id, handle: row.handle })
   }
@@ -66,6 +66,7 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
 const handleOf = (network: string, handle: string) => NAMED.includes(network) ? handle.trim() : handle.trim().replace(/^@/, '')
+const nameKey = (network: string, handle: string) => `${network}|${handleOf(network, handle).toLowerCase()}`
 
 /**
  * Buffer's day-and-time slots for one channel, one queue slot each, in week
@@ -120,6 +121,8 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
   const accountFor = new Map<string, { id: string; target: string | null; slotted: boolean }>()
   // Each channel's slots and time zone as the reader read them, for the queued posts that sit in them.
   const scheduleFor = new Map<string, { zone: string | null; slots: Slot[] }>()
+  // The names two of the file's own channels share, on a network that names accounts: neither says which one Stump already has.
+  const shared = new Set<string>()
 
   const keep = (kind: Existing['kind'], sourceId: string, id: string, name: string | null, reason: string): MappingResult => {
     existing.set(`${kind}|${sourceId}`, { kind, source_id: sourceId, id, name, reason })
@@ -132,7 +135,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
 
   function mapChannel(record: SourceRecord): MappingResult {
     const p = record.payload as Record<string, Json>, network = String(p.network), handle = handleOf(network, String(p.handle))
-    const found = state.ours.has(record.sourceId) ? null : state.accounts.get(`${network}|${handle.toLowerCase()}`) ?? state.accounts.get(nativeId(record.sourceId))
+    const key = nameKey(network, handle), found = state.ours.has(record.sourceId) ? null : (shared.has(key) ? undefined : state.accounts.get(key)) ?? state.accounts.get(nativeId(record.sourceId))
     if (found) {
       accountFor.set(record.sourceId, { id: found.id, target: null, slotted: state.slotted.has(found.id) })
       return keep('account', record.sourceId, found.id, handle, `Stump already has ${network} ${found.handle} (${found.id}); it is kept as it is and ${tool}'s posts attach to it.`)
@@ -223,6 +226,9 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
       if ('from' in parsed) tool = parsed.from
       const read = 'from' in parsed ? parsed : supportedOnly(parsed), notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...notesOf(parsed.warnings)]
+      const names = read.rows.filter(row => row.kind === 'channel' && NAMED.includes(String(row.payload.network))).map(row => nameKey(String(row.payload.network), String(row.payload.handle)))
+      for (const [index, name] of names.entries()) if (names.indexOf(name) !== index) shared.add(name)
+      for (const name of shared) if (state.accounts.has(name)) notes.unshift(`Two of ${tool}'s channels are called "${name.slice(name.indexOf('|') + 1)}", as an account Stump already has is, and the file does not say which one that is. Each arrives as an account of its own that waits for its owner to connect it.`)
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
       const slotRows = new Map<string, ImportRow[]>()
