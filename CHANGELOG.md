@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.57 — 2026-12-23
+
+Your agent can now post to your company's Facebook Page and Instagram account, through a Meta app of your own. It writes the post, adds pictures, plans the time and reads the post back from Meta once it is out. One post can go to several accounts at once. For a week it reads the likes and comments each day, and it can read what people wrote under a post and answer each of them once.
+
+Nobody has tried this with the real Meta yet. It was tested only with a stand-in that answers the way Meta's documentation describes. So a person has to try it once: put one post on each account, open both while signed out of Facebook and Instagram, then write a comment and have it answered. Do not rely on it before that.
+
+You set it up once. Create the Meta app, enter its keys under Settings → Publishing, and connect the Page and the Instagram professional account under Settings → Accounts. Instagram needs a Stump at a public web address, because Meta fetches each picture from it. As far as we could read Meta's rules on 23 December 2026, it asks for no app review while only people with a role on your app connect accounts your company owns or manages.
+
+The same care applies as on your other networks. An agent's first post and first answer wait for your yes, unless you have already answered for sending outside the company, and you see every word and each picture's description. What people write in comments reaches your agent marked as theirs. When Meta's answer is lost, Stump looks for the post and says that it does not know, and it does not send it twice. When Meta is down for more than three hours, the post waits for you. A count Meta does not give reads as unknown, never as zero.
+
+Video, reels, stories and first comments are not built, and Stump does not know how many people saw a post. Instagram takes JPEG pictures only, up to ten in a post. Nobody is told when a sign-in ends, which for Instagram is after 90 days, or when a comment arrives, so have your agent look.
+
+Until you connect the accounts, your agent prepares the post and a person puts it up. The same goes for a Google Business Profile update. Facebook Pages and Instagram accounts now move over from Buffer with their queue.
+
+Links to your own short links no longer get campaign tags, which the short link dropped anyway. Erasing a person now also finds a name with letters such as É in what agents were told.
+
+Make a backup before you update. There is one database migration, which adds four tables. To go back to v0.1.56, pause publishing and disconnect the Facebook and Instagram accounts first, which turns their planned posts into drafts, and take your Meta app offline. If you leave one connected, v0.1.56 holds its posts and sends none of them.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ. Retry and resume on X measure the price of the posts against spending rules, but not the look at the account's timeline, at most 0.205 USD at default prices, which the approval names.
+
+See [Facebook Pages and Instagram](docs/accounts.md#facebook-pages-and-instagram), [posting for a local company](docs/local-company.md), [what Meta asks for](docs/networks.md#meta-access) and [the way back](docs/adapt-stump.md#add-and-reverse-facebook-and-instagram).
+
+Keep rer 0.2.278 and the frozen lock. One migration, no new binding, secret or scheduled job, and the shared agent door is unchanged from v0.1.56. Follow OPERATIONS.md and docs/adapt-stump.md. Read docs/local-company.md, docs/accounts.md, docs/networks.md, docs/agents.md and docs/links.md for the changed steps. Decide first, with the owner, whether the company wants Facebook and Instagram, who creates its Meta app and who tries it once with the real Meta. Without keys nothing goes to Meta. Block affected reads and writes externally even under Stop. Pause all, suspend jobs, drain, reconcile and back up. Apply public 0775_stump_meta.sql once after 0773, before the new Worker serves. 0774 is not used and stays free. RELEASE.json has every changed answer, the holds from v0.1.56 that still apply and the whole way back. For supported recovery keep signed v0.1.56 with rer 0.2.278 isolated and read-only on retained stores through return. It does not read the new tables, which stay. Before going back, pause, let posts in progress settle, disconnect every Facebook and Instagram account and take the Meta app offline.
+
 ## 0.1.56 — 2026-12-23
 
 This is a safety and backup release. Update soon if more than one person or an agent works in your Stump, if you use your own AI provider, watch outside sources, share preview links, or have ever erased a person.
