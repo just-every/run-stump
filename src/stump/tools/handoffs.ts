@@ -5,7 +5,8 @@ import { classes, plan, prepare } from '../handoffs/prepare.ts'
 import { linkClasses, record } from '../handoffs/posted.ts'
 import { edit, get, hold, queue, release, skip } from '../handoffs/manage.ts'
 import { handoffOrRefuse } from '../handoffs/model.ts'
-import { LAPSES } from '../profile.ts'
+import { disclosureFor } from '../handoffs/brief.ts'
+import { LAPSES, type Lapse } from '../profile.ts'
 import { one } from '../handoffs/view.ts'
 
 // The hand-off queue (STUMP-HANDOFF-001 to -003): a brief and a draft for the
@@ -28,6 +29,7 @@ const strict = (action: StumpAction): StumpAction => ({
     return action.classify(args, ctx, completed)
   },
 })
+const LAPSED: Record<Lapse, string> = { expire: 'it expires', reassign: 'the next member gets it, or it expires if there is none', next_slot: 'it moves to the next open time' }
 /** Everyone who may post by hand works a hand-off; a viewer only reads. */
 const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
@@ -66,11 +68,19 @@ export const handoffTools: StumpTool[] = [{
         const planned = await plan(ctx, args)
         const carries = planned.d8 && planned.item ? `Talking points only, not the draft or its pictures: ${planned.person.display_name} is not recorded as a founder or employee (Settings → Team)`
           : planned.route === 'handoff_brief' || !planned.writes && !planned.item ? 'Talking points and facts; the member writes the post'
-          : args.generate === true ? 'A draft written through the AI provider' : `A draft written by ${ctx.agent?.name ?? ctx.person.display_name}`
+          : args.generate === true ? 'A draft written through the AI provider' : planned.item && !planned.item.agent ? 'The draft already written for them'
+          : `A draft written by ${(planned.item?.agent ? JSON.parse(planned.item.agent) as { name: string } : ctx.agent ?? { name: ctx.person.display_name }).name}`
         // The words the member is given to post, where the call or its checked variant already holds them.
         const words = planned.route !== 'handoff_draft' ? null : planned.item ? planned.item.text : planned.writes && typeof args.text === 'string' ? args.text : null
+        const pictures = planned.route === 'handoff_draft' && planned.item
+          ? (await ctx.db.prepare('SELECT name,alt FROM stump_media WHERE item_id=? ORDER BY created_at,rowid').bind(planned.item.id).all<{ name: string; alt: string | null }>()).results : []
+        const campaign = planned.item?.campaign ?? args.campaign
         return { ...(words && !planned.review ? { text: words } : {}), target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
-          `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`,
+          `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`, `If it is not posted by then: ${LAPSED[args.lapse as Lapse]}`,
+          // The words are written with the member's connection in front when the check finds it missing.
+          ...(planned.writes ? [`Opens with "${disclosureFor(planned.venue, planned.person, planned.brand, planned.product.name)}" unless the words already say it`] : []),
+          ...pictures.map(picture => picture.alt ? `Picture ${picture.name}, described as "${picture.alt}"` : `Picture ${picture.name}, without a description`),
+          ...(campaign ? [`Campaign ${String(campaign)}`] : []),
           ...(planned.review ? [`Reviewed noncommercial reply · ${planned.review.decision!.reviewer}`, planned.review.context.text] : []),
           ...(planned.item ? [`Variant revision ${planned.item.revision}`] : [])] }
       },
