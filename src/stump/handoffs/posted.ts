@@ -94,7 +94,8 @@ export async function record(args: Args, ctx: ActionContext) {
   if (checked.confirmation === 'network') {
     const member = (await memberOf(ctx.db, venue.id, row!.person_id)).member
     if (!member || !await authorMatches(ctx.env, checked, member.handle, link.hostname)) {
-      const author = checked.author_handle ?? checked.author
+      // The network names the author in its own words: anything but a handle or an id is a stranger's sentence, and is left out.
+      const named = checked.author_handle ?? checked.author, author = named !== null && /^[^\s<>]{1,120}$/u.test(named) ? named : 'another account'
       refuse('author_mismatch', { handoff_id: row!.id, network: checked.network, author, ...(checked.author_handle ? { author_did: checked.author } : {}), handle: member?.handle ?? null,
         reason: `The post's author is not ${member?.handle ?? 'the person'} on ${venue.name}.` })
     }
