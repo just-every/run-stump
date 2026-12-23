@@ -58,8 +58,15 @@ test('only the installation in signed settings can use the policy head and disco
   for (const [table, column] of [['bs_settings', 'document'], ['agent_door_state', 'envelope']]) {
     const original = await app.db.prepare(`SELECT ${column} FROM ${table}`).first(column)
     const replace = value => app.db.prepare(`UPDATE ${table} SET ${column}=?`).bind(value).run()
-    for (const field of ['iss', 'aud', 'sub', 'business']) {
+    for (const field of ['iss', 'sub', 'business']) {
       await replace(JSON.stringify({ ...JSON.parse(original), [field]: 'other' }))
+      assert.equal((await app.mcp(bearer)).status, 401)
+      withheld(await list(), 'unauthenticated')
+    }
+    // The settings may still name an address the tool moved from: it is the same installation. The policy names this one.
+    await replace(JSON.stringify({ ...JSON.parse(original), aud: 'https://earlier.example' }))
+    if (table === 'bs_settings') await visible()
+    else {
       assert.equal((await app.mcp(bearer)).status, 401)
       withheld(await list(), 'unauthenticated')
     }
@@ -76,7 +83,8 @@ test('only the installation in signed settings can use the policy head and disco
 })
 
 test('mixed reads lose authority across network waits, redirects, approval polls and Stop', async t => {
-  let during, reads = 0
+  // A page keeps its words while an approved read of it is collected; every other read finds new ones.
+  let during, reads = 0, kept
   const { app, token, context, adopt, settings, sync } = await paired(t, async request => {
     if (request.url !== site.url) return null
     reads++
@@ -84,7 +92,7 @@ test('mixed reads lose authority across network waits, redirects, approval polls
     during = undefined
     const response = await change?.()
     return response instanceof Response ? response : new Response(
-      `<title>Private Orchard ${reads}</title><p>Seasonal produce</p>`, { headers: { 'content-type': 'text/html' } })
+      `<title>Private Orchard ${kept ?? reads}</title><p>Seasonal produce</p>`, { headers: { 'content-type': 'text/html' } })
   })
   const iat = Math.floor(Date.now() / 1000), exp = iat + 600
   const read = async (jti, state) => app.mcp(await token(scope, { jti, iat, exp }), brand, site, state)
@@ -103,7 +111,7 @@ test('mixed reads lose authority across network waits, redirects, approval polls
     assert.equal(reads, before + 1)
     withheld(answer, code)
   }
-  const visible = answer => assert.equal(answer.result?.structuredContent?.name, 'Private Orchard ' + reads)
+  const visible = answer => assert.equal(answer.result?.structuredContent?.name, 'Private Orchard ' + (kept ?? reads))
   const open = autonomousPolicy()
   await adopt(open)
   visible(await read('first'))
@@ -135,6 +143,7 @@ test('mixed reads lose authority across network waits, redirects, approval polls
   const before = reads
   withheld(await app.mcp(await token(scope, { act: { sub: 'another-agent', name: 'Another' } }), brand, site, allowed.state), 'invalid_arguments')
   assert.equal(reads, before)
+  kept = before
   // Business gives every bearer a consent of its own, so a later one collects what the person approved.
   visible(await app.mcp(await token(scope, { consent: 'later' }), brand, site, allowed.state))
   const done = await allowed.poll('current')
@@ -145,8 +154,13 @@ test('mixed reads lose authority across network waits, redirects, approval polls
   const fresh = await allowed.poll('fresh')
   visible(fresh)
   assert.deepEqual(fresh.result._meta[receipt], done.result._meta[receipt])
+  assert.equal(reads, before + 4, 'each of them read the page again')
+  kept = undefined
+  withheld(await allowed.poll('fresh'), 'approval_evidence_changed')
+  kept = before
   await interrupt(() => retire('original'), () => allowed.poll('fresh'), 'approval_authority_lost')
   withheld(await allowed.poll('fresh'), 'approval_authority_lost')
+  kept = undefined
   await adopt(open, { revision: 3 })
   const revoked = { agents: [], consents: [context.consent] }
   await interrupt(() => adopt(open, { revision: 3, revoked }), () => read('withdrawn'), 'consent_revoked')

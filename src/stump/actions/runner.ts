@@ -1,5 +1,6 @@
 import type { ApprovalSummary, ClassAndFacts, JsonSchema, JsonSchemaObject, ToolContext, ToolDefinition } from '../../modules/agent-door/index.ts'
 import { schemaProblems, validateSchema } from '../../modules/agent-door/json-schema.ts'
+import { askedReach } from '../agent-door/asked-reach.ts'
 import { BANNED_ACTS, refuse, refuseAct } from './refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from './types.ts'
 
@@ -140,6 +141,8 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
     return { ctx, action: await resolveAction(tool, args, ctx) }
   }
   const governs = tool.classes.some(cls => cls === 'access' || cls === 'security')
+  const writes = actions.filter(action => !action.read), names = writes.some(action => action.reads)
+  if (names && !writes.every(action => action.reads)) throw new TypeError(`${tool.name}: every action that writes names the records it rests on, or none does`)
   return {
     name: tool.name, title: tool.title, description: tool.description, scope: tool.scope, clauses: tool.clauses, classes: tool.classes,
     readOnly: actions.every(action => action.read), inputSchema: toolSchema(tool), outputSchema: { type: 'object' },
@@ -147,8 +150,13 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
     // A read action of a tool that also writes reads current records on every call, with or without a key.
     ...(actions.some(action => action.read) && !actions.every(action => action.read)
       ? { readsFor: (args: Args) => { const name = String(args.action ?? ''); return Object.hasOwn(tool.actions, name) && tool.actions[name]!.read === true } } : {}),
+    ...(actions.some(action => action.imports) ? { imports: (args: Args) => {
+      const name = String(args.action ?? ''), mark = Object.hasOwn(tool.actions, name) ? tool.actions[name]!.imports : undefined
+      return typeof mark === 'function' ? mark(args) : mark === true
+    } } : {}),
     async classify(args, toolContext, completed) {
-      const { ctx, action } = await resolved(args, toolContext), classes = await action.classify(args, ctx, completed)
+      const { ctx, action } = await resolved(args, toolContext), found = await action.classify(args, ctx, completed)
+      const classes = completed ? found : await askedReach(ctx, tool.name, found)
       decisions.set(args, classes)
       return classes
     },
@@ -165,6 +173,7 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
     ...(tool.standing ? { standing: { words: tool.standing, async kind(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.kind ? action.kind(args, ctx) : null } } } : {}),
     ...(governs ? { async authority(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.authority ? action.authority(args, ctx) : null } } : {}),
     ...(actions.some(action => action.revision) ? { async revision(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.revision ? action.revision(args, ctx) : null } } : {}),
+    ...(names ? { async reads(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.reads!(args, ctx) } } : {}),
     async run(args, toolContext) {
       const { ctx, action } = await resolved(args, toolContext), approved = ctx.approvers.length ? summaries.get(args) : undefined
       const result = await action.run(args, { ...ctx, decided: decisions.get(args), ...(approved ? { approved } : {}) })

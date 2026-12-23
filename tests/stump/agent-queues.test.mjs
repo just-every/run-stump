@@ -43,7 +43,7 @@ async function populate(t) {
     const refs = queue === 'approvals' ? 'approvers' : 'reviewers'
     await app.db.prepare(`WITH RECURSIVE seq(n) AS (VALUES(1) UNION ALL SELECT n+1 FROM seq WHERE n<400)
       INSERT INTO agent_door_${queue}(id,state,saved)
-      SELECT 'private-'||n,state,json_set(saved,'$.${refs}',json_array('person:other-'||n),'$.summary.target.id','private-record')
+      SELECT 'private-'||n,state,json_set(saved,'$.${refs}',json_array('person:other-'||n),'$.principal.agent.id','other-agent-'||n,'$.summary.target.id','private-record')
       FROM agent_door_${queue},seq WHERE id=?`).bind(ids[queue][0]).run()
   }
   const blockDrafts = () => adopt(3, { ...document, rules: [{ id: 'deny', class: '*', do: 'blocked' }] })

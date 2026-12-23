@@ -683,13 +683,17 @@ The owner answers for that one only, or for all later ones of its kind. **Settin
 
 `tools/list` says in `_meta["com.runeditrun/standing"]` whether each kind still waits. A held answer names the approval to show the owner. In a paired Business it can also carry `business_request` (`_meta["com.runeditrun/business-request"]` on protocol 2026-07-28): pass its arguments unchanged to the Business tool it names, so the request shows on the owner's Today. Wait, then repeat the same call with its original key.
 
+### Records coming in
+
+An agent imports with `stump.data.import` only with leave of its own: **Allow imports** beside its key, or the scope `stump:import` in a Business agent's token. A Stump linked to a Business has one more switch for all agents, **Settings, Agents, Records coming in**. It is on from the start and only the owner turns it. While it is off, or once the Business link has ended, `import_plan` and `import_apply` answer `imports_closed`; `import_status` and the undo of an import still work. The owner's own **Import** page does not depend on it.
+
 ### When authority changes during approval
 
 Only a signed-in person named by policy can decide a held call. The yes itself carries the call out: a post goes onto the schedule, a reply goes out. Read the record afterwards. Repeat the identical call with its original key only when you need its answer.
 
 A held call waits as long as the policy rule's `wait` says, up to 30 days; Stump's own **Ask first** answer sets `P30D`, and a shorter wait that the company chose wins. It does not end with the token that asked. A No ends it, and so does its deadline (`approval_expired`). Revoking the local Stump credential that asked, or removing its member, closes it. For a Business call, Business Stop, Pause and a revoked token, consent or agent close it, and a missing pairing refuses the yes. A Pause does not close a local credential's request: a yes while paused refuses it for good, and one left alone can be approved after you resume. Nothing revives a closed request.
 
-At the yes, Stump decides the request again under the policy then in force. What is now blocked does not run (`policy_blocked`). If other people must now approve, or the target or facts changed, it answers `approval_evidence_changed` and the agent asks again. If the Business policy envelope is late or missing, the yes answers `policy_unavailable` and the request keeps waiting.
+At the yes, Stump decides the request again under the policy then in force. What is now blocked does not run (`policy_blocked`). If other people must now approve, or the target or facts changed, it answers `approval_evidence_changed` and the agent asks again. A request to schedule, publish, resume or resolve a post rests on that post, its pictures and sign-off, its account and its venue: a change to one of them ends it with `revision_conflict`, and `changed` names which. Work on other posts leaves it waiting. So do new followers, as long as the policy answers the new number the same way. If the Business policy envelope is late or missing, the yes answers `policy_unavailable` and the request keeps waiting.
 
 For an approved read, repeat the exact tool and arguments with the returned `requestState` in MCP params. For a mutation keep its original `idempotency_key` and arguments. Check current access first. A successful retry includes the original approval and decision in `_meta["com.runeditrun/receipt"]`. The current decision and a fresh report can differ from that receipt. Pending and refused calls withhold report values and receipts. Authorized people can check the full evidence in approvals and audit. Keep report values out of policy rule names.
 

@@ -245,13 +245,43 @@ test('an agent\'s held post goes out only as its approver saw it: words changed 
   assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Synthetic scheduler' })).body
   const draft = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text: 'Group bookings open on Monday.' })).result.structuredContent
+
+  // A waiting request rests on its own post, account and venue. Work on another draft and new followers leave it waiting.
+  const followers = async () => (await app.action('owner', 'stump.accounts.connect', { action: 'list' })).body.result.items.find(item => item.id === account.id).followers
+  const grows = async (count, text) => {
+    USER.public_metrics.followers_count = count
+    const other = (await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text })).body.result
+    assert.equal((await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: other.id, account_id: account.id })).body.result.item.state, 'posted')
+    assert.equal(await followers(), count)
+  }
+  const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
+  const write = async text => (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, account_id: account.id, network: 'x', text })).result.structuredContent
+  const kept = await write('The reading room has new chairs.'), later = new Date(Date.now() + 2 * 86_400_000).toISOString()
+  const ask = async item_id => approvalOf(await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id, account_id: account.id, at: later }))
+  const waits = await ask(kept.id)
+  await grows(2401, 'The garden gate opens an hour earlier.')
+  const edited = await app.mcp(agent.token, 'stump.drafts.revise', { action: 'save', item_id: (await write('Parking is free on Sundays.')).id, text: 'Parking is free on Sundays and holidays.' })
+  assert.equal(edited.result.structuredContent.revision, 2)
+  assert.equal((await decide(waits.id, 'approve')).state, 'executed')
+  // Followers count once company policy answers their number otherwise.
+  await policy([...rules, { id: 'large', class: 'external', counterparty: 'public', do: 'approval', approver: ['role:owner'], wait: 'P1D', max: 3000 }])
+  const crossed = await ask((await write('Museum tours now run twice a day.')).id)
+  await grows(3001, 'Lost umbrellas wait at the front desk.')
+  assert.equal((await decide(crossed.id, 'approve')).code, 'approval_evidence_changed')
+  USER.public_metrics.followers_count = 2400
+  await policy(rules)
+  // Its own account connected again is another record than the one the owner read.
+  const old = await ask((await write('Choir practice moves to Thursday.')).id)
+  await connectX()
+  const ended = await decide(old.id, 'approve')
+  assert.deepEqual([ended.state, ended.code], ['refused', 'revision_conflict'])
   const posts = x.posts.size
 
   const asked = approvalOf(await app.mcp(agent.token, 'stump.items.schedule', { action: 'publish', item_id: draft.id, account_id: account.id }))
   assert.ok(asked?.id, 'publishing waits for the owner')
   assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'save', item_id: draft.id, text: 'Group bookings open on Monday, and every plan is half price.' })).result.structuredContent.revision, 2)
   const stale = await decide(asked.id, 'approve')
-  assert.deepEqual([stale.state, stale.code], ['refused', 'approval_evidence_changed'])
+  assert.deepEqual([stale.state, stale.code], ['refused', 'revision_conflict'])
   assert.equal(x.posts.size, posts, 'nothing the owner did not see reaches X')
 
   const at = new Date(Date.now() + 86_400_000).toISOString()

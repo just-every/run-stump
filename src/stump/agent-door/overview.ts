@@ -11,10 +11,12 @@
 import type { StumpEnv } from '../env.ts'
 import type { AuditRow } from '../../modules/agent-door/audit.ts'
 import { classIds } from '../../modules/agent-door/policy/catalogue.ts'
+import { importState, type ImportState } from '../../modules/owner-claim/import-switch.mjs'
 import { agentDoorTrust } from './index.ts'
 
 export interface WeekCount { class: string; decision: string; count: number }
-export interface AgentOverview { document: unknown; recent: AuditRow[]; week: { since: string; counts: WeekCount[] } }
+/** `imports` is the owner's switch for records coming in, null in a Stump without a Business link, where each agent's own leave decides alone. */
+export interface AgentOverview { document: unknown; recent: AuditRow[]; week: { since: string; counts: WeekCount[] }; imports: ImportState | null }
 /** How many of the latest agent calls the page lists, as Base's dashboard does. */
 export const RECENT_LIMIT = 20
 
@@ -35,12 +37,13 @@ export async function agentOverview(env: StumpEnv, now: number): Promise<AgentOv
   const parsed = source ? JSON.parse(source) as Record<string, unknown> : null
   const document = business ? parsed?.document ?? null : parsed
   const since = weekStart(now)
-  const [counts, recent] = await Promise.all([env.DB.prepare(`SELECT class, decision, count(*) AS count FROM (
+  const [counts, recent, imports] = await Promise.all([env.DB.prepare(`SELECT class, decision, count(*) AS count FROM (
       SELECT json_extract(a.row,'$.decision') AS decision, (SELECT json_extract(r.value,'$.class') FROM json_each(a.row,'$.rules') r JOIN json_each(?3) k ON k.value=json_extract(r.value,'$.class')
         WHERE json_extract(r.value,'$.do')=json_extract(a.row,'$.decision') ORDER BY k.key LIMIT 1) AS class
       FROM agent_door_audit a WHERE a.at>=?1 AND a.at<=?2 AND ${DECIDED})
     WHERE class IS NOT NULL GROUP BY class, decision ORDER BY class, decision`)
     .bind(new Date(since).toISOString(), new Date(now).toISOString(), JSON.stringify(classIds)).all<WeekCount>(),
-    env.DB.prepare(`SELECT a.sequence, a.row FROM agent_door_audit a WHERE ${DECIDED} ORDER BY a.sequence DESC LIMIT ?`).bind(RECENT_LIMIT).all<{ sequence: number; row: string }>()])
-  return { document, recent: recent.results.map(record => ({ ...JSON.parse(record.row) as AuditRow, sequence: record.sequence })), week: { since: new Date(since).toISOString(), counts: counts.results.filter(item => item.count > 0) } }
+    env.DB.prepare(`SELECT a.sequence, a.row FROM agent_door_audit a WHERE ${DECIDED} ORDER BY a.sequence DESC LIMIT ?`).bind(RECENT_LIMIT).all<{ sequence: number; row: string }>(),
+    business ? importState(env.DB, { setting: env.RER_IMPORT_DOOR }) : Promise.resolve(null)])
+  return { document, imports, recent: recent.results.map(record => ({ ...JSON.parse(record.row) as AuditRow, sequence: record.sequence })), week: { since: new Date(since).toISOString(), counts: counts.results.filter(item => item.count > 0) } }
 }

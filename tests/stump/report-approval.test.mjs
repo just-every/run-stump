@@ -36,7 +36,7 @@ async function decide(app, pending, action) {
   return (await app.json('owner', path + '/' + action, { revision, summary_sha256 })).body.approval
 }
 
-test('held report keeps private facts, returns fresh data with the original receipt and respects later refusal', async t => {
+test('held report keeps private facts, returns the approved data with the original receipt and respects later refusal',async t => {
   const { app, token, adopt, sync, settings } = await paired(t)
   await post(app, 3)
   await adopt(ask)
@@ -61,11 +61,13 @@ test('held report keeps private facts, returns fresh data with the original rece
   assert.equal(original._meta[receipt].approval_id, executed.id)
   assert.equal(original._meta[receipt].decision_id, executed.decision_id)
   assert.equal(original._meta[receipt].decision.classes[0].facts.measure, 3)
-  await post(app, 4)
   const next = (await call(first, await token('stump:results'))).result
-  assert.equal(next.structuredContent.totals.posts, 7)
-  assert.equal(next._meta[decision].classes[0].facts.measure, 7)
+  assert.equal(next.structuredContent.totals.posts, 3)
+  assert.equal(next._meta[decision].classes[0].facts.measure, 3)
   assert.deepEqual(next._meta[receipt], original._meta[receipt])
+  // The yes was for the report as it was: what came in since needs a yes of its own.
+  await post(app, 4)
+  withheld(await call(first), 'approval_evidence_changed')
   const second = await call()
   withheld(second)
   withheld(await call(second))
@@ -78,7 +80,9 @@ test('held report keeps private facts, returns fresh data with the original rece
   withheld(await call(), 'policy_blocked')
   const rows = (await app.json('owner', '/agents/api/audit')).body.rows
   for (const measure of [3, 7]) assert.ok(rows.some(row => row.outcome === 'pending' && row.classes[0].facts.measure === measure))
-  assert.ok(rows.some(row => row.code === 'agents_paused' && row.classes[0].facts.measure === 7))
+  // Under Pause no report is counted, so its record holds no number.
+  const paused = rows.filter(row => row.code === 'agents_paused')
+  assert.ok(paused.length >= 3 && paused.every(row => row.tool === tool && !row.classes.length))
   const usage = (await app.db.prepare('SELECT classes FROM agent_door_usage').all()).results
   assert.deepEqual(usage.map(row => JSON.parse(row.classes)[0].facts.measure), [3])
   const events = (await app.db.prepare("SELECT event FROM agent_door_events WHERE json_extract(event,'$.type') LIKE 'approval.%'").all()).results

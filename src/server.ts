@@ -1,4 +1,5 @@
 import { expireAuthority } from './stump/agent-door/retention.ts'
+import { expireSignInRows } from './modules/operator-auth/index.mjs'
 import { withDemo } from './modules/demo/index.mjs'
 import { withFirstRun, type FirstRunContent } from '@runeditrun/rer/modules/first-run'
 import firstRun from './first-run.json'
@@ -85,7 +86,11 @@ const worker: ExportedHandler<Bindings> = {
               finally {
                 try { await expireAuthority(bindings.DB, now) }
                 // Attempt counters from past windows only hold storage, and anyone at the sign-in page can add them.
-                finally { await operatorAuth(bindings).expireLimits() }
+                finally {
+                  try { await operatorAuth(bindings).expireLimits() }
+                  // Sessions, links and codes that ended long ago go too. The owner key, open invitations and the audit record stay.
+                  finally { await expireSignInRows(bindings.DB, () => now) }
+                }
               }
             }
           }

@@ -93,8 +93,19 @@ const hootsuiteInbox = (kind: HootsuiteInboxKind): SourceFactory => async db => 
   kept: async () => [], release: async () => {}, settle: async () => {},
 })
 
-/** The server-owned allow-list of import sources. */
-export const SOURCES: Record<string, SourceFactory> = {
+/**
+ * A post finds its account, and a review lists what Stump already has, through the file's other
+ * records. The kit maps only the records a later file changed, so the whole file is mapped as it is read.
+ */
+const mappedWhole = (entry: ImportSource): ImportSource => ({ ...entry, source: { ...entry.source,
+  async readRaw(upload, limits) {
+    const records = await entry.source.readRaw(upload, limits)
+    for (const record of records) entry.source.mapping.map(record as Parameters<typeof entry.source.mapping.map>[0])
+    return records
+  },
+} })
+
+const FACTORIES: Record<string, SourceFactory> = {
   brand24,
   'outreach-md': venueList('outreach-md'),
   'venues-csv': venueList('venues-csv'),
@@ -111,3 +122,6 @@ export const SOURCES: Record<string, SourceFactory> = {
   'hootsuite-inbox-messages': hootsuiteInbox('message'),
   'hootsuite-inbox-users': hootsuiteInbox('user'),
 }
+/** The server-owned allow-list of import sources. */
+export const SOURCES: Record<string, SourceFactory> = Object.fromEntries(Object.entries(FACTORIES)
+  .map(([name, open]) => [name, async (...given: Parameters<SourceFactory>) => mappedWhole(await open(...given))]))

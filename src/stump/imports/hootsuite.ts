@@ -13,7 +13,7 @@ export function hootsuiteSource(db: D1Database) {
   let failure: string | null = null
   let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, Value>()
-  const existing: Array<{ source_id: string; id: string; name: string; reason: string }> = []
+  const existing = new Map<string, { source_id: string; id: string; name: string; reason: string }>()
   const native = new Map<string, string>()
 
   const source: ImportDoorRawSource = {
@@ -27,7 +27,7 @@ export function hootsuiteSource(db: D1Database) {
         const networkId = String(post.network_id), found = native.get(networkId)
         if (found) {
           const reason = 'This X post is already in the ledger. Stump kept the existing entry.'
-          existing.push({ source_id: record.sourceId, id: found, name: networkId, reason })
+          existing.set(record.sourceId, { source_id: record.sourceId, id: found, name: networkId, reason })
           return { effects: [], unmapped: [{ reason }] }
         }
         const value = {
@@ -61,7 +61,7 @@ export function hootsuiteSource(db: D1Database) {
   }
   return {
     source, summary: () => summary, rejected: () => rejected, failure: () => failure,
-    existing: () => existing, changes: (rows: PlanRow[]) => socialRowChanges(db, HOOTSUITE_IMPORT_TABLE, rows, mapped),
+    existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, HOOTSUITE_IMPORT_TABLE, rows, mapped),
   }
 }
 

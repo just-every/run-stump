@@ -68,19 +68,21 @@ test('people join only by invitation, with the invited role, through the person 
   const crossSite = await app.request('owner', '/app/api/actions/stump.team.manage', { method: 'POST', body: JSON.stringify({ action: 'list' }), headers: { origin: 'https://elsewhere.example' } })
   assert.equal(crossSite.status, 403)
 
-  // Someone who left can still sign in, holding nothing, and may name any address there. The next invitation to that
-  // address reaches the person who reads its mail, and gives the one who left nothing.
+  // Someone who left can still sign in, holding nothing, and may name any address there. It is not theirs until they
+  // confirm it from its mail, so the next invitation to it reaches the person who reads it and gives the one who left nothing.
   assert.equal((await app.action('owner', 'stump.team.manage', remove)).body.result.status, 'removed')
   const signInAgain = async () => { assert.ok((await app.json('friend', '/auth/magic-link', { email })).status < 300); assert.equal(await app.signIn('friend', email), 303) }
   await signInAgain()
   const next = app.email('next')
-  assert.equal((await app.json('friend', '/auth/email', { email: next })).status, 200)
+  const asked = await app.json('friend', '/auth/email', { email: next })
+  assert.deepEqual([asked.status, asked.body.status], [202, 'confirm_sent'])
   const hired = await app.action('owner', 'stump.team.manage', { action: 'invite', email: next, display_name: 'Synthetic Successor', role: 'admin' })
   assert.equal(hired.status, 200)
   assert.notEqual(hired.body.result.id, id)
   assert.equal(await app.signIn('next', next), 303)
   assert.equal((await app.json('next', '/app/api/me')).body.person.role, 'admin')
-  assert.equal((await app.json('friend', '/app/api/me')).status, 401)
+  // The address never became theirs, so their own sign-in goes on, and holds nothing.
+  assert.equal((await app.json('friend', '/app/api/me')).status, 403)
   await signInAgain()
   assert.equal((await app.json('friend', '/app/api/me')).status, 403)
   // Invited back at their own address, they join again as themselves from their next sign-in.
@@ -283,4 +285,20 @@ test('only the owner can invite a joined teammate back after restore, and only a
   assert.equal((await restored.json('removed', '/auth/confirm', cancelled)).status, 400)
   assert.equal((await restored.json('removed', '/auth/session')).status, 401)
   assert.equal(await restored.signIn('rejoined', email), 303)
+
+  // The scheduler lets go of sign-ins that ended long ago. An open invitation, the people and the audit record stay.
+  const waiting = restored.email('waiting')
+  await manage('owner', { ...invite, email: waiting })
+  const count_of = async sql => (await restored.db.prepare(`SELECT count(*) AS n FROM ${sql}`).first()).n
+  const kept = () => Promise.all(['oa_operators', 'oa_auth_audit', "oa_tokens WHERE kind='invite' AND consumed_at IS NULL AND operator_id IN (SELECT id FROM oa_operators WHERE status='invited')"].map(count_of))
+  const before = await kept(), sessions = await count_of('oa_sessions')
+  assert.ok(before[0] && before[2] && sessions)
+  await restored.scheduled(Date.now())
+  assert.deepEqual([await count_of('oa_sessions'), await kept()], [sessions, before], 'a sign-in that ended lately stays')
+  await restored.scheduled(Date.now() + 400 * 86_400_000)
+  assert.deepEqual([await count_of('oa_sessions'), await kept()], [0, before])
+  assert.equal(await count_of("oa_tokens WHERE kind='magic'"), 0)
+  assert.equal((await me('rejoined')).status, 401)
+  assert.equal((await restored.json('rejoined', '/auth/magic-link', { email })).status, 202)
+  assert.equal(await restored.signIn('rejoined', email), 303, 'a new link still signs them in')
 })

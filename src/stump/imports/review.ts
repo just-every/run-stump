@@ -31,6 +31,8 @@ export interface Preview {
 
 const refused = (error: string, status: number, details?: Record<string, unknown>): KitAnswer => ({ ok: false, status, body: { error, ...(details ? { details } : {}) } })
 
+const NAMES_ERASED = 'This file names somebody whose data was erased here. Nothing was imported. Take their rows out and import it again.'
+
 export const lineage = async ({ db, name }: Pick<ImportRun, 'db' | 'name'>) =>
   await db.prepare('SELECT head_id,pending_id FROM ik_door_namespaces WHERE installation_id=? AND namespace=?').bind(IMPORT_DOOR_KEY, name)
     .first<{ head_id: string | null; pending_id: string | null }>() ?? { head_id: null, pending_id: null }
@@ -74,6 +76,7 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
     if (entry.destination === VENUE_DESTINATION && typeof given.uploadId === 'string' && await dropUploadNamingErased(db, IMPORT_DOOR_KEY, name, given.uploadId)) return refused('source_erased', 409)
     // The kit names only that the reader failed; the reader's own words say what the file should hold.
     const reason = entry.failure(), erased = entry.erased?.()
+    if (!erased && answer.body.error === 'erased_links_unknown') return refused('source_erased', 409, { reason: NAMES_ERASED })
     if (!erased && answer.body.error === 'import_attribution_missing') return refused('import_attribution_missing', answer.status, { reason: 'The Undo of a later import kept a record the earlier import also brought. Undo that earlier import too (it keeps what you edited or sent), then import this file.' })
     if (reason && (erased || answer.body.error === 'source_raw_reader_failed')) {
       // A refused workbook may contain protected material.
@@ -81,6 +84,11 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
       return refused(erased ? 'source_erased' : 'source_raw_reader_failed', erased ? 409 : answer.status, { reason })
     }
     return answer
+  }
+  // The kit can leave an erased person's records out and plan the rest. Here the rest may still speak of them in its own words, so the file is refused whole.
+  if (answer.body.leftOut) {
+    await kit('undo', { planId: answer.body.planId })
+    return refused('source_erased', 409, { reason: NAMES_ERASED })
   }
   const result = answer.body as unknown as Preview, d = result.differences, bundle = result.bundleSha256
   // The counts this plan would write are kept beside the file's own, for whoever approves it later.

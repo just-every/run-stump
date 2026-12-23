@@ -11,8 +11,8 @@ import { Outcome, PanelTitle, Saved, useLoaded, useRun, useSaved, when } from '.
 import { LastingYeses } from './LastingYeses.tsx'
 import {
   ANSWERS, actionName, agentOverview, agentState, answerOf, approvals, classHelp, className, clearAnswers, decisionName, lastingYeses, markReview, narrower, outcomeWords,
-  policyClasses, principal, readAnswers, reviews, saveAnswer, savePolicy, setPaused, toolTitles, withAnswer,
-  type ApprovalItem, type Disposition, type PolicyDocument, type QueuePage, type ReviewItem,
+  policyClasses, principal, readAnswers, reviews, saveAnswer, savePolicy, setPaused, toolTitles, turnImports, withAnswer,
+  type ApprovalItem, type Disposition, type ImportState, type PolicyDocument, type QueuePage, type ReviewItem,
 } from './policy.ts'
 
 export function AgentsSettings() {
@@ -35,6 +35,7 @@ export function AgentsSettings() {
       <Connect items={data?.creds.items ?? null} owner={data?.owner ? data.me : null} refresh={refresh} />
       {data?.state ? <Policy owner={data.owner} state={data.state} document={data.overview?.document ?? null} stored={data.answers} refresh={refresh} /> : null}
       {data?.state ? <PausePanel owner={data.owner} paused={data.state.paused} complete={data.state.policy.complete} refresh={refresh} /> : null}
+      {data?.overview?.imports ? <RecordsComingIn owner={data.owner} state={data.overview.imports} refresh={refresh} /> : null}
       {data?.search === search ? <Waiting key={search} approvals={data.waiting} reviews={data.toReview} titles={data.titles} refresh={refresh} /> : null}
       {data ? <LastingYeses items={data.yeses} refresh={refresh} /> : null}
       {data?.activity ? <section className="st-panel" aria-labelledby="activity-title">
@@ -214,6 +215,27 @@ function PausePanel({ owner, paused, complete, refresh }: { owner: boolean; paus
         onClick={() => void run(() => setPaused(!paused.local), () => paused.local ? 'Agents are on again.' : 'Agents are paused.').then(refresh)}>{paused.local ? 'Resume agents' : 'Pause agents'}</button> : null}
     </div>
     <p className="st-meta" data-agents-state>{waiting ? 'Agents start once every kind above has an answer.' : off ? 'Agents are paused. Every agent call waits until they resume.' : 'Agents are on. Pausing stops every agent call at once; people keep working.'}{paused.business ? ' Paused in Business.' : ''}</p>
+    <Outcome message={message} />
+  </section>
+}
+
+const RECORDS_IN: Record<ImportState, string> = {
+  open: 'Agents can bring records in from another tool. Each import still asks first where your answers above say so, and an agent with its own key also needs “Allow imports” beside it.',
+  off: 'Agents cannot bring records in. An earlier import can still be undone.',
+  paused: 'Agents are paused, so no records come in until they resume.',
+  ended: 'The link to your Business ended, so no records come in. The owner can turn this on again for Stump’s own agents.',
+  deployment: 'Turned off where this Stump is deployed.',
+}
+/** The owner's switch for every agent's imports, in a Stump linked to a Business. */
+function RecordsComingIn({ owner, state, refresh }: { owner: boolean; state: ImportState; refresh(): Promise<void> }) {
+  const { busy, message, run } = useRun(), on = state === 'off' || state === 'ended'
+  return <section className="st-panel" aria-labelledby="agents-imports-title">
+    <div className="st-panel-head">
+      <PanelTitle icon="arrows" id="agents-imports-title">Records coming in</PanelTitle>
+      {owner && state !== 'deployment' ? <button className="st-button" type="button" disabled={busy}
+        onClick={() => void run(() => turnImports(on), () => on ? 'Imports are on.' : 'Imports are off.').then(refresh)}>{on ? 'Turn on' : 'Turn off'}</button> : null}
+    </div>
+    <p className="st-meta" data-imports={state}>{RECORDS_IN[state]}</p>
     <Outcome message={message} />
   </section>
 }

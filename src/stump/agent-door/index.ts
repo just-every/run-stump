@@ -116,6 +116,9 @@ export function stumpAgentDoor(original: StumpEnv, checkPrices?: () => void) {
   return createAgentDoor({
     seed: 'stump', name: 'Stump', specialist: SPECIALIST, instructions: INSTRUCTIONS, origin: env.AUTH_ORIGIN, db: env.DB, trust: agentDoorTrust(env),
     capabilities: [...capabilities],
+    // Beside the owner's switch for all agents ("Records coming in"), an agent still needs leave of its own: the
+    // owner's "Allow imports" on its key, or stump:import in a Business agent's token (credentials.ts).
+    imports: { setting: env.RER_IMPORT_DOOR },
     limits: { maxBodyBytes: MCP_BODY_BYTES },
     answers: stumpAnswers,
     tools: stumpTools.map(tool => withMoneyDisplay(doorTool(tool, toolContext => {

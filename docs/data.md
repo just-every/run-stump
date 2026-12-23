@@ -8,7 +8,9 @@ search. Searches match a name or category. The CSV contains the watch ID, name,
 category and polling interval in minutes. [Ledger exports](/docs/ledger) use the
 filters on that screen. Both downloads are useful for reporting.
 The import screen accepts supported source exports such as Buffer. Your agent can
-bring in [any other tool](/docs/switch-from-metricool), such as Metricool or Later.
+bring in [any other tool](/docs/switch-from-metricool), such as Metricool or Later. In a
+Stump linked to a Business the owner can close this to every agent, under
+[Records coming in](/docs/agents#records-coming-in).
 Use the installation archive to restore watches and their settings.
 
 ## Take everything to another service

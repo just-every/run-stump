@@ -1,5 +1,6 @@
 import { exactAmount } from '../../stump/lib/major.ts'
 import { verifyJws } from './credentials.ts'
+import { POLICY_BYTES, boundedText } from './body.ts'
 import { DocumentInvalid, object } from './policy/document.ts'
 import type { Trust } from './types.ts'
 
@@ -58,7 +59,7 @@ function checkSource(source: string) {
 }
 
 export async function policyBody(request: Request) {
-  const source = decoder.decode(await request.arrayBuffer())
+  const source = await boundedText(request, POLICY_BYTES)
   const body = object(JSON.parse(source), '$')
   checkSource(source)
   return body

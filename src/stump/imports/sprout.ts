@@ -16,7 +16,7 @@ export function sproutSource(db: D1Database) {
   let omittedColumns: string[] = []
   const released = new Set<string>()
   const mapped = new Map<string, SproutPost>()
-  const existing: Array<{ kind: 'entry'; source_id: string; id: string; name: string; reason: string }> = []
+  const existing = new Map<string, { kind: 'entry'; source_id: string; id: string; name: string; reason: string }>()
 
   const source: ImportDoorRawSource = {
     format: 'raw',
@@ -29,7 +29,7 @@ export function sproutSource(db: D1Database) {
         mapped.set(id, post)
         if (released.has(id)) {
           const reason = 'Kept in Ledger after Undo because it was edited in Stump.'
-          existing.push({ kind: 'entry', source_id: id, id, name: nameOf(post), reason })
+          existing.set(id, { kind: 'entry', source_id: id, id, name: nameOf(post), reason })
           return { effects: [], unmapped: [{ reason }] }
         }
         return { effects: [{ targetKind: SPROUT_KIND, targetId: id, value: record.payload }] }
@@ -105,5 +105,5 @@ export function sproutSource(db: D1Database) {
     }
   }
 
-  return { source, preview, failure: () => failure, rejected: () => rejected, existing: () => existing, changes, summary: () => null }
+  return { source, preview, failure: () => failure, rejected: () => rejected, existing: () => [...existing.values()], changes, summary: () => null }
 }

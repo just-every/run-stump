@@ -20,6 +20,7 @@ import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
 import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
+import { masterReads, postReads } from '../publish/reads.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { wallTime } from '../publish/time.ts'
 import { lookUpCeiling } from '../publish/x.ts'
@@ -50,6 +51,7 @@ const summary = async (ctx: ActionContext, plans: Plan[], verb: string, includeS
 const kindOf = (ctx: ActionContext, plans: Plan[]) => sendKind(ctx, plans.map(plan => ({ item: plan.item, account_id: plan.account.id })))
 /** The revision a call on one item names. */
 const itemRevision = async (args: Args, ctx: ActionContext) => (await item(ctx, args.item_id)).revision
+const itemReads = (args: Args, ctx: ActionContext) => postReads(ctx, String(args.item_id), args.account_id)
 /** A replay reads the completed receipt through the current account authority. */
 async function mayReadPublication(ctx: ActionContext, row: FullItemRow, requested?: unknown) {
   const id = typeof requested === 'string' ? requested : row.account_id
@@ -231,7 +233,7 @@ export const itemTools: StumpTool[] = [{
       },
       async summary(args, ctx) { return summary(ctx, [await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
       async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'schedule', args)]) },
-      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
+      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision, reads: itemReads,
       async run(args, ctx) {
         const plan = await prepare(ctx, 'schedule', args)
         await asApproved(ctx, () => summary(ctx, [plan], 'Schedule a post', true))
@@ -249,7 +251,7 @@ export const itemTools: StumpTool[] = [{
       },
       async summary(args, ctx) { return summary(ctx, [await prepare(ctx, 'publish', args, { now: true })], 'Publish now') },
       async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'publish', args, { now: true })]) },
-      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
+      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision, reads: itemReads,
       async run(args, ctx) {
         const plan = await prepare(ctx, 'publish', args, { now: true })
         await asApproved(ctx, () => summary(ctx, [plan], 'Publish now'))
@@ -281,7 +283,7 @@ export const itemTools: StumpTool[] = [{
       },
       // The rest of a thread that is partly out carries on a send already decided; a post that never went out is one of its own.
       async kind(args, ctx) { const { plan } = await resumable(ctx, args); return plan ? kindOf(ctx, [plan]) : null },
-      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
+      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision, reads: itemReads,
       async run(args, ctx) {
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return { outcome: 'held', item: await itemView(ctx.db, row) }
@@ -336,7 +338,7 @@ export const itemTools: StumpTool[] = [{
           items: [words.length > 100 ? `${words.slice(0, 100)}…` : words || row.id], ...money(look) }
       },
       async kind(args, ctx) { const row = await item(ctx, args.item_id); return args.decision === 'retry' ? sendKind(ctx, [{ item: row, account_id: row.account_id }]) : null },
-      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
+      target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision, reads: itemReads,
       async run(args, ctx) {
         const row = await item(ctx, args.item_id)
         if (!verifiable(row)) refuse('not_uncertain', { item_id: row.id, state: row.state })
@@ -370,7 +372,7 @@ export const itemTools: StumpTool[] = [{
       },
       async summary(args, ctx) { return masterSummary(ctx, await masterPlan(ctx, args)) },
       async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },
-      target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
+      target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision, reads: (args, ctx) => masterReads(ctx, String(args.master_id)),
       async run(args, ctx) {
         const plan = await masterPlan(ctx, args), sends = decidedToSend(ctx)
         if (!sends && (plan.plans.length || plan.planned)) decideAgain(args)

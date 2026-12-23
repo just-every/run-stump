@@ -56,6 +56,8 @@ export interface Bindings {
  RER_OWNER_CLAIM_INSTALLATION_ID?: string
  RER_OWNER_CLAIM_APP_ORIGIN?: string
  RER_OWNER_CLAIM_PUBLIC_KEYS?: string
+ /** `off` refuses agents' imports in an app linked to a Business, whatever its owner chose. */
+ RER_IMPORT_DOOR?: string
  /** Local runtimes only (.dev.vars): the origin every outbound network request goes to. Build and deploy refuse it. */
  STUMP_NETWORK_EDGE?: string
 }

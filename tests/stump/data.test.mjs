@@ -237,6 +237,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   await policy([])
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Mover' })).body, move = args => app.mcp(agent.token, 'stump.data.import', args), body = answer => { assert.ok(answer.result?.structuredContent, JSON.stringify(answer)); return answer.result.structuredContent }
   const allow = (allowed, who = 'owner') => app.json(who, `/app/api/agent-credentials/${agent.client_id}/import`, { allowed })
+  assert.deepEqual([(await app.json('owner', '/app/api/agent-overview')).body.imports, (await app.json('owner', '/agents/api/imports/off', {})).status], [null, 404], 'without a Business each agent\'s own leave decides alone')
   const preview = { action: 'import_plan', source: 'buffer', file: { name: 'buffer.json', gzip: gzipSync(file(open, sent)).toString('base64') } }
   assert.equal((await move(preview)).rpcError.data.code, 'insufficient_scope', 'no agent may import until the owner says so')
   assert.deepEqual((await allow(true)).body, { client_id: agent.client_id, may_import: true })
@@ -468,6 +469,24 @@ test('a paired Business queue agent needs current scope, consent and a running B
   const entry = audit.find(row => row.tool === 'stump.calendar.plan' && row.outcome === 'done')
   assert.deepEqual([entry.decision, entry.agent.id, entry.consent], ['autonomous', context.agentId, context.consent])
   assert.deepEqual(entry.classes.map(fact => fact.class).sort(), ['external', 'live'])
+
+  // The link opens imports for an agent whose token may import. The owner can turn them off, for every agent at once.
+  const mover = await accessToken(context, { scope: 'stump:import' })
+  const move = args => paired.mcp(mover, 'stump.data.import', args), state = async () => (await paired.json('owner', '/app/api/agent-overview')).body.imports
+  const turn = (choice, who = 'owner') => paired.json(who, '/agents/api/imports/' + choice, {})
+  const posts = text => ({ action: 'import_plan', source: 'posts', file: { name: 'posts.json', text: JSON.stringify({ format: 'stump-posts', from: 'Metricool', time_zone: 'UTC',
+    accounts: [{ id: 'blue', network: 'bluesky', handle: 'winter.example' }], posts: [{ id: 'p1', account: 'blue', status: 'draft', text }] }) } })
+  assert.equal(await state(), 'open')
+  const first = (await move(posts('The hall reopens in March.'))).result.structuredContent, apply = { action: 'import_apply', plan_id: first.plan_id }
+  assert.equal((await turn('off', 'stranger')).status, 401)
+  assert.deepEqual((await turn('off')).body, { imports: 'off' })
+  for (const args of [posts('The hall reopens in April.'), apply]) assert.equal((await move(args)).error.code, 'imports_closed')
+  assert.deepEqual((await move({ action: 'import_status', source: 'posts' })).result.structuredContent.pending.plan_id, first.plan_id, 'how an import stands can still be read')
+  assert.deepEqual([(await turn('on')).body.imports, await state()], ['open', 'open'])
+  let moved; do moved = (await move(apply)).result.structuredContent; while (!moved.done)
+  await turn('off')
+  let taken; do taken = (await move({ ...apply, undo: true })).result.structuredContent; while (!taken.done)
+  assert.equal(taken.state, 'undone', 'an import can be taken back while the switch is off')
   await adopt(4, { revoked: { agents: [], consents: [context.consent] } })
   assert.equal((await call(token)).status, 401)
   await paired.scheduled(next * 1000)

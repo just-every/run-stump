@@ -140,7 +140,7 @@ export const importTools: StumpTool[] = [{
   untrusted: true,
   actions: {
     import_plan: {
-      roles: OWNER, properties: { source, file }, required: ['source', 'file'],
+      roles: OWNER, imports: true, properties: { source, file }, required: ['source', 'file'],
       classify: () => [{ class: 'standard', facts: { measure: 1 } }],
       summary: args => ({ target: { name: `Read an export from ${PRODUCTS[String(args.source)]} and preview its import. Nothing is written.` } }),
       async run(args, ctx) {
@@ -151,7 +151,7 @@ export const importTools: StumpTool[] = [{
       },
     },
     import_apply: {
-      roles: OWNER, properties: { plan_id, undo: { type: 'boolean', description: 'True takes the import back instead: removes what it wrote and keeps what someone changed since.' } }, required: ['plan_id'],
+      roles: OWNER, imports: args => args.undo !== true, properties: { plan_id, undo: { type: 'boolean', description: 'True takes the import back instead: removes what it wrote and keeps what someone changed since.' } }, required: ['plan_id'],
       classify: async (args, ctx) => applyClasses(await planned(ctx, args), args.undo === true),
       async summary(args, ctx) {
         const plan = await planned(ctx, args), from = PRODUCTS[plan.name]

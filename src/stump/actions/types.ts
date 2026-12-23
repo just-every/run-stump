@@ -77,6 +77,16 @@ export interface StumpAction {
   refuses?(args: Args, ctx: ActionContext): Promise<void>
   /** The record's current revision; a call with a stale expected_revision answers revision_conflict. */
   revision?(args: Args, ctx: ActionContext): Promise<number | null>
+  /**
+   * Every record a request for this action rests on, each under a name a person understands: a change to one ends the request
+   * while it waits for a yes, and nothing else does. The door asks a whole tool, so either all of its writing actions name theirs or none does.
+   */
+  reads?(args: Args, ctx: ActionContext): Promise<Record<string, unknown>>
+  /**
+   * The call brings records in from a file or another service. In a linked Stump the owner's switch "Records coming in" refuses it
+   * while it is off. Never on a call that takes an import back or reads how it stands.
+   */
+  imports?: true | ((args: Args) => boolean)
   run(args: Args, ctx: ActionContext): Promise<unknown>
   /** What the finished call left, each with a link: shown under Result on its approval page. */
   outcome?(result: unknown, ctx: ActionContext): Array<{ uri: string; name: string }>
