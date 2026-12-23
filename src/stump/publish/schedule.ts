@@ -41,8 +41,8 @@ const TOOL = 'stump.items.schedule'
 export { blockingFlags }
 export type { Flag } from './tick.ts'
 
-/** `checked` holds the draft check run again for an account other than the one the item was checked for, which commit stores. */
-export interface Plan { item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; signoff: boolean; checked: { flags: string; claims_used: string } | null; venue: VenueRow | null }
+/** `checked` holds the draft check run again for an account other than the one the item was checked for, which commit stores. `answers` is the X post this one may answer only once. */
+export interface Plan { answers: string | null; item: FullItemRow; account: AccountRow; due: DueItem; at: number; zone: string; charge_micro: number; posts: number; signoff: boolean; checked: { flags: string; claims_used: string } | null; venue: VenueRow | null }
 
 export const mover = (ctx: ActionContext): Mover => ({ db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now })
 
@@ -90,32 +90,40 @@ export async function earlierReply(db: D1Database, accountId: string, statusId: 
   return rows.find(row => !except.includes(row.id) && xStatusId((JSON.parse(row.reply_to) as { url: string }).url) === statusId) ?? null
 }
 
+/** The same as a condition on the write, so of two replies checked at the same moment only one is scheduled. */
+const noOtherReply = (accountId: string, statusId: string, itemId: string) => ({
+  sql: `NOT EXISTS(SELECT 1 FROM stump_items other WHERE other.account_id=? AND other.id<>? AND other.state IN (SELECT value FROM json_each(?))
+    AND (json_extract(other.reply_to,'$.url')||'/' GLOB ? OR json_extract(other.reply_to,'$.url')||'/' GLOB ?))`,
+  values: [accountId, itemId, JSON.stringify(ANSWERED), `*/status/${statusId}[^0-9]*`, `*/statuses/${statusId}[^0-9]*`],
+})
+
 /**
  * D-4 on every publishing door: a reply on X goes only to the account's own post or to
  * a post whose author engaged with the account first, and only once per interaction,
- * as an answer to a Facebook or Instagram comment does.
+ * as an answer to a Facebook or Instagram comment does. Answers the X post that takes this one reply, if it is such a post.
  */
-async function engagedFirst(ctx: ActionContext, action: string, row: FullItemRow, account: AccountRow) {
+async function engagedFirst(ctx: ActionContext, action: string, row: FullItemRow, account: AccountRow): Promise<string | null> {
   if (isMeta(account.network) && row.reply_to) {
     // Facebook and Instagram answers go to the comments the inbox holds, which the publisher checks; each is answered once.
     const { url } = JSON.parse(row.reply_to) as { url: string }
     const earlier = await otherAnswer(ctx.db, { id: row.id, account_id: account.id, url }, true)
     if (earlier) await refuseAct(ctx, TOOL, action, { rule: 'D-4', source: 'STUMP-INBOX-002' }, { act: `${account.network}_one_reply_per_interaction`, item_id: row.id, reply_item_id: earlier.id, reply_url: earlier.url })
-    return
+    return null
   }
-  if (account.network !== 'x' || !row.reply_to) return
+  if (account.network !== 'x' || !row.reply_to) return null
   const url = (JSON.parse(row.reply_to) as { url: string }).url, id = xStatusId(url)
   // An address that names no X post is the publisher's check to refuse.
-  if (!id) return
+  if (!id) return null
   // The account's own post: one Stump posted or recorded on the ledger, or one X showed as the account's when the inbox read a reply to it.
   const own = (await ownPostIds(ctx.db, account.id, [id])).has(id) || await ctx.db.prepare(`SELECT 1 FROM stump_items WHERE account_id=? AND network_id=?
     UNION ALL SELECT 1 FROM stump_inbox_items WHERE account_id=? AND parent_network_id=? AND parent_own=1 LIMIT 1`).bind(account.id, id, account.id, id).first()
-  if (own) return
+  if (own) return null
   const inbox = await ctx.db.prepare('SELECT id,engaged_first FROM stump_inbox_items WHERE account_id=? AND network_id=?').bind(account.id, id)
     .first<{ id: string; engaged_first: number }>()
   if (inbox?.engaged_first !== 1) await refuseAct(ctx, TOOL, action, UNENGAGED, { act: 'x_unengaged_reply', item_id: row.id, url, route: 'handoff' })
   const earlier = await earlierReply(ctx.db, account.id, id, [row.id])
   if (earlier) await refuseAct(ctx, TOOL, action, ONE_REPLY, { act: 'x_one_reply_per_interaction', item_id: row.id, inbox_item_id: inbox!.id, reply_item_id: earlier.id, reply_url: earlier.url })
+  return id
 }
 
 /**
@@ -186,7 +194,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (row.network && row.network !== account.network) refuse('network_mismatch', { item_network: row.network, account_network: account.network })
   mayPublishTo(ctx, account, row)
   await oneVoicePerThread(ctx, action, row, account)
-  await engagedFirst(ctx, action, row, account)
+  const answers = await engagedFirst(ctx, action, row, account)
   const broken = ctx.agent ? agentRuleBroken(account) : null
   if (broken) await refuseAct(ctx, TOOL, action, broken.source, { account_id: account.id, reason: broken.reason, ...(broken.rules ? { rules: broken.rules } : {}) })
   // Whatever the policy says, a step a provider keeps for a person stays with that person.
@@ -217,7 +225,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   // A network's own check may need the account open; a released import that waits for its owner is checked when it is scheduled again.
   const problems = waiting && ends === null ? [] : await publisher.check({ ...due, scheduled_at: at }, env)
   if (problems.length) refuse(problems.some(problem => /too_long|over/.test(problem.code)) ? 'over_limit' : 'not_publishable', { network: account.network, account_id: account.id, problems })
-  return { item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, signoff, checked, venue }
+  return { answers, item: row, account, due, at, zone, charge_micro: publisher.quote?.(due, env.prices) ?? 0, posts: due.format === 'thread' ? due.parts?.length ?? 0 : 1, signoff, checked, venue }
 }
 
 /** The charge in US dollars as the approval summary's amount, paid to X. */
@@ -271,6 +279,11 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
       AND EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=?)=?${capacity ? ` AND (${capacity.sql})` : ''}`,
     values: [row.scheduled_at, row.account_id, account.id, account.id, Number(plan.signoff), ...(capacity?.values ?? [])],
   }
+  if (plan.answers) {
+    const only = noOtherReply(account.id, plan.answers, row.id)
+    condition.sql += ` AND ${only.sql}`
+    condition.values.push(...only.values)
+  }
   if (options.release) {
     if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
     condition.sql += ` AND hold=? AND ${NOT_PAUSED('stump_items')} AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?) AND ${options.release.guard.sql}`
@@ -317,6 +330,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
   }
   if (!written[0]!.meta.changes) {
     if (venue) await availableVenue(ctx, row, account, plan.at)
+    if (plan.answers) await engagedFirst(ctx, 'schedule', row, account)
     const current = await readItem(ctx.db, row.id)
     if (current?.revision === row.revision) await requireSignoff(ctx.db, current, account.id)
     refuse('revision_conflict', { item_id: row.id, current_revision: current?.revision ?? null, state: current?.state ?? null })
