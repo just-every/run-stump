@@ -73,7 +73,7 @@ The colleague finds it under **Hand-offs**, posts it and records the link.
 - Create your own developer apps for X and LinkedIn, if you use them there: see [Accounts](/docs/accounts#your-own-network-apps). X charges for each post, and more for one with a link: see [Networks](/docs/networks).
 - Invite the colleagues who write or approve, under **Settings → Team**. Each has to sign in once.
 - Sign in to each network account.
-- Set X's Automated label if an agent will post there.
+- Set X's Automated label if an agent will post there. Without it the agent writes and a person releases and schedules every X post, again after each change an agent makes to it.
 - Empty Buffer's queue and confirm it here.
 - Decide who approves posts, and what happens to queued posts for accounts Stump does not publish to.
 
@@ -82,6 +82,8 @@ The colleague finds it under **Hand-offs**, posts it and records the link.
 Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
 
 Cancelling the paid plan does not stop Buffer's queue: posts already scheduled [still go out on the free plan](https://support.buffer.com/article/597-what-happens-when-you-downgrade-to-the-free-plan), except on channels Buffer locks, so empty it first. The free plan shows only the last 30 days of sent posts. (Read on 23 December 2026.)
+
+To go back, or on to another service, see [Take everything to another service](/docs/data#take-everything-to-another-service).
 
 ## Run the move as the company's agent
 

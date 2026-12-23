@@ -10,6 +10,22 @@ filters on that screen. Both downloads are useful for reporting.
 The import screen accepts supported source exports such as Buffer.
 Use the installation archive to restore watches and their settings.
 
+## Take everything to another service
+
+An agent the company connected can collect all of it, and so can a person for the ledger:
+
+| What | How |
+| --- | --- |
+| Published posts, links and results | **Ledger → Export CSV**, or `stump.ledger.search` with `export_csv`. One export holds up to 20,000 entries, and `truncated` says when there were more |
+| Scheduled posts, drafts and held posts | `stump.drafts.revise` with `list` for each `state`: `scheduled`, `paused`, `held`, `uncertain`, `ready` and `draft`. A row has the text or the parts of a thread, the account, `scheduled_at` in UTC with its `time_zone`, and `options.link` for a link card |
+| Pictures | `stump.drafts.revise` with `get` names each post's pictures under `media`. `stump.items.media` with `get` and that `media_id` answers the file in base64 with its name and alt text |
+| Posts a person still has to publish by hand | `stump.handoffs.manage` with `queue` |
+| Posting times | `stump.calendar.plan` with `slots` |
+
+Move out in the order you moved in. Have everyone stop writing here and collect the posts. Before you schedule them elsewhere, [pause publishing](/docs/pause) here, so that nothing goes out from both, and leave it paused. `stump.drafts.revise` with `discard` drops a post for good. Look at a post whose state is `uncertain` on its network first: it may be out already. Keep a `.rer` archive as well.
+
+Buffer takes a queue as one [CSV file per channel](https://support.buffer.com/article/926-how-to-upload-posts-in-bulk-to-buffer) with the columns `Text`, `Image URL`, `Tags` and `Posting Time` (`YYYY-MM-DD HH:mm`, in the channel's time zone), up to 100 posts at once on a paid plan and 10 on the free one. (Read on 23 December 2026.) It takes one picture per post from a public web address, so put the pictures on your site first or add them by hand. Threads, link cards, alt text and posts that are already published cannot come in that way.
+
 ## Back up an installation
 
 Use a `.rer` archive for recovery. It holds database records including watches

@@ -110,7 +110,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.inbox.read` | `poll` (account_id, optional entry_id for one published Bluesky post; without it the account's newest posts), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
 | `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone): one approval covers the post on all its accounts, and names any that stays behind and why |
-| `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt). Both are a save: see [After a save](#after-a-save) |
+| `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt). Both are a save: see [After a save](#after-a-save). `get` (media_id) answers the picture in base64: see [Take everything to another service](/docs/data#take-everything-to-another-service) |
 | `stump.ledger.search` | `search` (optional account_id, from, to and other filters, `rank_by` for the best past posts first), `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |
 | `stump.ledger.correct` | `correct` (entry_id, note), `mark_removed` (entry_id, reason), `corrections`, `legal_hold` (entry_id, reason) |

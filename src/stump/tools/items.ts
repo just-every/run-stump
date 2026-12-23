@@ -6,11 +6,11 @@ import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
 import { loadBrand } from '../drafting/check.ts'
 import { prepareSave, readItem as readDraft, storeCheck } from '../drafting/items.ts'
-import { imageAlt, imageFile, readImage } from '../drafting/media.ts'
+import { imageAlt, imageBase64, imageFile, readImage } from '../drafting/media.ts'
 import { parse } from '../drafting/records.ts'
 import { moveItem, pauseFor } from '../items/state.ts'
 import { usdFromMicros } from '../lib/x/index.ts'
-import { CONTRIBUTORS, EDITORS } from '../people/roles.ts'
+import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { canVerifyBluesky } from '../publish/bluesky.ts'
 import { sendable } from '../publish/tick.ts'
 import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
@@ -337,7 +337,7 @@ export const itemTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.items.media', title: 'Attach media with alt text',
-  description: 'Attach an image to an item with its alt text, or change an image\'s alt text. Either is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
+  description: 'Attach an image to an item with its alt text, change an image\'s alt text, or read an image back with get, for example to take it elsewhere. Attaching and changing are each a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step. An image without alt text keeps its item from being scheduled.',
   scope: 'stump:items', classes: ['standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005'],
   actions: {
     attach: {
@@ -353,6 +353,20 @@ export const itemTools: StumpTool[] = [{
           SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)`)
           .bind(mediaId, String(args.item_id), name, type, size, sha256, bytes, alt, ctx.person.id, ctx.now(), ...guard), 'image attached')
         return { media: { id: mediaId, item_id: saved.item.id, name, type, size, sha256, alt }, ...saved }
+      },
+    },
+    get: {
+      roles: EVERYONE, read: true, properties: { media_id: id }, required: ['media_id'],
+      classify: () => [{ class: 'standard', facts: { measure: 0 } }],
+      target: args => ({ kind: 'media', id: String(args.media_id) }),
+      async run(args, ctx) {
+        const found = await ctx.db.prepare('SELECT id,item_id,name,type,size,sha256,alt,bytes FROM stump_media WHERE id=?').bind(String(args.media_id))
+          .first<{ id: string; item_id: string | null; name: string; type: string; size: number; sha256: string; alt: string | null; bytes: ArrayBuffer | number[] }>()
+        if (!found || !found.item_id && !EDITORS.includes(ctx.person.role)) refuse('not_found', { media_id: String(args.media_id) })
+        // Whoever may read the post may read its picture.
+        if (found.item_id) await readDraft(ctx, found.item_id)
+        const { bytes, ...media } = found
+        return { media, base64: imageBase64(new Uint8Array(bytes)) }
       },
     },
     set_alt: {
