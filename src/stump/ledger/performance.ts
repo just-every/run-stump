@@ -17,13 +17,16 @@ const count = (value: unknown) => typeof value === 'number' && Number.isSafeInte
 
 async function publicCounts(env: StumpEnv, post: DuePost, now: number): Promise<Reading> {
   const retry = { ...unavailable, retry_at: now + RETRY_DELAY }
+  // How long to wait is the network's own word; past the day this count belongs to, it says nothing more.
+  const later = (at: number | null | undefined) => ({ ...retry, retry_at: Math.min(Math.max(retry.retry_at, at ?? 0), now + DAY) })
   if (post.network === 'facebook' || post.network === 'instagram') {
-    const read = await metaCounts(env, { ...post, network: post.network }, now)
+    // One post's trouble never keeps the other posts' counts from being written.
+    const read = await metaCounts(env, { ...post, network: post.network }, now).catch(() => null)
     if (read?.ok) return { ...read.value, retry_at: null }
     // Access that ended is looked at again, so a reconnect the same day still brings that day's count. So is a limit or a moment's trouble.
     // A post that is gone stays unknown for the day.
     if (!read) return retry
-    return ['rate_limited', 'server_error', 'network_error', 'auth_expired', 'auth_revoked'].includes(read.error.kind) ? { ...retry, retry_at: Math.max(retry.retry_at, read.error.retryAt ?? 0) } : unavailable
+    return ['rate_limited', 'server_error', 'network_error', 'auth_expired', 'auth_revoked'].includes(read.error.kind) ? later(read.error.retryAt) : unavailable
   }
   let url: URL
   if (post.network === 'bluesky') {
@@ -42,7 +45,7 @@ async function publicCounts(env: StumpEnv, post: DuePost, now: number): Promise<
     if (!response.ok) {
       await response.body?.cancel()
       if (response.status === 429 || response.status === 408 || response.status >= 500) {
-        return { ...retry, retry_at: Math.max(retry.retry_at, rateLimitRetryAt(response.headers, now) ?? 0) }
+        return later(rateLimitRetryAt(response.headers, now))
       }
       return unavailable
     }

@@ -1,5 +1,5 @@
 import { classifyMetaAnswer, metaUnanswered } from './errors.ts'
-import { GRAPH_ORIGIN, GRAPH_VERSION, type MetaContext, type MetaList, type MetaOutcome } from './types.ts'
+import { GRAPH_ORIGIN, GRAPH_VERSION, type MetaContext, type MetaError, type MetaList, type MetaOutcome } from './types.ts'
 
 const TIMEOUT_MS = 30_000
 
@@ -49,19 +49,42 @@ export async function graph<T>(ctx: MetaContext, request: GraphRequest): Promise
   return graphFetch<T>(ctx.fetch, { ...request, params: { ...request.params, access_token: ctx.accessToken, appsecret_proof: await appSecretProof(ctx.accessToken, ctx.appSecret) } })
 }
 
+/** An answer that came back in another shape than Meta documents: after a send its outcome is open, else it is a moment's trouble. */
+const odd = (writes: boolean): MetaError => ({ kind: writes ? 'unknown_outcome' : 'server_error', code: null, subcode: null, mayHaveApplied: writes, retryAt: null,
+  message: 'Meta gave an answer Stump cannot read.' })
+
+/** The id a request that makes something answers with. */
+export async function graphId(ctx: MetaContext, request: GraphRequest, pick: (value: Record<string, unknown>) => unknown = value => value.id): Promise<MetaOutcome<string>> {
+  const answer = await graph<Record<string, unknown>>(ctx, request)
+  if (!answer.ok) return answer
+  const id = pick(answer.value)
+  return typeof id === 'string' && id ? { ok: true, value: id } : { ok: false, error: odd(request.publishes === true) }
+}
+
+/** The rows of a list that have an id, and whether that is all of them. */
+export function rowsOf<T extends { id: string }>(data: unknown): { rows: T[]; whole: boolean } {
+  const all = Array.isArray(data) ? data as unknown[] : [], rows = all.filter((row): row is T => typeof (row as T | null)?.id === 'string' && (row as T).id !== '')
+  return { rows, whole: rows.length === all.length }
+}
+
+/** Words as Meta gave them, or null when it gave something else. */
+export const metaText = (value: unknown): string | null => typeof value === 'string' ? value : null
+
 /**
  * Reads a paged list to its end, to the page `enough` accepts, or to `pages` pages. `complete` says whether it got
- * there. A later page that fails fails the read: a part is never passed off as the whole.
+ * there with every row readable. A page that fails or is no list fails the read: a part is never passed off as the whole.
  */
-export async function graphPages<T>(ctx: MetaContext, request: GraphRequest, pages: number, enough: (page: T[]) => boolean = () => false): Promise<MetaList<T>> {
+export async function graphPages<T extends { id: string }>(ctx: MetaContext, request: GraphRequest, pages: number, enough: (page: T[]) => boolean = () => false): Promise<MetaList<T>> {
   const items: T[] = []
-  let after: string | undefined
+  let after: string | undefined, every = true
   for (let page = 0; page < pages; page++) {
-    const answer = await graph<{ data?: T[]; paging?: { cursors?: { after?: string }; next?: string } }>(ctx, { ...request, params: { ...request.params, after } })
+    const answer = await graph<{ data?: unknown; paging?: { cursors?: { after?: string }; next?: string } }>(ctx, { ...request, params: { ...request.params, after } })
     if (!answer.ok) return answer
-    const rows = answer.value.data ?? [], { paging } = answer.value
+    const { data, paging } = answer.value, { rows, whole } = rowsOf<T>(data)
+    if (!Array.isArray(data)) return { ok: false, error: odd(false) }
+    every &&= whole
     items.push(...rows)
-    if (!paging?.next || enough(rows)) return { ok: true, value: items, complete: true }
+    if (!paging?.next || enough(rows)) return { ok: true, value: items, complete: every }
     after = paging.cursors?.after
     if (!after) break
   }
@@ -71,7 +94,7 @@ export async function graphPages<T>(ctx: MetaContext, request: GraphRequest, pag
 /** How far back a list of an account's posts is read when it has to reach a certain time. */
 const PAGES_BACK = 10
 /** An account's posts, newest first: the newest 100, or every one back to `since`. */
-export const graphPostsSince = <T>(ctx: MetaContext, request: GraphRequest, since: number | null, timeOf: (row: T) => number | null) =>
+export const graphPostsSince = <T extends { id: string }>(ctx: MetaContext, request: GraphRequest, since: number | null, timeOf: (row: T) => number | null) =>
   graphPages<T>(ctx, { ...request, params: { ...request.params, limit: '100' } }, since === null ? 1 : PAGES_BACK, since === null ? undefined : page => page.some(row => (timeOf(row) ?? since) < since))
 
 /** Meta writes times as 2026-12-22T08:00:00+0000. */

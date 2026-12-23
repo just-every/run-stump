@@ -62,7 +62,7 @@ export async function pollMetaComments(ctx: ActionContext, account: AccountRow, 
   const added = results.slice(0, -1).reduce((total, result) => total + result.meta.changes, 0)
   if (added) ctx.emit('inbox.received', `stump://inbox/${account.id}`, { added, entry_id: entryId })
   return { account_id: account.id, entry_id: entryId, reads: 1, charge_usd: 0, added, offered: 0,
-    ...(read.complete ? {} : { incomplete: 'The post has more comments than one read takes. The newest were read; look for older ones at its address.' }) }
+    ...(read.complete ? {} : { incomplete: 'Not every comment came back: the post has more comments than one read takes, or Meta gave some that Stump could not read. Look for the others at its address.' }) }
 }
 
 /** The comments other people wrote, without characters nobody can see and without anyone erased from Stump. */

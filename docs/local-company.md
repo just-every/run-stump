@@ -25,7 +25,7 @@ Ask first for the company's time zone, if nobody told you. Stump does not know i
 3. With both accounts connected, call `stump.drafts.write` `master` with both `account_ids`. Each account gets its own variant: change one with `stump.drafts.revise` `save`. One yes then covers both.
 4. Attach the picture to each variant with `stump.items.media`, at most 1,900,000 bytes, with a description of what it shows. A phone photo is larger: resize it to about 1600 pixels wide first. Instagram takes no post without a picture, and only JPEG from 4 by 5 to 1.91 by 1. To swap a picture, attach the new one with `replaces` and the old `media_id`.
 5. An address in an Instagram caption cannot be tapped and goes out as you wrote it. Point to the profile or a phone number.
-6. Run `stump.drafts.check`. Mend every flag that is `blocking`. To see whether publishing is paused, read `paused` in `stump.calendar.plan` `range`. `stump.calendar.pause` `state` can put a request in front of the owner.
+6. Run `stump.drafts.check`. Mend every flag that is `blocking`. To see whether publishing is paused, read `paused` in `stump.calendar.plan` `range`. `stump.calendar.pause` `state` says the same. Neither asks the owner.
 
 ## Schedule, and what the owner's yes does
 

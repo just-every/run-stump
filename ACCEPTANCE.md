@@ -563,7 +563,7 @@ Core · published · **done** · From new
 3. A word on the avoid list is flagged in a draft before it can be marked ready.
 4. Changing the profile changes the next draft and leaves existing drafts as they were.
 
-**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; `tests/stump/drafting.test.mjs` "an avoided word and an image without alt text keep an item from ready, each named, until they are fixed"; held-out acceptance A05, A14; `tests/stump/first-run.test.mjs` covers company setup creating the initial Brand profiles
+**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; `tests/stump/drafting.test.mjs` "a draft from a changelog goes through the company's AI provider with the voice guide and current claims, and a failure leaves no draft"; `tests/stump/drafting.test.mjs` "an avoided word and an image without alt text keep an item from ready, each named, until they are fixed"; held-out acceptance A05, A14; `tests/stump/first-run.test.mjs` covers company setup creating the initial Brand profiles; `tests/stump/local-care.test.mjs` "an agent reads no web address where company policy blocks outside contact, and otherwise reads as before"
 **Gap.** None.
 
 #### STUMP-BRAND-002 — A real person's voice
@@ -765,7 +765,7 @@ Core · published · **partial** · From new · Cites BASE-INPUT-002 · Rules D-
 5. Markup in a reply reaches no screen as HTML.
 
 **Evidence.** `tests/stump/inbox.test.mjs` "the company reads its X mentions once at its read price, answers only people who engaged first, once each, and holds a near-duplicate"; held-out acceptance A16
-**Gap.** Bluesky direct replies to a published account post are covered in `tests/stump/growth-reply.test.mjs`, and comments on published Facebook and Instagram posts in `tests/stump/local-week.test.mjs`. Mastodon and LinkedIn page items and direct messages are pending. Markup shown as text (point 5) is not proven.
+**Gap.** Bluesky direct replies to a published account post are covered in `tests/stump/growth-reply.test.mjs`, and comments on published Facebook and Instagram posts in `tests/stump/local-week.test.mjs` and `tests/stump/local-care.test.mjs`. Mastodon and LinkedIn page items and direct messages are pending. Markup shown as text (point 5) is not proven.
 
 #### STUMP-INBOX-002 — Answering people who engaged first
 
@@ -2240,7 +2240,7 @@ Core · target · **partial** · From new · Cites BASE-INPUT-001, BASE-DATA-001
 6. Running any import again changes nothing, and undo removes what it created.
 7. An agent imports a posts file that names Metricool: past posts reach the ledger under that name with only the results the file states, queued posts wait paused until the owner confirms Metricool no longer holds them, a later file changes a post in place and names one it no longer lists, and a post for a network Stump does not publish to is refused by name.
 
-**Evidence.** `tests/stump/data.test.mjs` "an agent moves a company in from a tool without a reader of its own: its name stays on every record, late changes land in place, and nothing goes out twice"
+**Evidence.** `tests/stump/data.test.mjs` "an agent moves a company in from a tool without a reader of its own: its name stays on every record, late changes land in place, and nothing goes out twice"; `tests/stump/local-care.test.mjs` "posts planned in another tool for a Page and an Instagram account go out from Stump, once"
 **Gap.** A posts file an agent writes from any tool's export imports (point 7, and 6 for it). The mapping profiles for the CSV exports of Later, Publer and Metricool, and their import screen (points 1 to 5), are not built.
 
 #### STUMP-IMPORT-007 — Your own post history

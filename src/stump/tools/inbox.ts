@@ -3,6 +3,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
+import { isMeta } from '../accounts/meta.ts'
 import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
 import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
@@ -113,7 +114,7 @@ export const inboxTools: StumpTool[] = [{
         // Facebook names people and has no handles, and Meta may keep a name back.
         const who = author_handle ? shownHandle({ network, handle: author_handle }) : null
         // A reply that has not gone out is rewritten where it stands: its pictures and options go out with the new words.
-        const kept = plan.pending && plan.text !== null && (plan.source || !plan.pending.ai)
+        const kept = plan.pending && plan.text !== null && (plan.source || isMeta(plan.account.network) || !plan.pending.ai)
           ? [await approvalLine(ctx, plan.pending, plan.account.id, await sendable(ctx.db, { ...plan.pending, text: plan.text, parts: null }, plan.account))] : null
         return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text, ...(kept ? { items: kept } : {}) }), target: { id: plan.inbox.id, name: `Reply to ${who ?? 'someone'} on ${plan.account.network}` }, recipients: [...(who ? [who] : []), plan.inbox.url],
           ...(plan.charge_micro > 0 ? { amount: { value: usdFromMicros(plan.charge_micro), currency: 'USD' }, payee: 'X' } : {}) }

@@ -9,37 +9,35 @@
  *   https://developers.facebook.com/documentation/pages-api/comments-mentions
  */
 import { metaRefusal } from './errors.ts'
-import { graph, graphPages, graphPostsSince, metaCount, metaTime } from './http.ts'
+import { graph, graphId, graphPages, graphPostsSince, metaCount, metaText, metaTime } from './http.ts'
 import type { MetaComment, MetaContext, MetaCounts, MetaList, MetaOutcome, MetaPost } from './types.ts'
 
 const POST_FIELDS = 'id,message,created_time,permalink_url,is_published'
 interface PostAnswer { id: string; message?: string; created_time?: string; permalink_url?: string; is_published?: boolean }
 
 export const facebookPostUrl = (id: string) => `https://www.facebook.com/${id}`
-const post = (row: PostAnswer): MetaPost => ({ id: row.id, url: row.permalink_url || facebookPostUrl(row.id), text: row.message ?? '', createdAt: metaTime(row.created_time) })
+const post = (row: PostAnswer): MetaPost => ({ id: row.id, url: metaText(row.permalink_url) || facebookPostUrl(row.id), text: metaText(row.message) ?? '', createdAt: metaTime(row.created_time) })
 
 export interface PagePicture { name: string; type: string; bytes: Uint8Array; alt: string | null }
 
 /** Keeps one picture at Facebook unpublished, for a post with several. Nothing is public yet. */
 export async function uploadPagePhoto(ctx: MetaContext, pageId: string, picture: PagePicture): Promise<MetaOutcome<string>> {
-  const answer = await graph<{ id: string }>(ctx, { method: 'POST', path: `${pageId}/photos`, params: { published: 'false', ...(picture.alt ? { alt_text_custom: picture.alt } : {}) },
+  return graphId(ctx, { method: 'POST', path: `${pageId}/photos`, params: { published: 'false', ...(picture.alt ? { alt_text_custom: picture.alt } : {}) },
     file: { field: 'source', name: picture.name, type: picture.type, bytes: picture.bytes } })
-  return answer.ok ? { ok: true, value: answer.value.id } : answer
 }
 
 /** Publishes one picture with its text; answers the post's id. */
 export async function publishPagePhoto(ctx: MetaContext, pageId: string, text: string, picture: PagePicture): Promise<MetaOutcome<string>> {
-  const answer = await graph<{ id: string; post_id?: string }>(ctx, { method: 'POST', path: `${pageId}/photos`, publishes: true,
+  return graphId(ctx, { method: 'POST', path: `${pageId}/photos`, publishes: true,
     params: { published: 'true', ...(text ? { caption: text } : {}), ...(picture.alt ? { alt_text_custom: picture.alt } : {}) },
-    file: { field: 'source', name: picture.name, type: picture.type, bytes: picture.bytes } })
-  return answer.ok ? { ok: true, value: answer.value.post_id ?? `${pageId}_${answer.value.id}` } : answer
+    file: { field: 'source', name: picture.name, type: picture.type, bytes: picture.bytes } },
+  value => value.post_id ?? (metaText(value.id) ? `${pageId}_${value.id}` : null))
 }
 
 /** Publishes text, with a link preview or with pictures already uploaded; answers the post's id. */
 export async function publishPagePost(ctx: MetaContext, pageId: string, input: { text: string; link?: string; photoIds?: string[] }): Promise<MetaOutcome<string>> {
   const attached = Object.fromEntries((input.photoIds ?? []).map((id, index) => [`attached_media[${index}]`, JSON.stringify({ media_fbid: id })]))
-  const answer = await graph<{ id: string }>(ctx, { method: 'POST', path: `${pageId}/feed`, publishes: true, params: { ...(input.text ? { message: input.text } : {}), link: input.link, ...attached } })
-  return answer.ok ? { ok: true, value: answer.value.id } : answer
+  return graphId(ctx, { method: 'POST', path: `${pageId}/feed`, publishes: true, params: { ...(input.text ? { message: input.text } : {}), link: input.link, ...attached } })
 }
 
 export async function readPagePost(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaPost>> {
@@ -71,8 +69,8 @@ export async function readPageCommentCounts(ctx: MetaContext, id: string): Promi
 }
 
 interface CommentAnswer { id: string; message?: string; created_time?: string; from?: { id?: string; name?: string }; parent?: { id?: string } }
-const comment = (row: CommentAnswer): MetaComment => ({ id: row.id, parentId: row.parent?.id ?? null, text: row.message ?? '', createdAt: metaTime(row.created_time),
-  authorId: row.from?.id ?? null, authorName: row.from?.name ?? null })
+const comment = (row: CommentAnswer): MetaComment => ({ id: row.id, parentId: metaText(row.parent?.id), text: metaText(row.message) ?? '', createdAt: metaTime(row.created_time),
+  authorId: metaText(row.from?.id), authorName: metaText(row.from?.name) })
 const COMMENT_FIELDS = 'id,message,created_time,from,parent'
 
 /** The comments on a post, answers to comments among them, or on a comment: newest first, so a list too long to read ends at the old ones. */
@@ -82,8 +80,7 @@ export async function readPageComments(ctx: MetaContext, id: string): Promise<Me
 }
 
 export async function answerPageComment(ctx: MetaContext, commentId: string, text: string): Promise<MetaOutcome<string>> {
-  const answer = await graph<{ id: string }>(ctx, { method: 'POST', path: `${commentId}/comments`, publishes: true, params: { message: text } })
-  return answer.ok ? { ok: true, value: answer.value.id } : answer
+  return graphId(ctx, { method: 'POST', path: `${commentId}/comments`, publishes: true, params: { message: text } })
 }
 
 export async function readPageComment(ctx: MetaContext, id: string): Promise<MetaOutcome<MetaComment>> {
