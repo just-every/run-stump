@@ -1,108 +1,172 @@
-# Foundation operations
+# Operate Stump
 
-For a product that offers data move-in, sign in as the owner and use its import
-screen. First step: open this path on the destination app:
+For whoever keeps an installation running, usually the owner's agent. Each
+section is a task with its steps in order. Run the commands in the Stump
+checkout. If your shell has no `rer`, write `npx -y @runeditrun/rer` instead.
 
-```text
-/app/import
-```
+- [Start it, and keep it running](#start-it-and-keep-it-running)
+- [Back up](#back-up)
+- [Restore](#restore)
+- [Update a local installation](#update-a-local-installation)
+- [Go back to the version before](#go-back-to-the-version-before)
+- [It stopped working](#it-stopped-working)
+- [Deployment](#deployment) and [Hosted Worker recovery](#hosted-worker-recovery)
 
-Upload a supported source export, review the plan and its differences, then
-approve that exact plan to apply it. Reconcile the result against native data;
-use Undo from the same history when needed. Base's reference accepts people JSON
-here, not installation `.rer` archives. Editions adopt this same door
-with their own supported readers and native adapters.
+Records that come from another product go through the signed-in import screen,
+`/app/import`, with a review and Undo. The archives below are for this
+installation only.
 
-This technical foundation has no product import screen or product data yet.
-When adding data move-in, mount the shared door and build `/app/import` before
-publishing that workflow; do not add a separate importer. Follow Base's
-[door adoption guide](https://github.com/runeditrun/base/blob/main/modules/import-kit/src/door/ADOPTING.md).
-
-Start a fresh copy with one line: `npx -y @runeditrun/rer dev just-every/run-stump`
-(set up only: `npx -y @runeditrun/rer setup just-every/run-stump`; without
-Node, `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump`).
-It clones, installs, sets up a local owner and starts the app; to start it again
-later, run `cd run-stump && rer dev`. Run all other first-party operations
-from the composed, runnable edition checkout with `rer`. The detailed flags and
-effects are in `RUN-LOCALLY.md` and `SEED-COMMAND-CONTRACT.md`.
-
-To install for a real owner instead, run the verbs yourself inside the checkout:
+## Start it, and keep it running
 
 ```sh
-rer install
-rer setup --owner-email you@example.com
-rer dev
+rer dev --idle-timeout 31536000
 ```
 
-Use the setup prompt instead of the owner-email flag when entering the real
-mailbox. Open the printed `RER_OPEN` link to sign in as the owner. Development
-and demo mail is silently suppressed. Stop `dev` with
-`rer dev --stop` or Ctrl-C, and stop `preview` with
-`rer preview --stop` before build or verification.
+Posts go out only while Stump runs, on a computer that is awake. Without
+`--idle-timeout`, `rer dev` stops the server after 12 hours in which nobody
+opened Stump, also when posts are scheduled: the scheduler does not count as
+a visit. The number is seconds, here a year. An already running server keeps the
+limit it was started with, so stop it first with `rer dev --stop`. Start it again after the
+computer restarts, or [deploy it](#deployment) so it does not depend on one.
 
-In dev and demo, invite a person and choose **Sign in as <name>** in operator
-access or at `/signin`. The same one-click entry opens `/app` with their assigned
-role. Each local browser profile first opens `RER_OPEN` for the checkout key
-cookie. Mail is silently suppressed; there is no email-reading step.
+`rer dev` also installs the locked dependencies and applies the database
+migrations that are pending. Its output does not mention the migrations. Setup
+and install for a real owner are in [RUN-LOCALLY.md](RUN-LOCALLY.md).
+
+## Back up
 
 ```sh
-rer verify
-rer reset --yes
-rer deploy
-rer describe
+rer dev --stop
+rer export --output exports/stump.rer
+cp .dev.vars exports/stump.dev.vars
+git bundle create exports/stump-source.bundle HEAD
+git rev-parse HEAD
 ```
 
-To back up and restore this installation, use:
+Move all of it to private storage, outside the checkout, then start Stump again. The archive has
+every record and no sign-in or key; `.dev.vars` has the `INSTALLATION_KEY` that
+locks those in the database. The [data guide](docs/data.md) says what each part
+is for.
+
+Take a new backup before every update, and after every erasure of a person.
+
+## Restore
+
+1. Clone the bundle, or the repository, into a new folder at the backed-up revision.
+2. `rer install`, then `rer import --input /absolute/path/to/stump.rer --yes`,
+   then `rer setup --owner-email` with the owner's original email. Import needs an
+   empty installation, so it comes before setup and before the first start.
+3. If the backup is older than an erasure or a stop, follow
+   [Restore a backup made before an erasure](docs/data.md#restore-a-backup-made-before-an-erasure)
+   before anyone uses it.
+4. Start it. Never run it beside the original: both could post.
+5. Tell the owner what now waits for them: accounts to reconnect, keys to enter,
+   scheduled posts that arrived paused, teammates to invite again. The
+   [data guide](docs/data.md#restore) has the whole list and how to compare a copy.
+
+## Update a local installation
+
+1. **Read what the new version changes.** `RELEASE.json` at the new tag has
+   `breaking`, `migrations` and `agentUpdateInstructions`. Those instructions
+   repeat every older release: read up to "Earlier", then on only as far as the version
+   you have now. Steps about blocking traffic, jobs, bindings or Workers
+   are for hosted installations; stopping the app does all of that here.
+2. **Have the owner answer the requests that wait for a yes** in **Settings,
+   Agents**. A new version may refuse a yes to an older request. Nothing is sent then,
+   and the agent has to ask again.
+3. **Choose a quiet time.** A post whose time passes while Stump is stopped goes
+   out at the next start, or waits for the owner when it is three hours late or more.
+4. **[Back up](#back-up).** Note the revision: it is the way back.
+5. **Get the new version** into your own branch, so changes made for this company stay:
+
+   ```sh
+   git fetch https://github.com/just-every/run-stump.git tag vX.Y.Z
+   git merge vX.Y.Z
+   ```
+
+   With changes of your own in files the release touches, try steps 5 to 7 in
+   a [restored](#restore) copy first.
+6. **Start it** with the command [above](#start-it-and-keep-it-running). It installs
+   and migrates by itself. Do not apply migrations by hand.
+7. **Check it.** `rer pnpm exec wrangler d1 migrations list DB --local` answers
+   "No migrations to apply". Open **Today**, the calendar, **Settings, Accounts**
+   and **Settings, Agents**: the scheduled posts have their old times, accounts
+   are connected, and an agent's `tools/list` answers.
+
+If the start is interrupted, run it again: finished migrations are not repeated.
+
+## Go back to the version before
+
+While `breaking` is false and the instructions of the version you leave do not
+forbid it, the version before runs on the same data and nothing made since the update is lost:
 
 ```sh
-rer export --output exports/installation.rer
-rer import --input exports/installation.rer --yes
+rer dev --stop
+git switch --detach <the revision you noted>
+rer dev --idle-timeout 31536000
 ```
 
-These commands save and restore a supported installation archive. They do not
-use the reviewed import door or provide its plan, reconciliation and Undo.
-Archive restore requires an empty destination and explicit confirmation. Use
-the signed-in import door when bringing records in.
+[Back up](#back-up) first. If the version before refuses the database, restore the backup from
+before the update in a new folder, and tell the owner that everything made since
+the update is only in the newer installation.
 
-Use `rer describe` to inspect the checkout's actual
-capabilities. `rer check --profile first-party` validates the
-declared command contract; it does not run application journeys or contact a
-provider.
+## It stopped working
 
-## Local data and recovery
+Do these in order. The first two change nothing.
 
-Setup and development use explicit owner identity and real local migrations.
-Dev and preview use the same owner and canonical `.wrangler/state`. Local dev
-sign-in uses the checkout’s private key; keep `RER_OPEN` private. Private
-settings are kept in `.dev.vars` with mode 0600 and are not copied into build output.
+1. **Is it running?** `rer dev` prints the address when it is. A server that was
+   stopped, slept or timed out has posted nothing meanwhile.
+2. **`rer doctor`** names private settings that are missing. It does not check
+   the database, the saved sign-ins or the scheduler.
+3. **[Back up](#back-up)** before you change anything. It works on an installation that does not start.
+4. **Missing private setting.** Put the line back in `.dev.vars` from the
+   backup before you start Stump. This matters most for `INSTALLATION_KEY`: with
+   the line gone, `rer dev` makes a new key without saying so, and every saved sign-in and
+   key reads as expired or missing until the old line is back. No copy left:
+   reconnect each account and enter each key again.
+5. **Start it** with the command [above](#start-it-and-keep-it-running). This also finishes an
+   update that stopped half way. Check with step 7 of the update.
+6. **Posts that were missed.** Those three hours late or more are held with
+   "Its time passed while Stump was not running". List them for the owner, who
+   gives each a new time or drops it.
+7. **An account reads expired.** Its sign-in ended or was refused. Reconnect it in
+   **Settings, Accounts**. Its held posts wait until someone schedules
+   each one again; `resume` puts a post whose time is still ahead back on that time.
+8. **Drafting fails.** Enter the AI provider's key again in **Settings,
+   Connections**.
 
-Local export creates a private archive with an integrity receipt and explicit
-exclusions. Stump's [archive policy](scripts/stump/archive-policy.mjs) defines
-which records travel and which values are removed or reset. Archive import
-validates and restores atomically into an empty destination. Use the original
-owner email during setup after restore. Keep the adaptation's source revision
-and private runtime configuration with your recovery plan. Follow the
-[Stump recovery drill](docs/data.md) to test restore and a forward migration
-in a separate checkout.
+Then tell the owner what was missed, what waits for them, and what you did not
+check. Never publish a held post without asking whether it still fits.
 
-Preserve ambiguous state and applied migration history. Never place a remote
-credential, owner secret or local resource ID in source. A schema change needs
-a forward migration and verified transition/recovery.
+## Local data
+
+Dev and preview use the same owner and the same data, in `.wrangler/state`.
+Local sign-in uses the checkout's private key: keep the printed `RER_OPEN` link
+private. Private settings are in `.dev.vars` with mode 0600 and are not copied
+into build output. `rer reset --yes` deletes the data and those settings: back up first.
+
+[The archive policy](scripts/stump/archive-policy.mjs) defines which records
+travel in an archive and which values are removed or reset. Never edit an applied
+migration; a schema change needs a new one. Never put a credential, an owner
+secret or a resource ID in source.
 
 ## Deployment
 
 For an existing hosted Stump, check [Hosted Worker recovery](#hosted-worker-recovery)
 before upgrading or changing settings.
 
-`rer deploy --dry-run` validates the real owner-account
-deployment declaration and builds locally without provider requests. Real
-deployment requires privately supplied `CLOUDFLARE_ACCOUNT_ID` and
-`CLOUDFLARE_API_TOKEN`, the declared owner/session/setup secrets, and a real
-verified mail sender in `deploy.json`. Follow the owner-account deploy-kit
-instructions under `node_modules/@runeditrun/rer/modules/deploy-kit`; account scope,
-resource ownership, migrations, receipt and health checks are defined there.
-Local validation does not prove hosted acceptance, provider delivery or remote
-health.
+`rer deploy --dry-run` validates the deployment declaration and builds locally,
+without a request to Cloudflare, and lists what is missing. A real deployment needs
+`CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN`, the owner's email and a mail choice;
+[docs/deploy.md](docs/deploy.md) has the list. A local check does not prove that
+the hosted one works, that mail arrives or that a network accepts a post.
+
+`rer export` cannot save a hosted installation. `rer export --target remote`
+answers with the command that saves its database, to run before every hosted
+update. Keep `.rer/deploy/production.secrets.env` with it: that file holds the
+hosted `INSTALLATION_KEY`. Do not rotate that key. Stump does not lock its saved
+sign-ins and keys again under a new one, so each account would have to be
+reconnected and each key entered again.
 
 ## Hosted Worker recovery
 

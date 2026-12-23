@@ -17,6 +17,8 @@ An account the network refuses reads **expired** in **Settings › Accounts**, w
 
 Reconnecting sends nothing by itself. A post Stump was already holding stays held until someone schedules it again, at its own time or a new one.
 
+The same screen shows an account as expired when this installation has lost the key its sign-in was locked with. [Repair an installation](/docs/data#repair-an-installation) says what to look for first.
+
 ## Your own network apps
 
 Stump runs with your company's own developer apps and keys, so nothing depends on anyone else's accounts.
