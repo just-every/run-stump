@@ -37,6 +37,7 @@ Then `rer deploy --dry-run` builds and prints the Worker, its database and migra
 
 - With mail off, run `rer signin` from the deployment checkout using the Cloudflare credentials that deployed it. Open the one-time link and confirm the owner account. Keep the link private.
 - With mail configured, sign in by email and [invite your team](/docs/team). Email sign-in, email invitations, and email confirmation links require a provider.
+- A sign-in ends after 30 days, also when it is used every day. Until the owner signs in again they cannot approve, pause or resume, and scheduled posts go on. Tell the owner which email address Stump knows them by, and have them make an **Owner key** under **Settings, Team** and keep it in a password manager: it signs them in when mail does not arrive.
 - [Set up each network's app](/docs/accounts) with your own keys, then connect accounts.
 
 ## Hosted Worker recovery
