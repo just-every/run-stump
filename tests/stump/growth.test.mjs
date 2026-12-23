@@ -67,7 +67,8 @@ test('an agent publishes a release to its own account through the test network, 
 
   // A reader replies; the inbox finds it once on the same post, and the answer goes back into that thread.
   const reader = await control('/_test/posts', { author: 'reader.stump-test.example', text: 'Does the export keep notes on recurring events?', reply_to: record.uri })
-  await act('inbox.read', 'poll', { account_id: account.id, entry_id: entry.id })
+  const recent = await act('inbox.read', 'poll', { account_id: account.id })
+  assert.deepEqual([recent.entries, recent.not_read, recent.added], [[{ entry_id: entry.id, added: 1 }], [], 1])
   await act('inbox.read', 'poll', { account_id: account.id, entry_id: entry.id })
   const replies = (await act('inbox.read', 'list', { account_id: account.id })).items.filter(item => item.network_id === reader.uri)
   assert.equal(replies.length, 1)

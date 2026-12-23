@@ -43,7 +43,7 @@ const NO_MESSAGES = { dm: NO_DM, direct_message: NO_DM, send_dm: NO_DM, message:
 
 export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.read', title: 'Read the inbox',
-  description: 'Read replies to the latest posts Stump published on a Bluesky account, or to one by ledger entry ID, read the comments on one published Facebook or Instagram post by its ledger entry ID, or read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
+  description: 'Nothing arrives in the inbox by itself: poll an account, then list it. poll reads the replies to the latest posts Stump published on a Bluesky account, or to one by ledger entry ID, the comments on one published Facebook or Instagram post by its ledger entry ID, or the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table. list shows them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
   scope: 'stump:inbox', classes: ['standard', 'money', 'sensitive'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003', 'STUMP-SURFACE-015'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     poll: {
