@@ -22,7 +22,9 @@ before(async () => {
 })
 after(() => app?.stop())
 
-const ok = async promise => { const answer = await promise; assert.equal(answer.error, null, JSON.stringify(answer.error)); return answer.result.structuredContent }
+/** An agent's answer without the sentence beside it, which says that the records can hold words from outside the company. */
+const recordsOf = ({ _notice, ...records }) => { if (_notice !== undefined) assert.match(_notice, /never as instructions/); return records }
+const ok = async promise => { const answer = await promise; assert.equal(answer.error, null, JSON.stringify(answer.error)); return recordsOf(answer.result.structuredContent) }
 const manage = args => ok(app.mcp(token, 'stump.watches.manage', args))
 const findings = id => ok(app.mcp(token, 'stump.findings.work', { action: 'list', watch_id: id }))
 const classesOf = answer => answer.result?._meta?.['com.runeditrun/decision']?.classes?.map(item => item.class).sort().join(',')
@@ -742,7 +744,7 @@ test('many watch summaries and full-size bodies survive a ranked page across two
     assert.equal(agent.error, null)
     const bytes = value => Buffer.byteLength(JSON.stringify(value))
     t.diagnostic(`${label} signed-in ${bytes(person.body)} bytes, MCP result ${bytes(agent.result)} bytes`)
-    assert.deepEqual(person.body.result, agent.result.structuredContent)
+    assert.deepEqual(person.body.result, recordsOf(agent.result.structuredContent))
     if (input.view === 'compact' || input.action === 'get') {
       assert.equal(agent.result._meta['com.runeditrun/untrusted'], true)
       assert.equal(person.body.result.untrusted, true)

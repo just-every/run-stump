@@ -36,7 +36,7 @@ async function decide(app, pending, action) {
   return (await app.json('owner', path + '/' + action, { revision, summary_sha256 })).body.approval
 }
 
-test('held report keeps private facts, returns the approved data with the original receipt and respects later refusal',async t => {
+test('held report keeps private facts, returns the approved data with the original receipt and respects later refusal', async t => {
   const { app, token, adopt, sync, settings } = await paired(t)
   await post(app, 3)
   await adopt(ask)
