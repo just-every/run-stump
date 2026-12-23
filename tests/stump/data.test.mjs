@@ -148,7 +148,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const channels = { data: { channels: [channel('g-blue', 'bluesky', 'hall.example'), channel('g-masto', 'mastodon', 'hall', { metadata: { serverUrl: 'https://dance.example.test' } }), channel('g-threads', 'threads', 'hallphotos')] } }
   const open = [post('g1', 'g-blue', 'scheduled', 'Hall drill: the big room is open. https://hall.example/?utm_campaign=big-room', { assets: [picture('hall.png')] }), post('g2', 'g-blue', 'scheduled', 'Hall drill: the lost picture.', { assets: [picture('gone.png')] }),
     post('g3', 'g-masto', 'scheduled', 'Hall drill: first part.', { metadata: { thread: [{ text: 'Hall drill: first part.', assets: [] }, { text: 'Hall drill: second part.', assets: [] }] } }),
-    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g8', 'g-blue', 'draft', 'Hall drill: two pictures.', { assets: [picture('slow.png'), picture('hall.png')] }), post('g9', 'g-blue', 'draft', 'Hall drill: a picture that moved.', { assets: [picture('plain.png')] }), post('g5', 'g-threads', 'scheduled', 'Hall drill: a photo.')]
+    post('g4', 'g-masto', 'needs_approval', 'Hall drill: may this go out?', { notes: [{ text: 'Is the price final?' }] }), post('g10', 'g-blue', 'draft', 'Hall drill: the floor plan.', { metadata: { linkAttachment: { url: 'https://hall.example/plan', title: 'Floor plan' } } }), post('g8', 'g-blue', 'draft', 'Hall drill: two pictures.', { assets: [picture('slow.png'), picture('hall.png')] }), post('g9', 'g-blue', 'draft', 'Hall drill: a picture that moved.', { assets: [picture('plain.png')] }), post('g5', 'g-threads', 'scheduled', 'Hall drill: a photo.')]
   const sent = [post('g6', 'g-blue', 'sent', 'Hall drill: last year.', { sentAt: '2026-01-14T09:00:00.000Z', externalLink: 'https://bsky.app/profile/hall.example/post/3kaaa', metrics: [{ type: 'reactions', value: 12, unit: 'count' }, { type: 'comments', value: 0, unit: 'count' }] }),
     post('g7', 'g-threads', 'sent', 'Hall drill: last year in pictures.', { sentAt: '2026-01-15T09:00:00.000Z', externalLink: 'https://www.threads.com/@hallphotos/post/hall' })]
   const file = (queue, history, more) => JSON.stringify({ format: 'buffer-graphql', answers: [channels, page(queue), page(history, more)] })
@@ -158,7 +158,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.match(refused.body.details.reason, /names no Buffer channels/, 'a file that cannot be read says what it should hold')
   assert.ok((await plan(file(open, sent, true))).body.rejected.some(row => /more posts after page 2/.test(row.reason)), 'a page that is missing is named')
   const first = (await plan(file(open, sent))).body
-  assert.deepEqual([first.summary.channels, first.summary.sent, first.summary.history_only, first.summary.queued, first.summary.drafts], [2, 2, 1, 3, 3])
+  assert.deepEqual([first.summary.channels, first.summary.sent, first.summary.history_only, first.summary.queued, first.summary.drafts], [2, 2, 1, 3, 4])
   assert.deepEqual(first.rejected.map(row => row.sourceId.split(':').at(-1)).sort(), ['g-threads', 'g5'])
   await until('apply', first, ['completed'])
   let settled; do settled = (await door('status', { planId: first.planId })).body; while (settled.pictures.waiting || settled.checks_waiting)
@@ -172,6 +172,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const [open1, lost, thread, waiting] = await Promise.all(['g1', 'g2', 'g3', 'g4'].map(item))
   assert.deepEqual([open1.state, open1.scheduled_at, open1.campaign, open1.media.map(row => row.alt)], ['paused', due, 'big-room', ['A dance hall']])
   assert.deepEqual((await item('g8')).media.map(row => row.name), ['slow.png', 'hall.png'], 'pictures keep their order when one arrives late')
+  assert.deepEqual((await act('stump.drafts.preview', { action: 'item', item_id: (await item('g10')).id })).link_card, { url: 'https://hall.example/plan', title: 'Floor plan' }, 'the preview shows the link box that goes out with the post')
   assert.match(lost.flags.find(flag => flag.code === 'media_missing').reason, /HTTP 403/)
   assert.deepEqual([thread.format, thread.parts], ['thread', ['Hall drill: first part.', 'Hall drill: second part.']])
   assert.deepEqual([waiting.state, waiting.options.buffer.status, waiting.options.buffer.due_at, waiting.options.buffer.notes], ['draft', 'needs_approval', due, ['Is the price final?']])
@@ -234,7 +235,7 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.equal((await move(preview)).rpcError.data.code, 'insufficient_scope', 'no agent may import until the owner says so')
   assert.deepEqual((await allow(true)).body, { client_id: agent.client_id, may_import: true })
   const planned = body(await move(preview)), apply = { action: 'import_apply', plan_id: planned.plan_id }
-  assert.deepEqual([planned.counts.sent, planned.counts.queued, planned.counts.drafts, planned.rejected.items.map(row => row.source_id).sort()], [2, 3, 3, ['g-threads', 'g5']])
+  assert.deepEqual([planned.counts.sent, planned.counts.queued, planned.counts.drafts, planned.rejected.items.map(row => row.source_id).sort()], [2, 3, 4, ['g-threads', 'g5']])
   assert.equal((await act('stump.ledger.search', { action: 'search', q: 'Hall drill' })).total, 0, 'a preview writes nothing')
   await policy([{ id: 'ask', class: 'sensitive', do: 'blocked' }])
   assert.equal((await move(apply)).error.code, 'policy_blocked', 'company policy decides the import with its records counted')

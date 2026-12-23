@@ -26,6 +26,18 @@ export async function outgoing(db: D1Database, item: DueItem, campaign: string |
   }
 }
 
+/**
+ * The link box Bluesky, LinkedIn or a Facebook Page will show under a post, with its address as it leaves. A picture takes the box's place,
+ * and no other network is sent one. Facebook is sent the address alone and fills the box itself.
+ */
+export async function previewCard(db: D1Database, item: { id: string; network: string | null; campaign: string | null; utm_content: string; options: DueItem['options'] }) {
+  const link = item.options.link
+  if (!link || !['bluesky', 'linkedin', 'facebook'].includes(item.network ?? '')) return null
+  if (await db.prepare('SELECT 1 FROM stump_media WHERE item_id=? LIMIT 1').bind(item.id).first()) return null
+  const url = await tagOwnLinks(db, { text: link.url, route: 'published', source: item.network!, ...await campaignLinkTags(db, 'item', item.id, item.campaign), content: item.utm_content })
+  return item.network === 'facebook' ? { url } : { ...link, url }
+}
+
 /** States in which an item has left Compose for its network. */
 const SENDING = new Set(['scheduled', 'posting', 'posted', 'partly_posted', 'uncertain'])
 
