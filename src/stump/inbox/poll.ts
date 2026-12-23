@@ -15,7 +15,7 @@ import { stripControls } from '../lib/discovery/text.ts'
 import { recordCall } from '../publish/parts.ts'
 import { erasedAuthors } from '../data/tombstones.ts'
 import { offerInboxEngager } from '../stack/index.ts'
-import { pollBlueskyReplies } from './bluesky.ts'
+import { pollBlueskyReplies, pollRecentBlueskyReplies } from './bluesky.ts'
 import { engagedFirst, engagementOf, kindOf, publicEmailOf } from './engagement.ts'
 import { pollMetaComments } from './meta.ts'
 import { ownPostIds, type InboxRow } from './store.ts'
@@ -40,8 +40,7 @@ export async function pollInbox(ctx: ActionContext, account: AccountRow, entryId
   if (account.network !== 'x' && account.network !== 'bluesky' && !isMeta(account.network)) refuse('network_unsupported', { network: account.network })
   if (account.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: account.state, reconnect_url: account.reconnect_url })
   if (account.network === 'bluesky') {
-    if (!entryId) refuse('invalid_arguments', { field: 'entry_id', reason: 'Choose the published Bluesky ledger entry to read replies to.' })
-    return pollBlueskyReplies(ctx, account, entryId)
+    return entryId ? pollBlueskyReplies(ctx, account, entryId) : pollRecentBlueskyReplies(ctx, account)
   }
   if (isMeta(account.network)) {
     if (!entryId) refuse('invalid_arguments', { field: 'entry_id', reason: `Choose the published ${NETWORK_NAMES[account.network]} ledger entry to read comments on.` })

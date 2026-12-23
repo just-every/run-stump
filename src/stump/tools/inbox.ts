@@ -42,12 +42,12 @@ const NO_MESSAGES = { dm: NO_DM, direct_message: NO_DM, send_dm: NO_DM, message:
 
 export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.read', title: 'Read the inbox',
-  description: 'Read replies to a published Bluesky post, or comments on a published Facebook or Instagram post, by ledger entry ID, or read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
+  description: 'Read replies to the latest posts Stump published on a Bluesky account, or to one by ledger entry ID, read the comments on one published Facebook or Instagram post by its ledger entry ID, or read the mentions of and replies to a connected X account through the company\'s X app, each read priced from the company\'s price table, and list them with their authors, links, whether each author engaged with the account first, the company post they answered and any reply. Check a reply\'s text before it goes out.',
   scope: 'stump:inbox', classes: ['standard', 'money', 'sensitive'], clauses: ['STUMP-INBOX-001', 'STUMP-IMPORT-003', 'STUMP-SURFACE-015'], refused: NO_MESSAGES, untrusted: true,
   actions: {
     poll: {
       roles: EDITORS,
-      properties: { account_id: id, entry_id: { ...id, description: 'Published Bluesky, Facebook or Instagram ledger entry to read replies or comments on. X reads the account\'s mentions and takes none.' } }, required: ['account_id'],
+      properties: { account_id: id, entry_id: { ...id, description: 'One published Bluesky, Facebook or Instagram ledger entry to read replies or comments on. Facebook and Instagram need it. Without it, a Bluesky poll reads the replies to the 20 latest posts Stump published for the account, not to posts sent any other way. X reads the account\'s mentions and takes none.' } }, required: ['account_id'],
       // Policy weighs the most one read can cost before it runs; the answer carries what it did cost.
       async classify(args, ctx) {
         const row = await account(ctx, args)

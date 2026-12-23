@@ -23,7 +23,7 @@ const reference = ({ uri, cid }) => ({ uri, cid })
 function provider() {
   const records = new Map(), writes = [], annotations = [], reads = []
   const localRepos = new Set([company.did, reader.did])
-  let replies = [], allow, changedTarget, threadReads = 0
+  let replies = [], allow, changedTarget, threadReads = 0, down = false
   const badge = did => [company, reader, stranger].find(actor => actor.did === did)
   function seed(author, key, value) {
     const uri = postUri(author.did, key), cid = `bafyrei${String.fromCharCode(97 + records.size).repeat(48)}`
@@ -54,6 +54,7 @@ function provider() {
         const depth = url.searchParams.get('depth')
         assert.ok(['0', '1'].includes(depth))
         assert.equal(url.searchParams.get('parentHeight'), '0')
+        if (down) return new Response(null, { status: 503 })
         const original = records.get(url.searchParams.get('uri'))
         const entry = depth === '0' && changedTarget?.uri === original?.uri ? changedTarget : original
         assert.ok(entry, 'thread read targets a post the fixture actually served')
@@ -100,7 +101,7 @@ function provider() {
     }
     assert.fail(`Unexpected outbound request ${request.method} ${url.origin}${url.pathname}`)
   }
-  return { edge, seed, writes, reads, annotations, threadReads: () => threadReads, show: items => { replies = items }, restrict: value => { allow = value }, changeTarget: value => { changedTarget = value } }
+  return { edge, seed, writes, reads, annotations, threadReads: () => threadReads, show: items => { replies = items }, restrict: value => { allow = value }, changeTarget: value => { changedTarget = value }, fail: value => { down = value } }
 }
 
 /** Seed a previously connected synthetic account using the application's seal. */
@@ -189,7 +190,13 @@ test('an agent finds an own-post Bluesky reply once, checks restrictions, answer
   const wrong = await mcp('inbox.read', { ...poll, entry_id: 'not-a-ledger-entry' })
   assert.equal(wrong.error?.code, 'not_found')
   assert.equal(bsky.threadReads(), 0)
-  const pulls = await Promise.all([mcp('inbox.read', poll), mcp('inbox.read', poll)])
+  // The daily read names no post: it says which thread it could not read, and finds the question once Bluesky answers.
+  const daily = { action: 'poll', account_id }
+  bsky.fail(true)
+  const unread = (await mcp('inbox.read', daily)).result.structuredContent
+  assert.deepEqual([unread.entries, unread.not_read.map(row => row.entry_id), unread.added], [[], [source.id], 0])
+  bsky.fail(false)
+  const pulls = await Promise.all([mcp('inbox.read', poll), mcp('inbox.read', daily)])
   for (const pull of pulls) {
     assert.equal(pull.error, null, JSON.stringify(pull.error))
     assert.deepEqual(pull.result._meta['com.runeditrun/decision'].classes.map(risk => risk.class), ['standard'])
