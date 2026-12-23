@@ -72,8 +72,8 @@ export interface Publisher {
   }): Promise<PublishOutcome>
   /** Reads one of the account's posts back from the network by its address, for an owner settling an uncertain item: the item, when the post is taken as its own. */
   readBack?(url: string, ctx: PublishContext, item?: DueItem): Promise<ReadBack>
-  /** Looks for an unanswered single post among the account's own, where the network can be asked without its address. */
-  find?(item: DueItem, ctx: PublishContext): Promise<{ ok: true; url: string } | { ok: false; message: string }>
+  /** Looks for an unanswered single post among the account's own, where the network can be asked without its address. `absent`: the posts were read and it is not among them. */
+  find?(item: DueItem, ctx: PublishContext): Promise<{ ok: true; url: string } | { ok: false; message: string; absent?: boolean }>
   /**
    * Deletes one of the account's own posts at the network (a thread's parts with it).
    * not_found: the network no longer has it. Data's erasure and the ledger's

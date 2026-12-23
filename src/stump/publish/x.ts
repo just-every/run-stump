@@ -168,7 +168,7 @@ export const xPublisher: Publisher = {
     const seen = await lookFor(opened.client, opened.credentials.network === 'x' ? opened.credentials.user_id : '', item,
       { index: 0, text: textsOf(item)[0]!, under: item.reply_to ? replyId(item.reply_to.url) : null }, await sendsOf(item, ctx), ctx)
     if (seen.post) return { ok: true, url: seen.post.url }
-    return { ok: false, message: seen.unknown?.message ?? 'The account’s recent posts on X do not show it. If you can see it there, give its address as url.' }
+    return { ok: false, absent: !seen.unknown, message: seen.unknown?.message ?? 'The account’s recent posts on X do not show it. If you can see it there, give its address as url.' }
   },
 
   async readBack(url, ctx, item) {

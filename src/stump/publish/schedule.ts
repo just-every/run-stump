@@ -433,7 +433,7 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
     const due = await sendable(ctx.db, row, account)
     if (!url) {
       const found = await publisher.find!(due, reader)
-      if (!found.ok) refuse('outcome_unconfirmed', { item_id: row.id, reason: found.message })
+      if (!found.ok) refuse(found.absent ? 'not_found_at_network' : 'outcome_unconfirmed', { item_id: row.id, network: account.network, reason: found.message })
       url = found.url
     }
     const back = await publisher.readBack(url, reader, due)
