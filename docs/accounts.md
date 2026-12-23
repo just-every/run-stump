@@ -28,7 +28,7 @@ Stump runs with your company's own developer apps and keys, so nothing depends o
 | Bluesky | Nothing: sign in through your Bluesky server, or with an app password where it has no OAuth |
 | Mastodon | Nothing: Stump registers itself on each instance |
 | X | A developer app on pay-per-use pricing |
-| LinkedIn | An app with Share on LinkedIn, and Community Management API access for a company page |
+| LinkedIn | An app with Share on LinkedIn. Stump posts to a member's own profile. A person posts on a company page, from a [hand-off](/docs/handoffs#your-own-page-or-profile) |
 | Facebook Page and Instagram | One Meta app of the company's own for both, with a role on it for each person who connects |
 
 Enter the keys under **Settings › Publishing**. That screen shows each app's callback URLs, scopes and state, and keeps your keys masked.
@@ -57,7 +57,7 @@ Meta asks for no App Review while only people with a role on the app connect acc
 
 **How a post counts as published.** Stump reads it back from Meta first. If Meta's answer is lost, Stump looks for the post on the account and does not send it again. A busy or used-up limit holds the post and tries again later. When Meta itself is down, Stump keeps trying for up to three hours after the post's time, then holds it for a person.
 
-**Until it is connected**, a post for either network is a [hand-off](/docs/handoffs#facebook-instagram-and-google).
+**Until it is connected**, a post for either network is a [hand-off](/docs/handoffs#your-own-page-or-profile).
 
 **Disconnecting** drops the access Stump holds. It asks Meta to withdraw the sign-in too, once no other connected account uses it. When a person removes the app at Meta or asks Meta to delete their data, Meta tells Stump: every account their sign-in had opened by then is disconnected and its access dropped. A deletion request also gets a page that says what was done. Posts stay on the network and on the ledger.
 

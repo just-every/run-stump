@@ -58,10 +58,9 @@ Read the post again after its time:
 
 ## Without a connection
 
-A post for an account nobody connected, and every Google Business Profile update, is a [hand-off](/docs/handoffs#facebook-instagram-and-google): you prepare it and a person puts it up. Ask the owner in one message for the web address of each Page or profile and who posts there. Then:
+A post for an account nobody connected, and every Google Business Profile update, is a [hand-off](/docs/handoffs#your-own-page-or-profile): you prepare it and a person puts it up. Ask the owner in one message for the web address of each Page or profile and who posts there. Then:
 
-1. `stump.venues.manage` `propose` with that address.
-2. `stump.venues.rules` `set`, with `posting` `company_account` for the company's own Page. The source is the Page's own address and the day the owner told you.
-3. `stump.venues.members` `add` with the person. `handle` is the Page's or account's name in its address.
-4. Draft with the `venue_id`, attach the picture, and call `stump.handoffs.prepare` with the `item_id`.
-5. When the person sends the link they got from **Share**, record it with `stump.handoffs.check_link`. Likes and comments there stay unknown.
+1. `stump.venues.manage` `create` with `kind` `own_channel`, `status` `ready` and that address as `url`. It needs no posting rule.
+2. `stump.venues.members` `add` with the person. `handle` is the Page's or account's name in its address.
+3. Draft with the `venue_id`, `person_id` and `product_id`, attach the picture, and call `stump.handoffs.prepare` with the same three and the `item_id`.
+4. When the person sends the link they got from **Share**, record it with `stump.handoffs.check_link`. Likes and comments there stay unknown.

@@ -14,14 +14,22 @@ Stump defaults to letting a hand-off expire. Your installation can set a differe
 
 An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing a hand-off is a step a person completes, so it follows your company's policy for that kind of action, and an approver sees "Hand <person> a post on <venue>", the product it is for, and whether the brief carries talking points, an AI draft or a draft written by the preparer.
 
-## Facebook, Instagram and Google
+## Your own page or profile
 
-While no connected account reaches the company's Facebook Page or Instagram account, a post for it is a hand-off. An update for a Google Business Profile always is, because Google grants that access company by company.
+A post for one of the company's own pages is a hand-off where Stump cannot publish it:
 
-1. Record the place under **Venues** with its own address, such as `https://www.facebook.com/yourcompany`, `https://www.instagram.com/yourcompany/` or the profile's Google Maps link. Record who may post there and add the person who manages it as a member. Without that the brief shows its join steps first.
-2. Write the draft for that venue and attach its picture. The check says what the network would refuse, with the limit and what to change.
+- a **Facebook Page or Instagram account** that no connected account reaches;
+- a **LinkedIn page**, because Stump posts to a member's own LinkedIn profile and to no page;
+- a **Google Business Profile**, always, because Google grants that access company by company.
+
+1. Record the place under **Venues** as your **own channel**, with its own address, such as `https://www.facebook.com/yourcompany`, `https://www.instagram.com/yourcompany/`, `https://www.linkedin.com/company/yourcompany/` or the profile's Google Maps link. It needs no posting rule. Add the person who manages it as a member, with the name of the page they post as. Without that the brief shows its join steps first.
+2. Write the draft for that venue, that person and the product, and attach its picture. The check says what Facebook, Instagram or Google would refuse, with the limit and what to change.
 3. Hand it off. A draft the network would refuse is not handed off, and the answer says why. The brief carries the text, the picture, the tagged link and the place.
-4. The person posts it and records the link they get from **Share**. The post then counts as posted, confirmed by that person. Its likes and comments stay unknown.
+4. The person finds it under **Hand-offs**, posts it and records the link they get from **Share**. The post then counts as posted, confirmed by that person. Its likes and comments stay unknown.
+
+The person must have signed in to Stump, and the owner must have recorded them as an employee or founder under **Settings → Team**. Anyone else gets talking points in place of the draft and picture.
+
+An agent does the same with `stump.venues.manage` `create` (`kind: "own_channel"`, `status: "ready"`, `url`), `stump.venues.members` `add` (`person_id`, `handle`), `stump.drafts.write` `create` with the same `venue_id`, `person_id` and `product_id` as the hand-off, `stump.items.media` for the picture and its alt text, and `stump.handoffs.prepare` with that `item_id`. A company without a product on record names one after itself with `stump.brand.manage` `product_create`. `due_at` is when the hand-off lapses: give the end of the day it belongs to, and tell the person the hour, because Stump sends no reminder.
 
 ## What a brief holds
 

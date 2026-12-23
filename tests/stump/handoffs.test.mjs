@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { after, before, test } from 'node:test'
 import { stump } from './instance.mjs'
+import { jpeg } from './local-week/meta.mjs'
 
 // The company's AI provider and Bluesky's public AppView, faked at the network
 // edge in their published shapes; every request is kept so the test can see that
@@ -250,7 +251,7 @@ test('a hand-off never waits in silence: a hold runs its lapse at its review dat
   assert.deepEqual(queue.items.map(item => item.id).sort(), [first.id, second.id].sort())
   assert.ok(queue.items.every(item => item.history.at(-1).action === 'person_removed' && item.history.at(-1).detail.from_person_id === jo.id))
 
-  // The company's own Instagram: Stump cannot publish there, so a prepared post goes to a person without a venue rule to cite. A draft written for somebody else says so.
+  // The company's own Instagram, connected to nothing here: a prepared post goes to a person without a venue rule to cite, once Instagram would take it. A draft written for somebody else says so.
   const insta = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', status: 'ready', kind: 'own_channel', name: 'Synthetic Instagram', url: 'https://www.instagram.com/synthetic.studio/' }))
   ok(await app.action('owner', 'stump.venues.members', { action: 'add', venue_id: insta.id, person_id: sam.id, handle: 'synthetic.studio' }))
   const photo = person_id => app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', venue_id: insta.id, person_id, product_id: product.id, text: `Forty tiles, ${person_id === sam.id ? 'one wrong on purpose' : 'drying'}.` }).then(ok)
@@ -258,7 +259,9 @@ test('a hand-off never waits in silence: a hold runs its lapse at its review dat
   const other = await hand(await photo((await app.owner()).id))
   assert.deepEqual([other.body.code, other.body.fields], ['variant_mismatch', ['person_id']])
   const tiles = await photo(sam.id)
-  ok(await app.action('owner', 'stump.items.media', { action: 'attach', item_id: tiles.id, alt: 'Forty blue tiles', file: { name: 'tiles.png', type: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' } }))
+  const bare = (await hand(tiles)).body
+  assert.deepEqual([bare.code, bare.problems?.map(row => row.code)], ['not_publishable', ['picture_required']])
+  ok(await app.action('owner', 'stump.items.media', { action: 'attach', item_id: tiles.id, alt: 'Forty blue tiles', file: { name: 'tiles.jpg', type: 'image/jpeg', base64: jpeg(1080, 1080) } }))
   const own = ok(await hand(tiles))
   assert.deepEqual([own.state, own.draft_text], ['open', 'Forty tiles, one wrong on purpose.'])
   const brief = ok(await app.action('sam', 'stump.handoffs.manage', { action: 'get', handoff_id: own.id }))

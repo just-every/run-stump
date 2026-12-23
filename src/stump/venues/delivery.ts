@@ -110,8 +110,13 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   // The company's own channel where Stump has no way to publish needs no rule from anybody: a person posts there because Stump cannot.
   // On LinkedIn it publishes to a member's profile and to no page.
   const unpublished = !network || network === 'linkedin' && /^\/(?:company|school|showcase)\//.test(new URL(venue.url!).pathname)
-  if (venue.kind === 'own_channel' && unpublished && !posting.open && !posting.source_url) {
-    return manual(isReply ? 'Post the reply by hand' : 'Post it by hand', `Stump does not publish to ${venue.name}.`, 'posting', null, null)
+  if (venue.kind === 'own_channel' && writing.open && !posting.open && !posting.source_url) {
+    if (unpublished) return manual(isReply ? 'Post the reply by hand' : 'Post it by hand', `Stump does not publish to ${venue.name}.`, 'posting', null, null)
+    // Nor does a Facebook Page, Instagram account or Google profile no connected account reaches, once the post is one the network takes.
+    if (isLocalNetwork(network)) {
+      const { results } = await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state<>'disconnected'").bind(network).all<AccountRow>()
+      if (!results.some(account => matches(venue, { format: delivery.format, target: null }, account))) return byHandAt(ctx.db, network, venue, delivery)
+    }
   }
   if (!posting.open && delivery.exact && !posting.source_url && (writing.open || !writing.source_url)) {
     refuse('route_unavailable', { venue_id: venue.id, rule: 'posting', reason: 'Record the terms that reserve this act for a person.' })
