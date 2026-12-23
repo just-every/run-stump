@@ -64,5 +64,15 @@ export const upSince = (createdAt: string | null | undefined, ctx: Pick<PublishC
 /** The texts an item sends, one per post: a thread's parts, or the post or reply. */
 export const textsOf = (item: Pick<DueItem, 'format' | 'text' | 'parts'>): string[] => item.format === 'thread' ? item.parts ?? [] : [item.text ?? '']
 
+/** The words of a text as every network shows them: without its links, which some rewrite, its spaces and its marks. */
+const wordsOf = (text: string) => text.replace(/https?:\/\/\S+/g, '').replace(/[^\p{L}\p{N}]+/gu, '') || text.trim()
+
+/** True for the text of a thread's second or a later part. A thread is settled by its first. */
+export function isLaterPart(item: Pick<DueItem, 'format' | 'text' | 'parts'>, text: string): boolean {
+  const [first, ...later] = textsOf(item).map(wordsOf), shown = wordsOf(text)
+  return shown !== first && later.includes(shown)
+}
+export const laterPart = (url: string) => `${url} is a later part of this thread. Give the address of its first part.`
+
 /** One idempotency key per item, account, revision and part, stable across retries and resumes. */
 export const partKey = (item: Pick<DueItem, 'id' | 'revision' | 'account_id'>, part: number) => `stump-${item.id}-${item.account_id}-r${item.revision}-p${part}`

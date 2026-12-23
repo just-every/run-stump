@@ -165,6 +165,11 @@ function sameText(a: string, b: string): boolean {
   return n(a) === n(b);
 }
 
+function sameWords(a: string, b: string): boolean {
+  const n = (s: string): string => s.replace(/[^\p{L}\p{N}]+/gu, '');
+  return n(a) === n(b) && (n(a) !== '' || sameText(a, b));
+}
+
 export interface FindCriteria {
   accountId: string;
   text: string;
@@ -209,8 +214,9 @@ export async function findPostedStatuses(deps: HttpDeps, origin: string, token: 
       if (c.inReplyToId !== undefined && status.inReplyToId !== null && status.inReplyToId !== c.inReplyToId) continue;
       if (status.spoilerText === (c.spoilerText ?? '')) {
         const src = await getStatusSource(deps, origin, token, status.id);
-        if (!src.ok) return fail(src.error);
-        if (sameText(src.value.text, c.text)) { matches.unshift(status); continue; }
+        if (!src.ok && src.error.kind !== 'not_found') return fail(src.error);
+        // 404 = instance without a source endpoint: its rendered text has the same words, not always the same marks and spaces.
+        if (src.ok ? sameText(src.value.text, c.text) : sameWords(htmlToText(status.contentHtml), c.text)) { matches.unshift(status); continue; }
       }
       edited ||= changed;
     }

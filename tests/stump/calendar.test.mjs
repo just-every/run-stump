@@ -95,6 +95,10 @@ test('the calendar action applies date bounds and combined filters inside the si
   const pause = async action => ok(await app.action('owner', 'stump.calendar.pause', { action, scope: 'all' }))
   await pause('pause')
   assert.deepEqual(await states(), placed.map(item => [item.id, item.at, 'paused', true]))
+  // It moves on the Calendar like any other, and stays paused.
+  const kept = placed.find(item => item.at !== iso(openWeek)), move = (from, to) => app.action('owner', scheduler, { action: 'schedule', item_id: kept.id, account_id: kept.account_id, at: iso(to), previous_at: iso(from) })
+  const from = Date.parse(kept.at), later = from + DAY / 24
+  assert.deepEqual([ok(await move(from, later)).item.state, ok(await move(later, from)).item.state], ['paused', 'paused'])
   await pause('resume')
   assert.deepEqual(await states(), placed.map(item => [item.id, item.at, 'scheduled', true]))
 

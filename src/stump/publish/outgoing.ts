@@ -26,14 +26,13 @@ export async function outgoing(db: D1Database, item: DueItem, campaign: string |
   }
 }
 
-/**
- * The link box Bluesky, LinkedIn or a Facebook Page will show under a post, with its address as it leaves. A picture takes the box's place,
- * and no other network is sent one. Facebook is sent the address alone and fills the box itself.
- */
+/** Only these networks are sent a link box, and a picture takes its place. */
+export const sendsCard = (network: string | null, pictures: boolean) => !pictures && ['bluesky', 'linkedin', 'facebook'].includes(network ?? '')
+
+/** The link box a network will show under a post, with its address as it leaves. Facebook is sent the address alone and fills the box itself. */
 export async function previewCard(db: D1Database, item: { id: string; network: string | null; campaign: string | null; utm_content: string; options: DueItem['options'] }) {
   const link = item.options.link
-  if (!link || !['bluesky', 'linkedin', 'facebook'].includes(item.network ?? '')) return null
-  if (await db.prepare('SELECT 1 FROM stump_media WHERE item_id=? LIMIT 1').bind(item.id).first()) return null
+  if (!link || !sendsCard(item.network, await db.prepare('SELECT 1 FROM stump_media WHERE item_id=? LIMIT 1').bind(item.id).first() !== null)) return null
   const url = await tagOwnLinks(db, { text: link.url, route: 'published', source: item.network!, ...await campaignLinkTags(db, 'item', item.id, item.campaign), content: item.utm_content })
   return item.network === 'facebook' ? { url } : { ...link, url }
 }

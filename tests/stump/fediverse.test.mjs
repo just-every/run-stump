@@ -7,7 +7,7 @@ import { stump } from './instance.mjs'
 // names no user-agent, gives its posts ULIDs, keeps no idempotency keys and hides a post whose visibility nobody named.
 const MINUTE = 60_000, ORIGIN = 'https://social.harbor.example', ELSEWHERE = 'https://other.example/@guest/1100'
 let now = Date.parse('2027-01-11T08:00:00Z'), app, token, account
-const server = { scopes: [], tokens: new Map(), posts: [], nameless: 0, searches: false, lose: false, down: false }
+const server = { scopes: [], tokens: new Map(), posts: [], nameless: 0, searches: false, finds: true, sources: true, lose: false, down: false }
 const ulid = () => `01J${[...randomBytes(23)].map(byte => '0123456789ABCDEFGHJKMNPQRSTVWXYZ'[byte % 32]).join('')}`
 const guest = ulid(), author = { id: ulid(), username: 'harbor', acct: 'harbor', display_name: 'Harbor Plumbing', url: `${ORIGIN}/@harbor`, bot: false, followers_count: 40 }
 const json = (body, status = 200) => Response.json(body, { status })
@@ -25,7 +25,7 @@ async function edge(request) {
   if (path === '/api/v2/instance') return json({ domain: 'social.harbor.example', title: 'Harbor', version: '0.17.0', rules: [], configuration: { statuses: { max_characters: 5000, max_media_attachments: 6, characters_reserved_per_url: 25 } } })
   if (!server.tokens.has(request.headers.get('authorization')?.slice(7))) return json({ error: 'Unauthorized' }, 401)
   if (path === '/api/v1/accounts/verify_credentials') return json(author)
-  if (path === '/api/v2/search') return !server.searches ? json({ error: 'Forbidden: token has insufficient scope permission' }, 403) : json({ statuses: [{ id: guest, uri: ELSEWHERE, url: ELSEWHERE, created_at: new Date(now).toISOString() }], accounts: [], hashtags: [] })
+  if (path === '/api/v2/search') return !server.searches ? json({ error: 'Forbidden: token has insufficient scope permission' }, 403) : json({ statuses: server.finds ? [{ id: guest, uri: ELSEWHERE, url: ELSEWHERE, created_at: new Date(now).toISOString() }] : [], accounts: [], hashtags: [] })
   if (path === `/api/v1/accounts/${author.id}/statuses`) {
     if (server.down) return json({ error: 'Service Unavailable' }, 503)
     const newest = [...server.posts].reverse(), before = url.searchParams.get('max_id')
@@ -39,7 +39,7 @@ async function edge(request) {
     return server.lose ? json({ error: 'Service Unavailable' }, 503) : json(post)
   }
   const [, id, source] = /^\/api\/v1\/statuses\/([0-9A-Z]{26})(\/source)?$/.exec(path) ?? [], post = server.posts.find(row => row.id === id)
-  if (!post) return json({ error: 'Not Found' }, 404)
+  if (!post || source && !server.sources) return json({ error: 'Not Found' }, 404)
   return json(source ? { id, text: post.text, spoiler_text: post.spoiler_text } : post)
 }
 
@@ -91,7 +91,14 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   assert.equal((await item(id)).state, 'uncertain', 'a server that cannot be read says nothing about the post')
   assert.equal(up(text).length, 1)
   server.down = false
+  await act('calendar.pause', { action: 'pause', scope: 'all' })
+  assert.equal((await refused('items.schedule', { action: 'resolve', item_id: id, decision: 'retry' })).code, 'publishing_paused')
+  assert.equal((await item(id)).state, 'uncertain', 'a Pause settles nothing')
+  await act('calendar.pause', { action: 'resume', scope: 'all' })
+  // Some servers do not give a post's source: its words as shown say whether it is this one.
+  server.sources = false
   await act('items.schedule', { action: 'resolve', item_id: id, decision: 'retry' })
+  server.sources = true
   const found = await item(id)
   assert.deepEqual([found.state, found.url, up(text).length], ['posted', up(text)[0].url, 1])
   assert.equal((await app.db.prepare('SELECT posted_at FROM stump_ledger WHERE item_id=?').bind(id).first()).posted_at, sentAt, 'it went up when the server says it did')
@@ -118,6 +125,11 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   server.lose = server.down = true
   await publish(thread)
   server.lose = server.down = false; now += 10 * MINUTE
+  // The address of a part after the first settles nothing.
+  const middle = { ...up(parts[0])[0], id: ulid(), text: parts[1], content: `<p>${parts[1]}</p>` }
+  middle.url = `${ORIGIN}/@harbor/statuses/${middle.id}`; server.posts.push(middle)
+  assert.match(JSON.stringify(await refused('items.schedule', { action: 'resolve', item_id: thread, decision: 'posted', url: middle.url })), /first part/)
+  server.posts.pop()
   const confirmed = await act('items.schedule', { action: 'resolve', item_id: thread, decision: 'posted', url: up(parts[0])[0].url })
   assert.equal(confirmed.item.state, 'partly_posted')
   await act('items.schedule', { action: 'resume', item_id: thread })
@@ -132,6 +144,20 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   server.searches = true
   await publish(answer)
   assert.deepEqual([(await item(answer)).state, up(words)[0].in_reply_to_id], ['posted', guest])
+
+  // The post it answers cannot be found for now, so nothing says the answer is not up. A yes to send again names all that goes out.
+  const late = 'Our surveyor is in Eastport on the ninth and brings the drawings.', second = await write(late, { format: 'reply', reply_to: { url: ELSEWHERE }, content_warning: 'Plumbing' })
+  server.lose = server.down = true
+  await publish(second)
+  server.lose = server.down = server.finds = false; now += 10 * MINUTE
+  assert.equal((await refused('items.schedule', { action: 'resolve', item_id: second, decision: 'posted' })).code, 'outcome_unconfirmed')
+  server.finds = true
+  const again = await app.mcp(token, 'stump.items.schedule', { action: 'resolve', item_id: second, decision: 'retry' }), held = again.result?._meta?.['com.runeditrun/approval']
+  assert.ok(held, JSON.stringify(again))
+  const line = (await app.json('owner', `/agents/api/approvals/${held.id}`)).body.approval.summary.items[0]
+  for (const said of [late, `answers ${ELSEWHERE}`, 'content warning: Plumbing']) assert.ok(line.includes(said), line)
+  await act('items.schedule', { action: 'resolve', item_id: second, decision: 'posted' })
+  assert.deepEqual([(await item(second)).state, up(late).length], ['posted', 1])
 
   // Stump does not collect replies there, and says so rather than answering with none.
   assert.equal((await act('inbox.read', { action: 'list', account_id: account })).not_collected.network, 'mastodon')

@@ -2,7 +2,7 @@ import { xFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { deleteXPost, findOwnXPosts, getXPost, publishXThread, quoteXPost, quoteXRead, quoteXThread, sameXText, uploadXMedia, validateXPost, X_FIND_POSTS, type XContext, type XError, type XPostInput, type XPriceTable } from '../lib/x/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { claimPart, HELD_ELSEWHERE, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
+import { claimPart, HELD_ELSEWHERE, isLaterPart, laterPart, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
 import { unseen, type DueItem, type NetworkError, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // X: posts, threads as reply chains, replies, polls and media with alt text
@@ -105,14 +105,8 @@ export const xPublisher: Publisher = {
     const opened = await xFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return notReady(opened)
     const x = opened.client, userId = opened.credentials.network === 'x' ? opened.credentials.user_id : ''
-    const mediaIds: string[] = []
-    for (const media of item.media) {
-      const uploaded = await uploadXMedia(x, { bytes: media.bytes, mediaType: media.type, ...(media.alt ? { altText: media.alt } : {}) })
-      await recordCall(ctx, { network: 'x', item_id: item.id, act: 'media_upload' })
-      if (!uploaded.ok) return fault(ctx, uploaded.error, 0, null)
-      mediaIds.push(uploaded.value.mediaId)
-    }
-    const parts = inputs(item, ctx.account.post_limit ?? 280, mediaIds)
+    const limit = ctx.account.post_limit ?? 280
+    let parts = inputs(item, limit)
     const replyTo = item.reply_to ? replyId(item.reply_to.url) : null
     let posted: Post[] = (await postedParts(ctx, item)).map(part => ({ id: part.network_id, url: part.url }))
     let sentNow = false, wentUp: number | null = null
@@ -126,6 +120,17 @@ export const xPublisher: Publisher = {
       if (seen.post) { posted = [...posted, seen.post]; continue }
       if (seen.unknown) return stop(seen.unknown)
       break
+    }
+    // The pictures go with the first post, so they are uploaded only while that one is still to be sent.
+    if (!posted.length && item.media.length) {
+      const mediaIds: string[] = []
+      for (const media of item.media) {
+        const uploaded = await uploadXMedia(x, { bytes: media.bytes, mediaType: media.type, ...(media.alt ? { altText: media.alt } : {}) })
+        await recordCall(ctx, { network: 'x', item_id: item.id, act: 'media_upload' })
+        if (!uploaded.ok) return fault(ctx, uploaded.error, 0, null)
+        mediaIds.push(uploaded.value.mediaId)
+      }
+      parts = inputs(item, limit, mediaIds)
     }
     while (posted.length < parts.length) {
       const result = await publishXThread(x, {
@@ -183,6 +188,7 @@ export const xPublisher: Publisher = {
     if (!back.ok) return unseen(back.error)
     await recordCall(ctx, { network: 'x', item_id: item?.id ?? null, act: back.value.charge.act, units: back.value.charge.units, usd_micro: back.value.charge.usd_micro })
     if (opened.credentials.network === 'x' && back.value.authorId && back.value.authorId !== opened.credentials.user_id) return { ok: false, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
+    if (item && isLaterPart(item, back.value.text)) return { ok: false, message: laterPart(url) }
     // Settled by its address, it is this item's post, with the charge X made for it when its answer was lost.
     if (item && !await claimPart(ctx, item, { part: 0, network_id: back.value.id, url: back.value.url, ref: null, text: back.value.text }, back.value.versions, { network: 'x', ...quoteXPost(textsOf(item)[0]!, ctx.prices) })) {
       return { ok: false, message: `${url} is already recorded for another item.` }

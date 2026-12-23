@@ -70,13 +70,14 @@ async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const account = row.account_id ? await readAccount(ctx.db, row.account_id) : null
   const due = account && await sendable(ctx.db, row, account)
   const delivery = account?.network === 'bluesky' && due && await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
-  // Facebook and Instagram may be sent a picture without a word: the line says so, and describes what goes out beside the words.
+  // What stands beside a thread's words went out with its first part, and is not sent again with the rest.
+  const going = due && (due.format === 'thread' && left.posts < textsOf(due).length
+    ? { ...due, parts: textsOf(due).slice(-left.posts), reply_to: null, media: [], options: { visibility: due.options.visibility } } : due)
   const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links]
-    : account && due && (account.network === 'facebook' || account.network === 'instagram') ? [await approvalLine(ctx, row, account.id, due)] : [row.id]
+    : account && going && left.posts ? [await approvalLine(ctx, row, account.id, going)] : [row.id]
   // The amount is what sending costs. X also charges for each look that keeps a post from going out twice.
   if (row.network === 'x' && left.posts) evidence.push(`Looks for it among the account's posts on X first, at up to $${usdFromMicros(lookUpCeiling(await xPrices(ctx.db)))} a look`)
-  const words = account && due ? outgoingWords([{ account, due: due.format === 'thread' ? { ...due, parts: textsOf(due).slice(-left.posts) } : due }]) : {}
-  return { left, summary: { ...(left.posts ? words : {}), target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: evidence, ...money(left.charge_micro) } }
+  return { left, summary: { ...(account && going && left.posts ? outgoingWords([{ account, due: going }]) : {}), target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: evidence, ...money(left.charge_micro) } }
 }
 
 const verifiable = (row: FullItemRow) => row.state === 'uncertain' || (row.state === 'posting' && row.network === 'bluesky'
@@ -343,7 +344,11 @@ export const itemTools: StumpTool[] = [{
         const decision = args.decision as 'posted' | 'not_posted' | 'retry'
         if (decision === 'retry') await asApproved(ctx, async () => (await rest(ctx, row, 'Send again')).summary)
         // Refused here, it was not sent again, and whether the first send is up is as unknown as before.
-        if (decision === 'retry' && !canVerifyBluesky(row)) await prepare(ctx, 'resolve', { item_id: row.id }, { now: true, unsettled: true })
+        if (decision === 'retry' && !canVerifyBluesky(row)) {
+          const pause = await pauseFor(ctx.db, row.account_id)
+          if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
+          await prepare(ctx, 'resolve', { item_id: row.id }, { now: true, unsettled: true })
+        }
         const settled = await resolveUncertain(ctx, row, decision, typeof args.url === 'string' ? args.url : undefined)
         if (decision !== 'retry') return { item: settled }
         // The owner chose to send it again: it goes out now, through every check.

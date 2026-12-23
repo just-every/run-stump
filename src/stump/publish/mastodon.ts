@@ -2,7 +2,7 @@ import { mastodonFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { statusIdIn, type MastodonClient, type NetworkError as MastodonError, type Result, type StatusDraft, type ThreadItem, type ThreadPosted, type Visibility } from '../lib/mastodon/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
-import { claimPart, partKey, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
+import { claimPart, isLaterPart, laterPart, partKey, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
 import { unseen, type DueItem, type NetworkError, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
 
 // Mastodon: statuses on the account's own instance at that instance's limits,
@@ -26,10 +26,10 @@ function drafts(item: DueItem): Array<Omit<StatusDraft, 'inReplyToId'>> {
   }))
 }
 
-/** The status a reply answers: on this instance by its id, elsewhere through the instance's search (with the client's timeout). */
+/** The status at an address: on this instance by the id it ends with, otherwise through the instance's search (with the client's timeout). */
 async function replyTarget(client: MastodonClient, url: string): Promise<Result<string | null>> {
-  const target = new URL(url)
-  if (target.origin === client.origin) return { ok: true, value: statusIdIn(target) }
+  const target = new URL(url), here = target.origin === client.origin ? statusIdIn(target) : null
+  if (here) return { ok: true, value: here }
   const found = await client.searchStatus(url)
   if (found.ok || found.error.kind !== 'forbidden') return found
   return { ok: false, error: { ...found.error, code: 'reply_lookup_not_allowed', message: `${client.origin} does not let Stump look up posts on other servers for this account, so it cannot answer ${url}. Reconnect the account, then send the answer again.` } }
@@ -176,6 +176,7 @@ export const mastodonPublisher: Publisher = {
     if (!account.ok) return unread(account.error)
     const target: Result<string | null> = item.reply_to ? await replyTarget(client, item.reply_to.url) : { ok: true, value: null }
     if (!target.ok) return unread(target.error)
+    if (item.reply_to && !target.value) return { ok: false, message: `${client.origin} could not find ${item.reply_to.url}, so it cannot show whether the answer to it is up. If you can see it there, give its address as url.` }
     const seen = await lookFor(client, account.value.id, item, { index: 0, draft: drafts(item)[0]!, under: target.value }, await sendsOf(item, ctx), ctx)
     if (seen.post) return { ok: true, url: seen.post.url }
     return { ok: false, absent: !seen.unknown, message: seen.unknown?.message ?? `The account’s recent posts on ${client.origin} do not show it. If you can see it there, give its address as url.` }
@@ -183,6 +184,7 @@ export const mastodonPublisher: Publisher = {
 
   async readBack(url, ctx, item) {
     const back = await mastodonReadBack(url, ctx)
+    if (back.ok && item && isLaterPart(item, back.text)) return { ok: false, message: laterPart(url) }
     // Settled by its address, it is this item's post.
     if (back.ok && item && !await claimPart(ctx, item, { part: 0, network_id: back.network_id, url: back.url, ref: { uri: back.uri }, text: null }, [back.network_id], { network: 'mastodon', act: 'post', units: 1, usd_micro: 0 })) {
       return { ok: false, message: `${url} is already recorded for another item.` }
