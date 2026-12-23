@@ -143,6 +143,8 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   server.posts.pop()
   const confirmed = await act('items.schedule', { action: 'resolve', item_id: thread, decision: 'posted', url: up(parts[0])[0].url })
   assert.equal(confirmed.item.state, 'partly_posted')
+  // Its first part was mended there since, which says nothing about the ones after it.
+  up(parts[0])[0].edited_at = new Date(now).toISOString()
   await act('items.schedule', { action: 'resume', item_id: thread })
   assert.deepEqual([(await item(thread)).state, ...parts.map(part => up(part).length)], ['posted', 1, 1, 1])
   assert.equal(up(parts[2])[0].in_reply_to_id, up(parts[1])[0].id)

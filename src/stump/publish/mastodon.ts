@@ -60,9 +60,9 @@ interface Look { post: { id: string; url: string; uri: string } | null; unknown:
  * Looks for one part of this item among the account's own statuses, when the instance never answered its send (D-5): the
  * oldest with its text, under the one it answers, that no other item holds. A look that could not see everything says so.
  */
-async function lookFor(client: MastodonClient, accountId: string, item: DueItem, part: { index: number; draft: Omit<StatusDraft, 'inReplyToId'>; under: string | null }, sends: Sends, ctx: PublishContext): Promise<Look> {
+async function lookFor(client: MastodonClient, accountId: string, item: DueItem, part: { index: number; draft: Omit<StatusDraft, 'inReplyToId'>; under: string | null; known?: string[] }, sends: Sends, ctx: PublishContext): Promise<Look> {
   const unknown = (code: string, message: string): Look => ({ post: null, unknown: { code, message } })
-  const found = await client.findPostedStatuses({ accountId, text: part.draft.text, spoilerText: part.draft.spoilerText ?? '', inReplyToId: part.under, sinceMs: sends.first - 60_000 })
+  const found = await client.findPostedStatuses({ accountId, text: part.draft.text, spoilerText: part.draft.spoilerText ?? '', inReplyToId: part.under, sinceMs: sends.first - 60_000, known: part.known })
   await recordCall(ctx, { network: 'mastodon', item_id: item.id, act: 'read' })
   if (!found.ok) return unknown(UNREAD, `${client.origin} could not be read, so nothing was sent again: ${found.error.message}`)
   for (const { id, url, uri } of found.value.matches) {
@@ -123,14 +123,15 @@ export const mastodonPublisher: Publisher = {
     }
     const threadItems: ThreadItem[] = sent.map((draft, index) => ({ key: partKey(item, index), draft: index === 0 && parent ? { ...draft, inReplyToId: parent } as StatusDraft : draft }))
     const look = async () => {
-      const index = done.length, seen = await lookFor(client, account.value.id, item, { index, draft: sent[index]!, under: index === 0 ? parent : done[index - 1]!.status.id }, sends, ctx)
+      const index = done.length, seen = await lookFor(client, account.value.id, item, { index, draft: sent[index]!, under: index === 0 ? parent : done[index - 1]!.status.id, known: done.map(posted => posted.status.id) }, sends, ctx)
       if (seen.post) done = [...done, { key: threadItems[index]!.key, status: seen.post }]
       return seen
     }
-    // An earlier send the instance never answered may be up, and so may the part a thread stopped at: its own statuses say so before anything is sent again.
-    while ((done.length || sends.unsettled) && done.length < threadItems.length) {
+    // An earlier send the instance never answered may be up, and so may the part a thread stopped at then: its own statuses say so before anything is sent again. A part it refused is up only where a person posted it since, so a look that cannot say stops nothing.
+    const unanswered = sends.lost !== null || sends.unsettled
+    while ((done.length || unanswered) && done.length < threadItems.length) {
       const seen = await look()
-      if (seen.unknown) return stop(seen.unknown)
+      if (seen.unknown && unanswered) return stop(seen.unknown)
       if (!seen.post) break
     }
     let sentNow = false, wentUp: number | null = null

@@ -182,6 +182,8 @@ export interface FindCriteria {
   inReplyToId?: string | null;
   /** Only statuses created at or after this time (epoch ms) are candidates. */
   sinceMs: number;
+  /** Statuses already on record, which are not the one looked for. */
+  known?: string[];
 }
 
 export interface FoundStatuses {
@@ -222,7 +224,7 @@ export async function findPostedStatuses(deps: HttpDeps, origin: string, token: 
     });
     for (const { status, edited: changed } of statuses) {
       const at = Date.parse(status.createdAt);
-      if (at < c.sinceMs - CLOCK_MS) continue;
+      if (at < c.sinceMs - CLOCK_MS || c.known?.includes(status.id)) continue;
       // An instance clears in_reply_to_id once the status answered is deleted, so a reply without one may be this reply.
       if (c.inReplyToId !== undefined && status.inReplyToId !== null && status.inReplyToId !== c.inReplyToId) continue;
       if (at < c.sinceMs) { unsure ||= shownAs(htmlToText(status.contentHtml), c.text) === 'same'; continue; }
