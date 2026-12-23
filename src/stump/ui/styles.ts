@@ -826,6 +826,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-today .st-today-grid { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: 24px; align-items: start; }
 .st-today .st-today-main { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
 .st-today .st-panel { margin: 0; min-width: 0; }
+.st-today .st-panel:has(+ .st-today-grid) { margin-bottom: 24px; }
 .st-today .st-today-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; align-items: stretch; }
 /* A row's name is one line, cut by the row itself (the plate's one-line rows). */
 .st-today .st-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }

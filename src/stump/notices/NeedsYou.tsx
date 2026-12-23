@@ -8,8 +8,8 @@ export const loadNotices = () => runAction<NoticeList>('stump.calendar.notices',
 export function mailWords(mail: MailState): string | null {
   switch (mail.state) {
     case 'on': return null
-    case 'not_set_up': return 'Nobody is told by mail when a post fails or a yes is waiting: this installation sends no mail. Look here each day, or let your agent tell you.'
-    case 'off_for_you': return 'Your mail about posts that need you is off. Look here each day, or turn it on in Settings › Team.'
+    case 'not_set_up': return 'Nobody is told by mail when a post fails or a yes is waiting: this installation sends no mail. Look at Today each day, or let your agent tell you.'
+    case 'off_for_you': return 'Your mail about posts that need you is off. Look at Today each day, or turn it on in Settings › Team.'
     case 'refused': return mail.note
   }
 }
