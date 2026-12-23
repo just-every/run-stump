@@ -92,7 +92,7 @@ test('weekly and monthly ledger reports match the ledger and CSV across period b
   assert.equal((await app.action('owner', tool, { ...week, date: '2024-02-30' })).body.code, 'invalid_arguments')
 })
 
-test('the report uses the ledger’s access scope through the person and agent doors', async () => {
+test('the report uses the ledger’s access scope through the person and agent doors, and reads only its own installation', async () => {
   assert.equal((await app.action('signed-out', tool, week)).status, 401)
   const own = await report('poster')
   assert.deepEqual(own.totals, counts(0, 1, 0))
@@ -107,9 +107,6 @@ test('the report uses the ledger’s access scope through the person and agent d
   const throughAgent = await app.mcp(issued.body.token, tool, week)
   assert.equal(throughAgent.error, null)
   assert.deepEqual(throughAgent.result.structuredContent, own)
-})
-
-test('a report reads only its own installation', async () => {
   const other = await stump()
   try {
     await other.owner()

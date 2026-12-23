@@ -594,6 +594,12 @@
       "name": "0777_stump_inbox_waiting.sql",
       "sha256": "7a1b892ece38a6e1be9925716caa696a07d51a901ae65227b0e9e63ce0d0afb0",
       "sql": "-- stump.outside.list asks every few minutes what arrived since a time and still waits: read by arrival, not by scan.\nCREATE INDEX IF NOT EXISTS stump_inbox_items_waiting ON stump_inbox_items(received_at,id) WHERE done_at IS NULL AND kind<>'thread';\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0778_stump_notices.sql",
+      "sha256": "aa32eec8bfeb2b07e6d384fb4487c7c374da2b8e7fa5249ed2a259a865a7e160",
+      "sql": "-- What each person has been told by mail about posts that need them (src/stump/notices/).\n-- Rows hold ids and times only: never a post's words, an address or a mail's text.\nCREATE TABLE stump_notices (\n  event TEXT NOT NULL,\n  person_id TEXT NOT NULL,\n  kind TEXT NOT NULL CHECK(kind IN ('failed', 'partly_posted', 'uncertain', 'held', 'reconnect', 'approval')),\n  subject_id TEXT NOT NULL,\n  mail_id TEXT NOT NULL,\n  -- sending: claimed, before the provider answered. A run that ended there never sends it again.\n  state TEXT NOT NULL CHECK(state IN ('sending', 'sent', 'unconfirmed')),\n  told_at INTEGER NOT NULL,\n  PRIMARY KEY(event, person_id)\n);\nCREATE INDEX stump_notices_mail ON stump_notices(mail_id);\n\n-- A person's own choice about these mails, and when the next one may go. No row: mail is on.\nCREATE TABLE stump_notice_people (\n  person_id TEXT PRIMARY KEY,\n  mail INTEGER NOT NULL DEFAULT 1 CHECK(mail IN (0, 1)),\n  last_at INTEGER,\n  refusals INTEGER NOT NULL DEFAULT 0,\n  refused_code TEXT,\n  next_at INTEGER\n);\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

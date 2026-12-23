@@ -25,6 +25,7 @@ const STOPS = {
   stump_people: row => row.status === 'removed' ? [['a removed teammate', row.id]] : [],
   stump_accounts: row => row.state === 'disconnected' ? [['a disconnected account', row.id]] : [],
   stump_venues: row => row.status === 'excluded' || row.excluded !== null ? [['an excluded venue', row.id]] : [],
+  stump_notice_people: row => row.mail === 0 ? [['mail somebody turned off', row.person_id]] : [],
 }
 
 // A post is a plan while it waits for its time. Only discarding one of those calls something off.

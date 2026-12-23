@@ -41,7 +41,7 @@ before(async () => { app = await stump({ edge: outbound, restartable: true }); f
 after(async () => { await app?.stop(); if (folder) await rm(folder, { recursive: true }) })
 // The tables that hold an erasure or a stop, by name as an archive lists them.
 const KEPT = ['agent_door_agents', 'agent_door_standing_approvals', 'agent_door_state', 'bs_settings', 'ik_door_revoked_keys', 'ik_door_settings', 'stump_accounts', 'stump_blocked_authors',
-  'stump_erased_authors', 'stump_items', 'stump_pause', 'stump_people', 'stump_venues']
+  'stump_erased_authors', 'stump_items', 'stump_notice_people', 'stump_pause', 'stump_people', 'stump_venues']
 /** What a backup made now says of the erasures and stops so far, in the archive `rer export` writes: its marks of the erasures and the rows both left. */
 async function archived(name, marks = {}) {
   const source = await sourceIdentity(app.db), { epoch } = await app.db.prepare('SELECT epoch FROM rer_portability_state').first(), path = join(folder, name + '.rer'), tables = [], items = []
@@ -765,6 +765,7 @@ Hi Jordan, recurring bookings for small clinics shipped today.
     ['a removed teammate', () => act('stump.team.manage', { action: 'remove', person_id: person.id })],
     ['imports turned off', () => turnImports(app.db, false)],
     ['a revoked signing key', () => sql("INSERT INTO ik_door_revoked_keys(installation_id,kid) VALUES('stump','old')")],
+    ['mail somebody turned off', () => act('stump.calendar.notices', { action: 'set_mail', on: false })],
     ['a stop from the Business', () => sql("INSERT INTO bs_settings(singleton,stopped,token) VALUES(1,1,'')")],
   ]
   const first = await archived('first')

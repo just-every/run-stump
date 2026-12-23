@@ -529,8 +529,9 @@ Core · published · **partial** · From new · Cites BASE-OPS-003, BASE-OPS-004
 6. Editing a scheduled item schedules the new revision, and the old one never posts.
 7. An edit carrying a stale expected revision, from a person or an agent, while the publisher fires is refused with the current revision, and the scheduled revision is unchanged and posts once.
 8. An authorized agent reconciles lost response to the verified provider result without reposting. Wrong authors, conflicting content and insufficient proof leave the existing outcome unresolved.
+9. A post that fails, stays unconfirmed or is held for a person, an account that must be connected again while posts wait, and a request for a yes on a post due within a day each reach the people who can act by the installation's own mail: once, several in one mail, with what still goes out and what to press, and without a post's words. A person turns it off for themselves. Where no mail is set up, Today and the agent's calendar read say that nobody is told, and the agent reads the same list.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `src/stump/publish/tick.ts`; held-out acceptance A09, A10, A11; `tests/stump/growth-recovery.test.mjs` for Bluesky lost answers, concurrent settlement and Pause
+**Evidence.** `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `src/stump/publish/tick.ts`; held-out acceptance A09, A10, A11; `tests/stump/growth-recovery.test.mjs` for Bluesky lost answers, concurrent settlement and Pause; `tests/stump/notices.test.mjs` for the mail to the people who can act
 **Gap.** Posting at 9:00 local across a daylight-saving change (point 1) and two workers firing at once (point 2) are not proven.
 
 #### STUMP-CONNECT-002 — The company's own network apps
@@ -1928,7 +1929,7 @@ Core · target · **partial** · From new · Cites BASE-MAIL-001
 4. The PDF export holds the same figures and charts as the screen.
 5. A scheduled report posts to a Slack channel at its local time with the same figures and a link to the full report.
 
-**Evidence.** `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries", "the report uses the ledger’s access scope through the person and agent doors" and "a report reads only its own installation"
+**Evidence.** `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries", "the report uses the ledger’s access scope through the person and agent doors" and "the report uses the ledger’s access scope through the person and agent doors, and reads only its own installation"
 **Gap.** The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign, including current inactive venues for readers with company-wide access (parts of points 1 and 2). Results, clicks and Vane signups, best posts, PDF and scheduled email and Slack delivery are pending.
 
 ### Stack integrations
@@ -2835,8 +2836,9 @@ Agent surface · target · **done** · From new · Cites BASE-AGENT-006, BASE-AG
 4. After a person approves an agent's prepared post, the ledger shows the person as approver and the agent as preparer.
 5. An agent's edit to an approved item that carries a stale expected revision returns `revision_conflict`, and the approved revision stays the one that publishes.
 6. The approval shows the values it decides on. It shows a secret only as given, and does not name a person to be erased.
+7. A yes to a waiting post stays good while followers arrive, as long as the company's policy answers the new number alike, and a yes to the queue while other posts fill it. A number past a limit in the policy, or changed queue slots, ask again. The post is decided once more with the network's exact count when it goes out.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; `tests/stump/growth-media.test.mjs` reads a picture's description on the approval, and `tests/stump/data.test.mjs` finds no erased person or key there (6); held-out acceptance A06
+**Evidence.** `tests/stump/accounts.test.mjs` "an agent's held post goes out only as its approver saw it: words changed while it waits ask again, and an image added after approval sends it back to draft"; `tests/stump/growth-media.test.mjs` reads a picture's description on the approval, and `tests/stump/data.test.mjs` finds no erased person or key there (6); `tests/stump/steady-yes.test.mjs` "six yeses pressed together all go out while followers arrive; a passed limit or changed slots ask again" (7); held-out acceptance A06
 **Gap.** None.
 
 #### STUMP-SURFACE-010 — Product refusals under every policy

@@ -181,6 +181,18 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   assert.equal((await item(last)).state, 'uncertain')
   assert.notEqual((await act('accounts.connect', { action: 'list' })).items.find(row => row.id === account).state, 'connected')
 
+  // The owner hears once of the account to connect again and once of the post nobody confirmed, in Stump's words only.
+  const friday = await write('The yard shuts early on Friday.')
+  await app.db.prepare("UPDATE stump_items SET state='scheduled',scheduled_at=? WHERE id=?").bind(now, friday).run()
+  const told = () => app.sentTo('synthetic-stump-owner@example.com').filter(message => message.subject.startsWith('Stump: '))
+  for (let minute = 0; minute < 90; minute += 30) { await app.scheduled(now); now += 30 * MINUTE }
+  assert.equal((await item(friday)).hold.kind, 'reconnect')
+  assert.equal(told().length, 2)
+  const mailed = told().map(message => message.content[0].value).join('\n')
+  assert.equal(mailed.match(/Connect again: /g).length, 1); assert.match(mailed, /Connect again: @harbor@social\.harbor\.example on Mastodon/); assert.match(mailed, /Not confirmed: @harbor@social\.harbor\.example on Mastodon/)
+  assert.match(mailed, /Mastodon did not confirm this post, so it may or may not be out/)
+  assert.doesNotMatch(mailed, /yard|Tools are|Unauthorized|Service Unavailable/)
+
   // Stump does not collect replies there, and says so rather than answering with none.
   assert.equal((await act('inbox.read', { action: 'list', account_id: account })).not_collected.network, 'mastodon')
 })

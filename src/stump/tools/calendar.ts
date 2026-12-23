@@ -17,7 +17,7 @@ import { wallTime } from '../publish/time.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
-import { checkSlots, nextOpen, offSlot, saveSlots, slotsView } from '../publish/slots.ts'
+import { checkSlots, nextOpen, offSlot, readSlots, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
 const scope = { enum: ['all', 'account'] }
@@ -37,8 +37,7 @@ async function queued(ctx: ActionContext, args: Args) {
   if (at === null) refuse('no_open_slot', { account_id: String(args.account_id) })
   return prepare(ctx, 'queue', { item_id: row.id, account_id: args.account_id, at: new Date(at).toISOString() })
 }
-const queueSummary = async (ctx: ActionContext, plan: Plan) => ({ ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${wallTime(plan.at, plan.zone)}` },
-  items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) })
+
 /** The slots as they would be, and every queued post they move or hold. */
 async function slotsSummary(args: Args, ctx: ActionContext) {
   const account = await plannable(ctx, args), next = checkSlots(args.time_zone, args.slots)
@@ -46,6 +45,16 @@ async function slotsSummary(args: Args, ctx: ActionContext) {
   return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
     items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
       ...moves.map(item => `${item.to === null ? 'Holds' : 'Moves'} "${excerptTitle(item.text, 80)}", set for ${wallTime(item.scheduled_at, next.time_zone)}, ${item.to === null ? 'as no slot is left for it' : `to ${wallTime(item.to, next.time_zone)}`}`)] }
+}
+/**
+ * A yes to the queue is a yes to the account's next open slot, whichever that is when it is given: which one is open moves
+ * with the clock and with every other queued post, so the request names the account's slots instead, and changing those asks again.
+ */
+async function queueSummary(ctx: ActionContext, plan: Plan) {
+  const slots = (await readSlots(ctx.db, plan.account.id))!
+  return { ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for its next open slot` },
+    items: [await approvalLine(ctx, plan.item, plan.account.id, plan.due),
+      `Goes out at the first free slot after your yes: ${slots.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')}`).join('; ')} (${slots.time_zone})`], ...money(plan.charge_micro) }
 }
 // The tool a post came from has no live queue reader here. A signed-in editor can record removal
 // without scheduling anything. Re-import replaces the hold and its evidence.

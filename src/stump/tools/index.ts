@@ -16,6 +16,7 @@ import { itemTools } from './items.ts'
 import { launchTools } from './launches.ts'
 import { ledgerTools } from './ledger.ts'
 import { linksTools } from './links.ts'
+import { noticeTools } from './notices.ts'
 import { pressTools } from './press.ts'
 import { resultsTools } from './results.ts'
 import { setupTools } from './setup.ts'
@@ -41,6 +42,7 @@ const areaTools: readonly StumpTool[] = [
   ...launchTools,
   ...ledgerTools,
   ...linksTools,
+  ...noticeTools,
   ...pressTools,
   ...resultsTools,
   ...setupTools,

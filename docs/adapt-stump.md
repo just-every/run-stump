@@ -374,6 +374,18 @@ one scheduled: put a held post back on its time yourself. Everything else goes
 on, on the same store. Leave both migrations applied. When this version runs
 again, a key that was not stopped works again until its end date.
 
+## Add and reverse the mail about posts that need someone
+
+Migration `0778_stump_notices.sql` adds two tables and changes none: what each
+person was told, as ids and times, and whether they want the mail. Apply it
+before serving the new Worker. It uses the installation's own mail settings; no
+binding, secret or scheduled job is added. On its first run the new Worker mails
+what is still open from the last three days, and every account that must be
+connected again while posts wait on it.
+
+An older build ignores both and sends no such mail. Keep the tables and the
+migration record: after the return, nothing already told is told again.
+
 ## Add and reverse Facebook and Instagram
 
 Migration `0775_stump_meta.sql` adds four tables and changes none: the Meta app

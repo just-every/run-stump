@@ -239,7 +239,7 @@ test('history reads follow the owner’s sensitive-data policy on MCP', async t 
   assert.equal((await other.json('owner', route(messageSource, 'reconcile'), { planId: initial.planId })).status, 404)
 })
 
-test('credential checks also cover the original bytes of review-only Inbox rows', async t => {
+test('credential checks also cover the original bytes of review-only Inbox rows; message updates and conflicting duplicates respect the source’s moderation state', async t => {
   const app = await stump()
   t.after(() => app.stop())
   await app.owner()
@@ -254,33 +254,33 @@ test('credential checks also cover the original bytes of review-only Inbox rows'
   const retry = await app.json('owner', route(source, 'plan'), { uploadId })
   assert.equal(retry.status, 404)
   assert.equal((await readHistory(app, 'contact')).body.result.total, 0)
-})
+  // A newer row replaces an older one, and what the source hid or deleted stays out.
+  {
+    const app = await stump()
+    t.after(() => app.stop())
+    await app.owner()
+    const visible = 'm1,c1,X,Inbound,p1,@customer,Previous body,2026-11-01T00:00:00Z,,'
+    const removed = 'm1,c1,X,Inbound,p1,@customer,Removed body,2026-11-01T00:00:00Z,,2026-11-02T00:00:00Z'
+    const initial = await plan(app, messageSource, 'visible.csv', messageFile(visible))
+    await finish(app, messageSource, 'apply', initial)
+    const change = await plan(app, messageSource, 'deletion.csv', messageFile(removed))
+    assert.equal(change.summary.updated, 1)
+    assert.doesNotMatch(JSON.stringify(change.changes), /Previous body|Removed body/u)
+    await finish(app, messageSource, 'apply', change)
+    const replay = await plan(app, messageSource, 'visible.csv', messageFile(visible))
+    assert.equal(replay.summary.updated, 0)
+    assert.ok(replay.changes.some(row => row.conflict && row.reason))
+    assert.doesNotMatch(JSON.stringify(replay.changes), /Previous body/u)
+    assert.doesNotMatch(JSON.stringify((await readHistory(app, 'message')).body.result), /Previous body|Removed body/u)
 
-test('message updates and conflicting duplicates respect the source’s moderation state', async t => {
-  const app = await stump()
-  t.after(() => app.stop())
-  await app.owner()
-  const visible = 'm1,c1,X,Inbound,p1,@customer,Previous body,2026-11-01T00:00:00Z,,'
-  const removed = 'm1,c1,X,Inbound,p1,@customer,Removed body,2026-11-01T00:00:00Z,,2026-11-02T00:00:00Z'
-  const initial = await plan(app, messageSource, 'visible.csv', messageFile(visible))
-  await finish(app, messageSource, 'apply', initial)
-  const change = await plan(app, messageSource, 'deletion.csv', messageFile(removed))
-  assert.equal(change.summary.updated, 1)
-  assert.doesNotMatch(JSON.stringify(change.changes), /Previous body|Removed body/u)
-  await finish(app, messageSource, 'apply', change)
-  const replay = await plan(app, messageSource, 'visible.csv', messageFile(visible))
-  assert.equal(replay.summary.updated, 0)
-  assert.ok(replay.changes.some(row => row.conflict && row.reason))
-  assert.doesNotMatch(JSON.stringify(replay.changes), /Previous body/u)
-  assert.doesNotMatch(JSON.stringify((await readHistory(app, 'message')).body.result), /Previous body|Removed body/u)
-
-  const duplicate = await plan(app, messageSource, 'duplicates.csv', messageFile(visible.replace('m1', 'm2'), removed.replace('m1', 'm2')))
-  assert.equal(duplicate.summary.sourceRecords, 2)
-  assert.equal(duplicate.rejected.length, 1)
-  await finish(app, messageSource, 'apply', duplicate)
-  const record = (await readHistory(app, 'message', { source_id: 'm2' })).body.result.items[0]
-  assert.ok(record.fields.some(([k, v]) => k === 'Deleted At' && v))
-  assert.equal(record.fields.some(([k]) => k === 'Content'), false)
+    const duplicate = await plan(app, messageSource, 'duplicates.csv', messageFile(visible.replace('m1', 'm2'), removed.replace('m1', 'm2')))
+    assert.equal(duplicate.summary.sourceRecords, 2)
+    assert.equal(duplicate.rejected.length, 1)
+    await finish(app, messageSource, 'apply', duplicate)
+    const record = (await readHistory(app, 'message', { source_id: 'm2' })).body.result.items[0]
+    assert.ok(record.fields.some(([k, v]) => k === 'Deleted At' && v))
+    assert.equal(record.fields.some(([k]) => k === 'Content'), false)
+  }
 })
 
 test('erasure removes linked Hootsuite history, preserves other contacts and fences replay', async t => {
@@ -357,7 +357,7 @@ test('erasure removes linked Hootsuite history, preserves other contacts and fen
   assert.equal(again.body.result.removed.hootsuite_history, 0)
 })
 
-test('a scheduled Messages export without Content keeps an on-demand body and accounts for the row', async t => {
+test('a scheduled Messages export without Content keeps an on-demand body and accounts for the row; erasure preserves a message attributed to a different profile in the same conversation', async t => {
   const app = await stump()
   t.after(() => app.stop())
   await app.owner()
@@ -370,24 +370,24 @@ test('a scheduled Messages export without Content keeps an on-demand body and ac
   assert.ok(review.changes.some(row => row.source_id === 'm1' && row.conflict && row.reason))
   const record = (await readHistory(app, 'message', { source_id: 'm1' })).body.result.items[0]
   assert.equal(new Map(record.fields).get('Content'), 'Full message')
-})
-
-test('erasure preserves a message attributed to a different profile in the same conversation', async t => {
-  const app = await stump()
-  t.after(() => app.stop())
-  await app.owner()
-  const messages = messageFile(
-    'm1,c1,X,Inbound,p1,@first,First message,2026-11-01T01:00:00Z,,',
-    'm2,c1,X,Inbound,p2,@second,Second message,2026-11-01T02:00:00Z,,',
-  )
-  await finish(app, messageSource, 'apply', await plan(app, messageSource, 'messages.csv', messages))
-  const erased = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@first' } } })
-  assert.equal(erased.status, 200)
-  assert.deepEqual((await readHistory(app, 'message')).body.result.items.map(row => row.id), ['m2'])
-  const later = messageFile('m3,c1,X,Inbound,p2,@second,Later message,2026-11-01T03:00:00Z,,')
-  await finish(app, messageSource, 'apply', await plan(app, messageSource, 'later.csv', later))
-  const again = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@first' } } })
-  assert.equal(again.status, 200)
-  assert.equal(again.body.result.removed.hootsuite_history, 0)
-  assert.deepEqual((await readHistory(app, 'message')).body.result.items.map(row => row.id), ['m2', 'm3'])
+  // An erased contact takes only their own messages out of a conversation.
+  {
+    const app = await stump()
+    t.after(() => app.stop())
+    await app.owner()
+    const messages = messageFile(
+      'm1,c1,X,Inbound,p1,@first,First message,2026-11-01T01:00:00Z,,',
+      'm2,c1,X,Inbound,p2,@second,Second message,2026-11-01T02:00:00Z,,',
+    )
+    await finish(app, messageSource, 'apply', await plan(app, messageSource, 'messages.csv', messages))
+    const erased = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@first' } } })
+    assert.equal(erased.status, 200)
+    assert.deepEqual((await readHistory(app, 'message')).body.result.items.map(row => row.id), ['m2'])
+    const later = messageFile('m3,c1,X,Inbound,p2,@second,Later message,2026-11-01T03:00:00Z,,')
+    await finish(app, messageSource, 'apply', await plan(app, messageSource, 'later.csv', later))
+    const again = await app.action('owner', 'stump.data.erase', { action: 'erase', subject: { kind: 'engager', handles: { x: '@first' } } })
+    assert.equal(again.status, 200)
+    assert.equal(again.body.result.removed.hootsuite_history, 0)
+    assert.deepEqual((await readHistory(app, 'message')).body.result.items.map(row => row.id), ['m2', 'm3'])
+  }
 })

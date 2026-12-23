@@ -84,6 +84,12 @@ test('an owner without a Business or mail makes a key that looks and one that wo
   assert.deepEqual(done(await read(look, 'drafts')), await act('stump.drafts.revise', { action: 'list' }))
   assert.equal(done(await read(look, 'draft', needs.draft)).text, item.text)
   assert.equal(done(await read(look, 'accounts')).items[0].handle, account.handle)
+  // Without mail nobody is told of trouble: the key that looks reads that, and Today says it to the owner.
+  const needs_you = done(await read(look, 'notices'))
+  assert.deepEqual([needs_you.items, needs_you.mail.state], [[], 'not_set_up'])
+  assert.ok(working.includes('stump.calendar.notices'))
+  await page.goto(app.origin + '/app')
+  await expect(page.getByRole('note')).toHaveText(/^Nobody is told by mail when a post fails or a yes is waiting/)
   const refused = await app.mcp(look, DRAFT, { action: 'create', format: 'post', network: 'bluesky', text: 'A key that looks cannot save this.' })
   assert.deepEqual([refused.status, (await act('stump.drafts.revise', { action: 'list' })).items.length], [403, 1])
 

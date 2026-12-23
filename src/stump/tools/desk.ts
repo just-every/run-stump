@@ -29,7 +29,7 @@ export function deskTool(areas: readonly StumpTool[]): StumpTool {
   const accounts = read('stump.accounts.connect', 'list'), titles = new Map(areas.map(tool => [tool.name, tool.title]))
   return {
     name: 'stump.desk.read', title: 'Look around the desk',
-    description: 'Read the desk without changing anything: what waits for a person\'s yes (approvals), connected accounts, the inbox queue, the calendar, drafts, venues with their rules, watches and their findings, products and claims, ideas, open hand-offs, tracking rules, the ledger of what went out, and whether publishing is paused. approvals gives each request in the words of its page. Every other read answers exactly as the tool of that area does. It never polls a network and never spends.',
+    description: 'Read the desk without changing anything: what waits for a person\'s yes (approvals), connected accounts, the inbox queue, the calendar, drafts, venues with their rules, watches and their findings, products and claims, ideas, open hand-offs, tracking rules, the ledger of what went out, whether publishing is paused, and what needs a person with whether a mail told them (notices). approvals gives each request in the words of its page. Every other read answers exactly as the tool of that area does. It never polls a network and never spends.',
     scope: 'stump:desk', classes: ['standard'], clauses: ['STUMP-SURFACE-001'], untrusted: true,
     actions: {
       approvals: { roles: accounts.roles, read: true, required: [], properties: {}, classify: () => [{ class: 'standard', facts: { measure: 1 } }],
@@ -38,6 +38,7 @@ export function deskTool(areas: readonly StumpTool[]): StumpTool {
       inbox: read('stump.inbox.triage', 'list', 'account_id', 'inbox_item_id'),
       calendar: read('stump.calendar.plan', 'range', 'account_id', 'venue_id', 'person_id', 'campaign', 'offset'),
       paused: read('stump.calendar.pause', 'state'),
+      notices: read('stump.calendar.notices', 'list'),
       drafts: read('stump.drafts.revise', 'list', 'venue_id', 'product_id', 'q', 'state', 'offset'),
       draft: read('stump.drafts.revise', 'get'),
       venues: read('stump.venues.manage', 'list', 'q', 'status'),

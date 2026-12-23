@@ -195,6 +195,12 @@
           "title": "Pause",
           "file": "pause.md",
           "summary": "Stop every scheduled post in one press, and resume knowing what goes out."
+        },
+        {
+          "slug": "notices",
+          "title": "When a post needs you",
+          "file": "notices.md",
+          "summary": "The mail you get when a post fails, is not confirmed or waits for your yes, and how to turn it off."
         }
       ]
     },

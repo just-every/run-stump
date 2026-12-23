@@ -5,6 +5,7 @@ import { inviteTeamMember, me, runAction, type TeamInvitation } from '../stump/u
 import { Icon } from '../stump/ui/icons.tsx'
 import { Chip, Initials, MoreMenu, Outcome, PanelTitle, useLoaded, useRun, when, words, SelectField } from '../stump/ui/kit.tsx'
 import { rowTitle, shortWhen, type Handoff } from '../stump/handoffs/ui/words.ts'
+import { loadNotices, YourMail } from '../stump/notices/NeedsYou.tsx'
 import type { RemovedPerson, RoleChange, Team, TeamPerson } from '../stump/ui/types.ts'
 
 export const Route = createFileRoute('/app/settings/team')({ component: TeamPage })
@@ -15,6 +16,7 @@ const key = () => crypto.randomUUID()
 
 function TeamPage() {
   const { data, error, refresh } = useLoaded(async () => ({ me: await me(), team: await runAction<Team>('stump.team.manage', { action: 'list' }) }))
+  const notices = useLoaded(loadNotices)
   const [inviting, setInviting] = useState(false)
   const [invitation, setInvitation] = useState<TeamInvitation | null>(null)
   const [note, setNote] = useState<string | null>(null)
@@ -40,6 +42,7 @@ function TeamPage() {
           <tbody>{data ? members.map(person => <Person key={person.id} person={person} manage={manage} owner={data.me.person.role === 'owner'} self={person.id === data.me.person.id} onChange={changed} label={label} />) : null}</tbody>
         </table>
       </div>
+      {notices.data ? <YourMail mail={notices.data.mail} onChange={() => void notices.refresh()} /> : null}
       {data?.me.person.role === 'owner' ? <div className="st-panel">
         <div className="st-panel-head"><PanelTitle icon="people" id="owner-key-title">Your owner key</PanelTitle></div>
         <p>Sign in without email and without anyone else: make an owner key, keep it in your password manager, and use <strong>Sign in with your owner key</strong> on the sign-in page.</p>
