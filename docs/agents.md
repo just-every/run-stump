@@ -33,7 +33,7 @@ Mcp-Name: stump.venues.manage
 - With `2026-07-28`, send `Mcp-Method` (the JSON-RPC method), `Mcp-Name` (the tool name, on `tools/call`) and the version in `params._meta`.
 - With `2025-11-25`, send `MCP-Protocol-Version: 2025-11-25`; the `initialize` that names `2025-11-25` in `params.protocolVersion` needs no header.
 - A request without the header, or with headers that disagree with its body, answers `-32020 HeaderMismatch`; an older version such as `2025-06-18` answers `-32022 UnsupportedProtocolVersion`. Both carry `data.supported` and `data.hint` saying what to send. A client that speaks only `2025-06-18` or older cannot connect; update it.
-- Every call takes an `idempotency_key`, and a tool with several actions takes `action`.
+- Every call takes an `idempotency_key`, except to a tool that only reads, such as `stump.drafts.preview`; a tool's schema says which. A tool with several actions takes `action`.
 
 ### By hand, with curl
 
@@ -107,7 +107,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
-| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone); its approval names any variant that stays behind and why |
+| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id), `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone): one approval covers the post on all its accounts, and names any that stays behind and why |
 | `stump.items.media` | `attach` (item_id, file), `set_alt` (media_id, alt). Both are a save: see [After a save](#after-a-save) |
 | `stump.ledger.search` | `search` (optional account_id, from, to and other filters, `rank_by` for the best past posts first), `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |
