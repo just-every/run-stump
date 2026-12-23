@@ -124,11 +124,12 @@ test('company setup preserves every offered entry and its text on the public hom
     { name: 'Restoration for ' + 'tandems and cargo bikes '.repeat(5) + 'on request',
       description: 'We will inspect the condition and agree on the work before starting. '.repeat(16).trim() + 'Contact the workshop.' },
   ]
-  await runHook(app.db, { ...company, offers })
+  await runHook(app.db, { ...company, offers, email: '"front@desk"@daybreak-cycle.example' })
 
   const home = await app.request('visitor', '/')
   assert.equal(home.status, 200)
   const html = await home.text()
+  assert.ok(html.includes('href="mailto:%22front%40desk%22@daybreak-cycle.example"'), 'only the @ before the domain stays unescaped in the mail link')
   await app.owner()
   const brand = await app.action('owner', 'stump.brand.manage', { action: 'product_list' })
   assert.equal(brand.status, 200)

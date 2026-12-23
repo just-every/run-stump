@@ -35,7 +35,7 @@ export async function companyHomeResponse(request: Request, env: Bindings): Prom
   const offers = JSON.parse(company.offers) as CompanyOffer[]
   const items = offers.map(offer => `<li><strong>${escape(offer.name)}</strong>${offer.description ? `<p>${escape(offer.description)}</p>` : ''}</li>`).join('')
   const website = company.website ? `<a href="${escape(company.website)}">Visit company website</a>` : ''
-  const email = company.email ? `<a href="mailto:${escape(encodeURIComponent(company.email).replace('%40', '@'))}">${escape(company.email)}</a>` : ''
+  const email = company.email ? `<a href="mailto:${escape(encodeURIComponent(company.email).replace(/%40(?!.*%40)/, '@'))}">${escape(company.email)}</a>` : ''
   return new Response(`<!doctype html><html lang="en"${frame.htmlClass}><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${name}</title>${frame.head}</head><body>
     <main class="st-company-home"><h1 data-rer-name>${name}</h1>
       ${company.about ? `<p>${escape(company.about)}</p>` : ''}
