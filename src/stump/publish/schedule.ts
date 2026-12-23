@@ -178,13 +178,13 @@ export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow,
 }
 
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
-export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean } = {}): Promise<Plan> {
+export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean } = {}): Promise<Plan> {
   const stored = await item(ctx, input.item_id)
   let row = stored
   if (typeof input.previous_at === 'string' && (row.state !== 'scheduled' || row.account_id !== input.account_id
     || row.scheduled_at === null || row.scheduled_at !== parseAt(input.previous_at, 'UTC')))
     refuse('conflict', { item_id: row.id, reason: 'This item’s schedule changed. Reload the calendar and try again.' })
-  if (!SCHEDULABLE.includes(row.state)) refuse('not_schedulable', { item_id: row.id, state: row.state })
+  if (!SCHEDULABLE.includes(row.state) && !(options.unsettled && row.state === 'uncertain')) refuse('not_schedulable', { item_id: row.id, state: row.state })
   // An imported post goes on the schedule only through release_import, confirming the tool it came from no longer queues it.
   if (action !== 'release_import') refuseWaiting(row)
   await refuseSentElsewhere(ctx.db, row)
