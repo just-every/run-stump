@@ -104,7 +104,7 @@ export type RefusedBecause = 'revoked' | 'expired'
 
 /** What a person does to put an account back: the reconnect step, named for every hold it causes. */
 export const reconnectStep = (row: Pick<AccountRow, 'network' | 'handle' | 'display_name'>, because: RefusedBecause) =>
-  `Reconnect ${shownHandle(row)} in Settings, Accounts: its access ${because === 'expired' ? 'expired' : 'was revoked'} at the network.`
+  `Reconnect ${shownHandle(row)} in Settings, Accounts: its access ${because === 'expired' ? 'expired' : 'was revoked'} at the network. Then schedule this post again: it does not go out by itself.`
 
 /** The account's follower count as the network last reported it; an unknown count stays as it was. */
 export async function saveFollowers(db: D1Database, accountId: string, followers: number | null | undefined, now: number) {
