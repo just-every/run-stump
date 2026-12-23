@@ -50,8 +50,8 @@ const sameLines = (a: readonly string[], b: readonly string[]) => a.length === b
  * recorded) to founder or employee lets Stump write in their voice about the
  * company (D-8), and someone else's disclosure lines decide what counts as
  * their disclosure (D-2): both widen what is done in that person's name.
- * Another person's connection and disclosure lines are recorded by a signed-in
- * person, never by an agent, and follow the same protection as roles: the
+ * Disclosure lines, and another person's connection, are recorded by a signed-in
+ * person, never by an agent; another person's follow the same protection as roles: the
  * owner's are their own, and an admin does not change another admin's.
  */
 async function updating(ctx: ActionContext, args: Args) {
@@ -67,6 +67,8 @@ async function updating(ctx: ActionContext, args: Args) {
     if (ctx.person.role === 'admin' && target.role === 'admin') refuse('forbidden', { action: 'update', role: ctx.person.role })
     if (ctx.agent && (connectionChanged || linesChanged)) refuse('person_only', { field: connectionChanged ? 'connection' : 'disclosure_lines', reason: 'Another person\'s connection and disclosure lines are recorded by a signed-in person.' })
   }
+  // Whoever's they are, these words decide what passes as a disclosure (D-2), so an agent does not choose them.
+  if (ctx.agent && linesChanged) refuse('person_only', { field: 'disclosure_lines', reason: 'Disclosure lines are recorded by a signed-in person.' })
   const insider = outsideVoice(target) && !outsideVoice({ role: target.role, connection })
   const widens = (connectionChanged && insider) || (other && linesChanged)
   return { target, connection, lines, widens, connectionChanged, linesChanged }
