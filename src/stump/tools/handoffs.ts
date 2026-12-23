@@ -33,13 +33,14 @@ const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
-  description: 'For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first.',
+  description: 'For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
   scope: 'stump:handoffs', classes: ['standard', 'gated', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-005'],
   actions: {
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, item_id: id, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url, due_at: when, lapse: { enum: [...LAPSES] },
+        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'A draft already written for this person, venue and product. Its pictures go with it.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
+        due_at: { ...when, description: 'When it lapses if it is not posted. For a post that belongs at 18:00 give a later time, such as the end of that day, and tell the person the hour.' }, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
@@ -90,7 +91,7 @@ export const handoffTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.handoffs.manage', title: 'Work the hand-off queue',
-  description: 'Read the queue (your own hand-offs first) and one hand-off; edit its draft; skip it with a reason; hold it until a review date; release a hold.',
+  description: 'Read the queue (your own hand-offs first) and one hand-off; edit its draft; skip it with a reason, which also cancels its draft; hold it until a review date; release a hold.',
   scope: 'stump:handoffs', classes: ['standard'], clauses: ['STUMP-HANDOFF-001', 'STUMP-HANDOFF-003'],
   actions: {
     queue: strict({ roles: EVERYONE, read: true, classify: () => standard(0), run: (_args, ctx) => queue(ctx) }),
