@@ -18,6 +18,7 @@ import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePos
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { postKey, postsDraftId, postsQueuedId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
+import { nameThem, pastWaiting } from './past-waiting.ts'
 import { postPlaces } from './post-places.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -198,7 +199,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     const own = [postsQueuedId(''), postsDraftId('')].map(start => `${start}${toolKey(parsed.from)}:`)
     const left = [...state.ours.values()].filter(row => row.kind === 'item' && own.some(start => row.target_id.startsWith(start)) && !listed.has(row.native_id)
       && ['draft', 'ready', 'held', 'paused', 'scheduled'].includes(state.items.get(row.native_id) ?? '')).map(row => row.native_id)
-    return left.length ? `${left.length} ${left.length === 1 ? 'post' : 'posts'} imported from ${tool} earlier and not sent yet ${left.length === 1 ? 'is' : 'are'} not in this file: ${left.slice(0, 20).map(id => `"${state.words.get(id)}" (${id})`).join(', ')}${left.length > 20 ? ', …' : ''}. This import leaves them as they are. If they were deleted in ${tool}, drop them here with stump.drafts.revise discard.` : null
+    return left.length ? `${left.length} ${left.length === 1 ? 'post' : 'posts'} imported from ${tool} earlier and not sent yet ${left.length === 1 ? 'is' : 'are'} not in this file: ${nameThem(left, state.words)}. This import leaves them as they are. If they were deleted in ${tool}, drop them here with stump.drafts.revise discard.` : null
   }
 
   const source: ImportDoorRawSource = {
@@ -221,6 +222,8 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       if ('from' in parsed) tool = parsed.from
       const read = 'from' in parsed ? parsed : supportedOnly(parsed), notes = notesOf(parsed.warnings), gone = 'from' in parsed ? unlisted(parsed) : null
       if (gone) notes.unshift(gone)
+      const planned = read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(row => format.pending((row.payload.import_ref as { update_id: string }).update_id).map(nativeId))
+      notes.unshift(...pastWaiting([...new Set(planned)], state.items, state.words, tool))
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
       const slotRows = new Map<string, ImportRow[]>()

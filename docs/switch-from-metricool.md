@@ -115,3 +115,5 @@ An agent can take everything out with the tools it already has:
 - **Pictures**: the originals, from the draft that holds each one.
 
 Every post must have one owner at a time. **Pause** publishing in Stump first. Load the file into the new tool as drafts, take the same posts off Stump's schedule, and only then let the new tool send. Stump keeps the record of approvals and its connections to the networks. They do not move.
+
+To come back later, write one file again and follow the same order as the first move. Keep the ID of each post Stump still holds. Read `warnings` before you apply: they name each post you discarded here on the way out, which stays discarded until the file gives it a new ID, and each one that has gone out from Stump or is on its schedule.

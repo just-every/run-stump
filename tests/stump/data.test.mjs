@@ -317,6 +317,12 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const again = await preview(file([...past, { ...past[0], id: 'feed-3kseal', url: 'https://bsky.app/profile/did:plc:cafe/post/3kseal' }]))
   assert.equal(again.counts.created, 0)
   assert.match(again.existing.items.find(row => row.source_id.endsWith('feed-3kseal')).reason, /already on the ledger.*same address/)
+
+  // The company comes back from the old tool with a file that still plans a post dropped here, and one on the schedule here.
+  const back = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, queue[1], { ...queue[1], id: 'q2-again' }, queue[2], queue[3]]))
+  assert.ok(back.warnings.some(note => /discarded in Stump.*Maureen.*new id/.test(note)), JSON.stringify(back.warnings))
+  assert.ok(back.warnings.some(note => /on the schedule here.*carrot.*go out twice/.test(note)), JSON.stringify(back.warnings))
+  assert.equal(back.counts.created, 1, 'under a new id the dropped post comes in again')
 })
 
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {
