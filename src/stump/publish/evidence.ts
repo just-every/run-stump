@@ -25,8 +25,8 @@ async function approvalDetails(item: { id: string; revision: number }, accountId
   const images = media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}` : ''
   const { poll, link, content_warning, visibility } = due.options
   const beside = [...(due.reply_to ? [`answers ${due.reply_to.url}`] : []), ...(poll ? [`poll: ${poll.options.join(' | ')}`] : []), ...(link ? [`link card to ${link.url}`] : []),
-    ...(content_warning ? [`content warning: ${content_warning}`] : []), ...(visibility ? [`visible to ${visibility}`] : []), ...media.flatMap(file => file.alt ? [`image described as "${file.alt}"`] : [])]
-  return { content, post: [`"${excerpt}"${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})`, ...beside].join(' · ') }
+    ...(content_warning ? [`content warning: ${content_warning}`] : []), ...(visibility ? [`visible to ${visibility}`] : []), ...media.map(file => file.alt ? `image described as "${file.alt}"` : 'image without a description')]
+  return { content, post: [`${excerpt ? `"${excerpt}"` : 'No words'}${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})`, ...beside].join(' · ') }
 }
 
 /** The post as the approval shows it, with everything that goes out beside its words and where each of the company's short links leads now. */

@@ -17,10 +17,19 @@ const owner = (tool, args) => app.action('owner', `stump.${tool}`, args)
 /** The agent's call: its answer, or what it was refused with. */
 async function agent(tool, args) {
   now += 1000
-  const got = await app.mcp(token, `stump.${tool}`, { idempotency_key: randomUUID(), ...args })
+  const got = await app.mcp(token, `stump.${tool}`, { idempotency_key: randomUUID(), ...args }), waits = got.result?._meta?.['com.runeditrun/approval']
+  if (waits) return { refused: 'waits', waits, words: got.result.content?.[0]?.text }
   return got.result && !got.result.isError ? got.result.structuredContent : { refused: got.error?.code ?? JSON.stringify(got.rpcError ?? got.result), words: got.result?.content?.[0]?.text, meta: got.error }
 }
 async function done(tool, args) { const answer = await agent(tool, args); assert.ok(!answer.refused, answer.words ?? answer.refused); return answer }
+/** The owner opens what waits for them and says yes: what the page showed, and what it says became of it. */
+async function yes({ waits, words }, how) {
+  assert.ok(waits, words)
+  const path = `/agents/api/approvals/${waits.id}`, { approval: shown } = (await app.json('owner', path)).body
+  const after = await app.json('owner', `${path}/approve`, { revision: shown.revision, summary_sha256: shown.summary_sha256, yes: how })
+  assert.equal(after.body.approval?.state, 'executed', JSON.stringify(after.body))
+  return { kind: shown.standing.surface, ...shown.summary, after: after.body.approval.links }
+}
 /** The installation's own schedule, every five minutes up to a time. */
 async function until(iso) { for (const end = Date.parse(iso); now < end;) { now = Math.min(end, (Math.floor(now / 300_000) + 1) * 300_000); await app.scheduled(now) } }
 const item = id => done('drafts.revise', { action: 'get', item_id: id })
@@ -91,14 +100,19 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   // Monday. A link with its tags on Facebook, and a picture Instagram will not take, said before its day with what to do.
   at('2027-01-11T08:00:00Z')
   const linked = await plan(facebook, '2027-01-11T10:00:00Z', 'Frost is due on Tuesday. How to keep pipes from freezing: https://harbor.example/frost')
-  const both = await plan(facebook, '2027-01-12T10:00:00Z', 'Two things to do before a frost: lag the outside tap, and find your stopcock.', [van, tap])
+  // An agent's first post waits for the owner, who reads every word, the Page and the time, and lets later posts go too.
+  const asked1 = await yes(linked.planned, 'standing')
+  assert.deepEqual([asked1.kind, asked1.recipients], ['stump.post', [`Everyone, on facebook ${PAGE.username}`]])
+  assert.match(asked1.text, /^Frost is due on Tuesday\. How to keep pipes from freezing: https:/); assert.match(asked1.items[0], /for 2027-01-11T10:00:00\.000Z/)
+  assert.match(asked1.after[0].name, /^Scheduled on facebook for /)
+  const both =await plan(facebook, '2027-01-12T10:00:00Z', 'Two things to do before a frost: lag the outside tap, and find your stopcock.', [van, tap])
   const wrong = await plan(instagram, '2027-01-11T11:00:00Z', 'Lag the outside tap before the frost.', [[picture('tap.png', 'image/png', PNG), 'A lagged tap']])
   assert.match(wrong.planned.words, /takes JPEG only.*replaces/)
   await done('items.media', { action: 'attach', item_id: wrong.id, file: tap[0], alt: tap[1], replaces: wrong.planned.meta.flags.find(flag => flag.code === 'picture_type').media_id })
   await done('items.schedule', { action: 'schedule', item_id: wrong.id, account_id: instagram, at: '2027-01-11T11:00:00Z' })
   const wide = await done('drafts.write', { action: 'create', format: 'post', account_id: instagram, product_id: product.id, text: 'Our van, ready for the frost.' })
   const heavy = await agent('items.media', { action: 'attach', item_id: wide.id, file: picture('big.jpg', 'image/jpeg', jpeg(6000, 4000, 2_600_000)), alt: 'The van' })
-  assert.match(heavy.refused, /at most 1900000 bytes/)
+  assert.equal(heavy.refused, 'media_too_large'); assert.match(heavy.words, /1900000 byte limit.*[Rr]esize/s)
   await done('items.media', { action: 'attach', item_id: wide.id, file: picture('wide.jpg', 'image/jpeg', jpeg(3000, 1000)), alt: 'The van' })
   const shape = (await done('drafts.check', { action: 'run', item_id: wide.id })).flags.find(flag => flag.code === 'picture_shape')
   assert.equal(shape.blocking, true); assert.match(shape.reason, /1\.91 by 1/)
@@ -125,7 +139,9 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   await done('inbox.read', { action: 'poll', account_id: facebook, entry_id: (await entry(first.network_id)).id })
   const [comment] = (await done('inbox.read', { action: 'list', account_id: facebook })).items
   assert.deepEqual([comment.author, comment.text], ['Ines Moreau', 'Do you come out to Eastport?'])
-  assert.equal((await done('inbox.reply', { action: 'reply', inbox_item_id: comment.id, account_id: facebook, text: 'We do, on Tuesdays and Fridays.' })).outcome, 'posted')
+  // The yes to posts does not cover answering people: that is asked on its own, and the approval then leads to the answer.
+  const answered = await yes(await agent('inbox.reply', { action: 'reply', inbox_item_id: comment.id, account_id: facebook, text: 'We do, on Tuesdays and Fridays.' }), 'once')
+  assert.deepEqual([answered.kind, answered.text, answered.recipients, answered.after[0].name], ['stump.reply', 'We do, on Tuesdays and Fridays.', ['Ines Moreau', comment.url], 'Posted on facebook'])
   assert.equal((await agent('inbox.reply', { action: 'reply', inbox_item_id: comment.id, account_id: facebook, text: 'And on Mondays.' })).refused, 'act_refused')
   assert.deepEqual([...network.comments.values()].filter(row => row.on === asked).map(row => row.text), ['We do, on Tuesdays and Fridays.'])
 
