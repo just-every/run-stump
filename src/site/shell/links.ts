@@ -8,4 +8,5 @@ export const links = {
   docs: '/docs',
   doc: (slug: string) => `/docs/${slug}`,
   repository: run.repository,
+  maker: 'https://justevery.com/',
 } as const

@@ -53,6 +53,8 @@ a { color: inherit; }
 .site-footer-text p { margin: 0; }
 .site-footer-line { color: var(--body); font-size: 17px; }
 .site-footnote { color: var(--muted); font-size: 14px; margin-top: 12px !important; }
+.site-footnote a { color: inherit; display: inline-flex; align-items: center; min-height: 24px; }
+.site-footnote a:hover { color: var(--emerald-text); }
 .site-footer-nav { display: flex; gap: 40px; }
 .site-footer-nav a { color: var(--ink); text-decoration: none; font-size: 17px; display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; }
 .site-footer-nav a:hover { color: var(--emerald-text); }
