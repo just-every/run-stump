@@ -132,7 +132,10 @@ export const teamTools: StumpTool[] = [{
       // Reading the team changes no one's access: standard work, so a policy that blocks access changes still lets an agent find the person ids drafts need.
       classify: () => [{ class: 'standard' as const, facts: { measure: 0 } }],
       async run(_args, ctx) {
-        const items = (await listPeople(ctx.db)).map(publicPerson)
+        const everyone = (await listPeople(ctx.db)).map(publicPerson)
+        // A poster may be outside the company: they see their teammates' names, not addresses or who is invited.
+        const items = ctx.person.role !== 'poster' ? everyone
+          : everyone.filter(person => person.status === 'active').map(({ email, ...shown }) => shown.id === ctx.person.id ? { ...shown, email } : shown)
         return { items, total: items.length }
       },
     },
