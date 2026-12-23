@@ -43,6 +43,7 @@
 .lp-eyebrow { margin: 0 0 8px; color: var(--emerald-text); font: 700 13px/18px var(--font); letter-spacing: 0.14em; text-transform: uppercase; }
 .lp-band h2, .lp-details h2 { margin: 0; color: var(--ink); font: 800 clamp(32px, 3.6vw, 52px)/1.02 var(--font); letter-spacing: -0.025em; text-wrap: balance; }
 .lp-body { margin: 24px 0 0; font-size: clamp(16.5px, 1.25vw, 18px); line-height: 1.6; color: var(--body); max-width: 30em; }
+.lp-body a { color: var(--ink); text-underline-offset: 3px; }
 .lp-band h2 { max-width: 9.6em; }
 .lp-band-card { position: relative; }
 .lp-tuft { position: absolute; width: auto; height: 64px; top: -44px; z-index: 0; pointer-events: none; }
@@ -58,8 +59,13 @@
 .lp-row-meta { color: var(--muted); font-size: 15px; }
 .lp-rows .lp-row-meta::before { content: "· "; }
 .lp-rows .lp-chip { margin-left: auto; flex: none; }
+.lp-needs li { justify-content: space-between; min-height: 52px; }
+.lp-needs .lp-row-meta { text-align: right; }
+.lp-rows.lp-needs .lp-row-meta::before { content: none; }
+.lp-note { margin: 10px 0 0; padding-top: 16px; border-top: 1px solid var(--hairline); color: var(--muted); font-size: 14.5px; line-height: 1.5; }
 .lp-row-text { display: flex; align-items: center; gap: 12px; min-width: 0; }
 .lp-master { margin: 0; padding: 18px 20px; border-radius: 14px; background: var(--focus-tint); font: 600 20px/1.35 var(--font); color: var(--ink); }
+.lp-master-link { color: var(--emerald-text); overflow-wrap: anywhere; }
 .lp-variants { list-style: none; margin: 14px 0 22px; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
 .lp-variants li { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border-radius: 10px; background: var(--focus-tint); }
 .lp-variant-name { color: var(--emerald-text); font-weight: 600; font-size: 16px; }
@@ -83,7 +89,9 @@
 .lp-ledger th:last-child, .lp-ledger td:last-child { text-align: right; padding-right: 0; }
 /* A date stays on one line, as the picked image draws it. */
 .lp-ledger th:first-child, .lp-ledger td:first-child { white-space: nowrap; }
-.lp-signups { color: var(--emerald-text) !important; font-weight: 800; font-size: 20px; }
+.lp-counts { margin-top: 6px; padding: 16px 20px; border-radius: 14px; background: var(--focus-tint); }
+.lp-counts .lp-row-meta { margin: 0; }
+.lp-counts ul { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 28px; font-size: 16px; color: var(--ink); }
 .lp-checks { list-style: none; margin: 0; padding: 0; }
 .lp-checks li { display: flex; align-items: center; gap: 22px; padding: 20px 0; border-top: 1px solid var(--hairline); }
 .lp-checks li:first-child { border-top: 0; padding-top: 4px; }
@@ -157,7 +165,8 @@
   .lp-ledger th { font-size: 16px; padding-bottom: 16px; }
   .lp-ledger th, .lp-ledger td { padding-right: 20px; }
   .lp-ledger td { padding-block: 20px; }
-  .lp-signups { font-size: 24px; }
+  .lp-counts { padding: 20px 24px; }
+  .lp-counts ul { font-size: 18px; }
   .lp-checks li { gap: 28px; padding: 26px 0; }
   .lp-check-title { font-size: 23px; }
   .lp-checks .lp-row-meta { font-size: 18px; }
