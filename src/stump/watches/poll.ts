@@ -2,6 +2,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
 import { publicFetch } from '../net/fetch.ts'
 import { findingKey, describeError, scoreFinding, screenFindings, type Finding, type DropReason } from '../lib/discovery/index.ts'
+import { MAX_RATE_LIMIT_WAIT_MS } from '../lib/discovery/http.ts'
 import { erasedAmong } from '../data/tombstones.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { alertActor, type AlertActor } from './authority.ts'
@@ -97,8 +98,10 @@ export async function pollWatch(ctx: PollContext, watch: WatchRow, options: { ma
     const mode = backfill ? 'backfill' as const : 'poll' as const
     const forum = source.kind === 'discourse' ? new URL(source.url!).origin : null
     const forumRetry = forum ? await db.prepare('SELECT retry_at FROM stump_discourse_backoffs WHERE origin=? AND retry_at>?').bind(forum, now).first<number>('retry_at') : null
-    const blockedUntil = Math.max(previous.blocked_until ?? 0, forumRetry ?? 0)
-    const waitUntil = options.manual ? blockedUntil : Math.max(blockedUntil, dueAt(previous) ?? 0)
+    // A wait past the limit was stored before there was one: the source is asked again.
+    const within = (at: number | null) => at !== null && at <= now + MAX_RATE_LIMIT_WAIT_MS ? at : 0
+    const blockedUntil = Math.max(within(previous.blocked_until), within(forumRetry))
+    const waitUntil = options.manual ? blockedUntil : Math.max(blockedUntil, within(previous.next_poll_at))
     if (waitUntil > now) {
       const waiting = forumRetry ? { ...previous, blocked_until: blockedUntil } : previous
       outcome.sources.push({ source: source.key, status: 'waiting', mode, added: 0, dropped: {}, next_poll_at: dueAt(waiting) })

@@ -6,7 +6,8 @@ import { destinationStatuses } from './authority.ts'
 import { receiverFailure, type Channel } from './alerts.ts'
 import { WATCH_ID } from '../imports/brand24-targets.ts'
 
-const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
+/** A time outside the calendar, stored before waits had a limit, is no date to show. */
+export const iso = (ms: number | null | undefined) => ms === null || ms === undefined || Number.isNaN(new Date(ms).getTime()) ? null : new Date(ms).toISOString()
 const shownError = (error: RecordedError | null) => error ? { ...error, at: iso(error.at), ...(error.retry_at ? { retry_at: iso(error.retry_at) } : {}) } : null
 
 function deliveryError(raw: string | null | undefined) {

@@ -18,6 +18,8 @@ export interface HttpOptions {
 
 export const DEFAULT_TIMEOUT_MS = 15_000
 const DEFAULT_RATE_LIMIT_WAIT_MS = 60_000
+/** The longest wait a source can ask for. A header is a stranger's text: one that says "in a million years" must not end a watch. */
+export const MAX_RATE_LIMIT_WAIT_MS = 7 * 24 * 3_600_000
 
 /**
  * Origin and path only, so stored errors never carry query strings or credentials. An alert address
@@ -75,8 +77,13 @@ export function failureDetail(e: unknown): string {
   return 'the request failed'
 }
 
-/** Milliseconds since epoch when the response says to wait until, or null when it says nothing. */
+/** Milliseconds since epoch when the response says to wait until, at most a week from now, or null when it says nothing. */
 export function rateLimitRetryAt(headers: Headers, nowMs: number): number | null {
+  const asked = askedRetryAt(headers, nowMs)
+  return asked === null ? null : Math.min(asked, nowMs + MAX_RATE_LIMIT_WAIT_MS)
+}
+
+function askedRetryAt(headers: Headers, nowMs: number): number | null {
   const retryAfter = headers.get('retry-after')
   if (retryAfter) {
     const secs = Number(retryAfter)

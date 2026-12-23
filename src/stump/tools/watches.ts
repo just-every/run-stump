@@ -13,10 +13,9 @@ import { DEFAULT_WATCH_INTERVAL } from '../watches/cadence.ts'
 import { matchingWatches } from '../watches/category.ts'
 import { handleKey, normaliseSource, sourceObject, normaliseSources, normaliseTerms, schemas, type SourceKind, type WatchSource } from '../watches/model.ts'
 import { pollNow, type PollOutcome } from '../watches/poll.ts'
-import { presentWatch, presentWatches } from '../watches/present.ts'
+import { iso, presentWatch, presentWatches } from '../watches/present.ts'
 import { listWatchRows, readWatch, type RecordedError, type StoredAlerts, type WatchRow } from '../watches/store.ts'
 
-const iso = (ms: number | null | undefined) => ms === null || ms === undefined ? null : new Date(ms).toISOString()
 const id = (args: Args) => String(args.watch_id)
 const categoryOf = (value: unknown) => typeof value === 'string' ? value.trim() || null : null
 const listedWatches = async (args: Args, ctx: ActionContext) =>

@@ -1,4 +1,5 @@
 import type { StumpEnv } from '../env.ts'
+import { MAX_RATE_LIMIT_WAIT_MS } from '../lib/discovery/http.ts'
 import { retryDueDeliveries } from './alerts.ts'
 import { claimLease, pollWatch } from './poll.ts'
 import { readWatch } from './store.ts'
@@ -12,8 +13,8 @@ const PER_TICK = 3
  */
 export async function pollDueWatches(env: StumpEnv, now = Date.now()) {
   const ctx = { db: env.DB, env, now: () => Date.now() }
-  const due = (await env.DB.prepare(`SELECT id FROM stump_watches WHERE sources<>'[]' AND (next_poll_at IS NULL OR next_poll_at<=?) AND (lease_until IS NULL OR lease_until<?) ORDER BY next_poll_at IS NOT NULL,next_poll_at,id LIMIT ?`)
-    .bind(now, now, PER_TICK).all<{ id: string }>()).results
+  const due = (await env.DB.prepare(`SELECT id FROM stump_watches WHERE sources<>'[]' AND (next_poll_at IS NULL OR next_poll_at<=? OR next_poll_at>?) AND (lease_until IS NULL OR lease_until<?) ORDER BY next_poll_at IS NOT NULL,next_poll_at,id LIMIT ?`)
+    .bind(now, now + MAX_RATE_LIMIT_WAIT_MS, now, PER_TICK).all<{ id: string }>()).results
   const polled: string[] = []
   for (const { id } of due) {
     const lease = await claimLease(env.DB, id, now)
