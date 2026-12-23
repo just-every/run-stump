@@ -143,20 +143,29 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
   ]
 }
 
+/** How long after its time a post still goes out by itself. Past that the scheduler was not running, and a person decides, as after a Pause. */
+const LATE = 3 * 3_600_000
+const missed = { kind: 'overdue', code: 'overdue', reason: 'Its time passed while Stump was not running. Reschedule or drop it.' } satisfies Stop
+
 /**
  * The scheduler tick (the Worker's scheduled event): items whose wait for a
  * rate limit or day limit is over go back on the schedule; then every due item
  * no Pause covers goes out through its network's publisher, one claim at a
  * time. An item an agent scheduled goes out only while that agent's authority
  * stands and within the company's limits for today; otherwise it holds for a
- * person, as it does while agents are paused. An item a blocking check stops holds too.
+ * person, as it does while agents are paused. An item a blocking check stops holds
+ * too, and so does one whose time passed hours ago because nothing ran the scheduler.
  */
 export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Readonly<Record<string, Publisher>> = registered) {
   const db = env.DB, mover: Mover = { db, person: null, agent: null, now: () => now }
   const sent: string[] = [], held: string[] = []
   const waiting = (await db.prepare(`SELECT * FROM stump_items i WHERE state='held' AND json_extract(hold,'$.kind') IN ('rate_limit','day_limit')
     AND json_extract(hold,'$.next_attempt_at') IS NOT NULL AND json_extract(hold,'$.next_attempt_at')<=? AND ${NOT_PAUSED('i')} LIMIT 25`).bind(new Date(now).toISOString()).all<ItemRow>()).results
-  for (const item of waiting) await db.batch(moveItem(mover, item, 'scheduled', 'next attempt time', { scheduled_at: now, hold: null }))
+  for (const item of waiting) {
+    // A wait that ended while nothing ran keeps its own time, so the check below holds it with the other missed ones.
+    const over = Date.parse((JSON.parse(item.hold!) as { next_attempt_at: string }).next_attempt_at)
+    await db.batch(moveItem(mover, item, 'scheduled', 'next attempt time', { scheduled_at: now - over > LATE ? over : now, hold: null }))
+  }
   const due = (await db.prepare(`SELECT i.*,${SIGNOFF_PENDING('i', 'i.account_id')} AS signoff_pending
     FROM stump_items i WHERE state='scheduled' AND scheduled_at<=? AND ${NOT_PAUSED('i')} ORDER BY scheduled_at,id LIMIT 25`)
     .bind(now).all<ItemRow & { signoff_pending: number }>()).results
@@ -173,6 +182,11 @@ export async function publishDue(env: StumpEnv, now = Date.now(), publishers: Re
     if (flagged) {
       await db.batch(moveItem(mover, item, 'held', `held: ${flagged.code}`, { hold: hold(holdOwner(item), `A check stops it (${flagged.code}). Fix it, then schedule it again.`, { kind: 'check', flag: flagged }) }))
       held.push(item.id); continue
+    }
+    // Days without a scheduler must not end in every missed post going out at once.
+    if (now - item.scheduled_at! > LATE) {
+      if ((await db.batch(holdFor(mover, item, missed)))[0]!.meta.changes) held.push(item.id)
+      continue
     }
     // An agent's item goes out only under that agent's authority and the company's limits as they stand now (dispatch.ts).
     const claimed = await claimToSend(env, item, 'scheduled', scheduledSender(item), now, 'scheduled time')

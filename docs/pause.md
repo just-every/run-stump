@@ -15,6 +15,10 @@ Press **Resume publishing**. Stump then lists what happens to the posts that wer
 - posts whose time is still ahead **will go out** at their time;
 - posts whose time passed while paused **stay held** until someone reschedules or drops them, so nothing goes out late by surprise.
 
+## When Stump itself was not running
+
+Stump posts only while it runs. A post whose time passed while it was off, by three hours or more, stays held in the same way once it is back: reschedule or drop it. A post less than three hours late goes out on the first run.
+
 ## History
 
 Every pause and resume is recorded with the person and the time, including when an agent did it on someone's behalf. The Pause screen shows the history.
