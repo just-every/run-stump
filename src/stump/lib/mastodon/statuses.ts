@@ -30,16 +30,21 @@ export function parsePoll(v: unknown): PostedPoll | null {
   };
 }
 
+/** An address a person can open: what an instance names is linked from the ledger. */
+const webAddress = (v: unknown): string | null => (typeof v === 'string' && v.length <= 2048 && /^https?:\/\//i.test(v) ? v : null);
+
 export function parseStatus(json: unknown): PostedStatus | null {
   if (!json || typeof json !== 'object') return null;
   const j = json as Record<string, unknown>;
   if (typeof j.id !== 'string' || typeof j.uri !== 'string' || typeof j.created_at !== 'string') return null;
+  const url = webAddress(j.url) ?? webAddress(j.uri);
+  if (!url) return null;
   const account = j.account && typeof j.account === 'object' ? (j.account as Record<string, unknown>) : null;
   const media = Array.isArray(j.media_attachments) ? (j.media_attachments as unknown[]) : [];
   return {
     id: j.id,
     uri: j.uri,
-    url: typeof j.url === 'string' && j.url !== '' ? j.url : j.uri,
+    url,
     createdAt: j.created_at,
     visibility: typeof j.visibility === 'string' ? j.visibility : 'public',
     spoilerText: typeof j.spoiler_text === 'string' ? j.spoiler_text : '',
