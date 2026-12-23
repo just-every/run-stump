@@ -3,7 +3,7 @@ import { pictureFlag } from '../drafting/imported-pictures.ts'
 import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { PostAttempt } from '../lib/bluesky/index.ts'
 import type { ActionContext } from '../actions/types.ts'
-import { xPrices } from '../accounts/apps.ts'
+import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { isMeta } from '../accounts/meta.ts'
 import { accessEndsAt, readAccount, reconnectUrl, type AccountRow } from '../accounts/store.ts'
@@ -468,10 +468,10 @@ export async function resolveUncertain(ctx: ActionContext, row: FullItemRow, dec
     }
     const back = await publisher.readBack(url, reader, due)
     if (!back.ok) notShown(back, { item_id: row.id, url, network: account.network })
-    // Confirming the first post of an X thread says nothing about the parts after it: those not on record wait for a resume.
-    const posts = textsOf(due).length, up = account.network === 'x' && posts > 1 ? (await postedParts(reader, row)).length : posts
+    // Confirming the first post of a thread on X or Mastodon says nothing about the parts after it: those not on record wait for a resume.
+    const posts = textsOf(due).length, up = (account.network === 'x' || account.network === 'mastodon') && posts > 1 ? (await postedParts(reader, row)).length : posts
     if (up < posts) {
-      const error = { code: 'thread_incomplete', message: `${up} of ${posts} posts are confirmed on X. Resume looks for the rest there and sends only what is missing.` }
+      const error = { code: 'thread_incomplete', message: `${up} of ${posts} posts are confirmed on ${NETWORK_NAMES[account.network]}. Resume looks for the rest there and sends only what is missing.` }
       await ctx.db.batch([
         ...moveItem(mover(ctx), row, 'partly_posted', 'owner confirmed; network read back', { url: back.url, network_id: back.network_id, hold: null, error: JSON.stringify(error) }),
         ...await recordOutcome(ctx.db, row, { state: 'failed', url: back.url, network_id: back.network_id, error }, now),

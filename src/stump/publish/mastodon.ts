@@ -178,10 +178,17 @@ export const mastodonPublisher: Publisher = {
     if (!target.ok) return unread(target.error)
     const seen = await lookFor(client, account.value.id, item, { index: 0, draft: drafts(item)[0]!, under: target.value }, await sendsOf(item, ctx), ctx)
     if (seen.post) return { ok: true, url: seen.post.url }
-    return { ok: false, message: seen.unknown?.message ?? `The account’s recent posts on ${client.origin} do not show it. If you can see it there, give its address as url.` }
+    return { ok: false, absent: !seen.unknown, message: seen.unknown?.message ?? `The account’s recent posts on ${client.origin} do not show it. If you can see it there, give its address as url.` }
   },
 
-  readBack: (url, ctx) => mastodonReadBack(url, ctx),
+  async readBack(url, ctx, item) {
+    const back = await mastodonReadBack(url, ctx)
+    // Settled by its address, it is this item's post.
+    if (back.ok && item && !await claimPart(ctx, item, { part: 0, network_id: back.network_id, url: back.url, ref: { uri: back.uri }, text: null }, [back.network_id], { network: 'mastodon', act: 'post', units: 1, usd_micro: 0 })) {
+      return { ok: false, message: `${url} is already recorded for another item.` }
+    }
+    return back
+  },
 
   async remove(entry, ctx) {
     const opened = await mastodonFor(ctx.env, ctx.account)
@@ -209,7 +216,7 @@ export async function mastodonReadBack(url: string, ctx: PublishContext) {
     const me = await opened.client.account()
     if (me.ok && me.value.id !== back.value.accountId) return { ok: false as const, message: `${url} is not a post of ${shownHandle(ctx.account)}.` }
   }
-  return { ok: true as const, url: back.value.url, network_id: back.value.id, text: back.value.sourceText ?? back.value.plainText, posted_at: upSince(back.value.createdAt, ctx), followers: back.value.accountFollowers }
+  return { ok: true as const, url: back.value.url, uri: back.value.uri, network_id: back.value.id, text: back.value.sourceText ?? back.value.plainText, posted_at: upSince(back.value.createdAt, ctx), followers: back.value.accountFollowers }
 }
 
 async function fault(ctx: PublishContext, e: MastodonError, postedCount: number, first: { url: string; network_id: string } | null = null): Promise<PublishOutcome> {
