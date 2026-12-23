@@ -65,7 +65,7 @@ export const schemas = {
     properties: {
       immediate_min_relevance: { type: 'number', minimum: 0, maximum: 100 },
       slack: { type: 'object', additionalProperties: false, properties: { webhook_url: { type: 'string', minLength: 1, maxLength: 2000, writeOnly: true } } },
-      webhook: { type: 'object', additionalProperties: false, properties: { url: { type: 'string', minLength: 1, maxLength: 2000 }, secret: { type: 'string', minLength: 1, maxLength: 500, writeOnly: true } } },
+      webhook: { type: 'object', additionalProperties: false, properties: { url: { type: 'string', minLength: 1, maxLength: 2000, writeOnly: true }, secret: { type: 'string', minLength: 1, maxLength: 500, writeOnly: true } } },
     },
   },
   interval_minutes: { type: 'integer', ...WATCH_INTERVAL },
