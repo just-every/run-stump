@@ -164,7 +164,8 @@ export const stumpAnswers = {
   outcome_unconfirmed: f => ({ message: `The network has not confirmed whether this send went out, so its outcome stays unknown.${because(f)}`,
     next: 'Check whether the post is on the network; if it is, resolve the item as posted, otherwise wait and check again.' }),
   not_found_at_network: f => ({ message: `${text(f.network ?? 'The network')} has no record of this post.${because(f)}`,
-    next: 'Read the item again. While it reads uncertain, do not send it again: check once more later, and if the post stays missing give the item id to the person you work for.' }),
+    next: f.network === 'x' ? 'While it reads uncertain, do not send it another way. Ask the person you work for to look at the account. If the post is there, resolve it as posted with its url. If it is not, resolve it with decision not_posted: it can then be scheduled again.'
+      : 'Read the item again. While it reads uncertain, do not send it again: check once more later, and if the post stays missing give the item id to the person you work for.' }),
   not_resumable: f => ({ message: `${subject(f, 'The post')} cannot resume${state(f)}; only a partly posted thread resumes.`, next: 'Read its current state and act on that.' }),
   not_item_person: f => ({ message: `Item ${text(f.item_id)} belongs to a different person than the owner of account ${text(f.account_id)}.`,
     next: 'Schedule it on an account its author owns, or on a company account.' }),
@@ -235,7 +236,9 @@ export const stumpAnswers = {
   // A teammate who has not signed in yet is a wait and not a forbidden act (people/store.ts notActiveReason).
   act_refused: f => f.rule === 'D-1' && f.person_id && f.reason ? { message: `Stump writes and hands off only for people on the team who have signed in.${because(f)}`,
     next: 'Have them sign in from their invitation, or have the owner invite them, then send this again. Never put their words under another name meanwhile.' } : ({ message: `Stump does not do this${f.action ? ` (${text(f.action)})` : ''}: rule ${text(f.rule)} forbids it${f.source ? `, per ${text(f.source)}` : ''}.`,
-    next: f.route === 'handoff' ? 'Software may not send this reply. If the thread is worth answering, a named person can post it themselves: stump.handoffs.prepare with format reply and the post as thread_url. Otherwise skip it.'
+    // X's own rule for software; a person in Compose is not bound by it.
+    next: f.reason === 'x_automated_label' ? 'X asks an account software posts from to carry its Automated label, with the operator named in the bio, and this account has none on record. Keep the post as a draft and ask the person you work for to schedule it in Compose. Or the owner sets the label at X and records it under Settings, Accounts: then you can schedule here.'
+      : f.route === 'handoff' ? 'Software may not send this reply. If the thread is worth answering, a named person can post it themselves: stump.handoffs.prepare with format reply and the post as thread_url. Otherwise skip it.'
       : 'Skip it and do not try it another way; carry on with permitted work.' }),
   unknown_action: f => ({ message: `There is no action ${text(f.action)} here. Actions: ${list(f.actions)}.`, next: 'Resend with one of those actions.' }),
 
