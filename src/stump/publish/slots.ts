@@ -42,6 +42,14 @@ export function checkSlots(zone: unknown, slots: unknown): Slots {
   return { time_zone: zone, slots: clean }
 }
 
+/** The queued items these slots would move: each keeps its time only where a slot is still there. */
+export async function offSlot(db: D1Database, accountId: string, next: Slots, now: number) {
+  // An imported post waiting for the person's release is not on the queue until it is released.
+  const queued = (await db.prepare(`SELECT id,state,scheduled_at FROM stump_items WHERE account_id=? AND queued=1 AND state IN ('scheduled','paused') AND scheduled_at>? AND NOT ${IMPORT_HOLD_SQL} ORDER BY scheduled_at,id`)
+    .bind(accountId, now).all<{ id: string; state: 'scheduled' | 'paused'; scheduled_at: number }>()).results
+  return queued.filter(item => !onSlot(item.scheduled_at, next.slots, next.time_zone))
+}
+
 /**
  * Saves an account's slots. Queued items whose slot is gone move to the next
  * open slots, and are listed (STUMP-PLAN-002.4).
@@ -51,12 +59,8 @@ export async function saveSlots(ctx: ActionContext, account: AccountRow, next: S
   await ctx.db.prepare(`INSERT INTO stump_queue_slots(account_id,time_zone,slots,updated_by,updated_at) VALUES(?,?,?,?,?)
     ON CONFLICT(account_id) DO UPDATE SET time_zone=excluded.time_zone,slots=excluded.slots,updated_by=excluded.updated_by,updated_at=excluded.updated_at`)
     .bind(account.id, next.time_zone, JSON.stringify(next.slots), ctx.person.id, now).run()
-  // An imported post waiting for the person's release is not on the queue until it is released.
-  const queued = (await ctx.db.prepare(`SELECT id,state,scheduled_at FROM stump_items WHERE account_id=? AND queued=1 AND state IN ('scheduled','paused') AND scheduled_at>? AND NOT ${IMPORT_HOLD_SQL} ORDER BY scheduled_at,id`)
-    .bind(account.id, now).all<{ id: string; state: 'scheduled' | 'paused'; scheduled_at: number }>()).results
   const moved: Array<{ item_id: string; from: string; to: string | null }> = [], claimed = new Set<number>()
-  for (const item of queued) {
-    if (onSlot(item.scheduled_at, next.slots, next.time_zone)) continue
+  for (const item of await offSlot(ctx.db, account.id, next, now)) {
     const to = await nextOpen(ctx.db, account.id, now, item.id, claimed)
     if (to === null) {
       await ctx.db.batch(moveItem(mover(ctx), item, 'held', 'its queue slot was removed',

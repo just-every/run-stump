@@ -15,7 +15,7 @@ import { sendable } from '../publish/tick.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
-import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
+import { checkSlots, nextOpen, offSlot, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
 const scope = { enum: ['all', 'account'] }
@@ -286,7 +286,20 @@ export const calendarTools: StumpTool[] = [{
           properties: { days: { type: 'array', minItems: 1, maxItems: 7, items: { enum: ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] } },
             times: { type: 'array', minItems: 1, maxItems: 24, items: { type: 'string', pattern: '^([01][0-9]|2[0-3]):[0-5][0-9]$' } } } } } },
       required: ['account_id', 'time_zone', 'slots'],
-      async classify(args, ctx) { await plannable(ctx, args); return [{ class: 'standard', facts: { measure: 1 } }] },
+      // Slots a queued post stands on move that post, so the change is live (STUMP-SURFACE-008.3); others stay standard (.4).
+      async classify(args, ctx, completed) {
+        const account = await plannable(ctx, args)
+        if (completed) return [...completed]
+        const moves = await offSlot(ctx.db, account.id, checkSlots(args.time_zone, args.slots), ctx.now())
+        return moves.length ? live('publishing queue', moves.length) : [{ class: 'standard', facts: { measure: 1 } }]
+      },
+      async summary(args, ctx) {
+        const account = await plannable(ctx, args), next = checkSlots(args.time_zone, args.slots)
+        const moves = await offSlot(ctx.db, account.id, next, ctx.now())
+        return { target: { id: account.id, name: `Change the queue slots of ${account.network} ${shownHandle(account)}` },
+          items: [...next.slots.map(slot => `${slot.days.join(', ')} at ${slot.times.join(', ')} (${next.time_zone})`), ...(next.slots.length ? [] : ['No slots']),
+            ...moves.map(item => `Moves item ${item.id}, now set for ${new Date(item.scheduled_at).toISOString()}, to the next open slot`)] }
+      },
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) {
         const account = await plannable(ctx, args)
