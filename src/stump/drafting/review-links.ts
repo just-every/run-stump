@@ -5,6 +5,11 @@ import { parseAt } from '../publish/time.ts'
 
 export const REVIEW_PATH = '/review/'
 
+// Anyone who holds a link can write to its history. These are far past what reviewers do, and keep the draft readable when someone floods it.
+const COMMENTS_PER_LINK = 200
+const OPENINGS_PER_DAY = 1_000
+const OPENINGS_SHOWN = 500
+
 interface ReviewLinkRow {
   id: string
   item_id: string
@@ -78,7 +83,10 @@ export async function revokeReviewLink(ctx: ActionContext, itemId: string, linkI
 
 export function reviewEvents(db: D1Database, itemId: string) {
   return db.prepare(`SELECT e.*,l.revision FROM stump_draft_review_events e
-    JOIN stump_draft_review_links l ON l.id=e.link_id WHERE l.item_id=? ORDER BY e.at,e.rowid`).bind(itemId)
+    JOIN stump_draft_review_links l ON l.id=e.link_id WHERE l.item_id=?1 AND (e.kind='outside_comment' OR e.rowid IN (
+      SELECT o.rowid FROM stump_draft_review_events o JOIN stump_draft_review_links ol ON ol.id=o.link_id
+      WHERE ol.item_id=?1 AND o.kind='preview_opened' ORDER BY o.at DESC,o.rowid DESC LIMIT ${OPENINGS_SHOWN}))
+    ORDER BY e.at,e.rowid`).bind(itemId)
 }
 
 export function reviewEventViews(rows: ReviewEventRow[]) {
@@ -89,12 +97,14 @@ export function reviewEventViews(rows: ReviewEventRow[]) {
 }
 
 export async function listReviewLinks(ctx: ActionContext, itemId: string) {
-  const [links, events] = await ctx.db.batch([
+  const [links, events, opened] = await ctx.db.batch([
     ctx.db.prepare('SELECT * FROM stump_draft_review_links WHERE item_id=? ORDER BY created_at DESC,id').bind(itemId),
     reviewEvents(ctx.db, itemId),
+    ctx.db.prepare(`SELECT COUNT(*) AS openings FROM stump_draft_review_events e JOIN stump_draft_review_links l ON l.id=e.link_id WHERE l.item_id=? AND e.kind='preview_opened'`).bind(itemId),
   ])
-  const now = ctx.now()
-  return { links: (links!.results as ReviewLinkRow[]).map(link => linkView(link, now)), history: reviewEventViews(events!.results as ReviewEventRow[]) }
+  const now = ctx.now(), history = reviewEventViews(events!.results as ReviewEventRow[])
+  return { links: (links!.results as ReviewLinkRow[]).map(link => linkView(link, now)), history,
+    openings: (opened!.results[0] as { openings: number }).openings, openings_shown: history.filter(event => event.reason === 'preview_opened').length }
 }
 
 const activeLink = 'l.id=? AND l.revoked_at IS NULL AND l.expires_at>?'
@@ -109,7 +119,9 @@ export async function openReview(db: D1Database, id: string, logOpen: boolean) {
   const [revision] = await db.batch<SharedRevision>([
     read,
     db.prepare(`INSERT INTO stump_draft_review_events(id,link_id,kind,at)
-      SELECT ?,l.id,'preview_opened',? ${activeRevision}`).bind(crypto.randomUUID(), now, id, now),
+      SELECT ?,l.id,'preview_opened',? ${activeRevision}
+        AND (SELECT COUNT(*) FROM stump_draft_review_events e WHERE e.link_id=l.id AND e.kind='preview_opened' AND e.at>?)<${OPENINGS_PER_DAY}`)
+      .bind(crypto.randomUUID(), now, id, now, now - 86_400_000),
   ])
   return revision!.results[0] ?? null
 }
@@ -122,7 +134,8 @@ export async function reviewPermission(db: D1Database, id: string) {
 export async function recordReviewComment(db: D1Database, id: string, name: string, comment: string) {
   const now = Date.now()
   const saved = await db.prepare(`INSERT INTO stump_draft_review_events(id,link_id,kind,at,reviewer_name,comment)
-    SELECT ?,l.id,'outside_comment',?,?,? FROM stump_draft_review_links l WHERE ${activeLink} AND l.allow_comments=1`)
+    SELECT ?,l.id,'outside_comment',?,?,? FROM stump_draft_review_links l WHERE ${activeLink} AND l.allow_comments=1
+      AND (SELECT COUNT(*) FROM stump_draft_review_events e WHERE e.link_id=l.id AND e.kind='outside_comment')<${COMMENTS_PER_LINK}`)
     .bind(crypto.randomUUID(), now, name, comment, id, now).run()
   return saved.meta.changes === 1
 }

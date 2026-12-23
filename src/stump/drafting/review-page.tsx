@@ -83,6 +83,8 @@ export async function reviewPage(request: Request, env: StumpEnv, url: URL): Pro
   if (!name || name.length > NAME_LIMIT || !comment || comment.length > COMMENT_LIMIT) {
     return unavailable(method, 400, 'Enter your name and a comment.')
   }
-  if (!await recordReviewComment(env.DB, id, name, comment)) return unavailable(method)
+  if (!await recordReviewComment(env.DB, id, name, comment)) {
+    return await reviewPermission(env.DB, id) ? unavailable(method, 429, 'This preview has taken as many comments as it can. Ask for a new link.') : unavailable(method)
+  }
   return new Response(null, { status: 303, headers: { ...securityHeaders(), Location: `${url.pathname}?comment=sent` } })
 }

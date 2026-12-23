@@ -23,6 +23,8 @@ interface ReviewHistory {
 interface ReviewLinksView {
   links: Link[]
   history: ReviewHistory[]
+  openings: number
+  openings_shown: number
   can_manage: boolean
 }
 
@@ -91,6 +93,7 @@ function ReviewPanel({ itemId, revision }: { itemId: string; revision: number })
           <button className="st-button outline" type="button" onClick={() => void refresh()}>Refresh history</button>
         </div>
         {!data.history.length ? <p className="st-meta">No reviewer activity yet.</p> : null}
+        {data.openings > data.openings_shown ? <p className="st-meta">Showing the latest {data.openings_shown} of {data.openings} openings, and every comment.</p> : null}
         <ul className="st-list">{[...data.history].reverse().map(event => <li className="st-row" key={event.id}>
           <div className="st-row-main st-review-comment">
             <strong>{event.reason === 'preview_opened' ? 'Preview opened' : `${event.reviewer_name} · Outside reviewer`}</strong>
