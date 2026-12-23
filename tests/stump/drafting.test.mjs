@@ -283,6 +283,9 @@ test('a draft from a changelog goes through the company\'s AI provider with the 
   assert.deepEqual([refusedKey.body.code, refusedKey.body.provider_code], ['ai_failed', 'upstream_auth'])
   assert.match(refusedKey.body.provider_message, /Incorrect API key/); assert.doesNotMatch(JSON.stringify(refusedKey.body), new RegExp(wrong))
   assert.equal(await count(), before)
+  // A saved key answers only to the host it was given for: another address asks for its own.
+  const moved = await app.action('owner', 'stump.setup.ai', { action: 'set', base_url: 'https://another-ai.synthetic-stump.example/v1', model: 'synthetic-settings-model' })
+  assert.deepEqual([moved.body.code, moved.body.field], ['invalid_arguments', 'api_key'])
   ok(await app.action('owner', 'stump.setup.ai', { action: 'set', base_url: `${AI}/v1`, model: 'synthetic-settings-model', api_key: `synthetic-stump-right-${Date.now()}` }))
   const viaSettings = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'bluesky', generate: true, prompt: 'Announce recurring bookings.' }))
   assert.equal(viaSettings.ai.model, 'synthetic-settings-model')

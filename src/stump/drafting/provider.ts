@@ -74,10 +74,13 @@ export async function checkProvider(env: StumpEnv, args: { base_url?: unknown; m
   return { base, model, key }
 }
 
-/** Saves the provider; a key left out keeps the one already sealed. */
+/** Saves the provider; a key left out keeps the one already sealed, which is only ever sent to the host it was given for. */
 export async function saveProvider(env: StumpEnv, db: D1Database, input: { base: string; model: string; key: string | null }, personId: string, now: number) {
   const current = await readRow(db)
   if (!input.key && !current?.api_key) refuse('invalid_arguments', { field: 'api_key', reason: 'Paste the provider\'s key.' })
+  if (!input.key && new URL(input.base).origin !== new URL(current!.base_url).origin) {
+    refuse('invalid_arguments', { field: 'api_key', reason: `The saved key was given for ${hostOf(current!.base_url)}. Paste the key for ${hostOf(input.base)}.` })
+  }
   const sealed = input.key ? await seal(env, PURPOSE, input.key) : current!.api_key, hint = input.key ? input.key.slice(-4) : current!.key_hint
   await db.prepare(`INSERT INTO stump_ai_provider(id,base_url,model,api_key,key_hint,set_by,set_at) VALUES('company',?,?,?,?,?,?)
     ON CONFLICT(id) DO UPDATE SET base_url=excluded.base_url,model=excluded.model,api_key=excluded.api_key,key_hint=excluded.key_hint,

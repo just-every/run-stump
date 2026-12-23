@@ -6,7 +6,7 @@ An owner or admin opens **Settings › Connections › AI provider** and enters:
 
 - **Provider address**: any OpenAI-compatible API, such as `https://api.openai.com/v1`, `https://openrouter.ai/api/v1`, a Cloudflare AI Gateway address, or, when Stump runs on your own computer (`rer dev`), a server on that computer (`http://127.0.0.1:PORT/v1`). It must be https on the public web, or plain http on this computer; a deployed Stump reaches only public addresses.
 - **Model**: the model's exact id, such as `gpt-4.1-mini`.
-- **Key**: the provider's API key. Stump seals it and never shows it again; the screen shows its last four characters.
+- **Key**: the provider's API key. Stump seals it and never shows it again; the screen shows its last four characters. Leave it empty to change the model only: a provider at another address needs its own key.
 
 The same setting works locally and once deployed, and an agent can read or change it through `stump.setup.ai` (reading it is standard work; changing it is a security change under your company's policy). **Remove** takes the provider out; drafts from a source then stop until a new one is set.
 

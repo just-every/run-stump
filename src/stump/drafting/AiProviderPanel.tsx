@@ -44,7 +44,7 @@ export function AiProviderPanel({ admin }: { admin: boolean }) {
       <div className="st-form">
         <label className="st-field">Provider address<input name="base_url" type="url" required maxLength={2048} defaultValue={data.base_url ?? 'https://api.openai.com/v1'} autoComplete="off" /></label>
         <label className="st-field">Model<input name="model" required maxLength={200} defaultValue={data.model ?? ''} placeholder="gpt-4.1-mini" autoComplete="off" /></label>
-        <label className="st-field">Key{saved ? ' (leave empty to keep it)' : ''}<input name="api_key" type="password" required={!saved || data.key_needed} maxLength={4096} autoComplete="new-password" /></label>
+        <label className="st-field">Key{saved ? ' (leave empty to keep it for the same address)' : ''}<input name="api_key" type="password" required={!saved || data.key_needed} maxLength={4096} autoComplete="new-password" /></label>
       </div>
       <Outcome message={message} />
       <div className="st-actions">
