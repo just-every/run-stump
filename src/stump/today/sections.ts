@@ -62,13 +62,13 @@ const blockingOf = (item: ItemRecord) => (item.flags as Flag[]).filter(flag => f
 
 /**
  * An item aimed at a venue or a recipient, in a few words: "Reply on Indie Hackers", "Pitch to Healthcare Dive". A standalone
- * post is named by its own product ("Brightwell Rooms post"), else its opening words, never by the venue, so it never reads as that venue's hand-off;
+ * draft is named by its own product ("Brightwell Rooms post"), a post past drafting or without a product by its opening words, never by the venue, so it never reads as that venue's hand-off;
  * the meta line says where it is aimed and why it holds.
  */
 function placedName(item: ItemRecord, venues: Map<string, string>, products: Map<string, string>): string | null {
   const format = FORMAT[String(item.format)] ?? 'Draft'
   const venue = item.venue_id ? venues.get(String(item.venue_id)) : null
-  if (venue && item.format === 'post') { const product = item.product_id ? products.get(String(item.product_id)) : null; return product ? `${product} post` : openingWords(String(item.text ?? (item.parts as string[] | null)?.[0] ?? '')) }
+  if (venue && item.format === 'post') { const product = item.state === 'draft' && item.product_id ? products.get(String(item.product_id)) : null; return product ? `${product} post` : openingWords(String(item.text ?? (item.parts as string[] | null)?.[0] ?? '')) }
   if (venue) return `${format} on ${venue}`
   if (item.format === 'pitch') { const to = (item.recipient as { name?: string } | null)?.name; return to ? `Pitch to ${to}` : 'Pitch' }
   return null

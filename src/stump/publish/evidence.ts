@@ -30,7 +30,7 @@ async function approvalDetails(item: { id: string; revision: number }, accountId
   const excerpt = words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1)}…` : words
   const images = media.length ? ` with ${media.length === 1 ? 'one image' : `${media.length} images`}` : ''
   const linked = textsOf(due).length, thread = due.format === 'thread' && linked > 1 ? ` as a thread of ${linked} linked posts` : ''
-  const { poll, link, content_warning } =due.options, seenBy = readers(due.network, due.options)
+  const { poll, link, content_warning } = due.options, seenBy = readers(due.network, due.options)
   const beside = [...(due.reply_to ? [`answers ${due.reply_to.url}`] : []), ...(poll ? [`poll: ${poll.options.join(' | ')}`] : []), ...(link ? [`link card to ${link.url}`] : []),
     ...(content_warning ? [`content warning: ${content_warning}`] : []), ...(seenBy === 'Everyone' ? [] : [`seen by ${seenBy.toLowerCase()}`]), ...media.map(file => file.alt ? `image described as "${file.alt}"` : 'image without a description')]
   return { content, post: [`${excerpt ? `"${excerpt}"` : 'No words'}${thread}${images} (item ${item.id}, revision ${item.revision}, content ${content.slice(0, 16)})`, ...beside].join(' · ') }
