@@ -110,6 +110,9 @@ type Pending =
 interface ConnectionRow { id: string; network: Network; owner_kind: 'person' | 'company'; person_id: string; account_id: string | null; method: 'oauth' | 'app_password'; pending: string; expires_at: number; completed_at: number | null }
 
 const isAdmin = (ctx: ActionContext) => ctx.person.role === 'owner' || ctx.person.role === 'admin'
+function companyNeedsAdmin(ctx: ActionContext) {
+  if (!isAdmin(ctx)) refuse('forbidden', { reason: 'company_accounts_need_admin', role: ctx.person.role })
+}
 
 /** Who may act on an account: its owner, or for a company account the owner and admins. */
 export function mayManage(ctx: ActionContext, row: AccountRow): boolean {
@@ -164,7 +167,7 @@ async function refuseOwnedElsewhere(ctx: ActionContext, network: Network, networ
 /** Begins a connection; answers the consent URL, or the app-password step where a PDS has no consent screen. */
 export async function startConnection(ctx: ActionContext, input: StartInput) {
   const { network } = input
-  if (input.owner === 'company' && !isAdmin(ctx)) refuse('forbidden', { reason: 'company_accounts_need_admin', role: ctx.person.role })
+  if (input.owner === 'company') companyNeedsAdmin(ctx)
   const state = randomToken(32), id = crypto.randomUUID()
   let pending: Pending, consentUrl: string | null = null
   if (network === 'mastodon') {
@@ -245,6 +248,8 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   if (!connection) refuse('not_found', { connection: input.connection_id ?? 'state' })
   // A consent belongs to the person who asked for it, and cannot connect an account for anyone else.
   if (connection.person_id !== ctx.person.id) refuse('consent_not_yours', { connection_id: connection.id })
+  // Their role may have changed while the consent screen was open.
+  if (connection.owner_kind === 'company') companyNeedsAdmin(ctx)
   if (connection.completed_at !== null) refuse('consent_used', { connection_id: connection.id })
   if (connection.expires_at < ctx.now()) refuse('consent_expired', { connection_id: connection.id })
   if (input.error) refuse('consent_declined', { network: connection.network, error: input.error })

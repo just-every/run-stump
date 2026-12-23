@@ -81,6 +81,16 @@ test('the company connects its X account through its own app, owned by the compa
   const listed = JSON.stringify((await app.action('editor', 'stump.accounts.connect', { action: 'list', include_unconnected: true })).body)
   assert.ok(listed.includes('synthetic_co') && ![...x.issued].some(token => listed.includes(token)) && !/token|secret|password/i.test(listed))
 
+  // An admin moved to another role while X's consent screen was open no longer connects a company account.
+  const editorId = (await app.json('editor', '/app/api/me')).body.person.id, issued = x.issued.size
+  const role = async value => assert.equal((await app.action('owner', 'stump.team.manage', { action: 'set_role', person_id: editorId, role: value })).status, 200)
+  await role('admin')
+  const open = new URL((await app.action('editor', 'stump.accounts.connect', { action: 'start', network: 'x', owner: 'company' })).body.result.consent_url).searchParams.get('state')
+  await role('editor')
+  const late = await app.request('editor', `/app/connected/x?${new URLSearchParams({ state: open, code: 'synthetic-code' })}`)
+  const refused = await app.action('editor', 'stump.accounts.connect', { action: 'list', connection_id: new URL(late.headers.get('location'), app.origin).searchParams.get('connection') })
+  assert.equal(refused.body.result.connection.outcome.reason, 'company_accounts_need_admin'); assert.equal(x.issued.size, issued, 'nothing is asked of X')
+
   const off = await app.action('owner', 'stump.accounts.connect', { action: 'disconnect', account_id: account.id })
   assert.equal(off.body.result.account.state, 'disconnected'); assert.equal(off.body.result.revoked, 'revoked'); assert.ok([...x.issued].every(token => x.revoked.has(token)), 'every token X issued for the account is revoked')
 })
