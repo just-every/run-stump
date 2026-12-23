@@ -435,6 +435,8 @@ test('a changed redirect invalidates Buffer release evidence and stops delivery 
   await change(destination.replace('garden', 'meadow'))
   assert.equal((await release(stale)).error.code, 'confirm_source_cleared')
   assert.deepEqual((await release(await attest())).result.structuredContent.released, [item.id])
+  // Nothing waits for its removal any more, so nobody is asked for a yes that would change nothing.
+  assert.equal((await release(stale)).error.code, 'invalid_state')
   await change(destination)
   await app.scheduled(next * 1000)
   const held = await act('stump.drafts.revise', { action: 'get', item_id: item.id })
