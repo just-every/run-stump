@@ -53,15 +53,17 @@ async function fetchOne(env: StumpEnv, picture: ImportedPicture): Promise<Fetche
 export async function fetchPictures(env: StumpEnv, now: number, authority: D1Sql | null): Promise<PictureStatus> {
   const db = env.DB, allowed = authority?.sql ?? '0', values = authority?.params ?? []
   // A released post that a later file changed waits for its pictures again; one released before Stump fetched pictures is left as it was approved.
-  const rows = (await db.prepare(`SELECT n.id,n.revision,n.person_id,n.options,n.created_at,(SELECT COUNT(*) FROM stump_media m WHERE m.item_id=n.id) AS held FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
+  const rows = (await db.prepare(`SELECT n.id,n.revision,n.state,n.scheduled_by IS NOT NULL AND n.state IN ('scheduled','paused','held') AS agreed,n.person_id,n.options,n.created_at,(SELECT COUNT(*) FROM stump_media m WHERE m.item_id=n.id) AS held FROM stump_items n JOIN stump_buffer_imports i ON i.kind='item' AND i.native_id=n.id
     WHERE json_type(n.options,'$.pictures')='array' AND n.state IN ('paused','draft','held','ready','scheduled') OR json_type(n.options,'$.media.photo')='text' AND n.state IN ('paused','draft','held')
     ORDER BY n.scheduled_at IS NULL,n.scheduled_at,n.id`)
-    .all<{ id: string; revision: number; person_id: string; options: string; created_at: number; held: number }>()).results
+    .all<{ id: string; revision: number; state: string; agreed: number; person_id: string; options: string; created_at: number; held: number }>()).results
   const status: PictureStatus = { attached: 0, waiting: 0, failed: [] }, touched: string[] = []
   let budget = authority ? PER_CALL : 0
   for (const row of rows) {
     const options = JSON.parse(row.options) as Record<string, unknown>
     let pictures = importedPictures(options)
+    // Someone put their own image in its place and the post was scheduled so: it goes out as it was agreed.
+    if (row.agreed && row.held >= pictures.length) { status.attached += pictures.filter(picture => picture.state === 'attached').length; continue }
     if (budget > 0 && pictures.some(picture => !picture.state) && !await db.prepare(`SELECT 1 WHERE ${allowed}`).bind(...values).first()) budget = 0
     if (budget > 0 && pictures.some(picture => !picture.state)) {
       const got = await Promise.all(pictures.map(picture => picture.state || budget-- <= 0 ? null : fetchOne(env, picture)))
@@ -78,11 +80,11 @@ export async function fetchPictures(env: StumpEnv, now: number, authority: D1Sql
         const sha256 = await hex(result.bytes), id = PICTURE_ID + (await hex(new TextEncoder().encode(`${row.id}|${index}|${picture.url}`))).slice(0, 32)
         // Pictures keep the order they had, whichever call brought each: the send reads them by time, then id.
         inserts.push(db.prepare(`INSERT INTO stump_media(id,item_id,name,type,size,sha256,bytes,alt,created_by,created_at)
-          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND options=?) AND (${allowed}) ON CONFLICT(id) DO NOTHING`)
-          .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.options, ...values))
+          SELECT ?,?,?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND options=?) AND (${allowed}) ON CONFLICT(id) DO NOTHING`)
+          .bind(id, row.id, nameOf(picture.url!), result.type, result.bytes.byteLength, sha256, result.bytes, picture.alt, row.person_id, row.created_at + index, row.id, row.revision, row.state, row.options, ...values))
         next.push({ ...picture, state: 'attached' })
       }
-      const saved = await db.batch([...inserts, db.prepare(`UPDATE stump_items SET options=? WHERE id=? AND revision=? AND options=? AND (${allowed})`).bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.options, ...values),
+      const saved = await db.batch([...inserts, db.prepare(`UPDATE stump_items SET options=? WHERE id=? AND revision=? AND state=? AND options=? AND (${allowed})`).bind(JSON.stringify({ ...options, pictures: next }), row.id, row.revision, row.state, row.options, ...values),
         // Whoever signed the post off had not seen these pictures, so it asks for sign-off again.
         ...(inserts.length ? [db.prepare('DELETE FROM stump_item_signoff WHERE item_id=? AND changes()=1').bind(row.id)] : [])])
       if (saved[inserts.length]!.meta.changes) { pictures = next; touched.push(row.id) }
