@@ -328,6 +328,26 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Add and reverse the owner's own agent keys
+
+Migration `0776_business_open.sql` adds the table that lets a paired Business's
+Open sign the owner in once. Migration `0777_stump_inbox_waiting.sql` adds an
+index on the inbox. Neither changes a row, and no binding, secret or scheduled
+job is added. The keys use `agent_door_installer_grants`, which exists since
+`0763_agent_installer_grants.sql`. Keys and Open records stay out of an
+archive: after a restore, make new keys.
+
+Nobody signs in again on an installation without a Business. In a paired
+installation the owner signs in once more, with a mail link, a provider or Open
+in the Business, before deciding a request. People, roles, credentials, waiting
+requests and Business grants stay as they are.
+
+To return to v0.1.57, stop the keys at `/agents/keys` or leave them. That build
+opens nothing for a key, refuses a yes to what one asked for, and holds a post
+one scheduled: put a held post back on its time yourself. Everything else goes
+on, on the same store. Leave both migrations applied. When this version runs
+again, a key that was not stopped works again until its end date.
+
 ## Add and reverse Facebook and Instagram
 
 Migration `0775_stump_meta.sql` adds four tables and changes none: the Meta app

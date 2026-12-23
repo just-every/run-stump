@@ -12,7 +12,9 @@ import type { StumpEnv } from '../env.ts'
 import { isRole } from '../people/roles.ts'
 import { readPerson, resolvePerson } from '../people/store.ts'
 import { stumpTools } from '../tools/index.ts'
-import { authenticateCredential, currentScopes, SPECIALIST } from './credentials.ts'
+import { accessVersion, authenticateCredential, currentScopes, OWN_KEYS, SPECIALIST } from './credentials.ts'
+import { agentDoorTrust } from './trust.ts'
+import { outsideList } from '../inbox/outside.ts'
 import { baseInvite } from '../people/invite.ts'
 import { seal, unseal } from '../accounts/seal.ts'
 import { docsUrl } from '../docs.ts'
@@ -21,13 +23,7 @@ export const capabilities = ['tools', 'policy', 'pause', 'audit', 'idempotency']
 const nativeTools = new Map(stumpTools.map(tool => [tool.name, tool]))
 export const toolScopes = () => [...new Set(stumpTools.map(tool => tool.scope))].sort()
 
-/** The Business trust this installation is paired with, or null when its agent policy is local. */
-export function agentDoorTrust(env: StumpEnv): Trust | null {
-  const issuer = env.RER_OWNER_CLAIM_ISSUER, installationId = env.RER_OWNER_CLAIM_INSTALLATION_ID, keys = env.RER_OWNER_CLAIM_PUBLIC_KEYS
-  if (![issuer, installationId, env.RER_OWNER_CLAIM_APP_ORIGIN, keys].some(Boolean)) return null
-  if (!issuer || !installationId || !keys) throw new Error('Incomplete agent door trust configuration')
-  return { issuer, installationId, appOrigin: env.RER_OWNER_CLAIM_APP_ORIGIN ?? env.AUTH_ORIGIN, publicKeys: JSON.parse(keys) as Trust['publicKeys'] }
-}
+export { agentDoorTrust }
 
 /**
  * Base people, seen through Stump's team: an operator acts only while they are
@@ -35,7 +31,10 @@ export function agentDoorTrust(env: StumpEnv): Trust | null {
  * map to the Business roles the policy's approver references name.
  */
 export function stumpPeople(env: StumpEnv): PeopleAdapter {
-  const base = operatorAuthPeople({ db: env.DB, session: request => operatorAuth(env).getSession(request) })
+  const base = operatorAuthPeople({ db: env.DB, session: request => operatorAuth(env).getSession(request),
+    // Paired, a session that only shows somebody holds the deployment reads and never decides; the Business's signed Open
+    // proves the owner without mail. An installation with no Business has nobody to open it, so its owner's session decides.
+    ...agentDoorTrust(env) ? { provesPerson: (request: Request) => operatorAuth(env).provesPerson!(request) } : {} })
   const overlay = async (person: Person | null): Promise<Person | null> => {
     if (!person) return null
     const member = person.active ? await resolvePerson(env.DB, { id: person.id, email: person.email, displayName: person.name, role: person.role, status: 'active' }) : null
@@ -45,6 +44,8 @@ export function stumpPeople(env: StumpEnv): PeopleAdapter {
     person: async id => overlay(await base.person(id)),
     sponsor: async claims => overlay(await base.sponsor(claims)),
     session: async request => overlay(await base.session(request)),
+    ...base.provesPerson ? { provesPerson: base.provesPerson } : {},
+    accessVersion: id => accessVersion(env.DB, id),
     businessMember: base.businessMember,
     businessStopped: base.businessStopped,
     businessRunningSql: base.businessRunningSql,
@@ -68,7 +69,7 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
 }
 
 /** What a company's agent reads first: what Stump is for, the routine work it does here, where that work waits, and the guide. */
-const INSTRUCTIONS = `the company's earned channels: its posts, the places worth showing up in, and the replies that come back. Check your scopes and sponsor role before using the catalog. On a new installation read stump.accounts.connect list and stump.links.manage rules first, then follow First post in the guide. Start from a connected changelog or a sourced opportunity. Read a new venue's rules page with stump.venues.rules check_page and record what it says before drafting there. Check the exact venue, account and act, draft with stump.drafts.write and check it with stump.drafts.check. Use stump.items.schedule to deliver an eligible post under the company's policy and Pause. Read back the result. For X or LinkedIn member posts use stump.engagement.read history, collect if authorized, then history. Check the inbox and answer relevant replies when permitted. To move a company in from Buffer or another tool, use stump.data.import: preview, apply, read back, and undo if asked. Use stump.calendar.plan release_import only with recorded Buffer clearance. For an uncertain send, reconcile existing delivery evidence first. Resume a verified partial Bluesky thread or cancel its remainder with stump.drafts.revise discard and after_post under company policy. If the venue or provider reserves a permitted step for a person, give the named person that step and its source, then verify and continue. Where the author must write their own words, prepare facts only. Skip forbidden promotion. For an outside-thread community reply inspect stump.drafts.check answer_review, have an independent authorized reviewer use decide_answer with reasons under company policy or escalate to an editor in Compose, then recheck and pass the current answer_review_id to stump.handoffs.prepare. For a company's Facebook Page and Instagram account follow ${docsUrl('local-company')}. Guide: ${docsUrl('agents')}.`
+const INSTRUCTIONS = `the company's earned channels: its posts, the places worth showing up in, and the replies that come back. Check your scopes and sponsor role before using the catalog. With a key that only looks, read with stump.desk.read and ask the owner for a key that works before you promise a change. For what waits for the person, read stump.desk.read approvals and inbox.On a new installation read stump.desk.read accounts and tracking_rules first, then follow First post in the guide. Start from a connected changelog or a sourced opportunity. Read a new venue's rules page with stump.venues.rules check_page and record what it says before drafting there. Check the exact venue, account and act, draft with stump.drafts.write and check it with stump.drafts.check. Use stump.items.schedule to deliver an eligible post under the company's policy and Pause. Read back the result. For X or LinkedIn member posts use stump.engagement.read history, collect if authorized, then history. Check the inbox and answer relevant replies when permitted. To move a company in from Buffer or another tool, use stump.data.import: preview, apply, read back, and undo if asked. Use stump.calendar.plan release_import only with recorded Buffer clearance. For an uncertain send, reconcile existing delivery evidence first. Resume a verified partial Bluesky thread or cancel its remainder with stump.drafts.revise discard and after_post under company policy. If the venue or provider reserves a permitted step for a person, give the named person that step and its source, then verify and continue. Where the author must write their own words, prepare facts only. Skip forbidden promotion. For an outside-thread community reply inspect stump.drafts.check answer_review, have an independent authorized reviewer use decide_answer with reasons under company policy or escalate to an editor in Compose, then recheck and pass the current answer_review_id to stump.handoffs.prepare. For a company's Facebook Page and Instagram account follow ${docsUrl('local-company')}. Guide: ${docsUrl('agents')}.`
 
 // The door's own request limit (Base modules/agent-door/README.md). A file argument keeps its own lower limit.
 export const MCP_BODY_BYTES = 8 * 1024 * 1024
@@ -118,18 +119,20 @@ export function stumpAgentDoor(original: StumpEnv, checkPrices?: () => void) {
     capabilities: [...capabilities],
     limits: { maxBodyBytes: MCP_BODY_BYTES },
     answers: stumpAnswers,
-    tools: stumpTools.map(tool => withMoneyDisplay(doorTool(tool, toolContext => {
+    tools: [...stumpTools.map(tool => withMoneyDisplay(doorTool(tool, toolContext => {
       if (tool.name === 'stump.setup.apps') checkPrices?.()
       return agentContext(env, toolContext)
     }), {
       money: { USD: 'major' }, summary: { USD: 'major' },
-    })),
+    })), outsideList],
+    ownKeys: OWN_KEYS,
     people: stumpPeople(env),
     // stumpPeople already resolved the live native role. Base owns scopes and built-ins.
     filterTools({ person }, names) {
       const role = person.role
       return names.filter(name => {
-        const tool = nativeTools.get(name)
+        // What waits from outside is the inbox's, so only its readers are offered the list.
+        const tool = nativeTools.get(name === outsideList.name ? 'stump.inbox.triage' : name)
         return !tool || (isRole(role) && mayUse(tool, role, 'mcp'))
       })
     },

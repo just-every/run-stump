@@ -1,4 +1,5 @@
 import type { ActionContext } from '../actions/types.ts'
+import { localAuthority } from '../agent-door/credentials.ts'
 import type { Channel } from './alerts.ts'
 import type { StoredAlerts } from './store.ts'
 
@@ -54,8 +55,9 @@ function conditions(actors: AlertActor[], now: number) {
       values.push(person, person, member)
       if (!business) clauses.push('0')
     } else {
-      clauses.push('EXISTS(SELECT 1 FROM stump_agent_credentials WHERE client_id=? AND person_id=? AND revoked_at IS NULL)')
-      values.push(agent, person)
+      const local = localAuthority(agent, person)
+      clauses.push(local.sql)
+      values.push(...local.values)
     }
     if (business) {
       clauses.push(`EXISTS(SELECT 1 FROM agent_door_state WHERE id=1

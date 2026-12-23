@@ -582,6 +582,18 @@
       "name": "0775_stump_meta.sql",
       "sha256": "e413388c0f2c11f34302c0618d3dd9becaf4ca73a38035470d903de9d8017008",
       "sql": "-- The company's own Meta app, which connects both Facebook Pages and Instagram\n-- professional accounts. One app, one row; both keys are sealed together and\n-- client_id holds the App ID masked for display.\nCREATE TABLE stump_meta_app (\n  id INTEGER PRIMARY KEY CHECK(id=1),\n  client_id TEXT NOT NULL,\n  client_secret TEXT NOT NULL,\n  updated_by TEXT NOT NULL,\n  updated_at INTEGER NOT NULL,\n  revision INTEGER NOT NULL DEFAULT 1\n);\n\n-- Which connected accounts each person's Meta consent opened, so removing the\n-- app or asking Meta for deletion finds them. Only a digest of Meta's app-scoped\n-- user id is kept.\nCREATE TABLE stump_meta_grants (\n  account_id TEXT PRIMARY KEY,\n  user_hash TEXT NOT NULL,\n  granted_at INTEGER NOT NULL\n);\nCREATE INDEX stump_meta_grants_user ON stump_meta_grants(user_hash);\n\n-- The Instagram container an item's post is published from. A container\n-- publishes at most once, so the same one is asked again after a lost answer.\nCREATE TABLE stump_meta_containers (\n  item_id TEXT NOT NULL,\n  account_id TEXT NOT NULL,\n  revision INTEGER NOT NULL,\n  container_id TEXT NOT NULL,\n  created_at INTEGER NOT NULL,\n  PRIMARY KEY(item_id,account_id)\n);\n\n-- Each deletion or removal Meta asked for, by the code its status page answers.\nCREATE TABLE stump_meta_requests (\n  code TEXT PRIMARY KEY,\n  kind TEXT NOT NULL CHECK(kind IN ('data_deletion','deauthorize')),\n  request_hash TEXT NOT NULL UNIQUE,\n  accounts INTEGER NOT NULL CHECK(accounts>=0),\n  at INTEGER NOT NULL\n);\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0776_business_open.sql",
+      "sha256": "e29badeca151e4680e8613a6c7838f0064b1db3bff8085209fae579249fdc161",
+      "sql": "-- Installation-local, short-lived authorizations, never owner sign-in links.\n-- Older erasure plans reject new FK dependents even when empty. Check the\n-- owner in the redemption transaction and forget grants on owner deletion.\nCREATE TABLE IF NOT EXISTS oa_business_opens (\n id TEXT PRIMARY KEY NOT NULL, token_hash TEXT NOT NULL UNIQUE,\n operator_id TEXT NOT NULL, operator_version INTEGER NOT NULL,\n created_at INTEGER NOT NULL, expires_at INTEGER NOT NULL, consumed_at INTEGER,\n issuer_origin TEXT NOT NULL, tool_origin TEXT NOT NULL\n);\nCREATE INDEX IF NOT EXISTS oa_business_opens_operator ON oa_business_opens(operator_id);\nCREATE TRIGGER IF NOT EXISTS oa_forget_business_opens AFTER DELETE ON oa_operators\n BEGIN DELETE FROM oa_business_opens WHERE operator_id=OLD.id; END;\n"
+    },
+    {
+      "binding": "DB",
+      "name": "0777_stump_inbox_waiting.sql",
+      "sha256": "7a1b892ece38a6e1be9925716caa696a07d51a901ae65227b0e9e63ce0d0afb0",
+      "sql": "-- stump.outside.list asks every few minutes what arrived since a time and still waits: read by arrival, not by scan.\nCREATE INDEX IF NOT EXISTS stump_inbox_items_waiting ON stump_inbox_items(received_at,id) WHERE done_at IS NULL AND kind<>'thread';\n"
     }
   ],
   "compatibilityDate": "2026-09-08",

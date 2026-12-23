@@ -76,13 +76,20 @@ function Connect({ items, owner, refresh }: { items: Credential[] | null; owner:
   }
   const live = items?.filter(item => !item.revoked_at) ?? []
   return <>
+    {owner ? <section className="st-panel" aria-labelledby="own-agent-title">
+      <div className="st-panel-head">
+        <PanelTitle icon="key" id="own-agent-title">Your own agent</PanelTitle>
+        <a className="st-button primary" href="/agents/keys">Let your own agent in</a>
+      </div>
+      <p className="st-meta">Make a key for the agent on your own computer. It looks only, or looks and works. You see every key there, with its last use, and stop it there. No Business account needed.</p>
+    </section> : null}
     <form className="st-panel" onSubmit={submit} aria-labelledby="connect-title">
       <div className="st-panel-head"><PanelTitle icon="key" id="connect-title">Connect an agent</PanelTitle></div>
       <div className="st-form">
         <label className="st-field">Agent name<input name="name" required maxLength={80} placeholder="Release writer" autoComplete="off" /></label>
         <div><button className="st-button primary" type="submit" disabled={busy}><Icon name="key" />Create credential</button></div>
       </div>
-      <p className="st-meta st-agents-note">It acts for you, with exactly your role, under the company's policy below.</p>
+      <p className="st-meta st-agents-note">{owner ? 'For jobs a key leaves out, such as team, app keys and imports. ' : ''}It acts for you, with exactly your role, under the company's policy below.</p>
       <Outcome message={message} />
       {issued ? <div className="st-panel side">
         <p className="st-name">Give this token to {issued.name}.</p>
@@ -96,7 +103,7 @@ function Connect({ items, owner, refresh }: { items: Credential[] | null; owner:
     </form>
     <section className="st-panel" aria-labelledby="connected-title">
       <div className="st-panel-head"><PanelTitle icon="people" id="connected-title">Connected agents</PanelTitle></div>
-      {items && !live.length ? <p className="st-meta">No agent acts for you yet.</p> : null}
+      {items && !live.length ? <p className="st-meta">{owner ? <>No agent has a credential from this page. <a href="/agents/keys">See the keys of your own agent</a>.</> : 'No agent acts for you yet.'}</p> : null}
       {live.length ? <table className="st-table" aria-labelledby="connected-title">
         <thead><tr><th scope="col">Name</th><th scope="col">Created</th><th scope="col"><span className="st-sr">Actions</span></th></tr></thead>
         <tbody>{live.map(item => <tr key={item.client_id}>

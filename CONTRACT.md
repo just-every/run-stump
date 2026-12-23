@@ -2268,6 +2268,8 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 
 | Tool | Does | Core clauses | Risk class | Today |
 | --- | --- | --- | --- | --- |
+| `stump.desk.read` | Read the desk without changing anything | STUMP-SURFACE-001 | standard | available |
+| `stump.outside.list` | List by ids and times who outside the company waits for an answer | STUMP-INBOX-001 | standard | available |
 | `stump.venues.manage` | Create, edit, archive and exclude venues | STUMP-VENUE-001 | standard | planned |
 | `stump.venues.rules` | Record rules, re-read rule pages, accept rule changes and read routes | STUMP-VENUE-002, STUMP-VENUE-005 | standard (+ external) | planned |
 | `stump.venues.fit` | Set fit weights and overrides, priority and shared limits | STUMP-VENUE-003 | standard | planned |
@@ -2863,7 +2865,7 @@ Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763c
 | `STUMP-MOBILE-002` | Compose, schedule and sign off on the phone | target | missing | | Not built: no native iOS or Android app. |
 | `STUMP-BOOST-001` | Boosting the company's posts | target | missing | | Not built: no paid boosting. |
 | `STUMP-CREATOR-001` | Creator partnerships | target | missing | | Not built: no creator partnerships. |
-| `STUMP-SURFACE-001` | Registry and complete earned-channels jobs | target | partial | `agent-surface.json` (Base agent-door conformance journey, run in Verify); held-out acceptance A22 | The registry holds Stump's 31 shipped tools; tools for clauses not yet built are not in it, and /docs/agents does not name the test behind each class (point 3). |
+| `STUMP-SURFACE-001` | Registry and complete earned-channels jobs | target | partial | `agent-surface.json` (Base agent-door conformance journey, run in Verify); held-out acceptance A22 | The registry holds Stump's 33 shipped tools; tools for clauses not yet built are not in it, and /docs/agents does not name the test behind each class (point 3). |
 | `STUMP-SURFACE-002` | Internal work computes standard | target | done | `agent-surface.json` journey steps venue-create, venue-rules, draft, save, check, ledger-corrections; held-out acceptance A06 | |
 | `STUMP-SURFACE-003` | Public posts and outside exposure compute external | target | partial | `agent-surface.json` journey steps ai-draft, inbox-reply, handoff-sky-record, x-schedule; held-out acceptance A06, A22 | Supplier queries and rule-page fetches (parts of points 3 and 4) are not built. A reply to a stranger computing new (point 2) is not proven. |
 | `STUMP-SURFACE-004` | Network spend and paid listings compute money | target | partial | `tests/stump/accounts.test.mjs` "an agent posts to the company X account within the owner's dollar limit: Pause holds it, it goes out once, reads back from X and lands on the ledger with its charge"; `agent-surface.json` journey steps inbox-poll; held-out acceptance A11 | X watch polls, supplier and AI-assistant queries (point 2) and paid listings (point 3) are not built. A company spend cap (point 5) is not proven. |
