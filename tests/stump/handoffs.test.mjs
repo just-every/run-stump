@@ -249,6 +249,16 @@ test('a hand-off never waits in silence: a hold runs its lapse at its review dat
   const queue = ok(await app.action('sam', 'stump.handoffs.manage', { action: 'queue' }))
   assert.deepEqual(queue.items.map(item => item.id).sort(), [first.id, second.id].sort())
   assert.ok(queue.items.every(item => item.history.at(-1).action === 'person_removed' && item.history.at(-1).detail.from_person_id === jo.id))
+
+  // The company's own Instagram: Stump cannot publish there, so a prepared post goes to a person without a venue rule to cite. A draft written for somebody else says so.
+  const insta = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', status: 'ready', kind: 'own_channel', name: 'Synthetic Instagram', url: 'https://www.instagram.com/synthetic.studio/' }))
+  ok(await app.action('owner', 'stump.venues.members', { action: 'add', venue_id: insta.id, person_id: sam.id, handle: 'synthetic.studio' }))
+  const photo = person_id => app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', venue_id: insta.id, person_id, product_id: product.id, text: `Forty tiles, ${person_id === sam.id ? 'one wrong on purpose' : 'drying'}.` }).then(ok)
+  const hand = item => app.action('owner', 'stump.handoffs.prepare', { action: 'prepare', venue_id: insta.id, person_id: sam.id, product_id: product.id, due_at: new Date(week(2)).toISOString(), lapse: 'expire', item_id: item.id })
+  const other = await hand(await photo((await app.owner()).id))
+  assert.deepEqual([other.body.code, other.body.fields], ['variant_mismatch', ['person_id']])
+  const own = ok(await hand(await photo(sam.id)))
+  assert.deepEqual([own.state, own.draft_text], ['open', 'Forty tiles, one wrong on purpose.'])
 })
 
 

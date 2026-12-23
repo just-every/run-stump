@@ -106,6 +106,11 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
   if (delivery.exact && !venue.url && !delivery.target) {
     refuse('route_unavailable', { venue_id: venue.id, reason: 'Record the exact destination for this delivery.' })
   }
+  const network = venueNetwork(venue, (await ctx.db.prepare("SELECT network,instance FROM stump_accounts WHERE network='mastodon' AND state<>'disconnected'").all<Pick<AccountRow, 'network' | 'instance'>>()).results)
+  // The company's own channel where Stump has no way to publish needs no rule from anybody: a person posts there because Stump cannot.
+  if (venue.kind === 'own_channel' && !network && !posting.open && !posting.source_url) {
+    return manual(isReply ? 'Post the reply by hand' : 'Post it by hand', `Stump does not publish to ${venue.name}.`, 'posting', null, null)
+  }
   if (!posting.open && delivery.exact && !posting.source_url && (writing.open || !writing.source_url)) {
     refuse('route_unavailable', { venue_id: venue.id, rule: 'posting', reason: 'Record the terms that reserve this act for a person.' })
   }
@@ -115,7 +120,6 @@ export async function routeDelivery(ctx: ActionContext, venue: VenueRow, deliver
     return manual(isReply ? 'Write and post the reply' : 'Write and post the submission',
       writing.because, 'ai_text', writing.source_url ?? null, writing.read_at ?? null)
   }
-  const network = venueNetwork(venue, (await ctx.db.prepare("SELECT network,instance FROM stump_accounts WHERE network='mastodon' AND state<>'disconnected'").all<Pick<AccountRow, 'network' | 'instance'>>()).results)
   if (network === 'linkedin' && isReply) {
     if (!delivery.target || !/^\/(?:feed\/update\/urn:li:|posts\/)/.test(delivery.target.pathname)) {
       refuse('invalid_arguments', { field: 'thread_url', reason: 'Give the LinkedIn post the reply answers.' })
