@@ -90,6 +90,14 @@ test('the calendar action applies date bounds and combined filters inside the si
   assert.equal(stale.body.code, 'conflict')
   assert.deepEqual(await read('owner', { venue_id: f.venue.id }), placed)
 
+  // A Pause stops the posts and leaves them where they were, named as paused.
+  const states = async () => (await read('owner', { venue_id: f.venue.id })).map(item => [item.id, item.at, item.state, item.can_reschedule])
+  const pause = async action => ok(await app.action('owner', 'stump.calendar.pause', { action, scope: 'all' }))
+  await pause('pause')
+  assert.deepEqual(await states(), placed.map(item => [item.id, item.at, 'paused', true]))
+  await pause('resume')
+  assert.deepEqual(await states(), placed.map(item => [item.id, item.at, 'scheduled', true]))
+
   // The same words every week, planned ahead: the window is counted between the posts, so the next week passes a six-day one and the next day does not.
   const quiz = [f.original, f.original + 7 * DAY]
   const write = () => f.act('stump.drafts.write', { action: 'create', format: 'post', account_id: 'field-account', text: 'Quiz night tonight at the harbour, teams of up to six.' })

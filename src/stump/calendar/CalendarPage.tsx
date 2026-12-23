@@ -8,7 +8,7 @@ import type { CalendarEntry, CalendarRange, CalendarState } from './range.ts'
 export const VIEWS = { month: 'Month', week: 'Week', list: 'List' } as const
 export type CalendarView = keyof typeof VIEWS
 
-const STATES: Record<CalendarState, string> = { scheduled: 'Scheduled', handed_off: 'Handed off', uncertain: 'Delivery unconfirmed', posted: 'Posted' }
+const STATES: Record<CalendarState, string> = { scheduled: 'Scheduled', paused: 'Paused', handed_off: 'Handed off', uncertain: 'Delivery unconfirmed', posted: 'Posted' }
 const FILTERS = { account_id: 'Account', person_id: 'Person', venue_id: 'Venue', campaign: 'Campaign', state: 'State' } as const
 type Filter = keyof typeof FILTERS
 const FILTER_FIELDS = Object.keys(FILTERS) as Filter[]

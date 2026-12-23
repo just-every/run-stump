@@ -3,7 +3,7 @@ import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { EDITORS } from '../people/roles.ts'
 
-export const CALENDAR_STATES = ['scheduled', 'handed_off', 'uncertain', 'posted'] as const
+export const CALENDAR_STATES = ['scheduled', 'paused', 'handed_off', 'uncertain', 'posted'] as const
 export const CALENDAR_FILTERS = ['account_id', 'person_id', 'venue_id', 'campaign', 'state'] as const
 export type CalendarState = typeof CALENDAR_STATES[number]
 
@@ -40,14 +40,16 @@ function day(value: unknown, field: string) {
   return ms
 }
 
-// Completed hand-offs and native publications are represented by their ledger
-// entries. Imports can also have ledger entries without a corresponding item.
+// A post a Pause stopped keeps its place, as paused; an import waiting for its
+// release has a hold of its own and is not on the calendar yet. Completed
+// hand-offs and native publications are represented by their ledger entries.
+// Imports can also have ledger entries without a corresponding item.
 const ENTRIES = `
   SELECT 'item' AS source, id, state, scheduled_at AS at,
     COALESCE(text,json_extract(parts,'$[0]')) AS text, account_id, network, person_id, venue_id, product_id, campaign, revision,
     COALESCE(time_zone,'UTC') AS time_zone, json_extract(reply_to,'$.url') AS target_url,
     json_extract(hold,'$.reason') AS next_step
-    FROM stump_items WHERE state IN ('scheduled','uncertain') AND scheduled_at>=?1 AND scheduled_at<?2
+    FROM stump_items WHERE (state IN ('scheduled','uncertain') OR state='paused' AND hold IS NULL) AND scheduled_at>=?1 AND scheduled_at<?2
   UNION ALL
   SELECT 'handoff', h.id, 'handed_off', COALESCE(h.due_at,h.created_at),
     COALESCE(h.draft_text,json_extract(h.talking_points,'$[0]')), i.account_id, i.network, h.person_id,
@@ -97,7 +99,7 @@ export async function calendarRange(args: Args, ctx: ActionContext): Promise<Cal
     items: results.slice(0, limit).map(({ at, owner_kind, owner_person_id, account_state, ...row }) => ({
       ...row, at: new Date(at).toISOString(),
       account_handle: row.account_handle && row.network ? shownHandle({ network: row.network, handle: row.account_handle }) : row.account_handle,
-      can_reschedule: row.state === 'scheduled' && account_state === 'connected' && EDITORS.includes(ctx.person.role)
+      can_reschedule: (row.state === 'scheduled' || row.state === 'paused') && account_state === 'connected' && EDITORS.includes(ctx.person.role)
         && (owner_kind === 'company' || owner_person_id === ctx.person.id),
     })),
     next_offset: results.length > limit ? offset + limit : null,
