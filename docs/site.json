@@ -67,6 +67,12 @@
           "title": "Tracked links",
           "file": "links.md",
           "summary": "UTM tags on your own links, and the signups each post brought."
+        },
+        {
+          "slug": "local-company",
+          "title": "Post for a local company",
+          "file": "local-company.md",
+          "summary": "One page for an agent that posts to a company's Facebook Page and Instagram account."
         }
       ]
     },

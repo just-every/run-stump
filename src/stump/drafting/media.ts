@@ -5,7 +5,7 @@ import { IMAGE_MAX_BYTES, IMAGE_TYPES } from './image-limits.ts'
 // base64 takes more than an image may weigh, so that one over the limit is answered with its size and the limit.
 export const imageFile = {
   type: 'object', additionalProperties: false, required: ['name', 'type', 'base64'],
-  properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 8_000_000 } },
+  properties: { name: { type: 'string', minLength: 1, maxLength: 200 }, type: { enum: IMAGE_TYPES }, base64: { type: 'string', minLength: 4, maxLength: 8_000_000, description: `At most ${IMAGE_MAX_BYTES} bytes once decoded. Resize a larger picture first.` } },
 }
 export const imageAlt = { type: 'string', maxLength: 2000 }
 

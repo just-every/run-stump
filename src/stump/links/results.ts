@@ -34,6 +34,11 @@ export async function linkResults(ctx: Pick<ActionContext, 'db' | 'env'>, draft:
     return { status: 'untagged', by: [], message: 'No company domain is on record, so links go out without tags and no visit can be traced to this post.',
       next: 'An owner or admin records the company\'s domains with stump.links.manage set_rules. Then run this check again.' }
   }
+  if (draft.network === 'instagram' && !publishedLinks(draft.text, origin, rules.own_domains).some(ref => ref.startsWith('/s/'))) {
+    if (!extractUrls(draft.text, { extraBareHosts: rules.own_domains }).length) return null
+    return { status: 'not_counted', by: [], message: 'An address in an Instagram caption cannot be tapped. It goes out as you wrote it, without tags, and Stump cannot count anything from it.',
+      next: 'Leave the address out, or say where to find it: the link in the profile, or a phone number.' }
+  }
   const tags = await campaignLinkTags(ctx.db, 'item', draft.id, draft.campaign)
   const { text, links } = await tagOwnLinksDetailed(ctx.db, { text: draft.text, route: 'published', source: draft.network, ...tags, content: label }, rules)
   const refs = publishedLinks(text, origin, rules.own_domains)

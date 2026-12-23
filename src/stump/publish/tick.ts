@@ -138,7 +138,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
       ...await recordOutcome(db, item, { state: 'failed', url: outcome.url, network_id: outcome.network_id, error: outcome.error }, now)]
   }
   return [
-    ...moveItem(mover, item, 'posted', 'network confirmed', { url: outcome.url, network_id: outcome.network_id, posted_at: outcome.posted_at, error: null, hold: null }),
+    ...moveItem(mover, item, 'posted', outcome.found ? `found on the network, posted ${new Date(outcome.posted_at).toISOString()}; nothing was sent again` : 'network confirmed', { url: outcome.url, network_id: outcome.network_id, posted_at: outcome.posted_at, error: null, hold: null }),
     ...await recordOutcome(db, item, { state: 'posted', origin, url: outcome.url, network_id: outcome.network_id, text: outcome.text, posted_at: outcome.posted_at }, now),
   ]
 }

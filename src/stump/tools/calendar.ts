@@ -119,7 +119,7 @@ const scopeArgs = (target: Scope) => target.scope === 'all' ? [] : [target.accou
 
 export const calendarTools: StumpTool[] = [{
   name: 'stump.calendar.pause', title: 'Pause or resume publishing',
-  description: 'Pause all publishing or one account for an incident. Queued items hold; resuming lists what will go out and keeps overdue items held until they are rescheduled or dropped.',
+  description: 'Pause all publishing or one account for an incident. Queued items hold; resuming lists what will go out and keeps overdue items held until they are rescheduled or dropped. Every action here, state included, follows the policy answer for running services. To see only whether anything is paused, read stump.calendar.plan range (paused).',
   scope: 'stump:calendar', classes: ['live'], clauses: ['STUMP-PLAN-007'],
   actions: {
     pause: {

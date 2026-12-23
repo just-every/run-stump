@@ -84,7 +84,7 @@ export const stumpAnswers = {
   not_account_owner: f => ({ message: `Only the owner of account ${text(f.account_id)} (or an editor, for a company account) can do this.`,
     next: 'Use an account the person you work for owns, or ask the account\'s owner to do this step.' }),
   app_not_set: f => ({ message: `Stump has no ${text(f.network)} app keys set, so ${text(f.network)} accounts cannot connect or be read.${because(f)}`,
-    next: 'Setting app keys is a person\'s step in Settings (stump.setup.apps); tell the person you work for and carry on with other networks.' }),
+    next: 'An owner or admin sets the app up once under Settings, Publishing. stump.setup.apps list gives the steps to pass on, and stump.accounts.connect list the page\'s address (apps_url). Carry on with drafts and other networks meanwhile.' }),
   network_unsupported: f => ({ message: `Stump cannot do this on ${text(f.network)}.`,
     next: 'Use an account on a network that supports it, or give the post to a person with stump.handoffs.prepare.' }),
   network_mismatch: f => ({ message: `The post is for ${text(f.item_network)}, but the account is on ${text(f.account_network)}.`,

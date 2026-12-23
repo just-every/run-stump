@@ -33,7 +33,9 @@ Each X post's charge from your price table is kept on its ledger entry, and an a
 
 The owner does this once. Stump cannot do it for them, and neither can an agent.
 
-1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps), connected to the company's business portfolio, with the use cases for managing a Page and for Instagram.
+Have ready: a privacy policy at a public address, an icon, a category and a contact email, which Meta asks for before it publishes an app. Stump itself has to run at a public address, because Instagram fetches each picture from it and Meta sends its two notices there. Meta may also ask for business verification.
+
+1. Create an app at [developers.facebook.com/apps](https://developers.facebook.com/apps), connected to the company's business portfolio, with the use cases for managing a Page and for managing messaging and content on Instagram.
 2. Copy the two redirect URLs, the Deauthorize callback URL and the Data deletion request URL from **Settings › Publishing** in Stump into the app.
 3. Paste the App ID and App Secret into Stump. One app serves both networks. A new secret for the same app changes nothing else. Another App ID ends every Facebook and Instagram connection, and each account is connected again.
 4. Give each person who will connect an account a role on the app. They also need a role on the Page that lets them create content.

@@ -37,7 +37,9 @@ export const instagramPublisher: Publisher = {
     const opened = await metaFor(ctx.env, ctx.db, ctx.account)
     if (!opened.ok) return notReady(opened)
     const account: MetaAccount = { ctx, api: opened.client, creds: opened.credentials }
-    return item.format === 'reply' ? answerComment(account, item) : publishPost(account, item)
+    const sends = async () => (await sendsOf(ctx, item))?.last ?? null, before = await sends()
+    const outcome = await (item.format === 'reply' ? answerComment(account, item) : publishPost(account, item))
+    return outcome.state === 'posted' && before !== null && await sends() === before ? { ...outcome, found: true } : outcome
   },
 
   async find(item, ctx) {
@@ -62,7 +64,7 @@ export const instagramPublisher: Publisher = {
     if (!thread.ok) return metaUnread(thread.error.message)
     return readBackAt(ctx, url, item, ownAnswers(account, item, thread.value), async id => {
       const back = await readMediaComment(account.api, id)
-      return back.ok ? { ok: true, value: { text: back.value.text } } : back
+      return back.ok ? { ok: true, value: { text: back.value.text, createdAt: back.value.createdAt } } : back
     })
   },
 
@@ -115,7 +117,7 @@ async function confirmPost({ ctx, api }: MetaAccount, item: DueItem, id: string)
   if (!back.ok) return unread(back.error)
   if (!back.value.url) return { state: 'uncertain', error: { code: 'readback_failed', message: 'Instagram has the post and gave no address for it yet.' } }
   await savePart(ctx, item, { part: 0, network_id: id, url: back.value.url, ref: null, text: null })
-  return { state: 'posted', url: back.value.url, network_id: id, posted_at: ctx.now(), text: back.value.text }
+  return { state: 'posted', url: back.value.url, network_id: id, posted_at: back.value.createdAt ?? ctx.now(), text: back.value.text }
 }
 
 /** What the account has published. */
@@ -154,5 +156,5 @@ async function answerComment(account: MetaAccount, item: DueItem): Promise<Publi
   }
   await call(ctx, item.id, 'read')
   const back = await readMediaComment(api, id)
-  return back.ok ? { state: 'posted', url: answerUrl(item, id), network_id: id, posted_at: ctx.now(), text: back.value.text } : unread(back.error)
+  return back.ok ? { state: 'posted', url: answerUrl(item, id), network_id: id, posted_at: back.value.createdAt ?? ctx.now(), text: back.value.text } : unread(back.error)
 }

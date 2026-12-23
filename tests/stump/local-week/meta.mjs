@@ -98,6 +98,7 @@ export function meta({ now, picture }) {
     if (containers.has(id)) return J({ id, status_code: containers.get(id).published ? 'PUBLISHED' : 'FINISHED', status: 'Finished: Media has been uploaded and it is ready to be published.' })
     if ((edgeName === 'comments' || edgeName === 'replies') && method === 'POST') return answer(id, param('message'))
     const post = posts.get(id) ?? media.get(id)
+    if (post?.deleted && edgeName) return gone(id)
     if (edgeName === 'comments' || edgeName === 'replies') {
       return J({ data: [...comments.values()].filter(row => row.on === id).map(row => commentAnswer(row)), paging: { cursors: { before: 'a', after: 'b' } } })
     }

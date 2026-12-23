@@ -1,4 +1,5 @@
 import type { StumpEnv } from '../env.ts'
+import { isLocalOrigin } from '../links/short.ts'
 import { describeMetaApp, maskMetaAppId, type MetaAppKeys } from '../lib/meta/index.ts'
 import { seal, unseal } from './seal.ts'
 import { needsReconnect, type AccountRow } from './store.ts'
@@ -50,5 +51,8 @@ export async function describeMeta(db: D1Database, env: StumpEnv) {
   const { title, ...rest } = describeMetaApp({ facebookCallback: at('/app/connected/facebook'), instagramCallback: at('/app/connected/instagram'),
     dataDeletionUrl: at(META_DELETION_PATH), deauthorizeUrl: at(META_DEAUTHORIZE_PATH) })
   return { network: 'facebook', networks: ['facebook', 'instagram'], name: title, state: app ? 'connected' as const : 'not_created' as const, ...rest,
+    /** The page where an owner or admin enters the keys. */
+    settings_url: at('/app/settings/publishing'),
+    ...(isLocalOrigin(env.AUTH_ORIGIN) ? { warning: 'These addresses open only on the computer Stump runs on. Instagram fetches each picture from Stump, and Meta sends its notices there, so deploy Stump at a public address before you set this app up.' } : {}),
     keys: app ? { client_id: app.client_id, client_secret: '••••••••', updated_at: new Date(app.updated_at).toISOString() } : null }
 }

@@ -92,7 +92,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.accounts.connect` | `start` (network, owner), `complete`, `list`, `disconnect` (account_id), `reconnect` (account_id; `handle` when an imported account was renamed), `record_label` (account_id, automated_label) |
 | `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_retire` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
 | `stump.calendar.pause` | `pause`, `resume`, `state` |
-| `stump.calendar.plan` | `range` (from, to in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared, clearance_id) |
+| `stump.calendar.plan` | `range` (from, to as YYYY-MM-DD in UTC with exclusive end, optional account_id, person_id, venue_id, campaign, state, offset), `set_slots` (account_id, time_zone, slots), `slots` (account_id), `queue` (item_id, account_id), `release_import` (item_ids, confirm_source_cleared, clearance_id) |
 | `stump.data.erase` | `erase` (subject) |
 | `stump.data.import` | `import_plan` (source, file as text or gzip), `import_apply` (plan_id, optional undo), `import_status` (source). Owner only, and only for an agent the owner allows under **Settings → Agents**. Sources: `buffer`, `hootsuite`, `sprout-social`, `venues-csv`, `outreach-md` |
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids, optional campaign) |
@@ -326,12 +326,7 @@ existing reservation. Reconcile that hand-off before preparing another.
 
 Facebook Pages and Instagram accounts publish from Stump once their owner has [connected them](/docs/accounts#facebook-pages-and-instagram). Until then, and always for a Google Business Profile, you prepare the post and a person puts it up.
 
-1. Call `stump.accounts.connect` `list`. With no `facebook` or `instagram` account there, tell the person you work for what connecting takes and go on with step 2. Their sign-in at Meta is never yours to do. An answer with `choose_page` lists the Pages the sign-in opened: ask which one, then call `complete` with that `page_id`.
-2. **Not connected.** Add the Page, account or profile with `stump.venues.manage` `propose` and its own address. Record who posts there with `stump.venues.rules` `set` and the person with `stump.venues.members` `add`. Draft with that `venue_id`, attach the picture, and call `stump.handoffs.prepare` with the `item_id`. After the person says where it stands, record it with `stump.handoffs.check_link`.
-3. **Connected.** Draft with the `account_id` and schedule it as on any network. Company policy, sign-off, Pause and the other checks apply.
-4. Read the flags on the draft before its day. Instagram takes no post without a picture, and only JPEG from 4 by 5 to 1.91 by 1. A `picture_…` flag gives the `media_id`, the limit and what to do. Attach the better file with `replaces` set to that `media_id`; the post keeps its order. Then check and schedule again. An address in an Instagram caption cannot be tapped.
-5. A post is out when it reads `posted` with the network's address. A `held` one says why and when it goes again: `reconnect` needs its owner, `rate_limit` and `day_limit` clear by themselves. For an `uncertain` one call `stump.items.schedule` `resolve` with `decision=posted`: Stump looks for it on the account. Meta can take a few minutes to list a post. `decision=retry` looks first and sends only when a complete list, read at least five minutes after the send, does not show it; until then the item stays `uncertain` and says why. Never write it again to be sure.
-6. Read what it drew with `stump.ledger.search` `get`: `performance` for the first seven days and `traffic` for clicks. Null means unknown. Read comments with `stump.inbox.read` `poll` and the post's `entry_id`, then answer each once with `stump.inbox.reply` and your `text`.
+[Post for a local company](/docs/local-company) has the whole route on one page: what to ask the owner for, one post for both networks, what their yes does, what each outcome means and what came back.
 
 ### Measure one published post
 
@@ -659,7 +654,7 @@ The owner answers for that one only, or for all later ones of its kind. **Settin
 
 ### When authority changes during approval
 
-Only a signed-in person named by policy can decide a held call. Approval can start execution immediately.
+Only a signed-in person named by policy can decide a held call. The yes itself carries the call out: a post goes onto the schedule, a reply goes out. Read the record afterwards. Repeat the identical call with its original key only when you need its answer.
 
 A held call waits as long as the policy rule's `wait` says, up to 30 days; Stump's own **Ask first** answer sets `P30D`, and a shorter wait that the company chose wins. It does not end with the token that asked. A No ends it, and so does its deadline (`approval_expired`). Revoking the local Stump credential that asked, or removing its member, closes it. For a Business call, Business Stop, Pause and a revoked token, consent or agent close it, and a missing pairing refuses the yes. A Pause does not close a local credential's request: a yes while paused refuses it for good, and one left alone can be approved after you resume. Nothing revives a closed request.
 

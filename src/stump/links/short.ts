@@ -32,11 +32,15 @@ function linkView(row: LinkRow, origin: string) {
   return { ...row, short_url: new URL(`${SHORT_PATH}${row.code}`, origin).href }
 }
 
+/** Whether an address opens only on the computer Stump runs on. */
+export function isLocalOrigin(origin: string): boolean {
+  const host = new URL(origin).hostname
+  return host === 'localhost' || host.endsWith('.localhost') || host === '[::1]' || /^127\./.test(host)
+}
+
 /** What to know before a short link goes in a post, where this Stump runs at an address only its own computer can open; null anywhere else. */
 export function onlyHere(origin: string): string | null {
-  const host = new URL(origin).hostname
-  if (host !== 'localhost' && !host.endsWith('.localhost') && host !== '[::1]' && !/^127\./.test(host)) return null
-  return `Short links here start with ${origin}, which opens only on the computer Stump runs on. In a post for the public one is a dead link. They work once Stump is deployed at a public address, or in a rehearsal on this computer.`
+  return !isLocalOrigin(origin) ? null : `Short links here start with ${origin}, which opens only on the computer Stump runs on. In a post for the public one is a dead link. They work once Stump is deployed at a public address, or in a rehearsal on this computer.`
 }
 
 async function checkedDestination(ctx: ActionContext, input: string): Promise<string> {

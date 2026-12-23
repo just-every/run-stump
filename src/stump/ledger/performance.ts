@@ -20,8 +20,10 @@ async function publicCounts(env: StumpEnv, post: DuePost, now: number): Promise<
   if (post.network === 'facebook' || post.network === 'instagram') {
     const read = await metaCounts(env, { ...post, network: post.network }, now)
     if (read?.ok) return { ...read.value, retry_at: null }
-    // A limit or a moment's trouble is read again; a post that is gone, or access that ended, stays unknown for the day.
-    return read && ['rate_limited', 'server_error', 'network_error'].includes(read.error.kind) ? { ...retry, retry_at: Math.max(retry.retry_at, read.error.retryAt ?? 0) } : unavailable
+    // Access that ended is looked at again, so a reconnect the same day still brings that day's count. So is a limit or a moment's trouble.
+    // A post that is gone stays unknown for the day.
+    if (!read) return retry
+    return ['rate_limited', 'server_error', 'network_error', 'auth_expired', 'auth_revoked'].includes(read.error.kind) ? { ...retry, retry_at: Math.max(retry.retry_at, read.error.retryAt ?? 0) } : unavailable
   }
   let url: URL
   if (post.network === 'bluesky') {
@@ -87,6 +89,15 @@ export async function snapshotDuePosts(env: StumpEnv, now: number): Promise<void
       .bind(post.day, now, likes, reposts, replies, retry_at, post.id, post.network_id, post.posted_at, post.account_id, post.network, post.url)
   }))
   await env.DB.batch(snapshots)
+}
+
+/** Why the newest reading of a Facebook or Instagram post has no figure at all; null when it has one. */
+export async function missingCounts(db: D1Database, entry: LedgerEntry, performance: PerformanceSnapshot[] | null): Promise<string | null> {
+  const last = performance?.at(-1)
+  if (!last || last.likes !== null || last.reposts !== null || last.replies !== null || entry.network !== 'facebook' && entry.network !== 'instagram') return null
+  const account = await db.prepare('SELECT state,connected_at FROM stump_accounts WHERE id=?').bind(entry.account_id).first<{ state: string; connected_at: number | null }>()
+  if (account?.state !== 'connected' || (account.connected_at ?? 0) > Date.parse(last.read_at)) return 'The newest reading has no figures because Stump had no access to the account then. Its owner reconnects it; the counts of days that have passed stay unknown.'
+  return 'Meta gave no figures at the newest reading. The post may have been removed, or this access may no longer see it. Open its address to find out.'
 }
 
 /** The entry has already been authorized by the ledger's existing get action. */

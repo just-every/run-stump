@@ -30,7 +30,8 @@ export interface CalendarEntry {
   can_reschedule: boolean
 }
 
-export interface CalendarRange { items: CalendarEntry[]; next_offset: number | null }
+/** `paused`: what a Pause covers now, all publishing (account_id null) or one account, so reading the calendar also says whether anything goes out. */
+export interface CalendarRange { items: CalendarEntry[]; next_offset: number | null; paused: Array<{ scope: string; account_id: string | null }> }
 
 function day(value: unknown, field: string) {
   const ms = Date.parse(`${String(value)}T00:00:00.000Z`)
@@ -100,5 +101,8 @@ export async function calendarRange(args: Args, ctx: ActionContext): Promise<Cal
         && (owner_kind === 'company' || owner_person_id === ctx.person.id),
     })),
     next_offset: results.length > limit ? offset + limit : null,
+    // A poster sees only the Pause over all publishing and over their own accounts (STUMP-TEAM-001).
+    paused: (await ctx.db.prepare(`SELECT scope,account_id FROM stump_pause WHERE ?1 IS NULL OR scope='all'
+      OR account_id IN (SELECT id FROM stump_accounts WHERE owner_kind='person' AND owner_person_id=?1) ORDER BY paused_at`).bind(poster).all<{ scope: string; account_id: string | null }>()).results,
   }
 }
