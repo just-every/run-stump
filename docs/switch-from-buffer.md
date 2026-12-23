@@ -4,11 +4,12 @@ Bring your Buffer accounts, queue, drafts and sent posts into Stump, without any
 
 Buffer has no export file for its queue. Its help says ["We don't currently support exporting scheduled posts directly"](https://support.buffer.com/articles/how-to-use-buffers-calendar-feature-FSSKbH32DN), and the Insights CSV holds shortened texts of sent posts only. What every plan does have is [Buffer's API](https://developers.buffer.com) with a personal key. The move uses that. (Buffer pages read on 22 December 2026.)
 
-1. The Buffer organization's owner opens [Settings → API](https://publish.buffer.com/settings/api) and creates a key. An older key can lack newer permissions, so make a new one. The key acts for the whole Buffer account: keep it out of chats and files, and delete it when the move is done.
-2. Save everything with the helper in this repository. It only reads, and it stops with the reason if Buffer's answer is short of anything.
+1. The Buffer organization's owner opens [Settings → API](https://publish.buffer.com/settings/api) and creates a key. An older key can lack newer permissions, so make a new one. The key acts for the whole Buffer account. Keep it out of chats: save it in a file only you can read, tell your agent the file's name, and delete the key and the file when the move is done.
+2. Save everything with the helper from this repository. It is one file that needs only Node, so it also runs without a checkout. It only reads, and it stops with the reason if Buffer's answer is short of anything.
 
 ```sh
-BUFFER_API_KEY=… node scripts/stump/buffer-export.mjs --out buffer.json
+curl -fsSLO https://raw.githubusercontent.com/just-every/run-stump/main/scripts/stump/buffer-export.mjs
+BUFFER_API_KEY="$(cat ~/buffer-key.txt)" node buffer-export.mjs --out buffer.json
 ```
 
 `--since 2026-01-01` limits the sent posts. Buffer keeps sent and failed posts for [two years](https://developers.buffer.com/guides/posts-and-scheduling.md#retrieving-posts). A file may be up to 8 MiB, which is several thousand posts.
@@ -28,11 +29,12 @@ Without the helper, save the raw answers yourself as `{"format":"buffer-graphql"
 
 These do not come across. The dry run names what the file shows; a picture's size is known only when Apply fetches it:
 
-- **Channels Stump does not publish to**, such as Instagram and LinkedIn pages. Their sent posts arrive as history. Their queued posts stay in Buffer or are posted by hand.
+- **Channels Stump does not publish to**, such as Instagram and LinkedIn pages. Their sent posts arrive as history. Their queued posts stay in Buffer or are [posted by hand from Stump](#posts-for-instagram-and-other-channels).
 - **Videos, documents, pictures over 1,900,000 bytes, and pictures on later parts of a thread.** The post stays held and says why. Attach a smaller copy, or discard it and write it again without.
 - **First comments, quotes and reposts.**
 - **Comments people left.** After connecting, `stump.inbox.read` reads X mentions and the replies to a Bluesky post. Answer the others on their networks.
-- **Notes in Buffer's newer Notes panel**, which its posts query does not return.
+- **Pictures of posts already sent.** The history keeps the text, link and results. The picture stays on the network.
+- **Ideas**, and **notes in Buffer's newer Notes panel**, which its posts query does not return. Copy what you still want by hand.
 
 Buffer writes 0 where a network reported no number. Stump leaves those out, so a missing result means unknown.
 
@@ -42,16 +44,34 @@ Buffer writes 0 where a network reported no number. Stump leaves those out, so a
 2. **Apply.** Pictures and draft checks follow the records. Leave Buffer's posts in place until every picture has arrived, because Buffer keeps a picture only while a post uses it.
 3. **Fix what is held.** A post can wait for a picture, alt text, or proof of a number it states.
 4. **Connect each account.** Its owner signs in from the account's own **Reconnect** link. Signing in to X, Bluesky or Mastodon under another name is refused, so the queue does not go out under the wrong one. If the account was renamed since Buffer recorded it, enter its new handle before you reconnect (an agent passes it as `handle`). LinkedIn gives names and no handles: check the name shown.
-5. **Empty Buffer's queue**, drafts and posts waiting for approval included, for the accounts that moved. Pausing Buffer is not enough: someone can resume it.
-6. **Save and import a second file.** A post that went out meanwhile is recorded as sent and will not go out again, also when you had already released it here. A post Buffer moved between its drafts and its queue is listed as already in Stump, with Buffer's state and time; change it here if they matter. If the file still holds a post you released here, remove it from Buffer now: Stump cannot stop Buffer from sending it. A post missing from the new file is only named. That does not prove Buffer let it go.
-7. **Record the removal and release.** Queued posts go back to their times. Posts already past their time wait for you. Drafts, and posts that waited for approval, stay drafts: once confirmed you can schedule each one, and it does not ask again when you edit it.
+5. **Have everyone stop using Buffer, then save and import a second file.** It brings in what colleagues changed or added since the first. Emptying Buffer before this loses those changes. Do the steps from here on in one sitting, on a day with hours to spare before the next post is due.
+6. **Empty Buffer's queue**, drafts and posts waiting for approval included, for the accounts that moved. Read each post before you delete it: one that Stump does not hold was added since the second file. Pausing Buffer is not enough: someone can resume it.
+7. **Save and import a third file** to see that Buffer is empty and what it sent until then. A post that went out meanwhile is recorded as sent and will not go out again, also when you had already released it here. A post Buffer moved between its drafts and its queue is listed as already in Stump, with Buffer's state and time; change it here if they matter. If the file still holds a post you released here, remove it from Buffer now: Stump cannot stop Buffer from sending it. A post missing from a newer file is only named. Before you emptied Buffer it means a colleague removed it there, so ask whether to `discard` it here. Afterwards it is what you should see. It does not prove Buffer let the post go.
+8. **Record the removal and release.** Queued posts go back to their times. Posts already past their time wait for you. Drafts, and posts that waited for approval, stay drafts: once confirmed you can schedule each one, and it does not ask again when you edit it.
 
 Running the same file again changes nothing. A later file with other words, pictures or another time for a post nobody edited here names the change in its preview. Applying it puts the post back on hold, also when you had released it, so nobody's release covers words they have not seen. **Undo last import** removes what the import created and keeps what you edited or sent since, and a post a reviewer has signed off or commented on.
+
+Stump sends a post only while it is running. Before you release, it has to be [deployed](/docs/deploy) or on a computer that stays on.
+
+## Posts for Instagram and other channels
+
+Stump does not publish to Instagram or LinkedIn pages, or send a document such as a PDF. It can hold the words and picture for a person who posts them by hand. It sends that person no reminder, so put the times in their calendar. If you rely on Buffer's phone reminders or on Instagram posting by itself, keep Buffer for that channel.
+
+An agent sets it up once per channel, for a colleague who has signed in to Stump:
+
+1. `stump.venues.manage` `create` with `kind: "own_channel"`, `status: "ready"` and the profile's address as `url`, then `stump.venues.members` `add` with the colleague's `person_id` and `handle`. No posting rule is needed.
+2. If the post came across as a draft on another account, `discard` that copy first. Otherwise it holds the hand-off as a near duplicate.
+3. Per post, `stump.drafts.write` `create` with the same `venue_id`, `person_id` and `product_id` as the hand-off, and the picture with its alt text through `stump.items.media`.
+4. `stump.handoffs.prepare` with that `item_id`. `due_at` is when the hand-off lapses, so give the end of the day it belongs to and tell the person the hour.
+
+The colleague finds it under **Hand-offs**, posts it and records the link.
 
 ## What only the owner can do
 
 - Create the Buffer key, and delete it afterwards.
 - Allow an agent to import, if an agent does the move.
+- Create your own developer apps for X and LinkedIn, if you use them there: see [Accounts](/docs/accounts#your-own-network-apps). X charges for each post, and more for one with a link: see [Networks](/docs/networks).
+- Invite the colleagues who write or approve, under **Settings → Team**. Each has to sign in once.
 - Sign in to each network account.
 - Set X's Automated label if an agent will post there.
 - Empty Buffer's queue and confirm it here.
@@ -60,6 +80,8 @@ Running the same file again changes nothing. A later file with other words, pict
 ## When Buffer can go
 
 Switch Buffer off when all of these are true: every account you moved is connected, no post or draft still waits with the import hold, the first post has gone out from Stump on each account, and Buffer holds no queued post you still want. If Instagram or a LinkedIn page still has a queue there, keep Buffer for those. Save a last file first, because Buffer's history goes with the account.
+
+Cancelling the paid plan does not stop Buffer's queue: posts already scheduled [still go out on the free plan](https://support.buffer.com/article/597-what-happens-when-you-downgrade-to-the-free-plan), except on channels Buffer locks, so empty it first. The free plan shows only the last 30 days of sent posts. (Read on 23 December 2026.)
 
 ## Run the move as the company's agent
 

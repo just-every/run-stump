@@ -13,6 +13,8 @@ An agent cannot do these steps. Ask for all of them in one message, so the owner
 3. **Answer every kind of action** under **Settings › Agents**. Agents wait until all ten have an answer: Everyday work, Sending outside the company, Moving money, Provider accounts, Steps a person completes, Access changes, Security settings, Deleting information, Sensitive information and Running services. The answers are Allow, Allow then review, Ask first and Block. **Allow** for Everyday work and **Ask first** for the rest lets an agent read, draft and check, and brings everything it would send to the owner.
 4. **Create the agent's credential** there and pass on the token.
 
+To move in from Buffer, ask also for **Allow imports** beside the agent, a Buffer key, and the company's own developer apps for X and LinkedIn: [what only the owner can do](/docs/switch-from-buffer#what-only-the-owner-can-do). `stump.data.import` appears in `tools/list` only after **Allow imports**.
+
 Ask in the same message for what no page says: the company's own web addresses, its time zone and any days to leave out. Under **Ask first**, a call that needs a yes answers `input_required` with the request's id and nothing has happened yet. It comes back on a successful HTTP answer, so read `resultType` before you report anything as done.
 
 The door speaks MCP over streamable HTTP, protocol versions `2026-07-28` and `2025-11-25`. Every request carries the version it speaks:
@@ -98,12 +100,12 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.write` | `create` (format), `from_source` (source_url, targets), `master` (account_ids, optional campaign) |
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text). A save takes a scheduled or ready post back to draft: see [After a save](#after-a-save) |
 | `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days 1 to 365, 30 until changed, for the whole company; owner, admin or editor). A `near_duplicate` flag gives the earlier posts, their dates and `window_days` |
-| `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
+| `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets`. An item's `link_card` is the card that goes out with it: the text needs no second copy of that link |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse, optional item_id and answer_review_id) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
-| `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
+| `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason; cancels its draft too), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id, entry_id for a published Bluesky post), `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
