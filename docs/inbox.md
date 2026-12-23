@@ -8,6 +8,8 @@ Replies, mentions and quotes, each with its thread, author and link, rendered as
 
 On Facebook and Instagram, choose a post Stump published and read the comments on it. Stump reads them when you ask and not by itself. This needs the comment permissions of the [sign-in](/docs/networks#meta-access). Meta may keep back who wrote a comment on Facebook.
 
+Stump does not collect replies or mentions from Mastodon or LinkedIn. Look for them on the network itself. An agent that lists the inbox of such an account is told so in `not_collected`. On Mastodon it can still answer a post whose address you give it: `stump.drafts.write` with `format: reply` and the address in `reply_to.url`, then `stump.items.schedule`.
+
 ## Working the inbox as a team
 
 Open an item to assign it to an editor, admin or owner who has joined the team. The teammate sees an assignment notice in Inbox and finds active items assigned to them under **My Inbox** across their accounts. Opening an assignment notice clears it.

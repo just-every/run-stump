@@ -15,7 +15,7 @@ Some networks end an account's access on a date that only its owner can move, su
 
 An account the network refuses reads **expired** in **Settings › Accounts**, with the reason, and Stump sends nothing on it. Whoever owns it presses **Reconnect** and signs in again, or types a new app password where the server has no consent screen. Do not disconnect it first: that takes its posts off the schedule.
 
-Reconnecting sends nothing by itself. A post Stump was already holding stays held until someone schedules it again, at its own time or a new one.
+When the network withdraws the access, for example because the owner removed Stump from the apps there, everything scheduled on the account is held at once. Reconnecting sends nothing by itself. A post Stump was already holding is listed on Today and stays held until someone schedules it again, at its own time or a new one.
 
 The same screen shows an account as expired when this installation has lost the key its sign-in was locked with. [Repair an installation](/docs/data#repair-an-installation) says what to look for first.
 
@@ -68,5 +68,7 @@ Name the account by its handle or its DID. Stump reads who the account is from i
 ## Mastodon
 
 Name the instance by its https address on the public web, such as mastodon.social. Stump checks the address before it sends the instance anything, and talks only to that address: an instance that answers with a redirect to another address is refused, so name the address the instance itself answers on. A copy of Stump running on your own computer (`rer dev`) also accepts an instance on that computer, such as `http://127.0.0.1:3000`, so you can try publishing against a test server; a deployed Stump accepts only public instances.
+
+A post goes out to everyone unless its draft says otherwise: an agent can write one with `visibility` `unlisted` or `private` (followers only), and the approval names who will see it.
 
 The connection records the account's bot flag and whether the instance's rules require it. An agent publishes to that account only when the flag is set where the rules ask for it.
