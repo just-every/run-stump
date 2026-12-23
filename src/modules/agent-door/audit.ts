@@ -187,6 +187,8 @@ export async function usage(rt: Runtime, document: PolicyDocument, principal: Pr
   }
   return sums
 }
+/** When today's limits start again. */
+export const nextDay = (rt: Runtime) => new Date((Math.floor(rt.now() / 86400000) + 1) * 86400000).toISOString()
 export const usageToday = (sums: Evidence['usage']) => (rule: Rule, cls: ClassId) => {
   const value = sums[`${rule.id}:${cls}`]
   return value === undefined ? 0 : value
