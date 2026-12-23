@@ -99,7 +99,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id), `aim` (item_id, venue_id, product_id), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text). A save takes a scheduled or ready post back to draft: see [After a save](#after-a-save) |
 | `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks), `back` (item_id, claim_id), `set_duplicate_window` (days 1 to 365, 30 until changed, for the whole company; owner, admin or editor). A `near_duplicate` flag gives the earlier posts, their dates and `window_days` |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets` |
-| `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history) |
+| `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history), `collect_many` (posts: up to 25 of entry_id with account_id) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse, optional item_id and answer_review_id) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
@@ -408,6 +408,17 @@ the audit, account and receipt before further work. An interrupted pending
 claim blocks new observations for the account. Preserve the stores and
 escalate unresolved attempts for reconciliation. Never republish to obtain
 analytics. For provider access issues, see [Networks → Engagement access](/docs/networks#engagement-access).
+
+#### A month of posts for a report
+
+`{"action":"collect_many","posts":[{"entry_id":"L1","account_id":"A"},{"entry_id":"L2","account_id":"A"}]}`
+reads up to 25 posts, one after another, in one decision: policy and the person
+deciding see the total price, not one request for each post. `read` has each
+observation as `collect` gives it. `skipped` names each post that could not be
+read, with its reason and `retry_at`. After a lost answer send the same
+arguments and key: a post already read is not read or paid for again. Bluesky
+and Mastodon counts are on `stump.ledger.search` `get` without a charge, as last
+read; say when that was.
 
 ### Attach campaign artwork from a remote agent
 

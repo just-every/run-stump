@@ -77,6 +77,41 @@ test('review, spending limits, Pause and durable Business authority govern the a
   assert.deepEqual(edge.unexpected, [])
 })
 
+test('a month of posts is read after one yes: the owner sees the whole price, each post is read once, and a pause part-way stops the rest', async t => {
+  const edge = providers()
+  const { app, token, adopt } = await paired(t, edge.edge)
+  await adopt(heldPolicy())
+  const agent = await token(scope)
+  const first = await published(app, 'x'), { account_id } = first
+  for (const text of ['Fresh soup today: leek and potato.', 'The Mill Lane branch opens at eight tomorrow.']) {
+    const draft = await person(app, 'stump.drafts.write', { action: 'create', format: 'post', person_id: (await app.owner()).id, account_id, network: 'x', text })
+    assert.equal((await person(app, 'stump.items.schedule', { action: 'publish', item_id: draft.id, account_id })).item.state, 'posted')
+  }
+  const member = await published(app, 'linkedin')
+  const { items } = await person(app, 'stump.ledger.search', { action: 'search', account_id, state: 'posted' })
+  const posts = [...items.map(item => ({ entry_id: item.id, account_id })), { entry_id: member.entry_id, account_id: member.account_id }]
+  const ask = async args => {
+    const answer = await app.mcp(agent, tool, args), path = '/agents/api/approvals/' + answer.result._meta['com.runeditrun/approval'].id
+    const { summary, revision, summary_sha256 } = (await app.json('owner', path)).body.approval
+    return { summary, yes: () => app.json('owner', path + '/approve', { revision, summary_sha256 }) }
+  }
+  const args = { action: 'collect_many', posts, idempotency_key: crypto.randomUUID() }
+  const { summary, yes } = await ask(args)
+  assert.equal(Number(summary.amount.value), 0.015)
+  assert.equal(edge.reads.length, 0)
+  assert.equal((await yes()).body.approval.state, 'executed')
+  assert.equal(edge.reads.length, 3)
+  const done = (await app.mcp(agent, tool, args)).result.structuredContent
+  assert.deepEqual(done.read.map(row => [row.entry_id, row.observation.metrics.impressions]), items.map(item => [item.id, 302]))
+  assert.deepEqual(done.skipped.map(row => [row.entry_id, row.reason]), [[member.entry_id, 'missing_scope']])
+  assert.equal(edge.reads.length, 3, 'asking again for the answer reads nothing again')
+  const again = await ask({ ...args, idempotency_key: crypto.randomUUID() })
+  edge.onX = () => person(app, 'stump.calendar.pause', { action: 'pause', scope: 'all' })
+  await again.yes()
+  assert.equal(edge.reads.length, 4, 'nothing is read, or paid for, after the pause')
+  assert.deepEqual(edge.unexpected, [])
+})
+
 test('read-only recovery and return keep both histories, the original ledger, Pause and replay evidence', async t => {
   const edge = providers()
   edge.linkedin = analytics

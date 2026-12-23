@@ -2,6 +2,7 @@ import { usdFromMicros } from '../lib/x/charge.ts'
 import { guardedWrite } from '../actions/commit.ts'
 import { linkedInFor, xFor } from '../accounts/clients.ts'
 import { openCredentials, readAccount } from '../accounts/store.ts'
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { NOT_PAUSED } from '../items/state.ts'
@@ -40,8 +41,46 @@ export async function history(args: Args, ctx: ActionContext) {
   }
 }
 
-export async function collect(args: Args, ctx: ActionContext) {
+/** A month of posts on one account fits, and one call stays short: each post is a read of its own. */
+export const MANY_POSTS = 25
+type Named = { entry_id: string; account_id: string }
+
+/** Every named post with its own plan, the ones that cannot be read now with the reason, and what X charges for the rest together. */
+export async function manyPlan(ctx: ActionContext, args: Args) {
+  const readable: Array<Awaited<ReturnType<typeof engagementPlan>>> = [], skipped: Array<Named & { reason: string; retry_at: string | null }> = []
+  for (const named of args.posts as Named[]) {
+    const plan = await engagementPlan(ctx, named)
+    if (plan.blocked) skipped.push({ ...named, reason: plan.blocked.status, retry_at: iso(plan.blocked.retry_at) })
+    else readable.push(plan)
+  }
+  return { readable, skipped, price: readable.reduce((sum, plan) => sum + plan.price, 0) }
+}
+
+/** Reads each post as collect does, one after another. A post this same operation has already read is not read, or paid for, again. */
+export async function collectMany(args: Args, ctx: ActionContext) {
+  const read: unknown[] = [], skipped: unknown[] = []
+  // The authority this call was decided under holds for every read: a pause, a new policy or a withdrawal stops the rest.
   const guard = await queueGuard(ctx)
+  let approvalBatch = ctx.approvalBatch
+  for (const named of args.posts as Named[]) {
+    const { post, blocked, collect: exact } = await engagementPlan(ctx, named)
+    const done = await ctx.db.prepare(`SELECT ${columns} FROM stump_post_engagement WHERE entry_id=? AND operation_id=? AND read_at IS NOT NULL`).bind(named.entry_id, ctx.operationId).first<Observation>()
+    if (done) { read.push({ ...named, network: post.network, network_id: post.network_id, posted_at: iso(post.posted_at), observation: observation(done) }); continue }
+    if (blocked) { skipped.push({ ...named, reason: blocked.status, retry_at: iso(blocked.retry_at) }); continue }
+    try { read.push(await collect(exact, { ...ctx, approvalBatch }, guard)) }
+    catch (error) {
+      // What was read before is paid for and is still told.
+      if (!read.length || !(error instanceof ToolRefusal)) throw error
+      skipped.push({ ...named, reason: error.code, retry_at: null })
+    }
+    // The approval is spent on the first read; the rest are the same decision.
+    approvalBatch = undefined
+  }
+  return { read, skipped }
+}
+
+export async function collect(args: Args, ctx: ActionContext, decided?: Awaited<ReturnType<typeof queueGuard>>) {
+  const guard = decided ?? await queueGuard(ctx)
   const { account, post, price } = await checkedPlan(ctx, args)
   const { network, network_id, account_id, entry_id, item_id } = post
   const sequence = post.sequence + 1

@@ -49,6 +49,7 @@ export function providers() {
     if (get && post && path.startsWith('/2/tweets/')) {
       if (!url.searchParams.has('tweet.fields')) return Response.json({ data: post, includes: { users: [xUser] } })
       state.reads.push(url.href)
+      await state.onX?.()
       if (state.mode === 'limited') return error(429, { 'x-rate-limit-reset': String(Math.ceil(Date.now() / 1000) + 60) })
       if (state.mode === 'expired') return error(401)
       if (state.mode === 'full') return Response.json({ data: { ...post, public_metrics: {
