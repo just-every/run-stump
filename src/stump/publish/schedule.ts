@@ -266,9 +266,14 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     condition.sql += ` AND hold=? AND ${NOT_PAUSED('stump_items')} AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?) AND ${options.release.guard.sql}`
     condition.values.push(row.hold, account.id, account.revision, ...options.release.guard.values)
   }
+  // On the owner's lasting yes: a take-back that lands first leaves this post where it was.
+  if (ctx.standing) {
+    condition.sql += ` AND ${ctx.standing.sql}`
+    condition.values.push(...ctx.standing.values)
+  }
   const guard = { revision: row.revision, condition }
   // A Business agent's consent is kept so the send can check it still stands (dispatch.ts).
-  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), ...(options.release && ctx.agent ? { import_evidence: options.release.evidence } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
+  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), ...(ctx.standing ? { standing: ctx.standing.standing } : {}), ...(options.release && ctx.agent ? { import_evidence: options.release.evidence } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
     // The check for the account it now goes out on replaces the one made for another account.
@@ -338,7 +343,7 @@ export async function sendNow(ctx: ActionContext, id: string, from: 'scheduled' 
     prefix = { count: checked.parts.length, accountRevision: account.revision }
   }
   // An agent's send is decided at the moment it goes out, as the scheduler's is (dispatch.ts); a person's is their own act.
-  const sender = { person: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, consent: ctx.consent ?? null } : null, approved: ctx.approvers.length > 0 }
+  const sender = { person: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, consent: ctx.consent ?? null } : null, approved: ctx.approvers.length > 0, standing: ctx.standing?.standing }
   const claimed = await claimToSend(ctx.env, row, from, sender, ctx.now(), from === 'scheduled' ? 'published now' : 'resumed', prefix)
   // A failed authorization must not turn a verified prefix into an editable held draft.
   if (!claimed.claimed && claimed.stop && prefix) refuse('conflict', { item_id: row.id, reason: claimed.stop.reason })

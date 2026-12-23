@@ -12,7 +12,8 @@ import { lobbyResponse } from './base/lobby'
 import { setupStateResponse } from './base/setup-state'
 import { authResponse, businessSettings, operatorAuth, runtimeBindings, type Bindings } from './auth.server'
 import { identity } from './identity'
-import { AGENT_PATHS, MCP_BODY_BYTES, agentsPageRedirect, handleAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
+import { isAgentDoorPath } from './modules/agent-door/index.ts'
+import { MCP_BODY_BYTES, agentsPageRedirect, handleAgentDoor, withProtocolHint } from './stump/agent-door/index.ts'
 import { consentCallback } from './stump/accounts/callback.ts'
 import { appDocumentGate } from './stump/http/app-gate.ts'
 import { importDoorResponse } from './stump/imports/door.ts'
@@ -89,7 +90,7 @@ const worker: ExportedHandler<Bindings> = {
     const asset = await staticAssetResponse(request, env)
     if (asset) return asset
     // The one MCP door and the Agents pages, before app sign-in redirects (Base modules/agent-door/ADOPTING.md).
-    if (AGENT_PATHS(path)) {
+    if (isAgentDoorPath(path)) {
       const moved = agentsPageRedirect(request)
       if (moved) return moved
       const bounded = await agentDoorRequest(request, path)

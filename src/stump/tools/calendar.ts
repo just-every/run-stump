@@ -9,7 +9,9 @@ import { shownHold, waitingDraft, waitingUpdate } from '../imports/old-queue.ts'
 import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState } from '../items/state.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
+import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { sendable } from '../publish/tick.ts'
+import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, saveSlots, slotsView } from '../publish/slots.ts'
@@ -40,12 +42,13 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   mayPublishTo(ctx, account, row)
   const source = waitingUpdate(row)
   await refuseSentElsewhere(ctx.db, row)
-  const { post, links, evidence } = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, await sendable(ctx.db, row, account))
+  const due = await sendable(ctx.db, row, account)
+  const { post, links, evidence } = await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, due)
   const saved = row.hold && JSON.parse(row.hold).clearance
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
     refuse('confirm_source_cleared', { item_id: row.id, reason: 'Missing or changed Buffer clearance.' })
   }
-  return { evidence, line: `Buffer ${source} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
+  return { account, due, evidence, line: `Buffer ${source} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : `at ${iso(row.scheduled_at)}`}: ${[post, ...links].join(' · ')}` }
 }
 
 /**
@@ -67,22 +70,24 @@ async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out; a draft stays a draft. */
 async function releasable(ctx: ActionContext, args: Args) {
   if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
-  const items: string[] = []
+  const items: string[] = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
     if (!row || !waitingUpdate(row)) continue
     // A post the release will skip as already out is no part of what it is weighed or approved for.
-    try { items.push((await clearance(ctx, row, args)).line) }
+    let cleared: Awaited<ReturnType<typeof clearance>>
+    try { cleared = await clearance(ctx, row, args); items.push(cleared.line) }
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
     if (waitingDraft(row)) { drafts++; continue }
+    posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due })
     const left = await remaining(ctx, row)
     charge_micro += left.charge_micro
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
   }
-  return { items, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
+  return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
 const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
@@ -185,6 +190,7 @@ export const calendarTools: StumpTool[] = [{
   name: 'stump.calendar.plan', title: 'Plan the calendar, queue and campaigns',
   description: 'Read the calendar, manage queue slots, release imported posts, drafts included, using hold.clearance.id as clearance_id after an editor records Buffer removal (a queued post goes back to its time, a draft stays a draft you can then schedule), and group posts, pitches, hand-offs and launches into campaigns with recorded results.',
   scope: 'stump:calendar', classes: ['standard', 'live', 'external', 'money'], clauses: ['STUMP-PLAN-001', 'STUMP-PLAN-002', 'STUMP-PLAN-003', 'STUMP-PLAN-007', 'STUMP-IMPORT-001', 'STUMP-SURFACE-004'],
+  standing: SEND_WORDS,
   actions: {
     range: {
       roles: EVERYONE, read: true,
@@ -303,8 +309,9 @@ export const calendarTools: StumpTool[] = [{
       async classify(args, ctx) { return [{ class: 'live', facts: { measure: 1, service: 'publishing queue' } }, ...scheduleClasses([await queued(ctx, args)])] },
       async summary(args, ctx) {
         const plan = await queued(ctx, args)
-        return { target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` }, items: [await approvalLine(plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) }
+        return { ...outgoingWords([plan]), target: { id: plan.item.id, name: `Queue on ${plan.account.network} ${shownHandle(plan.account)} for ${new Date(plan.at).toISOString()}` }, items: [await approvalLine(plan.item, plan.account.id, plan.due)], ...money(plan.charge_micro) }
       },
+      async kind(args, ctx) { const plan = await queued(ctx, args); return sendKind(ctx, [{ item: plan.item, account_id: plan.account.id }]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }),
       revision: async (args, ctx) => (await readSchedulable(ctx, args.item_id)).revision,
       async run(args, ctx) { return { item: await commit(ctx, await queued(ctx, args), { queued: true }) } },
@@ -363,9 +370,11 @@ export const calendarTools: StumpTool[] = [{
         return [{ class: 'live', facts: { measure: posts, service: 'publishing queue' } }, ...publishClasses(followers, charge_micro)]
       },
       async summary(args, ctx) {
-        const { items, charge_micro, drafts } = await releasable(ctx, args)
-        return { target: { name: `Release ${items.length} imported posts${drafts ? `, ${drafts} of them drafts that stay drafts` : ''}` }, items, ...money(charge_micro) }
+        const { items, posts, charge_micro, drafts } = await releasable(ctx, args)
+        return { ...outgoingWords(posts), target: { name: `Release ${items.length} imported posts${drafts ? `, ${drafts} of them drafts that stay drafts` : ''}` }, items, ...money(charge_micro) }
       },
+      // A draft that stays a draft sends nothing.
+      async kind(args, ctx) { return sendKind(ctx, (await releasable(ctx, args)).posts) },
       async run(args, ctx) {
         if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared', { reason: 'Clear the queue in the tool you switched from first.' })
         const guard = await queueGuard(ctx)

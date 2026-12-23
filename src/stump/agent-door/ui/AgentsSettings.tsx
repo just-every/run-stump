@@ -8,8 +8,9 @@ import { HydrationUnit } from '../../../base/hydration/unit'
 import { allowImports, credentials, explain, issueCredential, me, revokeCredential, type Credential } from '../../ui/api.ts'
 import { Icon } from '../../ui/icons.tsx'
 import { Outcome, PanelTitle, Saved, useLoaded, useRun, useSaved, when } from '../../ui/kit.tsx'
+import { LastingYeses } from './LastingYeses.tsx'
 import {
-  ANSWERS, actionName, agentOverview, agentState, answerOf, approvals, classHelp, className, clearAnswers, decisionName, markReview, narrower, outcomeWords,
+  ANSWERS, actionName, agentOverview, agentState, answerOf, approvals, classHelp, className, clearAnswers, decisionName, lastingYeses, markReview, narrower, outcomeWords,
   policyClasses, principal, readAnswers, reviews, saveAnswer, savePolicy, setPaused, toolTitles, withAnswer,
   type ApprovalItem, type Disposition, type PolicyDocument, type QueuePage, type ReviewItem,
 } from './policy.ts'
@@ -20,12 +21,12 @@ export function AgentsSettings() {
     const who = await me()
     // Base's state, policy and audit doors answer only the people who answer for agents; everyone else sees their own agents and approvals.
     const role = who.person.role, owner = role === 'owner', auditor = owner || role === 'admin' || role === 'editor'
-    const [creds, state, overview, answers, waiting, toReview, titles] = await Promise.all([
+    const [creds, state, overview, answers, waiting, toReview, titles, yeses] = await Promise.all([
       credentials(), auditor ? agentState() : Promise.resolve(null), auditor ? agentOverview() : Promise.resolve(null),
       owner ? readAnswers().then(answer => answer.answers) : Promise.resolve({} as Record<string, Disposition>),
-      approvals(search), reviews(search), toolTitles(),
+      approvals(search), reviews(search), toolTitles(), owner ? lastingYeses() : Promise.resolve([]),
     ])
-    return { search, me: who.person.id, owner, creds, state, overview, answers, waiting, toReview, titles, activity: overview?.recent ?? null }
+    return { search, me: who.person.id, owner, creds, state, overview, answers, waiting, toReview, titles, yeses, activity: overview?.recent ?? null }
   }, search)
   return <HydrationUnit>
     <section className="st-page st-agents" aria-labelledby="agents-title">
@@ -35,6 +36,7 @@ export function AgentsSettings() {
       {data?.state ? <Policy owner={data.owner} state={data.state} document={data.overview?.document ?? null} stored={data.answers} refresh={refresh} /> : null}
       {data?.state ? <PausePanel owner={data.owner} paused={data.state.paused} complete={data.state.policy.complete} refresh={refresh} /> : null}
       {data?.search === search ? <Waiting key={search} approvals={data.waiting} reviews={data.toReview} titles={data.titles} refresh={refresh} /> : null}
+      {data ? <LastingYeses items={data.yeses} refresh={refresh} /> : null}
       {data?.activity ? <section className="st-panel" aria-labelledby="activity-title">
         <PanelTitle icon="clock" id="activity-title">Recent activity</PanelTitle>
         {data.activity.length ? <ul className="st-list">{data.activity.map(row => <li className="st-row" key={row.id}>

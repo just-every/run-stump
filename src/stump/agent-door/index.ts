@@ -1,4 +1,3 @@
-import { ACCESS_REVOCATION_PATH } from '../../modules/agent-access-revocation/index.ts'
 import { createAgentDoor, operatorAuthPeople, prepareBearerWrite, type PeopleAdapter, type Person, type ToolContext, type Trust } from '../../modules/agent-door/index.ts'
 import { withMoneyDisplay } from '../../modules/agent-door/page-words.ts'
 import { queueCursor } from '../../modules/agent-door/queue.ts'
@@ -60,6 +59,7 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
   const agent = { id: toolContext.agent.id, name: toolContext.agent.name }
   return {
     db: env.DB, env, person, agent, consent: toolContext.consent ?? null, scopes: toolContext.scopes, door: toolContext.door === 'embedded' ? 'embedded' : 'mcp', approvers: toolContext.approvers,
+    standing: toolContext.standing ?? null,
     bearerWrite: (sql, ...values) => prepareBearerWrite(toolContext, sql, ...values),
     approvalBatch: toolContext.approvalBatch, confirmRead: toolContext.confirmRead,
     operationId: toolContext.operationId, now: toolContext.now, emit: toolContext.emit,
@@ -159,9 +159,6 @@ export async function withProtocolHint(response: Response): Promise<Response> {
   const headers = new Headers(response.headers); headers.delete('content-length')
   return new Response(JSON.stringify(body), { status: response.status, statusText: response.statusText, headers })
 }
-
-export const AGENT_PATHS = (path: string) => path === '/mcp' || path === '/agents' || path.startsWith('/agents/') ||
-  path === '/api/rer/agent-policy' || path === '/api/rer/agent-decisions' || path === ACCESS_REVOCATION_PATH || path.startsWith('/.well-known/oauth-protected-resource')
 
 // Validate the raw query before the app router can coerce an ambiguous cursor.
 export function agentPageError(url: URL): Response | null {

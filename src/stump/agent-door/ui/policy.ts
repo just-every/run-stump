@@ -48,6 +48,10 @@ async function queuePage<T>(queue: Queue, search: string, waiting: (item: T) => 
 export const approvals = (search = '') => queuePage<ApprovalItem>('approvals', search, item => item.state === 'pending')
 export const reviews = (search: string) => queuePage<ReviewItem>('reviews', search, item => item.state === 'open' || item.state === 'flagged')
 export const markReview = (id: string, action: 'reviewed' | 'flag') => door<unknown>(`/agents/api/reviews/${encodeURIComponent(id)}/${action}`, { method: 'POST', body: '{}' })
+/** A lasting yes this owner gave to one kind of post or reply (Base modules/agent-door/standing-wire.ts). */
+export interface LastingYes { id: string; words: string | null; granted_at: string; revoked_at: string | null; in_force: boolean }
+export const lastingYeses = () => door<{ standing: LastingYes[] }>('/agents/api/standing').then(answer => answer.standing)
+export const takeBackYes = (id: string) => door<unknown>(`/agents/api/standing/${encodeURIComponent(id)}/take-back`, { method: 'POST', body: '{}' })
 /** The owner's answers given so far, kept by Stump until every kind has one and the whole policy goes to Base (policy-answers.ts). */
 export const readAnswers = () => door<{ answers: Record<string, Disposition> }>('/app/api/agent-policy/answers')
 export const saveAnswer = (cls: string, answer: Disposition) => door<unknown>('/app/api/agent-policy/answers', { method: 'PUT', body: JSON.stringify({ class: cls, answer }) })
@@ -64,6 +68,7 @@ const REASONS: Record<string, string> = {
   agents_paused: 'agents were paused', policy_unset: 'no policy answer yet', policy_blocked: 'the policy blocks it', insufficient_scope: 'outside its permissions',
   approval_required: 'it needs approval', approval_expired: 'the request expired', act_refused: 'Stump never does that', rate_limited: 'too many requests',
   approval_authority_lost: 'the original Business authorization ended', approval_unbound: 'the original authorization is missing',
+  approval_effect_changed: 'what a yes does changed first', standing_approval_withdrawn: 'the lasting yes was taken back first',
   approval_uncertain: 'the outcome needs reconciliation', execution_failed: 'the call failed', unauthenticated: 'it was not signed in',
 }
 const sentence = (text: string) => text.charAt(0).toUpperCase() + text.slice(1)

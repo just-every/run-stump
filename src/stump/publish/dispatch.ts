@@ -1,6 +1,7 @@
 import type { ActionContext } from '../actions/types.ts'
 import { decide, scopeMatches } from '../../modules/agent-door/policy/decide.ts'
 import type { PolicyDocument, Rule } from '../../modules/agent-door/policy/document.ts'
+import { answersSends } from '../../modules/agent-door/standing.ts'
 import type { ClassId } from '../../modules/agent-door/policy/catalogue.ts'
 import type { StumpEnv } from '../env.ts'
 import { bufferId } from '../imports/social-targets.ts'
@@ -21,8 +22,8 @@ const TRIES = 5
 const strictness = { autonomous: 0, review: 1, approval: 2, blocked: 3, unset: 4 } as const
 const SENT_STATES = "('posting','posted','partly_posted','uncertain')"
 
-/** Who sends: a person's own act, or an agent acting for its person; `approved` when people approved this very send. A send with no person is the scheduler's. */
-export interface Sender { person: string | null; agent: { id: string; consent: string | null } | null; approved?: boolean }
+/** Who sends: a person's own act, or an agent acting for its person; `approved` when people approved this very send, `standing` the lasting yes it runs on. A send with no person is the scheduler's. */
+export interface Sender { person: string | null; agent: { id: string; consent: string | null } | null; approved?: boolean; standing?: string }
 export interface Stop { kind: string; code: string; reason: string }
 export type Claim = { claimed: true } | { claimed: false; stop: Stop | null }
 
@@ -43,7 +44,7 @@ export async function sentElsewhere(db: D1Database, row: Pick<SendRow, 'options'
   return sent && { ...sent, posted_at: sent.posted_at === null ? null : new Date(sent.posted_at).toISOString() }
 }
 
-interface ScheduledBy { person_id?: string; agent?: { id?: string } | null; consent?: string | null; approved_by?: unknown[] }
+interface ScheduledBy { standing?: string; person_id?: string; agent?: { id?: string } | null; consent?: string | null; approved_by?: unknown[] }
 const parse = <T>(text: string | null): T | null => text ? JSON.parse(text) as T : null
 
 /** The agent whose authority sends an item the scheduler picks up: the one that scheduled it, else the one that prepared it. */
@@ -61,6 +62,7 @@ const stops = {
   agents_paused: 'Its time passed while agents were paused. Reschedule or drop it.',
   policy_unavailable: 'The company\'s agent policy has expired or is not set, so agents cannot publish. Reschedule it once it is renewed, or send it yourself.',
   policy_blocked: 'The company\'s agent policy no longer lets an agent send this. Review it, then schedule it yourself or drop it.',
+  standing_withdrawn: 'The owner took back the lasting yes this was scheduled on. Ask again, or schedule it yourself or drop it.',
   policy_approval: 'The company\'s agent policy now needs a person to approve this. Review it, then schedule it yourself or drop it.',
 } as const
 const stop = (code: keyof typeof stops | 'policy_day_limit', reason: string = stops[code as keyof typeof stops]): Stop => ({ kind: code, code, reason })
@@ -76,6 +78,8 @@ interface Snapshot {
   sent: Array<{ item_id: string; agent_id: string | null; person_id: string | null; scheduled_by: string | null; agent: string | null; follower_count: number | null; known_reply: number }>
   knownReply: boolean
   claims: number
+  /** False once the owner took back the lasting yes this item was scheduled on. */
+  standing: boolean
 }
 
 const reach = (known: boolean, followers: number | null) => known ? { measure: 1, counterparty: 'known' } : { measure: followers ?? 0, counterparty: 'public' }
@@ -107,11 +111,14 @@ export async function queueGuard(ctx: ActionContext) {
 }
 
 /** An inbox reply to someone who engaged first: the door counts it as one known person, not the account's public (inbox/reply.ts replyClasses). */
-const KNOWN_REPLY = (item: string) => `EXISTS(SELECT 1 FROM stump_inbox_items x WHERE x.reply_item_id=${item}.id AND x.engaged_first=1)`
+export const KNOWN_REPLY = (item: string) => `EXISTS(SELECT 1 FROM stump_inbox_items x WHERE x.reply_item_id=${item}.id AND x.engaged_first=1)`
+/** A lasting yes counts while it is not taken back and the person who gave it is still the owner. */
+const STANDING_YES = `agent_door_standing_approvals WHERE id=? AND revoked_at IS NULL
+  AND native_owner IN (SELECT id FROM stump_people WHERE role='owner' AND status='active')`
 const claimsToday = 'SELECT COUNT(*) AS n FROM stump_item_history WHERE to_state=\'posting\' AND at>=? AND at<?'
 
 /** Everything an agent's send is decided on, read in one batch so it is one consistent view. */
-async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: string, day: number): Promise<Snapshot> {
+async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: string, day: number, standing: string | undefined): Promise<Snapshot> {
   const [state, agent, agents, credential, person, account, business, sent, reply, claims] = await db.batch([
     db.prepare('SELECT envelope, local_document, local_paused FROM agent_door_state WHERE id=1'),
     db.prepare('SELECT revoked FROM agent_door_agents WHERE id=?').bind(agentId),
@@ -137,6 +144,7 @@ async function snapshot(db: D1Database, row: SendRow, agentId: string, sponsor: 
     sent: sent!.results as Snapshot['sent'],
     knownReply: first<{ known_reply: number }>(reply)?.known_reply === 1,
     claims: first<{ n: number }>(claims)?.n ?? 0,
+    standing: !standing || !!await db.prepare(`SELECT 1 FROM ${STANDING_YES}`).bind(standing).first(),
   }
 }
 
@@ -184,6 +192,8 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
   const alone = decide({ document, revision: null, call, usageToday: () => 0 })
   if (alone.result === 'blocked' || alone.result === 'unset') return stop('policy_blocked')
   if (alone.result === 'approval' && !approved) return stop('policy_approval')
+  // A rule that names sends outside the company is the owner's yes itself; a lasting yes taken back is their no.
+  if (!view.standing && !approved && !answersSends(document, call)) return stop('standing_withdrawn')
   const today = decide({ document, revision: null, call, usageToday })
   if (strictness[today.result] <= strictness[alone.result]) return null
   return stop('policy_day_limit', `Sending it now would take agents past one of the company's daily limits (rule ${today.deciding?.rule ?? 'unset'}). Schedule it again or send it yourself.`)
@@ -217,9 +227,11 @@ export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled'
 
   const sponsor = sender.person ?? parse<ScheduledBy>(row.scheduled_by)?.person_id ?? row.person_id
   const approved = !!sender.approved || (from === 'scheduled' && !!parse<ScheduledBy>(row.scheduled_by)?.approved_by?.length)
+  // The lasting yes this send runs on, else the one its schedule ran on (schedule.ts commit).
+  const standing = sender.standing ?? (from === 'scheduled' ? parse<ScheduledBy>(row.scheduled_by)?.standing : undefined)
   const day = Math.floor(now / DAY) * DAY
   for (let attempt = 0; attempt < TRIES; attempt++) {
-    const view = await snapshot(db, row, agent.id, sponsor, day)
+    const view = await snapshot(db, row, agent.id, sponsor, day, standing)
     const stopped = decideSend(env, row, agent, sponsor, approved, view, now)
     if (stopped) return { claimed: false, stop: stopped }
     // A local agent keeps its live credential; a Business agent keeps a running Business and gains no local one.
@@ -230,8 +242,8 @@ export async function claimToSend(env: StumpEnv, row: SendRow, from: 'scheduled'
       AND EXISTS(SELECT 1 FROM agent_door_state s WHERE s.id=1 AND s.envelope IS ? AND s.local_document IS ? AND s.local_paused=?)
       AND EXISTS(SELECT 1 FROM agent_door_agents g WHERE g.id=? AND g.revoked=0) AND ${authority.sql}
       AND EXISTS(SELECT 1 FROM stump_people p WHERE p.id=? AND p.status='active' AND p.role IN (${EDITORS.map(() => '?').join(',')}))
-      AND (${claimsToday})=?`,
-    [view.state!.envelope, view.state!.local_document, view.state!.local_paused, agent.id, ...authority.values, sponsor, ...EDITORS, day, day + DAY, view.claims])
+      AND (${claimsToday})=?${standing && view.standing ? ` AND EXISTS(SELECT 1 FROM ${STANDING_YES})` : ''}`,
+    [view.state!.envelope, view.state!.local_document, view.state!.local_paused, agent.id, ...authority.values, sponsor, ...EDITORS, day, day + DAY, view.claims, ...(standing && view.standing ? [standing] : [])])
     if (claimed!.meta.changes) return { claimed: true }
     // Lost: either the item moved (another send, an edit, a Pause) or something the decision read changed.
     if (!await db.prepare(`SELECT 1 FROM stump_items WHERE ${base}`).bind(...values).first()) break

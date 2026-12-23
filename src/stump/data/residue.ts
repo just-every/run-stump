@@ -111,12 +111,15 @@ export async function residueStatements(db: D1Database, trace: Trace, erasureId:
     const inner = saved.value.result && typeof saved.value.result === 'object' ? parts(JSON.stringify(saved.value.result), RESULT, record) : null
     if (inner?.changed) saved.value.result = inner.value
     const result = row.result === null ? null : parts(row.result, RESULT, record)
-    if (!saved.changed && !inner?.changed && !result?.changed) continue
+    // Why a person declined it is their own text about the call; who declined stays.
+    const declined = saved.value.declined as { reason?: string } | undefined, reason = !!declined?.reason && testOf(trace, record)(declined.reason)
+    if (reason) delete declined!.reason
+    if (!saved.changed && !inner?.changed && !result?.changed && !reason) continue
     agent += 1
     // A call still waiting for a decision that names the person closes and never runs, as heldCallErasure closes one that carries their id or address.
     if (row.state === 'pending') {
       statements.push({ sql: `UPDATE agent_door_approvals SET state='refused',version=version+1,result=?,
-        saved=json_set(json_remove(saved,'$.args','$.sealed','$.digest'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256','') WHERE id=? AND state='pending'`,
+        saved=json_set(json_remove(saved,'$.args','$.sealed','$.digest','$.standing.fingerprint'),'$.summary',json('{"withheld":["erased"]}'),'$.summary_sha256','') WHERE id=? AND state='pending'`,
       params: [JSON.stringify({ outcome: 'refused', decision: null, code: 'subject_erased' }), row.id] })
       continue
     }

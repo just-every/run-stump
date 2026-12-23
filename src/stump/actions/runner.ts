@@ -128,6 +128,7 @@ export function doorTool(tool: StumpTool, context: (ctx: ToolContext) => Promise
       return action.summary ? action.summary(args, ctx) : { target: { name: `${tool.name} ${String(args.action)}` } }
     },
     async target(args, toolContext) { const { ctx, action } = await resolved(args, toolContext); return action.target ? action.target(args, ctx) : null },
+    ...(tool.standing ? { standing: { words: tool.standing, async kind(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.kind ? action.kind(args, ctx) : null } } } : {}),
     ...(governs ? { async authority(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.authority ? action.authority(args, ctx) : null } } : {}),
     ...(actions.some(action => action.revision) ? { async revision(args: Args, toolContext: ToolContext) { const { ctx, action } = await resolved(args, toolContext); return action.revision ? action.revision(args, ctx) : null } } : {}),
     async run(args, toolContext) { const { ctx, action } = await resolved(args, toolContext); return { result: await action.run(args, ctx) } },

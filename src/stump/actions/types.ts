@@ -34,6 +34,8 @@ export interface ActionContext {
   readonly bearerWrite?: (sql: string, ...values: unknown[]) => D1PreparedStatement
   readonly confirmRead?: ToolContext['confirmRead']
   readonly approvalBatch?: ToolContext['approvalBatch']
+  /** While an agent's call runs on the owner's lasting yes: the condition its own write carries, false once that yes is taken back. */
+  readonly standing?: ToolContext['standing'] | null
   readonly admin: TeamAdmin
   now(): number
   /** Records a change agents can follow (BASE-AGENT-010). */
@@ -56,6 +58,11 @@ export interface StumpAction {
   classify(args: Args, ctx: ActionContext, completed?: readonly ClassAndFacts[]): ClassAndFacts[] | Promise<ClassAndFacts[]>
   /** What an approver sees: target, recipients, amount, role or items. */
   summary?(args: Args, ctx: ActionContext): ApprovalSummary | Promise<ApprovalSummary>
+  /**
+   * The kind of customer send this call is, one of the tool's `standing` words, or null when it sends nothing or carries
+   * out what the owner already approved. Read from records, never from the arguments' words.
+   */
+  kind?(args: Args, ctx: ActionContext): string | null | Promise<string | null>
   /** Access and security actions: whose authority changes and whether it widens. */
   authority?(args: Args, ctx: ActionContext): Promise<{ subject: string; widens: boolean } | null>
   target?(args: Args, ctx: ActionContext): NativeTarget | null | Promise<NativeTarget | null>
@@ -79,6 +86,8 @@ export interface StumpTool {
   clauses: string[]
   /** The result may contain text supplied by an external source. */
   untrusted?: boolean
+  /** The kinds of customer send its actions name in `kind`, each with what the owner's lasting yes to it allows. The first waits for the owner. */
+  standing?: Readonly<Record<string, string>>
   actions: Record<string, StumpAction>
   /** Acts this tool never performs, named so a request for one answers act_refused with its rule (D-1, D-4). */
   refused?: Record<string, RuleSource>

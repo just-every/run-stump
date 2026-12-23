@@ -1,5 +1,5 @@
 import { retire } from './retired-refs.ts'
-import { restrictDecision } from './company-policy.ts'
+import { holdDecision, restrictDecision } from './company-policy.ts'
 import { canonical } from './policy/document.ts'
 import { decide, scopeMatches } from './policy/decide.ts'
 import { micros, monetary, sameCurrency, type Rule, type PolicyDocument } from './policy/document.ts'
@@ -23,10 +23,15 @@ export interface AuditRow {
   classification_refusal?: string
   /** An act_refused call: the product rule that refused it and its source (Stump adaptation). */
   rule?: string; source?: string; read_at?: string
+  standing_approval?: string
 }
 export interface Evidence {
   company_policy?: CompanyPolicyDecision; document: PolicyDocument; usage: Record<string, number | null>; classes: ClassAndFacts[]; result: string; rules: unknown
   fixedRead?: string; readResult?: string
+  /** The door held this call as the first of its kind; the policy alone would have let it run. */
+  firstSend?: string
+  /** The owner's lasting yes this call ran on. */
+  standing?: string
 }
 export function newAudit(rt: Runtime, principal: Principal, tool: string, door: AuditRow['door'], trace: unknown): AuditRow {
   const id = crypto.randomUUID()
@@ -199,11 +204,10 @@ export async function auditPage(rt: Runtime, url: URL) {
     if (record.evidence) {
       const evidence: Evidence = JSON.parse(record.evidence)
       const result = decide({ document: evidence.document, revision: row.revision, call: { seed: rt.options.seed, specialist: row.agent.specialist ?? null, agent: row.agent.id, classes: evidence.classes }, usageToday: usageToday(evidence.usage) })
-      const effective = restrictDecision(result, evidence.company_policy)
+      const restricted = restrictDecision(result, evidence.company_policy)
+      const effective = evidence.firstSend && (restricted.result === 'autonomous' || restricted.result === 'review') ? holdDecision(restricted) : restricted
       if (canonical(row.classes) !== canonical(evidence.classes) ||
-          canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) ||
-          effective.result !== row.decision || effective.result !== evidence.result ||
-          JSON.stringify(result.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(result.classes) !== JSON.stringify(row.rules)) differs++
+          canonical(row.company_policy ?? null) !== canonical(evidence.company_policy ?? null) || effective.result !== row.decision || effective.result !== evidence.result || JSON.stringify(effective.classes) !== JSON.stringify(evidence.rules) || JSON.stringify(effective.classes) !== JSON.stringify(row.rules)) differs++
     }
     if (row.approval) {
       const item = await rt.options.db.prepare('SELECT approvals FROM agent_door_approvals WHERE id=?').bind(row.approval.id).first<{ approvals: string }>()

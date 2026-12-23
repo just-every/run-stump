@@ -17,6 +17,8 @@ import { approvalLine, deliveryEvidence } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
+import { outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
+import { textsOf } from '../publish/parts.ts'
 import { lookUpCeiling } from '../publish/x.ts'
 
 // stump.items.schedule and stump.items.media: schedule, publish, resume and
@@ -31,6 +33,7 @@ const TOOL = 'stump.items.schedule'
 
 /** Include the resolved schedule so a change to the post or its time needs fresh approval. */
 const summary = async (plans: Plan[], verb: string, includeSchedule = false) => ({
+  ...outgoingWords(plans),
   target: { name: `${verb} ${plans.length === 1 ? `on ${plans[0]!.account.network} ${shownHandle(plans[0]!.account)}` : `${plans.length} posts`}` },
   items: await Promise.all(plans.map(async plan => {
     const post = await approvalLine(plan.item, plan.account.id, plan.due)
@@ -38,6 +41,8 @@ const summary = async (plans: Plan[], verb: string, includeSchedule = false) => 
   })),
   ...money(plans.reduce((sum, plan) => sum + plan.charge_micro, 0)),
 })
+/** The kind of public send these plans are (publish/standing.ts). */
+const kindOf = (ctx: ActionContext, plans: Plan[]) => sendKind(ctx, plans.map(plan => ({ item: plan.item, account_id: plan.account.id })))
 /** The revision a call on one item names. */
 const itemRevision = async (args: Args, ctx: ActionContext) => (await item(ctx, args.item_id)).revision
 /** A replay reads the completed receipt through the current account authority. */
@@ -63,7 +68,8 @@ async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
   const evidence = account && delivery ? [`${shownHandle(account)} · ${delivery.post} · ${delivery.evidence}`, ...delivery.links] : [row.id]
   // The amount is what sending costs. X also charges for each look that keeps a post from going out twice.
   if (row.network === 'x' && left.posts) evidence.push(`Looks for it among the account's posts on X first, at up to $${usdFromMicros(lookUpCeiling(await xPrices(ctx.db)))} a look`)
-  return { left, summary: { target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: evidence, ...money(left.charge_micro) } }
+  const words = account && due ? outgoingWords([{ account, due: due.format === 'thread' ? { ...due, parts: textsOf(due).slice(-left.posts) } : due }]) : {}
+  return { left, summary: { ...(left.posts ? words : {}), target: { id: row.id, name: `${verb} ${left.posts === 1 ? 'one post' : `${left.posts} posts`}${row.network ? ` on ${row.network}` : ''}` }, items: evidence, ...money(left.charge_micro) } }
 }
 
 const verifiable = (row: FullItemRow) => row.state === 'uncertain' || (row.state === 'posting' && row.network === 'bluesky'
@@ -171,6 +177,7 @@ export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
   description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
   scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
+  standing: SEND_WORDS,
   actions: {
     schedule: {
       roles: EDITORS,
@@ -181,6 +188,7 @@ export const itemTools: StumpTool[] = [{
         return [...completed]
       },
       async summary(args, ctx) { return summary([await prepare(ctx, 'schedule', args)], 'Schedule a post', true) },
+      async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'schedule', args)]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) { return { item: await commit(ctx, await prepare(ctx, 'schedule', args)) } },
     },
@@ -193,6 +201,7 @@ export const itemTools: StumpTool[] = [{
         return [...completed]
       },
       async summary(args, ctx) { return summary([await prepare(ctx, 'publish', args, { now: true })], 'Publish now') },
+      async kind(args, ctx) { return kindOf(ctx, [await prepare(ctx, 'publish', args, { now: true })]) },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const plan = await prepare(ctx, 'publish', args, { now: true })
@@ -221,6 +230,8 @@ export const itemTools: StumpTool[] = [{
         if (reconnect) return { target: { id: reconnect.owner_id, name: reconnect.reason }, items: [row.id] }
         return plan ? summary([plan], 'Resume') : (await rest(ctx, row, 'Resume')).summary
       },
+      // The rest of a thread that is partly out carries on a send already decided; a post that never went out is one of its own.
+      async kind(args, ctx) { const { plan } = await resumable(ctx, args); return plan ? kindOf(ctx, [plan]) : null },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const { row, plan, reconnect } = await resumable(ctx, args)
@@ -263,6 +274,7 @@ export const itemTools: StumpTool[] = [{
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary
         return { target: { id: row.id, name: args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' }, items: [row.id], ...money(await lookCost(ctx, row, args)) }
       },
+      async kind(args, ctx) { const row = await item(ctx, args.item_id); return args.decision === 'retry' ? sendKind(ctx, [{ item: row, account_id: row.account_id }]) : null },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
       async run(args, ctx) {
         const row = await item(ctx, args.item_id)
@@ -282,6 +294,7 @@ export const itemTools: StumpTool[] = [{
       properties: { master_id: id, at }, required: ['master_id', 'at'],
       async classify(args, ctx) { const plan = await masterPlan(ctx, args); return scheduleClasses(plan.plans, plan.held.length) },
       async summary(args, ctx) { return summary((await masterPlan(ctx, args)).plans, 'Schedule every variant', true) },
+      async kind(args, ctx) { return kindOf(ctx, (await masterPlan(ctx, args)).plans) },
       target: args => ({ kind: 'master', id: String(args.master_id) }), revision: masterRevision,
       async run(args, ctx) {
         const plan = await masterPlan(ctx, args)

@@ -9,6 +9,7 @@ import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, list
 import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
 import { EDITORS, OWNER, READERS } from '../people/roles.ts'
+import { REPLY, REPLY_WORDS } from '../publish/standing.ts'
 
 // stump.inbox.read and stump.inbox.reply: X mentions at the company's read price,
 // replies to a published Bluesky post, and answers to the people who engaged first
@@ -97,6 +98,7 @@ export const inboxTools: StumpTool[] = [{
   name: 'stump.inbox.reply', title: 'Answer someone who engaged first',
   description: 'Reply from the account to a post in its inbox, only where the author engaged with the account first and only once per interaction. Give the text for a Bluesky reply. On X you may also ask for a draft in the person\'s voice through the company\'s AI provider; every reply passes the claim, disclosure and near-duplicate checks, posts through the network and lands on the ledger. An AI-drafted reply on X waits for X\'s approval step.',
   scope: 'stump:inbox', classes: ['external', 'money', 'gated'], clauses: ['STUMP-INBOX-002', 'STUMP-SURFACE-003', 'STUMP-SURFACE-005', 'STUMP-TRUTH-003', 'STUMP-TRUTH-004'], refused: NO_MESSAGES,
+  standing: REPLY_WORDS,
   actions: {
     reply: {
       roles: EDITORS,
@@ -104,9 +106,11 @@ export const inboxTools: StumpTool[] = [{
       async classify(args, ctx) { const plan = await planReply(ctx, args); return replyClasses(plan, plan.generate ? await draftingHost(ctx.env, ctx.db) : null) },
       async summary(args, ctx) {
         const plan = await planReply(ctx, args)
-        return { target: { id: plan.inbox.id, name: `Reply to @${plan.inbox.author_handle ?? 'someone'} on ${plan.account.network}` }, recipients: [plan.inbox.url],
+        return { ...(plan.text === null ? { items: ['The AI provider writes the draft. X holds it for a person.'] } : { text: plan.text }), target: { id: plan.inbox.id, name: `Reply to @${plan.inbox.author_handle ?? 'someone'} on ${plan.account.network}` }, recipients: [...(plan.inbox.author_handle ? [`@${plan.inbox.author_handle.replace(/^@/, '')}`] : []), plan.inbox.url],
           ...(plan.charge_micro > 0 ? { amount: { value: usdFromMicros(plan.charge_micro), currency: 'USD' }, payee: 'X' } : {}) }
       },
+      // X holds an AI-drafted reply for a person, so that one sends nothing.
+      async kind(args, ctx) { return (await planReply(ctx, args)).gated ? null : REPLY },
       target: args => ({ kind: 'inbox_item', id: String(args.inbox_item_id) }),
       run: (args, ctx) => runReply(ctx, args),
     },
