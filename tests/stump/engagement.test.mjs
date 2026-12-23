@@ -156,6 +156,14 @@ test('scope omission, narrowing during X refresh and rejected LinkedIn access ne
   edge.ttl = 7200
   const waiting = [(await call(x)).collect, (await call(other)).collect]
   for (const read of waiting) assert.equal((await call(read)).observation.status, 'partial')
+  // A read and a post that need the refresh at the same moment both run, and the account stays connected.
+  const draft = await person(app, 'stump.drafts.write', { action: 'create', format: 'post', account_id: x.account_id, network: 'x', text: 'Studios can close a day early.' })
+  edge.ttl = 2
+  await connect(app, 'x')
+  edge.ttl = 7200
+  const { collect } = await call(x)
+  const [read, sent] = await Promise.all([call(collect), person(app, 'stump.items.schedule', { action: 'publish', item_id: draft.id, account_id: x.account_id })])
+  assert.deepEqual([read.observation.status, sent.item.state], ['partial', 'posted'])
   edge.x = undefined
   await connect(app, 'x')
   assert.equal((await call(x)).blocked_by, 'missing_scope')
@@ -190,7 +198,7 @@ test('scope omission, narrowing during X refresh and rejected LinkedIn access ne
   const after = await call(li)
   assert.equal(after.collect, null)
   assert.doesNotMatch(JSON.stringify(after), /discard-this-provider-detail/)
-  assert.equal(edge.reads.length, 10)
+  assert.equal(edge.reads.length, 11)
   assert.deepEqual(after.observations.at(-1), ugc.observation)
-  assert.match(edge.reads[3][0], /entity=\(ugc:urn%3Ali%3AugcPost%3A\d+\)/)
+  assert.match(edge.reads[4][0], /entity=\(ugc:urn%3Ali%3AugcPost%3A\d+\)/)
 })

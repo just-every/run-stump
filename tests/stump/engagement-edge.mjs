@@ -11,7 +11,7 @@ export const scope = 'stump:engagement'
 // Only the two network edges live here. Accounts, receipts, claims and policy
 // all come from the signed-in and MCP doors of the built Worker.
 export function providers() {
-  const access = new Map(), posts = new Map()
+  const access = new Map(), posts = new Map(), spent = new Set()
   const state = { x: xScope, linkedin: basic, kind: 'share', reads: [], unexpected: [], mode: 'partial', ttl: 7200 }
   const issued = network => {
     const access_token = crypto.randomUUID()
@@ -23,7 +23,16 @@ export function providers() {
   state.edge = async request => {
     const url = new URL(request.url), path = url.pathname, get = request.method === 'GET'
     if (url.href === 'https://www.linkedin.com/oauth/v2/accessToken' && !get) return issued('linkedin')
-    if (url.href === 'https://api.x.com/2/oauth2/token' && !get) return issued('x')
+    if (url.href === 'https://api.x.com/2/oauth2/token' && !get) {
+      const refresh = new URLSearchParams(await request.text()).get('refresh_token')
+      if (refresh) {
+        // X's refresh token works once.
+        if (spent.has(refresh)) return error(400)
+        spent.add(refresh)
+        await new Promise(resolve => setTimeout(resolve, 50))
+      }
+      return issued('x')
+    }
     if (url.href === 'https://api.x.com/2/oauth2/revoke' && !get) return Response.json({ revoked: true })
     const network = url.origin === 'https://api.x.com' ? 'x' : url.origin === 'https://api.linkedin.com' ? 'linkedin' : null
     if (!network || request.headers.get('authorization') !== 'Bearer ' + access.get(network)) {

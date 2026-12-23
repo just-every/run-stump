@@ -142,10 +142,11 @@ export async function needsReconnect(db: D1Database, env: StumpEnv, row: Account
   const reason = reconnectStep(row, because)
   const held = (await db.prepare("SELECT id FROM stump_items WHERE account_id=? AND state='scheduled'").bind(row.id).all<{ id: string }>()).results.map(item => item.id)
   await db.batch([
-    // A disconnected account stays disconnected: a refusal that arrives after its owner disconnected it changes nothing.
-    markExpired(env, row, ENDED[because], now),
+    // A disconnected account stays disconnected, and one its owner reconnected meanwhile stays connected: a refusal of the earlier access changes nothing.
+    markExpired(env, row, ENDED[because], now, because === 'app_replaced' ? undefined : { sql: "state<>'disconnected' AND revision=?", values: [row.revision] }),
     ...held.flatMap(id => [
-      db.prepare("UPDATE stump_items SET state='held',hold=?,updated_at=? WHERE id=? AND state='scheduled'").bind(JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, kind: 'reconnect' }), now, id),
+      db.prepare("UPDATE stump_items SET state='held',hold=?,updated_at=? WHERE id=? AND state='scheduled' AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND state<>'connected')")
+        .bind(JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, kind: 'reconnect' }), now, id, row.id),
       db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) SELECT ?,?,'scheduled','held','account needs reconnecting',? WHERE changes()=1").bind(crypto.randomUUID(), id, now),
     ]),
   ])

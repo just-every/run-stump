@@ -8,7 +8,7 @@ import type { MetaContext } from '../lib/meta/index.ts'
 import { appKeys, callbackUrl } from './apps.ts'
 import { metaAppKeys } from './meta-app.ts'
 import { canOpen } from './seal.ts'
-import { needsReconnect, openCredentials, reconnectStep, saveCredentials, unreadableStep, type AccountRow, type Credentials, type MetaCredentials } from './store.ts'
+import { needsReconnect, openCredentials, readAccount, reconnectStep, saveCredentials, unreadableStep, type AccountRow, type Credentials, type MetaCredentials } from './store.ts'
 import { shownHandle } from './handle.ts'
 
 // A ready network client for one connected account: credentials opened,
@@ -82,6 +82,24 @@ export async function blueskyFor(env: StumpEnv, db: D1Database, row: AccountRow,
   return { ok: true, credentials: creds, client }
 }
 
+const RENEWAL_WAITS = [0, 200, 800, 1500]
+/**
+ * The access another call saved while this one refreshed too, or null. X's refresh token works once, so of two calls
+ * that need it at the same minute X refuses the second, whose answer can arrive before the first has saved. Only a
+ * renewal counts: a disconnect or a reconnect moves the account's revision.
+ */
+async function renewedMeanwhile(env: StumpEnv, db: D1Database, row: AccountRow) {
+  for (const wait of RENEWAL_WAITS) {
+    if (wait) await new Promise(resolve => setTimeout(resolve, wait))
+    const live = await readAccount(db, row.id)
+    if (live?.state !== 'connected' || live.revision !== row.revision) return null
+    if (live.credentials === row.credentials) continue
+    const creds = await credentials(env, live)
+    return notReady(creds) || creds.network !== 'x' ? null : creds
+  }
+  return null
+}
+
 export async function xFor(env: StumpEnv, db: D1Database, row: AccountRow, now: () => number): Promise<Opened<XContext> | NotReady> {
   const creds = await credentials(env, row)
   if (notReady(creds)) return creds
@@ -89,21 +107,27 @@ export async function xFor(env: StumpEnv, db: D1Database, row: AccountRow, now: 
   const keys = await appKeys(db, env, 'x')
   if (!keys) return { ok: false, code: 'app_not_set', message: 'Enter the company\'s X app keys in Settings, Publishing.' }
   const fetch = stumpFetch(env)
+  const open = (held: Extract<Credentials, { network: 'x' }>): Opened<XContext> =>
+    ({ ok: true, credentials: held, client: { fetch, accessToken: held.tokens.accessToken, username: held.username } })
   const fresh = await ensureFreshXTokens({ fetch, keys, tokens: creds.tokens, now })
   if (!fresh.ok) {
+    const renewed = fresh.error.kind === 'auth_revoked' && creds.tokens.refreshToken ? await renewedMeanwhile(env, db, row) : null
+    if (renewed) return open(renewed)
     // X refused the refresh (or no refresh token is held): the grant expired or was revoked.
     if (fresh.error.kind === 'auth_revoked') return refused(env, db, row, fresh.error.message, now())
     return { ok: false, code: 'not_connected', message: fresh.error.message }
   }
-  const current: Credentials = fresh.value.refreshed ? { ...creds, tokens: fresh.value.tokens } : creds
+  const current = fresh.value.refreshed ? { ...creds, tokens: fresh.value.tokens } : creds
   if (fresh.value.refreshed && !await saveCredentials(db, env, row.id, current, Date.parse(fresh.value.tokens.expiresAt), now(), row.credentials)) {
+    const renewed = await renewedMeanwhile(env, db, row)
+    if (renewed) return open(renewed)
     // The account was disconnected or reconnected during the refresh: the new grant goes back to X and nothing is sent.
     const tokens = fresh.value.tokens
     if (tokens.refreshToken) await revokeXToken({ fetch, keys, token: tokens.refreshToken, tokenTypeHint: 'refresh_token' })
     await revokeXToken({ fetch, keys, token: tokens.accessToken, tokenTypeHint: 'access_token' })
     return { ok: false, code: 'not_connected', message: `${shownHandle(row)} was disconnected or reconnected while its access refreshed.` }
   }
-  return { ok: true, credentials: current, client: { fetch, accessToken: fresh.value.tokens.accessToken, username: creds.username } }
+  return open(current)
 }
 
 /** A Facebook Page or Instagram account opened with its Page token, which Stump cannot renew: its owner signs in again when it ends. */
