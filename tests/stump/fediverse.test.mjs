@@ -34,7 +34,7 @@ async function edge(request) {
   if (path === '/api/v1/statuses' && request.method === 'POST') {
     const sent = new URLSearchParams(await request.text()), id = ulid()
     const post = { id, uri: `${ORIGIN}/users/harbor/statuses/${id}`, url: `${ORIGIN}/@harbor/statuses/${id}`, created_at: new Date(now).toISOString(), visibility: sent.get('visibility') ?? 'unlisted',
-      spoiler_text: sent.get('spoiler_text') ?? '', in_reply_to_id: sent.get('in_reply_to_id'), content: `<p>${sent.get('status')}</p>`, text: sent.get('status'), account: author }
+      spoiler_text: sent.get('spoiler_text') ?? '', in_reply_to_id: sent.get('in_reply_to_id'), content: `<p>${sent.get('status').replace(/@(\w+)@[\w.]+\w/g, '<a href="https://other.example/@$1">@<span>$1</span></a>')}</p>`, text: sent.get('status'), account: author }
     server.posts.push(post)
     return server.lose ? json({ error: 'Service Unavailable' }, 503) : json(post)
   }
@@ -82,7 +82,7 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   }
 
   // The server took the post and its answer was lost, and it cannot be read either.
-  const text = 'The van is ready for the frost.', id = await write(text), sentAt = now
+  const text = 'The van is ready for the frost, painted by @guest@other.example.', id = await write(text), sentAt = now
   server.lose = server.down = true
   await publish(id)
   assert.equal((await item(id)).state, 'uncertain'); assert.equal(up(text).length, 1)
@@ -158,6 +158,15 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   for (const said of [late, `answers ${ELSEWHERE}`, 'content warning: Plumbing']) assert.ok(line.includes(said), line)
   await act('items.schedule', { action: 'resolve', item_id: second, decision: 'posted' })
   assert.deepEqual([(await item(second)).state, up(late).length], ['posted', 1])
+
+  // The server ends the sign-in before it can say whether a post is up: that stays unknown, and is not a draft to edit and send.
+  const last = await write('Tools are half price in the yard until noon.')
+  server.lose = server.down = true
+  await publish(last)
+  server.lose = server.down = false; now += 10 * MINUTE; server.tokens.clear()
+  await act('items.schedule', { action: 'resolve', item_id: last, decision: 'retry' })
+  assert.equal((await item(last)).state, 'uncertain')
+  assert.notEqual((await act('accounts.connect', { action: 'list' })).items.find(row => row.id === account).state, 'connected')
 
   // Stump does not collect replies there, and says so rather than answering with none.
   assert.equal((await act('inbox.read', { action: 'list', account_id: account })).not_collected.network, 'mastodon')

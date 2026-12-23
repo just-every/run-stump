@@ -44,8 +44,11 @@ export function countableText(text: string, charsReservedPerUrl: number): string
     const url = trimUrl(m);
     return 'x'.repeat(charsReservedPerUrl) + m.slice(url.length);
   });
-  return withUrls.replace(MENTION_RE, (_m, user: string) => `@${user}`);
+  return shortMentions(withUrls);
 }
+
+/** Mentions as an instance counts and shows them: without the server they name. */
+export const shortMentions = (text: string): string => text.replace(MENTION_RE, (_m, user: string) => `@${user}`);
 
 /** Length of a status as the instance counts it against max_characters. */
 export function statusLength(draft: { text: string; spoilerText?: string }, charsReservedPerUrl = 23): number {

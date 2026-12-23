@@ -11,7 +11,7 @@
 
 import { fail, invalidResponse, ok, type Result } from './errors.ts';
 import { bearer, formBody, send, type HttpDeps } from './http.ts';
-import { htmlToText } from './text.ts';
+import { htmlToText, shortMentions } from './text.ts';
 import type { PostedPoll, PostedStatus, StatusDraft, StatusReadBack } from './types.ts';
 
 export function parsePoll(v: unknown): PostedPoll | null {
@@ -165,9 +165,14 @@ function sameText(a: string, b: string): boolean {
   return n(a) === n(b);
 }
 
-function sameWords(a: string, b: string): boolean {
-  const n = (s: string): string => s.replace(/[^\p{L}\p{N}]+/gu, '');
-  return n(a) === n(b) && (n(a) !== '' || sameText(a, b));
+/**
+ * Whether a status is this text, where all there is to go by is how its instance shows it: with its own marks and spaces,
+ * and mentions without their server. 'unsure' when both begin alike and then differ, as a shortened link makes them.
+ */
+function shownAs(shown: string, text: string): 'same' | 'unsure' | 'other' {
+  const words = (s: string): string => shortMentions(s).replace(/[^\p{L}\p{N}]+/gu, '') || s.trim();
+  const a = words(shown), b = words(text);
+  return a === b ? 'same' : a.slice(0, 20) === b.slice(0, 20) ? 'unsure' : 'other';
 }
 
 export interface FindCriteria {
@@ -182,7 +187,7 @@ export interface FindCriteria {
 export interface FoundStatuses {
   /** The statuses with this text, oldest first. */
   matches: PostedStatus[];
-  /** False when the look could not see every candidate as it was posted: more posts than it reads, or one edited since. */
+  /** False when the look could not see every candidate as it was posted: more posts than it reads, one edited since, or one only its rendered form shows. */
   complete: boolean;
 }
 
@@ -198,7 +203,7 @@ const PAGES = 3;
  */
 export async function findPostedStatuses(deps: HttpDeps, origin: string, token: string, c: FindCriteria): Promise<Result<FoundStatuses>> {
   const matches: PostedStatus[] = [];
-  let edited = false, before: string | null = null;
+  let unsure = false, before: string | null = null;
   for (let page = 0; page < PAGES; page++) {
     const q = new URLSearchParams({ limit: String(PAGE), exclude_reblogs: 'true', ...(before ? { max_id: before } : {}) });
     const res = await send(deps, { method: 'GET', url: `${origin}/api/v1/accounts/${encodeURIComponent(c.accountId)}/statuses?${q.toString()}`, headers: { ...bearer(token), accept: 'application/json' }, write: false });
@@ -215,14 +220,16 @@ export async function findPostedStatuses(deps: HttpDeps, origin: string, token: 
       if (status.spoilerText === (c.spoilerText ?? '')) {
         const src = await getStatusSource(deps, origin, token, status.id);
         if (!src.ok && src.error.kind !== 'not_found') return fail(src.error);
-        // 404 = instance without a source endpoint: its rendered text has the same words, not always the same marks and spaces.
-        if (src.ok ? sameText(src.value.text, c.text) : sameWords(htmlToText(status.contentHtml), c.text)) { matches.unshift(status); continue; }
+        // 404 = instance without a source endpoint.
+        const seen = src.ok ? (sameText(src.value.text, c.text) ? 'same' : 'other') : shownAs(htmlToText(status.contentHtml), c.text);
+        if (seen === 'same') { matches.unshift(status); continue; }
+        unsure ||= seen === 'unsure';
       }
-      edited ||= changed;
+      unsure ||= changed;
     }
     const oldest = statuses.at(-1)?.status;
     // An empty page is the end of the account's posts: a page can hold fewer than asked and still have more behind it.
-    if (!oldest || Date.parse(oldest.createdAt) < c.sinceMs) return ok({ matches, complete: !edited });
+    if (!oldest || Date.parse(oldest.createdAt) < c.sinceMs) return ok({ matches, complete: !unsure });
     before = oldest.id;
   }
   return ok({ matches, complete: false });

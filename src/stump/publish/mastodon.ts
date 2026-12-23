@@ -98,7 +98,7 @@ export const mastodonPublisher: Publisher = {
     /** A request before this try's send failed. That says nothing about an earlier send the instance never answered. */
     const before = async (e: MastodonError) => {
       const outcome = await fault(ctx, e, done.length, first())
-      return outcome.state === 'failed' && sends.unsettled ? stop({ code: UNREAD, message: `${client.origin} could not be read, so nothing was sent again: ${e.message}` }) : outcome
+      return (outcome.state === 'failed' || outcome.state === 'held') && sends.unsettled ? stop({ code: UNREAD, message: `${client.origin} could not be read, so nothing was sent again: ${e.message}` }) : outcome
     }
     const account = await client.account()
     if (!account.ok) return before(account.error)
