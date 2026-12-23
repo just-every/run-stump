@@ -334,6 +334,9 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   assert.deepEqual([back.id, back.state, back.state_reason], [account.id, 'connected', null])
   // Reconnecting restores nothing by itself: the owner re-queues what they choose.
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: later.id })).body.result.state, 'held')
+  // Resuming one whose time is still ahead puts it back on that time; it does not go out early.
+  const posts = x.posts.size, resumed = (await app.action('owner', 'stump.items.schedule', { action: 'resume', item_id: later.id })).body.result
+  assert.deepEqual([resumed.outcome, resumed.item.scheduled_at, x.posts.size], ['scheduled', queued.scheduled_at, posts])
 
   // Access that nothing renews: a post for after its end says so, and once it ends the account stops reading as connected.
   x.renews = false; await connectX(); x.renews = true

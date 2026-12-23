@@ -102,7 +102,9 @@ async function resumable(ctx: ActionContext, args: Args): Promise<{ row: FullIte
         return { row, plan: null, reconnect: hold }
       }
     }
-    return { row, plan: await prepare(ctx, 'resume', { item_id: row.id }, { now: true }) }
+    // One whose time is still ahead goes back to that time; only `publish` sends it early.
+    const ahead = row.scheduled_at !== null && row.scheduled_at > ctx.now()
+    return { row, plan: await prepare(ctx, 'resume', { item_id: row.id, ...(ahead ? { at: new Date(row.scheduled_at!).toISOString() } : {}) }, { now: !ahead }) }
   }
   if (row.state === 'cancelled' && ctx.approvers.length) refuse('approval_evidence_changed', { item_id: row.id })
   if (row.state !== 'partly_posted') refuse('not_resumable', { item_id: row.id, state: row.state })
@@ -239,7 +241,7 @@ export const itemTools: StumpTool[] = [{
       async summary(args, ctx) {
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return { target: { id: reconnect.owner_id, name: reconnect.reason }, items: [row.id] }
-        return plan ? summary([plan], 'Resume') : (await rest(ctx, row, 'Resume')).summary
+        return plan ? summary([plan], 'Resume', plan.at === row.scheduled_at) : (await rest(ctx, row, 'Resume')).summary
       },
       // The rest of a thread that is partly out carries on a send already decided; a post that never went out is one of its own.
       async kind(args, ctx) { const { plan } = await resumable(ctx, args); return plan ? kindOf(ctx, [plan]) : null },
@@ -248,6 +250,7 @@ export const itemTools: StumpTool[] = [{
         const { row, plan, reconnect } = await resumable(ctx, args)
         if (reconnect) return { outcome: 'held', item: await itemView(ctx.db, row) }
         if (!plan) return sendNow(ctx, row.id, 'partly_posted')
+        if (plan.at === row.scheduled_at) { const item = await commit(ctx, plan); return { outcome: item.state, item } }
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
         await commit(ctx, plan)
