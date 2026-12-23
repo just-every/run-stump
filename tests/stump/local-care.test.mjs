@@ -167,7 +167,7 @@ test('queue slots that move a queued Facebook or Instagram post ask first, and s
     await act('calendar.plan', { action: 'queue', item_id: id, account_id })
     const before = (await item(id)).scheduled_at, summary = await shown('calendar.plan', { ...slots(['15:00']), account_id })
     assert.match(summary.target.name, new RegExp(name.replace('.', '\\.')))
-    assert.match(summary.items.at(-1), /^Moves "Book your boiler service.*T10:00:00\.000Z, to .*T15:00:00\.000Z$/)
+    assert.match(summary.items.at(-1), /^Moves "Book your boiler service.*, 10:00 \(UTC\), to .*, 15:00 \(UTC\)$/)
     assert.equal((await item(id)).scheduled_at, before)
   }
 })

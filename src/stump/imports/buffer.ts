@@ -171,7 +171,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       : format.pending(update).map(nativeId).find(id => state.items.has(id))
     if (held) {
       const there = (p.source_post ?? p.buffer) as { status?: string; due_at?: string | null } | undefined, due = p.scheduled_at ?? there?.due_at
-      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)!.state});it is kept as it is. ${tool} now has it as ${String(there?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
+      return keep('item', record.sourceId, held, String(p.text).slice(0, 80), `Stump already has this post (${held}, ${state.items.get(held)!.state}); it is kept as it is. ${tool} now has it as ${String(there?.status ?? (draft ? 'draft' : 'scheduled')).replace(/_/g, ' ')}${due ? ` for ${String(due)}` : ''}. If its words or time changed there, change them here.`)
     }
     const schedule = scheduleFor.get(String(p.channel_key))
     return effect('item', record, {
