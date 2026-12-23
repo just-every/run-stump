@@ -214,7 +214,7 @@ test('a Worker lost during the PDS read leaves a verifiable prefix that an autho
   assert.ok(cancelled.history.some(h => h.agent_id && h.from === 'partly_posted' && h.to === 'cancelled'))
   await app.restart()
   assert.deepEqual(await act('drafts.revise', { action: 'get', item_id }), cancelled)
-  assert.equal((await decide(pending)).code, 'approval_evidence_changed')
+  assert.equal((await decide(pending)).code, 'revision_conflict')
   assert.equal((await call('items.schedule', resume)).error?.code, 'not_resumable')
   await app.scheduled(due + 60_000)
   assert.deepEqual([writes.length, uploads.length, network.records.size], [3, 1, 3])

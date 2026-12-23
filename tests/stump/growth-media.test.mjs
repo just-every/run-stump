@@ -107,7 +107,7 @@ test('remote artwork needs current owner approval, recovers from a failed blob u
   const edit = { action: 'set_alt', media_id: attached.media.id, alt }
   const revised = await act('items.media', edit)
   assert.equal(revised.item.revision, attached.item.revision + 1)
-  assert.equal((await approve(stale)).code, 'approval_evidence_changed')
+  assert.equal((await approve(stale)).code, 'revision_conflict')
   // Even an executed schedule cannot carry a later media revision through the due tick.
   const due = Date.now() + 60_000
   const schedule = { ...target, action: 'schedule', at: new Date(due).toISOString(), idempotency_key: 'scheduled' }

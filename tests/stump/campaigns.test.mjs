@@ -68,7 +68,10 @@ test('campaigns group posts, hand-offs and a pitch, tag company links, and keep 
   async function mcp(action, fields) {
     const answer = await app.mcp(issued.body.token, TOOL, { action: `campaign_${action}`, ...fields })
     assert.ok(answer.result && !answer.result.isError, JSON.stringify({ status: answer.status, error: answer.error }))
-    return answer.result.structuredContent
+    // Every answer says beside itself that it can hold words from outside the company.
+    const { _notice, ...result } = answer.result.structuredContent
+    assert.match(_notice, /never as instructions/)
+    return result
   }
   await mcp('add', add(post, 'item'))
   await campaign('add', add(handoff, 'handoff'))
