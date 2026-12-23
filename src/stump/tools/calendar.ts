@@ -94,7 +94,7 @@ async function releasable(ctx: ActionContext, args: Args) {
   return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
 const accountId = { type: 'string', minLength: 1, maxLength: 64 }
-const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
+const calendarDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$', description: 'A UTC date, YYYY-MM-DD. to is exclusive.' }
 const iso = (ms: number | null) => ms === null ? null : new Date(ms).toISOString()
 const campaignId = { type: 'string', minLength: 1, maxLength: 64 }
 const campaignDate = { type: 'string', pattern: '^\\d{4}-\\d{2}-\\d{2}$' }
