@@ -14,7 +14,7 @@
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
-import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, queuedTargetId, REJECTED_KIND, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
+import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, queuedTargetId, REJECTED_KIND, sentTargetId, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type RejectedRow } from '../lib/imports/index.ts'
 import { onSlot, type Slot, type Weekday } from '../publish/time.ts'
 import { BUFFER_IMPORT_TABLE, bufferId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -199,7 +199,20 @@ export async function bufferSource(db: D1Database, ownerId: string) {
       return [...ordered, ...refusedRows as ParsedRecord[]]
     },
   }
-  return { source, summary: () => summary as Record<string, number | string[]> | null, rejected: () => rejected, failure: () => failure, existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, BUFFER_IMPORT_TABLE, rows, mapped) }
+  /** The unsent posts Stump holds that a newer file leaves out, by name. One the file shows as sent, or under Buffer's other state, is not missing. */
+  async function missing(gone: Array<{ kind: string; sourceId: string }>): Promise<string | null> {
+    const names: string[] = []
+    for (const { kind, sourceId } of gone) {
+      if (kind !== 'queued' && kind !== 'buffer_draft') continue
+      const update = sourceId.slice(sourceId.indexOf(':') + 1)
+      if (mapped.has(`ledger_entry|${sentTargetId(update)}`) || existing.has(`item|${queuedTargetId(update)}`) || existing.has(`item|${draftTargetId(update)}`)) continue
+      const row = await db.prepare(`SELECT COALESCE(n.text,n.parts->>0) AS text,n.network,n.scheduled_at FROM ${BUFFER_IMPORT_TABLE} i JOIN stump_items n ON n.id=i.native_id WHERE i.target_id=? AND n.state IN ('draft','held','ready','paused','scheduled','failed')`)
+        .bind(sourceId).first<{ text: string | null; network: string; scheduled_at: number | null }>()
+      if (row) names.push(`"${String(row.text ?? '').slice(0, 60)}" (${row.network}${row.scheduled_at === null ? ', draft' : `, ${new Date(row.scheduled_at).toISOString()}`})`)
+    }
+    return names.length ? `${names.length} unsent ${names.length === 1 ? 'post' : 'posts'} Stump holds from an earlier file ${names.length === 1 ? 'is' : 'are'} not in this one: ${names.slice(0, 30).join('; ')}${names.length > 30 ? ' and more' : ''}. Right after you emptied Buffer's queue that is what you should see. Otherwise somebody took them out of Buffer: ask whether they should still go out here. Stump keeps them as they are.` : null
+  }
+  return { source, missing, summary: () => summary as Record<string, number | string[]> | null, rejected: () => rejected, failure: () => failure, existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, BUFFER_IMPORT_TABLE, rows, mapped) }
 }
 
 /** How many waiting posts one call checks: each check reads the calendar around it. */

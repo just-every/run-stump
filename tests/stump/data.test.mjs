@@ -209,6 +209,10 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   const again = (await plan(file(queue1, history1))).body
   assert.deepEqual([again.summary.created, again.summary.updated, again.applied], [0, 0, true])
 
+  // Somebody deletes a post in Buffer: the next file cannot show it, so the preview names it, and neither the one that went out nor the one now in the queue.
+  const shorter = (await plan(file(queue1.filter(row => row.id !== 'g9'), history1))).body
+  assert.match(shorter.summary.warnings[0], /^1 unsent post .*"Hall drill: a picture that moved\." \(bluesky, draft\)/)
+
   // Buffer sends one after its release here: the file that shows it holds the copy at its time.
   const last = (await plan(file(queue1.filter(row => row.id !== 'g3'), [...history1, wentOut(open[2], 'https://dance.example.test/@hall/117')]))).body
   await until('apply', last, ['completed'])

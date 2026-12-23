@@ -87,9 +87,11 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
   const { planned: _planned, ...stored } = entry.summary() ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
   await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')
     .bind(name, bundle, JSON.stringify({ ...stored, planned: { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length } })).run()
-  result.summary = { ...result.summary, ...stored }
-  // Refused rows are the file's own; a changed row the import will not take is a conflict, listed with the changes.
+  // What a newer file leaves out depends on what Stump holds now, so it is said with this plan and not kept with the file.
   const keyed = (key: string) => { const [kind, sourceId] = JSON.parse(key) as [string, string]; return { kind, sourceId } }
+  const missing = await entry.missing?.(d.gone.map(keyed))
+  result.summary = { ...result.summary, ...stored, ...(missing ? { warnings: [missing, ...stored.warnings ?? []] } : {}) }
+  // Refused rows are the file's own; a changed row the import will not take is a conflict, listed with the changes.
   const reasons = new Map(result.rejected.map(row => [`${row.kind}|${row.sourceId}`, row.reason]))
   result.rejected = entry.rejected() ?? result.rejected.filter(row => row.kind === REJECTED_KIND)
   const rows: PlanRow[] = [...d.replacements.map(key => ({ ...keyed(key), conflict: false })), ...d.conflicts.map(key => ({ ...keyed(key), conflict: true }))]

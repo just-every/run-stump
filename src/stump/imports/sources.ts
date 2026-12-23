@@ -33,6 +33,8 @@ export interface ImportSource {
   changes(rows: PlanRow[]): Promise<unknown[]>
   /** Extra source-specific detail for review. */
   preview?(additions: Array<{ kind: string; sourceId: string }>): Record<string, unknown>
+  /** One note naming the unsent posts an earlier file brought and this one leaves out. */
+  missing?(gone: Array<{ kind: string; sourceId: string }>): Promise<string | null>
   /** Rows the file names that are already the seed's own records, kept as they are. */
   existing(): unknown[]
   /** What a finished Undo kept, because a person edited it since or something else uses it. */
@@ -67,9 +69,9 @@ const venueList = (namespace: 'outreach-md' | 'venues-csv'): SourceFactory => as
 }
 
 const buffer: SourceFactory = async (db, ownerId, env) => {
-  const { source, summary, rejected, failure, existing, changes } = await bufferSource(db, ownerId)
+  const { source, summary, rejected, failure, existing, changes, missing } = await bufferSource(db, ownerId)
   return {
-    destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, failure,
+    destination: BUFFER_DESTINATION, targets: bufferTargets, source, summary, rejected, existing, changes, missing, failure,
     kept: jobId => socialKept(db, BUFFER_IMPORT_TABLE, jobId), release: kept => releaseSocialKept(db, BUFFER_IMPORT_TABLE, kept as never),
     // Imported items get their pictures and then the draft check once they and their accounts exist, a few per call.
     settle: async authority => {
