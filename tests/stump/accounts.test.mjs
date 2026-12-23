@@ -173,6 +173,11 @@ test('an agent posts to the company X account within the owner\'s dollar limit: 
   x.posts.set(byHand, { ...x.posts.get(up), id: byHand, edit_history_tweet_ids: [byHand], referenced_tweets: [{ type: 'replied_to', id }] })
   const settle = decision => app.mcp(agent.token, 'stump.items.schedule', { action: 'resolve', item_id: lost.id, decision })
   assert.equal((await settle('posted')).error.code, 'outcome_unconfirmed')
+  // Without the label an agent cannot send it again, and hears so before the owner is asked.
+  const label = async automated_label => assert.equal((await app.action('owner', 'stump.accounts.connect', { action: 'record_label', account_id: account.id, automated_label, operator_bio: true })).status, 200)
+  await label(false)
+  assert.equal((await settle('retry')).error.code, 'act_refused')
+  await label(true)
   const waiting = (await settle('retry')).result.structuredContent
   assert.deepEqual([waiting.outcome, waiting.item.error.code, x.posts.size], ['uncertain', 'x_not_shown', size + 1])
   x.behind = null

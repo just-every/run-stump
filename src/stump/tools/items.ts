@@ -184,7 +184,7 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
 
 export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
-  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items, or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
+  description: 'Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items (on X, resolve with decision posted and no url reads the account\'s posts and sends nothing), or schedule every variant of a master post with one action. A post reads as posted only once the network reads it back.',
   scope: 'stump:items', classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
   standing: SEND_WORDS,
   actions: {
@@ -273,6 +273,9 @@ export const itemTools: StumpTool[] = [{
         const gated = { class: 'gated' as const, facts: { measure: 1, provider: row.network ?? 'network', step: 'uncertain_outcome' } }
         const look = await lookCost(ctx, row, args)
         if (args.decision !== 'retry') return [gated, ...(look > 0 ? [{ class: 'money' as const, facts: { measure: usdFromMicros(look), currency: 'usd', counterparty: 'x' } }] : [])]
+        // A network rule that bars an agent from sending bars it here too. It is said before anybody is asked to approve.
+        const account = ctx.agent && row.account_id ? await readAccount(ctx.db, row.account_id) : null, broken = account && agentRuleBroken(account)
+        if (broken) await refuseAct(ctx, TOOL, 'resolve', broken.source, { account_id: account.id, reason: broken.reason, item_id: row.id, state: row.state })
         // Sending it again posts what the network has not confirmed, and X charges for it.
         const { left } = await rest(ctx, row, 'Send again')
         return [gated, ...publishClasses(left.followers, left.charge_micro)]
@@ -284,7 +287,10 @@ export const itemTools: StumpTool[] = [{
             items: [`Item ${row.id}, revision ${row.revision}, Bluesky account ${row.account_id}, scheduled for ${row.scheduled_at === null ? 'unknown time' : new Date(row.scheduled_at).toISOString()}`] }
         }
         if (args.decision === 'retry') return (await rest(ctx, row, 'Send again')).summary
-        return { target: { id: row.id, name: args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' }, items: [row.id], ...money(await lookCost(ctx, row, args)) }
+        // The approver reads the post's words, never an id, and that a look sends nothing.
+        const look = await lookCost(ctx, row, args), words = row.text ?? parse<string[]>(row.parts, [])[0] ?? ''
+        return { target: { id: row.id, name: look > 0 ? 'Look whether it is on X. Nothing is sent' : args.decision === 'posted' ? 'Confirm it posted' : 'Record it did not post' },
+          items: [words.length > 100 ? `${words.slice(0, 100)}…` : words || row.id], ...money(look) }
       },
       async kind(args, ctx) { const row = await item(ctx, args.item_id); return args.decision === 'retry' ? sendKind(ctx, [{ item: row, account_id: row.account_id }]) : null },
       target: args => ({ kind: 'item', id: String(args.item_id) }), revision: itemRevision,
