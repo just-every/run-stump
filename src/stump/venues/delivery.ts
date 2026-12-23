@@ -6,6 +6,7 @@ import { draftOf } from '../drafting/items.ts'
 import { isLocalNetwork } from '../drafting/local-networks.ts'
 import type { StumpPerson } from '../people/store.ts'
 import { parseHttpUrl } from '../lib/discovery/url.ts'
+import { statusIdIn } from '../lib/mastodon/index.ts'
 import type { FullItemRow } from '../publish/items.ts'
 import { EDITORS } from '../people/roles.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
@@ -40,7 +41,7 @@ function matches(venue: VenueRow, delivery: Destination, account: AccountRow) {
   if (account.network === 'facebook' || account.network === 'instagram') return !delivery.target && isOwnMetaPage(home, account)
   if (delivery.format === 'reply' && delivery.target && account.network !== 'bluesky') {
     if (account.network === 'x') return /^\/[^/]+\/status(?:es)?\/\d{1,19}\/?$/.test(delivery.target.pathname)
-    if (account.network === 'mastodon') return /\/\d+\/?$/.test(delivery.target.pathname)
+    if (account.network === 'mastodon') return statusIdIn(delivery.target) !== null
     return false
   }
   if (delivery.target) {

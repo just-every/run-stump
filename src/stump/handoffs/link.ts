@@ -7,7 +7,7 @@ import type { StumpEnv } from '../env.ts'
 import { hnItemId } from '../lib/discovery/hn.ts'
 import { extractLinks } from '../lib/discovery/text.ts'
 import { resolveHandle } from '../lib/bluesky/index.ts'
-import { htmlToText } from '../lib/mastodon/index.ts'
+import { htmlToText, statusIdIn } from '../lib/mastodon/index.ts'
 import { NotPublicError, publicFetch, stumpFetch } from '../net/fetch.ts'
 import type { VenueRow } from '../venues/model.ts'
 import { localHost } from '../venues/network.ts'
@@ -70,7 +70,7 @@ const redditPost = (url: URL) => /^\/r\/[\w]+\/comments\/([a-z0-9]+)(?:\/[^/]+(?
 const discordChannel = (url: URL) => hostOf(url) === 'discord.com' ? /^\/channels\/(\d{5,25})\/(\d{5,25})/.exec(url.pathname)?.[2] : undefined
 const slackChannel = (url: URL) => /^\/archives\/([A-Z0-9]+)(?:\/|$)/i.exec(url.pathname)?.[1]
 const xStatus = (url: URL) => hostOf(url) === 'x.com' && !url.port ? /^\/(i\/web|[\w]+)\/status(?:es)?\/(\d+)\/?$/.exec(url.pathname) : null
-const mastodonStatus = (url: URL) => /^\/(?:@([^/]+)\/|users\/([^/]+)\/statuses\/)(\d+)\/?$/.exec(url.pathname)
+const mastodonStatus = (url: URL) => statusIdIn(url) ? /^\/(?:@([^/]+)\/(?:statuses\/)?|users\/([^/]+)\/statuses\/)([^/]+)\/?$/.exec(url.pathname) : null
 function blueskyPost(url: URL): { actor: string; rkey: string } | null {
   const [, actor, rkey] = /^\/profile\/([\w.:%-]+)\/post\/([\w.~-]+)\/?$/.exec(url.pathname) ?? []
   if (!actor || !rkey) return null

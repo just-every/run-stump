@@ -1,6 +1,6 @@
 import { mastodonFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import type { MastodonClient, NetworkError as MastodonError, Result, StatusDraft, ThreadItem, ThreadPosted, Visibility } from '../lib/mastodon/index.ts'
+import { statusIdIn, type MastodonClient, type NetworkError as MastodonError, type Result, type StatusDraft, type ThreadItem, type ThreadPosted, type Visibility } from '../lib/mastodon/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { partKey, postedParts, recordCall, savePart, textsOf } from './parts.ts'
 import { unseen, type DueItem, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
@@ -28,7 +28,7 @@ function drafts(item: DueItem): Array<Omit<StatusDraft, 'inReplyToId'>> {
 /** The status a reply answers: on this instance by its id, elsewhere through the instance's search (with the client's timeout). */
 async function replyTarget(client: MastodonClient, url: string): Promise<Result<string | null>> {
   const target = new URL(url)
-  if (target.origin === client.origin) return { ok: true, value: /(\d+)\/?$/.exec(target.pathname)?.[1] ?? null }
+  if (target.origin === client.origin) return { ok: true, value: statusIdIn(target) }
   return client.searchStatus(url)
 }
 

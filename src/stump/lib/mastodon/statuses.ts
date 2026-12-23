@@ -121,6 +121,13 @@ export async function searchStatus(deps: HttpDeps, origin: string, token: string
   return ok(typeof id === 'string' && id ? id : null, res.rate);
 }
 
+/**
+ * The status id a web address or URI ends with, or null. Ids are strings, and servers that speak Mastodon's API choose
+ * their own (https://docs.joinmastodon.org/entities/Status/#id): Mastodon's are numbers (/@user/123), GoToSocial's are
+ * ULIDs (/@user/statuses/01H…).
+ */
+export const statusIdIn = (url: URL): string | null => /\/(\d+|[0-9A-HJKMNP-TV-Z]{26})\/?$/.exec(url.pathname)?.[1] ?? null;
+
 /** Exact posted text and content warning, as typed. Needs read:statuses. */
 export async function getStatusSource(deps: HttpDeps, origin: string, token: string, id: string): Promise<Result<{ text: string; spoilerText: string }>> {
   const res = await send(deps, { method: 'GET', url: `${origin}/api/v1/statuses/${encodeURIComponent(id)}/source`, headers: { ...bearer(token), accept: 'application/json' }, write: false });
