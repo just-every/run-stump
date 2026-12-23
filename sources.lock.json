@@ -6544,10 +6544,6 @@
       "sha256": "47e503e9a7f039a15dae4578f84a1bb55993e06523aace5ea0d7c620cbaa11de",
       "executable": false
     },
-    "tests/stump/site-landing.test.mjs": {
-      "sha256": "0e5c665e393f62fb2b13c096d43dfd405f4903d79e80c86b33cc1d7b499b9180",
-      "executable": false
-    },
     "tests/stump/site-return.mjs": {
       "sha256": "050071750d5d11bc62cbd321d81aff9e92662b0e3b5dfaed801a31b397b95806",
       "executable": false
