@@ -8,8 +8,8 @@
 import { fail, invalidResponse, ok, type Result } from './errors.ts';
 import { formBody, send, type HttpDeps } from './http.ts';
 
-/** What Stump needs: read the account and bot flag, read back statuses, post, upload media. */
-export const DEFAULT_SCOPES = 'read:accounts read:statuses write:statuses write:media';
+/** What Stump needs: read the account and bot flag, read back statuses, find a post on another server to answer it, post, upload media. */
+export const DEFAULT_SCOPES = 'read:accounts read:statuses read:search write:statuses write:media';
 
 export interface RegisteredApp {
   clientId: string;

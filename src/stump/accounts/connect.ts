@@ -2,7 +2,7 @@ import branding from '../../branding.json'
 import { shownHandle } from './handle.ts'
 import { completeOAuth, createBlueskyClient, createSession, discoverOAuth, resolveIdentity, resolveIdentityAtServer, startOAuth, type BlueskyAuth, type PendingOAuth } from '../lib/bluesky/index.ts'
 import { buildLinkedInAuthorizeUrl, exchangeLinkedInCode, getLinkedInMember } from '../lib/linkedin/index.ts'
-import { buildAuthorizeUrl, createMastodonClient, createPkce, exchangeCode, normalizeInstance, randomToken, registerApp, revokeToken, type RegisteredApp } from '../lib/mastodon/index.ts'
+import { buildAuthorizeUrl, createMastodonClient, DEFAULT_SCOPES, createPkce, exchangeCode, normalizeInstance, randomToken, registerApp, revokeToken, type RegisteredApp } from '../lib/mastodon/index.ts'
 import { buildXAuthorizeUrl, createPkcePair, exchangeXCode, getXMe, revokeXToken } from '../lib/x/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
@@ -131,15 +131,22 @@ function networkError(network: Network, error: { message: string; code?: string 
   return refuse('network_refused', { network, code: error.code ?? error.kind ?? 'error', message: error.message })
 }
 
-async function mastodonApp(ctx: ActionContext, origin: string, redirectUri: string): Promise<RegisteredApp> {
+/** An instance's registration of Stump: the scopes it was made for, and the ones before it, whose tokens only they can revoke. */
+type StoredApp = RegisteredApp & { asked?: string; earlier?: RegisteredApp[] }
+
+/** Stump's app on an instance, registered on first use. An instance grants a consent only the scopes its app was registered with, so a new consent that needs more (`renew`) registers again. */
+async function mastodonApp(ctx: ActionContext, origin: string, redirectUri: string, renew = false): Promise<StoredApp> {
   const stored = await ctx.db.prepare('SELECT registration FROM stump_mastodon_apps WHERE origin=? AND redirect_uri=?').bind(origin, redirectUri).first<{ registration: string }>()
   // A registration sealed with an installation key that is gone is made again; otherwise no account there could ever reconnect.
-  if (stored && await canOpen(ctx.env, stored.registration)) return unseal<RegisteredApp>(ctx.env, `mastodon-app:${origin}`, stored.registration)
+  const held = stored && await canOpen(ctx.env, stored.registration) ? await unseal<StoredApp>(ctx.env, `mastodon-app:${origin}`, stored.registration) : null
+  if (held && !(renew && held.asked !== DEFAULT_SCOPES)) return held
   const registered = await registerApp({ fetch: stumpFetch(ctx.env, undefined, { named: [origin] }) }, origin, { clientName: branding.name, redirectUris: [redirectUri], website: ctx.env.AUTH_ORIGIN })
   if (!registered.ok) networkError('mastodon', registered.error)
+  const { earlier = [], ...last } = held ?? { earlier: [] }
+  const app: StoredApp = { ...registered.value, asked: DEFAULT_SCOPES, earlier: held ? [last as RegisteredApp, ...earlier] : [] }
   await ctx.db.prepare('INSERT INTO stump_mastodon_apps(origin,redirect_uri,registration,created_at) VALUES(?,?,?,?) ON CONFLICT(origin,redirect_uri) DO UPDATE SET registration=excluded.registration WHERE stump_mastodon_apps.registration IS ?')
-    .bind(origin, redirectUri, await seal(ctx.env, `mastodon-app:${origin}`, registered.value), ctx.now(), stored?.registration ?? null).run()
-  return registered.value
+    .bind(origin, redirectUri, await seal(ctx.env, `mastodon-app:${origin}`, app), ctx.now(), stored?.registration ?? null).run()
+  return app
 }
 
 /**
@@ -177,7 +184,7 @@ export async function startConnection(ctx: ActionContext, input: StartInput) {
   if (network === 'mastodon') {
     // A full name (name@server) says where the account is now.
     const origin = await mastodonInstance(ctx, input.instance ?? (input.account && bareName(input.handle ?? '').split('@')[1]) ?? input.account?.instance ?? '')
-    const redirectUri = callbackUrl(ctx.env, 'mastodon'), app = await mastodonApp(ctx, origin, redirectUri), pkce = await createPkce()
+    const redirectUri = callbackUrl(ctx.env, 'mastodon'), app = await mastodonApp(ctx, origin, redirectUri, true), pkce = await createPkce()
     pending = { network, origin, redirect_uri: redirectUri, verifier: pkce.verifier }
     consentUrl = buildAuthorizeUrl(origin, { clientId: app.clientId, redirectUri, state, codeChallenge: pkce.challenge })
   } else if (network === 'bluesky') {
@@ -448,7 +455,8 @@ async function revokeAtNetwork(ctx: ActionContext, creds: Credentials, accountId
   const fetch = stumpFetch(ctx.env, undefined, { named: [creds.network === 'mastodon' ? creds.origin : creds.network === 'bluesky' ? creds.pds_url : null] })
   if (creds.network === 'mastodon') {
     const app = await mastodonApp(ctx, creds.origin, creds.redirect_uri)
-    return (await revokeToken({ fetch }, creds.origin, { clientId: app.clientId, clientSecret: app.clientSecret, token: creds.access_token })).ok ? 'revoked' : 'failed'
+    for (const { clientId, clientSecret } of [app, ...app.earlier ?? []]) if ((await revokeToken({ fetch }, creds.origin, { clientId, clientSecret, token: creds.access_token })).ok) return 'revoked'
+    return 'failed'
   }
   if (creds.network === 'bluesky') {
     const client = createBlueskyClient({ fetch, pdsUrl: creds.pds_url, auth: creds.auth, oauthClient: blueskyOAuthClient(ctx.env) })

@@ -30,7 +30,9 @@ function drafts(item: DueItem): Array<Omit<StatusDraft, 'inReplyToId'>> {
 async function replyTarget(client: MastodonClient, url: string): Promise<Result<string | null>> {
   const target = new URL(url)
   if (target.origin === client.origin) return { ok: true, value: statusIdIn(target) }
-  return client.searchStatus(url)
+  const found = await client.searchStatus(url)
+  if (found.ok || found.error.kind !== 'forbidden') return found
+  return { ok: false, error: { ...found.error, code: 'reply_lookup_not_allowed', message: `${client.origin} does not let Stump look up posts on other servers for this account, so it cannot answer ${url}. Reconnect the account, then send the answer again.` } }
 }
 
 const error = (e: MastodonError) => ({ code: e.code ?? e.kind, message: e.message })
