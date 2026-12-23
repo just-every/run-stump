@@ -176,7 +176,9 @@ export function TodayPage() {
             <section className="st-panel" aria-labelledby="today-held">
               <PanelTitle icon="arrows" id="today-held">Held</PanelTitle>
               <Failed error={work.error} />
-              {held && !held.length && !work.data?.olderApprovals ? <Nothing>Nothing is held. Every draft is clear to go.</Nothing> : null}
+              {held && !held.length && !work.data?.olderApprovals ? <Nothing>{work.data!.items.some(item => item.state === 'paused')
+                ? <>No draft needs a fix. Paused posts wait on their days in the <Link to="/app/calendar">Calendar</Link>.</>
+                : 'Nothing is held. Every draft is clear to go.'}</Nothing> : null}
               {shownHeld.length ? <ul className="st-list">
                 {shownHeld.map(row => <li className="st-row" key={row.key}>
                   <div className="st-row-main"><div className="st-name">{row.name}</div><div className="st-meta st-today-reason"><Reason row={row} /></div></div>
