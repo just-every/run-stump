@@ -18,15 +18,18 @@ Until then you can already write, attach pictures and check. Leave out `account_
 
 ## Write one post for both
 
-1. Record the offer as a claim with its proof: `stump.brand.manage` `claim_create`, with the web page as the source. A price, an end date or a number that matches no claim holds the post. Keep the price, the date and the service in one sentence, worded like the claim. Put greetings and lead-ins in a sentence of their own.
-2. With both accounts connected, call `stump.drafts.write` `master` with both `account_ids`. Each account gets its own variant: change one with `stump.drafts.revise` `save`. One yes then covers both.
-3. Attach the picture to each variant with `stump.items.media`, at most 1,900,000 bytes, with a description of what it shows. A phone photo is larger: resize it to about 1600 pixels wide first. Instagram takes no post without a picture, and only JPEG from 4 by 5 to 1.91 by 1. To swap a picture, attach the new one with `replaces` and the old `media_id`.
-4. An address in an Instagram caption cannot be tapped and goes out as you wrote it. Point to the profile or a phone number.
-5. Run `stump.drafts.check`. Mend every flag that is `blocking`.
+Ask first for the company's time zone, if nobody told you. Stump does not know it: name it as `time_zone` when you schedule, or give the time in UTC.
+
+1. Record the company's web address with `stump.links.manage` `set_rules` as `own_domains`. Then `stump.brand.manage` `site_read` gives you the text of its pages.
+2. Record the offer as a claim with its proof: `stump.brand.manage` `claim_create`, with the web page as the source. A price, an end date or a number that matches no claim holds the post. Keep the price, the date and the service in one sentence, worded like the claim. Put greetings and lead-ins in a sentence of their own.
+3. With both accounts connected, call `stump.drafts.write` `master` with both `account_ids`. Each account gets its own variant: change one with `stump.drafts.revise` `save`. One yes then covers both.
+4. Attach the picture to each variant with `stump.items.media`, at most 1,900,000 bytes, with a description of what it shows. A phone photo is larger: resize it to about 1600 pixels wide first. Instagram takes no post without a picture, and only JPEG from 4 by 5 to 1.91 by 1. To swap a picture, attach the new one with `replaces` and the old `media_id`.
+5. An address in an Instagram caption cannot be tapped and goes out as you wrote it. Point to the profile or a phone number.
+6. Run `stump.drafts.check`. Mend every flag that is `blocking`. To see whether publishing is paused, read `paused` in `stump.calendar.plan` `range`. `stump.calendar.pause` `state` can put a request in front of the owner.
 
 ## Schedule, and what the owner's yes does
 
-Call `stump.items.schedule` with `schedule_master`, or `schedule` for a single post. When it waits for the owner, the answer carries the address of the request. Tell them which post and time each address is for, and when it ends (`expires_at`): a yes is needed before that, and before the post's own time. A later yes sends nothing.
+Call `stump.items.schedule` with `schedule_master`, or `schedule` for a single post. When it waits for the owner, the answer carries the address of the request. Tell them which post and time each address is for, and when it ends (`expires_at`), which can be days before a later post is due: a yes is needed before that, and before the post's own time. A later yes sends nothing.
 
 The yes itself puts the post on the schedule. The owner need not write to you, and you need not call again. To see it, read the post with `stump.drafts.revise` `get`: `scheduled` with its time.
 
@@ -37,17 +40,17 @@ Read the post again after its time:
 | State | What to tell the owner |
 | --- | --- |
 | `posted` | It is out. `url` is the network's own address |
-| `held`, `reconnect` | The sign-in ended. Give the owner `reconnect_url`; nothing went out. Then see below |
+| `held`, `reconnect` | The sign-in ended and nothing went out. Give the owner `reconnect_url` of each account, from `stump.accounts.connect` `list`. Then see below |
 | `held`, `rate_limit` or `day_limit` | The network is busy. It goes again by itself |
 | `uncertain` | The network's answer was lost, so it may be out. Never write it again |
 
 - **Uncertain.** Call `stump.items.schedule` `resolve` with `decision` `posted` and no `url`. Stump looks for the post on the account and records it. Looking is everyday work, so it does not wait for the owner; `retry` can send, so it does. Meta can take a few minutes to list a post. `outcome_unconfirmed` means Meta could not say yet: ask again later. `not_found_at_network` means Meta's whole list was read and the post is not there. `decision` `retry` looks first, and sends only when that is so.
-- **After a reconnect.** A post that reads `held` stays held, also when its time is still to come. Ask the owner whether and when it should go, then call `schedule` again, or `publish` for now. Under **Ask first** that needs a new yes, so ask while they are still there. Nobody is told when a sign-in ends: read the posts and `stump.accounts.connect` `list` the day before.
+- **After a reconnect.** A post that reads `held` stays held, also when its time is still to come. It is not on the calendar: find it with `stump.drafts.revise` `list` and `state` `held`. The accounts come first, because nothing can be scheduled to one that has expired. Once `list` reads `connected`, and with the time the owner chose, call `schedule` again, or `publish` for now. Under **Ask first** that needs a new yes, so ask while they are still there. Nobody is told when a sign-in ends: read the posts and `stump.accounts.connect` `list` the day before.
 
 ## What came back
 
-- **Likes, comments and shares.** `stump.ledger.search` `get` with the entry: `performance` has one reading a day for seven days. Say when the last one was read. Null means unknown, never zero: Facebook leaves shares out when it has none to give, and Instagram gives none. When the newest reading has no figures at all, `performance_note` says why.
-- **A post someone removed.** Later readings turn null. Meta gives the same answer for a removed post and one Stump may no longer see, so say that it cannot be read, and ask the owner to open its address.
+- **Likes, comments and shares.** `stump.ledger.search` `get` with the entry: `performance` has one reading a day for the seven days from when the post went out. The first can be taken the minute it goes out, so it says little. An empty list means none has been taken yet. Say when the last one was read. Null means unknown, never zero: Facebook leaves shares out when it has none to give, and Instagram gives none. When the newest reading has no figures at all, `performance_note` says why.
+- **A post someone removed.** Later readings turn null. Meta gives the same answer for a removed post and one Stump may no longer see, so say that it cannot be read, and ask the owner to open its address. When they say it is gone, record that with `stump.ledger.correct` `mark_removed`. On a post that is still up, the same call deletes it.
 - **Questions.** `stump.inbox.read` `poll` with the `account_id` and the post's `entry_id`, then `list`. Answer each once with `stump.inbox.reply`. Answers wait for the owner separately from posts. With **Ask first** for sending outside the company every one waits, also when the owner tells you to go ahead. With **Allow** they go out at once. When the policy names neither, the first one waits and the owner can let later ones go. Comments on an `uncertain` post can be read once it is confirmed.
 - **Clicks.** Only a [short link](/docs/links#branded-short-links) or a connected Vane counts them, and neither can be added after the post is out.
 - **Not known at all:** how many people saw a post, and bookings made by phone.

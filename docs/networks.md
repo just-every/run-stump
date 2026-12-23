@@ -60,7 +60,13 @@ X's pricing page carries no date and also advertises new-user credits; prices ca
 
 ## Meta access
 
-Read 22 Dec 2026 on Meta's own pages.
+Read 22 Dec 2026 on Meta's own pages. On 23 Dec 2026 search extracts of the
+same pages still gave these access levels, both Instagram post figures, 10
+pictures in a post and JPEG only. The pages were not opened again that day.
+
+Stump's own tests for these two networks answer in the shapes Meta documents.
+They were not run against the real Meta. Read your first post there before you
+rely on it.
 
 **What needs no review.** Meta writes: "If your app will only be used by people
 who have a role on it, the permissions and features your app requires will only

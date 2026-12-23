@@ -129,7 +129,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
       ...await recordOutcome(db, item, { state: 'failed', url: null, network_id: null, error: outcome.error }, now)]
   }
   if (outcome.state === 'uncertain') {
-    const reason = 'The network did not confirm this post. Check it before trying again.'
+    const reason = 'The network did not confirm this post, so it may be out. Look for it on the account first: do not write it again.'
     return [...moveItem(mover, item, 'uncertain', outcome.error.code, { error: JSON.stringify(outcome.error), hold: hold(owner, reason, { kind: 'uncertain', code: outcome.error.code, bluesky_attempt: outcome.bluesky_attempt }) }),
       ...await recordOutcome(db, item, { state: 'uncertain', url: null, network_id: null, error: outcome.error, hold: { owner_id: owner, reason } }, now)]
   }

@@ -45,7 +45,7 @@ export async function pollMetaComments(ctx: ActionContext, account: AccountRow, 
       await needsReconnect(db, ctx.env, account, kind === 'auth_expired' ? 'expired' : 'revoked', now)
       refuse('account_not_connected', { account_id: account.id, reason: message })
     }
-    if (kind === 'not_found') refuse('post_not_found', { account_id: account.id, network, url: entry.url, reason: 'Meta does not show the post to this account. It may have been removed, or this access may no longer see it. Open its address to find out.' })
+    if (kind === 'not_found') refuse('post_not_found', { account_id: account.id, entry_id: entry.id, network, url: entry.url, reason: 'Meta does not show the post to this account. It may have been removed, or this access may no longer see it. Open its address to find out.' })
     refuse(kind === 'rate_limited' ? 'rate_limited' : 'network_error', { network, status: null, retry_at: retryAt, message })
   }
   const comments = await strangers(ctx, account, network, read.value)

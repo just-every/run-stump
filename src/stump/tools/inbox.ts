@@ -11,7 +11,7 @@ import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
 import { EDITORS, OWNER, READERS } from '../people/roles.ts'
 import { outcomeLinks, type After } from '../publish/outcome.ts'
-import { REPLY, REPLY_WORDS } from '../publish/standing.ts'
+import { FIRST_YES, REPLY, REPLY_WORDS } from '../publish/standing.ts'
 
 // stump.inbox.read and stump.inbox.reply: X mentions at the company's read price,
 // replies to a published Bluesky post, comments on a Facebook or Instagram one, and answers to the people who engaged first
@@ -98,7 +98,7 @@ export const inboxTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.inbox.reply', title: 'Answer someone who engaged first',
-  description: 'Reply from the account to a post in its inbox, only where the author engaged with the account first and only once per interaction. Give the text for a Bluesky, Facebook or Instagram reply. On X you may also ask for a draft in the person\'s voice through the company\'s AI provider; every reply passes the claim, disclosure and near-duplicate checks, posts through the network and lands on the ledger. An AI-drafted reply on X waits for X\'s approval step.',
+  description: `Reply from the account to a post in its inbox, only where the author engaged with the account first and only once per interaction. ${FIRST_YES} Give the text for a Bluesky, Facebook or Instagram reply. On X you may also ask for a draft in the person's voice through the company's AI provider; every reply passes the claim, disclosure and near-duplicate checks, posts through the network and lands on the ledger. An AI-drafted reply on X waits for X's approval step.`,
   scope: 'stump:inbox', classes: ['external', 'money', 'gated'], clauses: ['STUMP-INBOX-002', 'STUMP-SURFACE-003', 'STUMP-SURFACE-005', 'STUMP-TRUTH-003', 'STUMP-TRUTH-004'], refused: NO_MESSAGES,
   standing: REPLY_WORDS,
   actions: {

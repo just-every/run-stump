@@ -126,4 +126,20 @@ test('a Facebook Page and an Instagram account move from Buffer, take one post f
   assert.deepEqual([kept.code, network.media.get(entry('instagram').network_id).deleted], ['network_refused', undefined])
   network.media.get(entry('instagram').network_id).deleted = true
   assert.equal((await act('ledger.correct', remove('instagram'))).removal.network_delete.outcome, 'not_found')
+
+  // Meta ends the sign-in for both. Asked to schedule there, Stump asks nobody for a yes to nothing: it names each account and where to reconnect it.
+  const next = await act('drafts.write', { action: 'master', text: 'A second visit costs nothing in March.', account_ids: [facebook, instagram] })
+  network.expired = true
+  for (const { id } of next.variants) {
+    await act('items.media', { action: 'attach', item_id: id, file: { name: 'visit.jpg', type: 'image/jpeg', base64: jpeg(1080, 1080) }, alt: 'A plumber at a door' })
+    await act('items.schedule', { action: 'schedule', item_id: id, account_id: (await item(id)).account_id, at: '2027-01-15T10:00:00Z' })
+  }
+  await until('2027-01-15T10:05:00Z')
+  const stopped = async () => (await Promise.all(next.variants.map(row => item(row.id)))).map(row => [row.state, row.hold.kind, /^Reconnect /.test(row.hold.reason)])
+  assert.deepEqual(await stopped(), [['held', 'reconnect', true], ['held', 'reconnect', true]])
+  const nothing = await app.mcp(token, 'stump.items.schedule', { action: 'schedule_master', master_id: next.master.id, at: '2027-01-16T10:00:00Z', idempotency_key: randomUUID() })
+  const { scheduled, held } = nothing.result.structuredContent ?? {}
+  assert.deepEqual([scheduled, held?.map(row => [row.reason, row.account_id]).toSorted()], [[], [facebook, instagram].map(id => ['account_not_connected', id]).toSorted()], JSON.stringify(nothing.result))
+  for (const row of held) assert.match(row.reconnect_url, /settings\/accounts\?reconnect=/)
+  assert.deepEqual(await stopped(), [['held', 'reconnect', true], ['held', 'reconnect', true]], 'they still say to reconnect')
 })

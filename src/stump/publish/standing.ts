@@ -18,6 +18,9 @@ export const SEND_WORDS = {
   ...REPLY_WORDS,
 }
 
+/** For the description of each tool that sends: when a send waits for the owner, and when it does not. */
+export const FIRST_YES = 'An agent\'s first post, reply or comment waits for the owner\'s yes and does not go out before it. It does not wait where a policy rule that names external lets it go, after the owner\'s lasting yes to that kind, or for a revision the owner signed off. A yes to one send leaves the next one waiting, and a policy that asks each time still asks. _meta com.runeditrun/standing says which kinds wait for you now.'
+
 /** The owner, signed in, signed off this exact revision for the account it goes out on: scheduling it carries out that yes. */
 const ownerSigned = async (db: D1Database, item: Pick<FullItemRow, 'id' | 'revision'>, accountId: string | null) => !!await db.prepare(`SELECT 1 FROM stump_item_signoff r
   JOIN stump_signoff_paths path ON path.id=r.path_id AND path.account_id=r.account_id AND r.next_step>json_array_length(path.steps)
