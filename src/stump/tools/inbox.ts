@@ -6,7 +6,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { isMeta } from '../accounts/meta.ts'
 import { readAccount } from '../accounts/store.ts'
 import { draftingHost } from '../drafting/ai.ts'
-import { checkReply, countInbox, listInbox, NO_DM, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
+import { checkReply, countInbox, listInbox, NO_DM, PAGE_SIZE, planReply, pollCeiling, pollInbox, replyClasses, runReply } from '../inbox/index.ts'
 import { acknowledgeAssignment, changeTriage, INBOX_QUEUES, inboxTeammates, listQueue, type InboxQueue } from '../inbox/triage.ts'
 import { listHootsuiteHistory } from '../imports/hootsuite-history.ts'
 import { HOOTSUITE_HISTORY_KINDS, type HootsuiteHistoryKind } from '../lib/imports/hootsuite-inbox.ts'
@@ -57,7 +57,8 @@ export const inboxTools: StumpTool[] = [{
       },
       async summary(args, ctx) {
         const row = await account(ctx, args), ceiling = row.network === 'x' ? pollCeiling(await xPrices(ctx.db)) : 0
-        return { target: { id: row.id, name: `Read the inbox of ${row.handle}` }, ...(ceiling > 0 ? { amount: { value: usdFromMicros(ceiling), currency: 'USD' }, payee: 'X' } : {}) }
+        return { target: { id: row.id, name: `Read the inbox of ${row.handle}` }, ...(ceiling > 0 ? { amount: { value: usdFromMicros(ceiling), currency: 'USD' }, payee: 'X',
+          items: [`The amount is the most this read can cost. X charges for each post it hands over, and this reads up to ${PAGE_SIZE} new ones. When nobody wrote, it costs nothing.`] } : {}) }
       },
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) { return pollInbox(ctx, await account(ctx, args), args.entry_id as string | undefined) },
