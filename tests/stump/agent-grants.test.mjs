@@ -38,9 +38,9 @@ test('MCP discovery and calls follow each Business bearer, including narrower an
   }
   assert.deepEqual(await names(app, await token('')), [])
 
-  // Keep the same bearer. Unanswered policy classes hide even in-scope tools.
+  // Keep the same bearer. Unanswered policy classes hide even in-scope tools: checks can loosen a guard on every account, a live change.
   await adopt({ ...policy, rules: [{ id: 'read', class: 'standard', do: 'autonomous' }] }, { revision: 2 })
-  assert.deepEqual(await names(app, both), ['stump.drafts.check', 'stump.drafts.preview', ideas])
+  assert.deepEqual(await names(app, both), ['stump.drafts.preview', ideas])
   assert.equal((await app.mcp(both, drafts, list)).error.code, 'policy_unset')
   await adopt(policy, { revision: 3, paused: true })
   assert.deepEqual(await names(app, planner), [])
