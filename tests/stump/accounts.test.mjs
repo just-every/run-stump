@@ -654,6 +654,19 @@ test('an agent\'s publish-now does not go out over the 100-a-day public limit af
   assert.deepEqual([answer.outcome, answer.item.hold?.kind, sent.posts], ['held', 'policy_day_limit', 1])
 })
 
+test('a send cut off before the network answered waits for a person, and nothing sends it again by itself', async t => {
+  let now = day1
+  const { app, sent, schedule, item } = await agentCompany(t, 60, anything, () => now)
+  const at = day1 + 3_600_000, post = await schedule('Recurring bookings are live for every studio.', at)
+  now = at + 60_000
+  // What a Worker that ends while it waits for the answer leaves behind.
+  await app.db.prepare("UPDATE stump_items SET state='posting',updated_at=? WHERE id=?").bind(now, post.id).run()
+  await app.scheduled(now + 10 * 60_000)
+  assert.equal((await item(post.id)).state, 'posting', 'a send still under way is left alone')
+  await app.scheduled(now + 40 * 60_000)
+  assert.deepEqual([(await item(post.id)).state, sent.attempts], ['uncertain', 0])
+})
+
 test('scheduler ticks racing each other and an agent\'s publish-now send each post once and stay within the day\'s limit', async t => {
   let now = day1
   const { app, sent, draft, schedule, publish, item } = await agentCompany(t, 60, daily, () => now)
