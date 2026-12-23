@@ -40,6 +40,8 @@ Buffer writes 0 where a network reported no number. Stump leaves those out, so a
 
 ## Move in this order
 
+Stump sends a post only while it is running, so first it has to be [deployed](/docs/deploy) or on a computer that stays on. On one computer, colleagues can [use it only there](/docs/team).
+
 1. **Review.** Under **Settings → Import**, choose the file. The dry run shows the counts, what is refused and why, and notes worth knowing. Nothing is written yet. Compare the counts with Buffer.
 2. **Apply.** Pictures and draft checks follow the records. Leave Buffer's posts in place until every picture has arrived, because Buffer keeps a picture only while a post uses it.
 3. **Fix what is held.** A post can wait for a picture, alt text, or proof of a number it states.
@@ -51,13 +53,11 @@ Buffer writes 0 where a network reported no number. Stump leaves those out, so a
 
 Running the same file again changes nothing. A later file with other words, pictures or another time for a post nobody edited here names the change in its preview. Applying it puts the post back on hold, also when you had released it, so nobody's release covers words they have not seen. **Undo last import** removes what the import created and keeps what you edited or sent since, and a post a reviewer has signed off or commented on.
 
-Stump sends a post only while it is running. Before you release, it has to be [deployed](/docs/deploy) or on a computer that stays on.
-
 ## Posts for Instagram and other channels
 
-Stump does not publish to Instagram or LinkedIn pages, or send a document such as a PDF. It can hold the words and picture for a person who posts them by hand. It sends that person no reminder, so put the times in their calendar. If you rely on Buffer's phone reminders or on Instagram posting by itself, keep Buffer for that channel.
+Stump does not publish to Instagram or LinkedIn pages, or send a document such as a PDF. For Instagram or a page it can hold the words and picture for a person who posts them by hand. It sends that person no reminder, so put the times in their calendar, and a PDF for a personal profile as well. If you rely on Buffer's phone reminders or on Instagram posting by itself, keep Buffer for that channel.
 
-An agent sets it up once per channel, for a colleague who has signed in to Stump:
+An agent sets it up once per channel, for a colleague who has signed in to Stump and whom the owner recorded as an employee or founder under **Settings → Team**. Anyone else gets talking points in place of an agent's words and picture:
 
 1. `stump.venues.manage` `create` with `kind: "own_channel"`, `status: "ready"` and the profile's address as `url`, then `stump.venues.members` `add` with the colleague's `person_id` and `handle`. No posting rule is needed.
 2. If the post came across as a draft on another account, `discard` that copy first. Otherwise it holds the hand-off as a near duplicate.
@@ -71,7 +71,7 @@ The colleague finds it under **Hand-offs**, posts it and records the link.
 - Create the Buffer key, and delete it afterwards.
 - Allow an agent to import, if an agent does the move.
 - Create your own developer apps for X and LinkedIn, if you use them there: see [Accounts](/docs/accounts#your-own-network-apps). X charges for each post, and more for one with a link: see [Networks](/docs/networks).
-- Invite the colleagues who write or approve, under **Settings → Team**. Each has to sign in once.
+- Invite the colleagues who write or approve, under **Settings → Team**, with their connection to the company. Each has to sign in once. An agent can send the invitation with `connection`, but only you can record it later.
 - Sign in to each network account.
 - Set X's Automated label if an agent will post there. Without it the agent writes and a person releases and schedules every X post, again after each change an agent makes to it.
 - Empty Buffer's queue and confirm it here.

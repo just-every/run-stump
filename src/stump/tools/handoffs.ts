@@ -39,7 +39,7 @@ export const handoffTools: StumpTool[] = [{
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'A draft already written for this person, venue and product. Its pictures go with it.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
+        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'A draft already written for this person, venue and product. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
         due_at: { ...when, description: 'When it lapses if it is not posted. For a post that belongs at 18:00 give a later time, such as the end of that day, and tell the person the hour.' }, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
@@ -60,7 +60,8 @@ export const handoffTools: StumpTool[] = [{
       // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
-        const carries = planned.route === 'handoff_brief' || !planned.writes && !planned.item ? 'Talking points and facts; the member writes the post'
+        const carries = planned.d8 && planned.item ? `Talking points only, not the draft or its pictures: ${planned.person.display_name} is not recorded as a founder or employee (Settings → Team)`
+          : planned.route === 'handoff_brief' || !planned.writes && !planned.item ? 'Talking points and facts; the member writes the post'
           : args.generate === true ? 'A draft written through the AI provider' : `A draft written by ${ctx.agent?.name ?? ctx.person.display_name}`
         return { target: { id: String(args.venue_id), name: `Hand ${planned.person.display_name} a post on ${planned.venue.name}` }, items: [`For ${planned.product.name}`, carries, planned.step.step,
           `${planned.thread ?? planned.venue.url ?? planned.venue.name} · ${new Date(planned.due).toISOString()}`,
