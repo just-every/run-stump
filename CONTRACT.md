@@ -2391,7 +2391,7 @@ Inherits BASE-AGENT-001 to BASE-AGENT-013. The company's policy decides every ca
 3. A draft request that calls the AI provider, and a supplier query, compute external with the provider.
 4. A hand-off link check and a venue rule-page fetch compute external with the venue as counterparty.
 5. An argument or item text calling the post internal leaves external in place.
-6. Where company policy lets agents send but no rule names external, the first post, reply or comment of an agent waits for the owner with its exact words. The owner answers for that one or for all later ones of its kind, sees the lasting yeses under Settings, Agents and can take each back; a post already scheduled on a yes that was taken back is held.
+6. Where company policy lets agents send but no rule names external, the first post, reply or comment of an agent waits for the owner with its exact words. The owner answers for that one or for all later ones of its kind, sees the lasting yeses under Settings, Agents and can take each back. The next one then waits again unless company policy or a newer lasting yes decides it, also when an earlier yes finishes after the take-back; a post already scheduled on a yes that was taken back is held unless a rule that names external lets it go out.
 
 #### STUMP-SURFACE-004 — Network spend and paid listings compute money
 

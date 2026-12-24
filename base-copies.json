@@ -1144,7 +1144,10 @@
         "src/modules/agent-door/native-approval-read.ts": "8a5c7310c9b7404551e078050b19ea5224831b74",
         "src/modules/agent-door/standing.ts": "8a5c7310c9b7404551e078050b19ea5224831b74",
         "src/modules/agent-door/business-today.ts": "8a5c7310c9b7404551e078050b19ea5224831b74",
-        "src/modules/agent-door/lapsed-requests.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
+        "src/modules/agent-door/lapsed-requests.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/pages.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/answers.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc",
+        "src/modules/agent-door/wire.ts": "a4492b07312521036c1ae6f57fa4bc959d7721fc"
       },
       "acknowledged": {
         "src/modules/agent-door/ADOPTING.md": {
@@ -1152,11 +1155,11 @@
           "mode": "100644"
         },
         "src/modules/agent-door/approval-execution.ts": {
-          "sha256": "988fb221ce1724844467f2a4329e70718e6b81eb10964212a7b812ac3f6a288c",
+          "sha256": "784a87b6649772efa4b87bfc8f5fae69b715f0fb446077782bcdb2649bbd5c99",
           "mode": "100644"
         },
         "src/modules/agent-door/approvals.ts": {
-          "sha256": "ef0124570feab3ef870ef7ddd2da0b820896774c05a701e35a3ccf2d6c368b9a",
+          "sha256": "12985d4bb9d655cc86fd2864f8932d09ed02d37fadbf5efb351891e4e6a7b7c1",
           "mode": "100644"
         },
         "src/modules/agent-door/audit.ts": {
@@ -1184,7 +1187,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/page-words.ts": {
-          "sha256": "b5573f927ae04e6245fc6c8b2aca64a51e8f185c5bf3f6b354a869b3352141f1",
+          "sha256": "d1813ff7d6904d52232e4626b705ee137d7a7ef930ea92b680b0941be3c70254",
           "mode": "100644"
         },
         "src/modules/agent-door/pipeline.ts": {
@@ -1232,7 +1235,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/standing.ts": {
-          "sha256": "08c0400512a5b869d3ee06c986c83c7e4f8919e019e45fa70b8c70b2aa3a99b1",
+          "sha256": "78b27ea0352f6353fe624333d7575e80093039cd867dcce69f46b56c1c225fee",
           "mode": "100644"
         },
         "src/modules/agent-door/business-today.ts": {
@@ -1241,6 +1244,18 @@
         },
         "src/modules/agent-door/lapsed-requests.ts": {
           "sha256": "e58f9d4a557b5904959f1da0f5e836501432c9a0e230066244c57f8e5e72cfae",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/pages.ts": {
+          "sha256": "a791e8da44cf628f0e9e912ea31b2bc91ba3d6d9e88e27ffe85cd489348f6b87",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/answers.ts": {
+          "sha256": "41c389b96a9594340c0bbe79d20186b5c8da59be6c5c29f3cbe0b7e51bff029e",
+          "mode": "100644"
+        },
+        "src/modules/agent-door/wire.ts": {
+          "sha256": "fe8823acad440ca4eaa560ba377c978f90d8b3575bd9c1016284aaab1310d1b3",
           "mode": "100644"
         }
       }

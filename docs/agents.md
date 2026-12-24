@@ -733,7 +733,24 @@ If no AI provider is set, Stump immediately refuses agent calls that require one
 
 The owner says yes to a new kind of send before agents do it alone. If the policy lets a send run but no rule names `external` (a `*` rule does not count), the first one waits for the owner with its exact words. Your own `external` answer in **Settings, Agents** is that yes already, and Ask first or Block keeps deciding. There are three kinds: `stump.post` (scheduling and publishing posts), `stump.reply` (answering people who wrote to you first) and `stump.comment` (answering anyone else's post). Drafts, reads, the rest of a thread that is partly out, and a revision the owner signed off do not ask.
 
-The owner answers for that one only, or for all later ones of its kind. **Settings, Agents** lists the lasting yeses under **Goes out without asking you**, with **Take back**. After a take-back the next one asks again, and a post already scheduled on that yes is held at its time.
+The owner answers for that one only, or for all later ones of its kind. **Settings, Agents** lists the lasting yeses under **Goes out without asking you**, with **Take back**. After a take-back the next one asks again, unless company policy or a newer lasting yes decides it:
+
+| After the take-back | The next one |
+| --- | --- |
+| No policy rule names `external`, and policy lets it run | Waits for the owner |
+| The same, and the owner has since given that kind a newer lasting yes | Goes out without asking |
+| A rule names `external`: Allow, or Allow then review | Goes out without asking |
+| A rule names `external`: Ask first | Waits for whoever the rule names |
+| A rule names `external`: Block | Is refused, and nobody is asked |
+
+Stump's own **Sending outside the company** answer is such a rule, so once it is given a lasting yes is not used. A narrower rule wins over a general one, also where it allows more, so read every rule for `external`, in the Business too.
+
+A take-back stops what comes later, not what a person already approved:
+
+- A post scheduled on that lasting yes is held at its time, unless a rule that names `external` lets it go out. A newer lasting yes does not release it.
+- A post or reply the owner approved goes out once, also when that yes was still being carried out during the take-back. It leaves nothing standing.
+- A post somebody scheduled or approved by hand, and one put back on a yes of its own, keeps its time. Look at the calendar, and at the network for a copy already put up by hand, and `discard` what should not go out.
+- If a request says the action may have taken effect, do not approve or send it again. Look at the ledger and the network first.
 
 `tools/list` says in `_meta["com.runeditrun/standing"]` whether each kind still waits. A held answer names the approval to show the owner. In a paired Business it can also carry `business_request` (`_meta["com.runeditrun/business-request"]` on protocol 2026-07-28): pass its arguments unchanged to the Business tool it names, so the request shows on the owner's Today. Wait, then repeat the same call with its original key.
 
