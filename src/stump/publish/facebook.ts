@@ -2,7 +2,7 @@ import { metaFor } from '../accounts/clients.ts'
 import {
   answerPageComment, facebookPostUrl, publishPagePhoto, publishPagePost, readPageComment, readPageComments, readPagePost, recentPagePosts, uploadPagePhoto, type MetaOutcome,
 } from '../lib/meta/index.ts'
-import { answersOf, findSent, metaUnread, readBackAt, sendsOf, type ReadSince } from './meta-find.ts'
+import { answersOf, findSent, metaUnread, readBackAt, recentOf, sendsOf, type ReadSince } from './meta-find.ts'
 import { answerTo, metaError, metaFault, sharedProblems, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
 import { notReady } from './held.ts'
@@ -98,6 +98,11 @@ export const facebookPublisher: Publisher = {
       const back = await readPageComment(page.api, id)
       return back.ok ? { ok: true, value: { text: back.value.text, createdAt: back.value.createdAt } } : back
     })
+  },
+
+  async recent(since, ctx) {
+    const opened = await metaFor(ctx.env, ctx.db, ctx.account)
+    return opened.ok ? recentOf(await recentPagePosts(opened.client, opened.credentials.page_id, since)) : { ok: false, message: opened.message }
   },
 
   remove: metaRemove,

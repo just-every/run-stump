@@ -1,0 +1,40 @@
+import { useCallback } from 'react'
+import { runAction } from '../ui/api.ts'
+import { Outcome, useLoaded, useRun, when } from '../ui/kit.tsx'
+import type { PutBackPreview, PutBackResult } from '../publish/put-back.ts'
+import type { NoticeEntry } from './list.ts'
+
+const TOOL = 'stump.items.schedule'
+const posts = (count: number) => `${count} ${count === 1 ? 'post' : 'posts'}`
+
+/** An account that is connected again and still holds posts: what one press puts back at its own time, and what stays and why. */
+export function PutBack({ row, onChange }: { row: NoticeEntry; onChange(): void }) {
+  const load = useCallback(() => runAction<PutBackPreview>(TOOL, { action: 'put_back_preview', account_id: row.subject_id }), [row.subject_id])
+  const { data, error, refresh } = useLoaded(load)
+  const { busy, message, run } = useRun()
+  const back = data?.goes_back ?? []
+  async function press() {
+    // The press covers the posts on screen, for the sign-in they were read under: anything that changed since stays.
+    const done = await run(() => runAction<PutBackResult>(TOOL, { action: 'put_back', account_id: row.subject_id, item_ids: back.map(post => post.item_id), expected_revision: data!.revision, idempotency_key: crypto.randomUUID() }),
+      result => `${posts(result.put_back.length)} put back.`)
+    await refresh()
+    if (done) onChange()
+  }
+  return <li className="st-row st-stack">
+    <div className="st-row-main"><div className="st-name">{row.title}</div><div className="st-meta">{row.what}</div></div>
+    {error ? <p className="st-error" role="alert">{error}</p> : null}
+    {back.length ? <>
+      <p className="st-meta">Goes out as it was approved:</p>
+      <ul className="st-list" aria-label="Goes back">{back.map(post => <li className="st-meta" key={post.item_id}>{when(post.scheduled_at)}: “{post.words}”</li>)}</ul>
+      {data!.notes.map(note => <p className="st-meta" key={note}>{note}</p>)}
+      <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy} onClick={() => void press()}>Put {posts(back.length)} back</button></div>
+    </> : null}
+    {data?.left_out.length ? <>
+      <p className="st-meta">Stays until you decide about it:</p>
+      <ul className="st-list" aria-label="Stays">{data.left_out.map(post => <li className="st-meta" key={post.item_id}>
+        <a href={`/app/compose?item=${encodeURIComponent(post.item_id)}`}>“{post.words}”</a>{post.scheduled_at ? `, planned for ${when(post.scheduled_at)}` : ''}. {post.why}
+      </li>)}</ul>
+    </> : null}
+    <Outcome message={message} />
+  </li>
+}

@@ -14,7 +14,7 @@ A post that waits for a network's limit and is tried again by itself is not a ma
 
 When you say yes before the mail about a request is due, no mail comes. When its time passes without an answer, the post does not go out and no second mail comes. A post that went out is no mail either: the **Ledger** lists those.
 
-A post that was held because its account had to be connected keeps waiting after you connect it: **Today** lists it under **Held** until you give it a new time.
+A post that was held because its account had to be connected keeps waiting after you connect it. **Today** then lists what the account holds, with one button that puts back, each at its own time, the posts nobody has changed since they were approved. A post stays held, with the reason beside it, when its words, pictures or time changed, its time has passed, it nearly repeats another post, or Stump sees on the network that somebody put it up by hand. Give each of those a new time, or discard it. Stump looks for posts put up by hand on Bluesky, Mastodon, Facebook and Instagram; on X and LinkedIn it does not, and says so.
 
 After one mail, the next waits fifteen minutes and gathers what happened in between, unless a yes is needed within the hour.
 

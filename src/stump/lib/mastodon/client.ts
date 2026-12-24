@@ -7,7 +7,7 @@ import { fail, validationError, type Result } from './errors.ts';
 import type { FetchFn, HttpDeps } from './http.ts';
 import { getInstanceInfo, normalizeInstance, type InstanceInfo } from './instance.ts';
 import { uploadMedia } from './media.ts';
-import { deleteStatus, findPostedStatuses, getStatus, postStatus, readBack, searchStatus, type FindCriteria, type FoundStatuses } from './statuses.ts';
+import { deleteStatus, findPostedStatuses, getStatus, postStatus, readBack, recentStatuses, searchStatus, type FindCriteria, type FoundStatuses } from './statuses.ts';
 import { checkStatusDraft } from './text.ts';
 import { publishThread, type ThreadItem, type ThreadOutcome, type ThreadPosted } from './thread.ts';
 import type { MediaFile, PostedStatus, StatusDraft, StatusDraftOptions, StatusReadBack, UploadedMedia } from './types.ts';
@@ -37,6 +37,8 @@ export interface MastodonClient {
   readBack(id: string): Promise<Result<StatusReadBack>>;
   deleteStatus(id: string): Promise<Result<{ alreadyGone: boolean; text: string | null }>>;
   findPostedStatuses(criteria: FindCriteria): Promise<Result<FoundStatuses>>;
+  /** The account's own statuses created at or after this time, boosts left out; `complete` is false when the pages read did not reach back to it. */
+  recentStatuses(accountId: string, sinceMs: number): Promise<Result<{ statuses: PostedStatus[]; complete: boolean }>>;
   /** This instance's id for a status at another instance's URL, or null when it finds none. */
   searchStatus(url: string): Promise<Result<string | null>>;
   publishThread(items: ThreadItem[], alreadyPosted?: ThreadPosted[]): Promise<ThreadOutcome>;
@@ -86,6 +88,7 @@ export function createMastodonClient(config: MastodonClientConfig): MastodonClie
     readBack: (id) => readBack(deps, origin, token, id),
     deleteStatus: (id) => deleteStatus(deps, origin, token, id),
     findPostedStatuses: (criteria) => findPostedStatuses(deps, origin, token, criteria),
+    recentStatuses: (accountId, sinceMs) => recentStatuses(deps, origin, token, accountId, sinceMs),
     searchStatus: (url) => searchStatus(deps, origin, token, url),
     publishThread: (items, alreadyPosted) => publishThread(client, items, alreadyPosted),
   };

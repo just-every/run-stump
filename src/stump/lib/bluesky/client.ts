@@ -78,6 +78,8 @@ export interface BlueskyClient {
   getPost(uri: string): Promise<Result<PostReadBack>>;
   deletePost(uri: string): Promise<Result<{ alreadyGone: boolean }>>;
   findPostByText(options: FindOptions): Promise<Result<PostReadBack | null>>;
+  /** The account's own posts created at or after this time, newest first; `complete` is false when three pages of 100 did not reach back to it. */
+  recentPosts(sinceMs: number): Promise<Result<{ posts: PostReadBack[]; complete: boolean }>>;
   publishThread(items: ThreadItem[], alreadyPosted?: ThreadPosted[]): Promise<ThreadOutcome>;
   /**
    * Ends the session or grant at the network. For an app-password session the refresh token stops
@@ -234,6 +236,21 @@ export function createBlueskyClient(config: BlueskyClientConfig): BlueskyClient 
         cursor = res.value.cursor;
       }
       return ok(null);
+    },
+    async recentPosts(sinceMs) {
+      const posts: PostReadBack[] = [];
+      let cursor: string | undefined;
+      for (let page = 0; page < 3; page++) {
+        const res = await listRecords(transport, { repo: did(), collection: POST_COLLECTION, limit: 100, ...(cursor ? { cursor } : {}) });
+        if (!res.ok) return fail(res.error);
+        const read = res.value.records.flatMap((r) => { const back = readBack(r); return back.ok ? [back.value] : []; });
+        // An app may give a record any date, so an old one ends the look only as the last of its page.
+        const old = (post: PostReadBack | undefined): boolean => post?.createdAt != null && Date.parse(post.createdAt) < sinceMs;
+        posts.push(...read.filter((post) => !old(post)));
+        if (!res.value.cursor || old(read.at(-1))) return ok({ posts, complete: true });
+        cursor = res.value.cursor;
+      }
+      return ok({ posts, complete: false });
     },
     publishThread: (items, alreadyPosted) => publishThread(client, items, alreadyPosted),
     async disconnect() {

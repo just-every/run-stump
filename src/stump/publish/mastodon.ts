@@ -1,6 +1,6 @@
 import { mastodonFor } from '../accounts/clients.ts'
 import { shownHandle } from '../accounts/handle.ts'
-import { statusIdIn, type MastodonClient, type NetworkError as MastodonError, type Result, type StatusDraft, type ThreadItem, type ThreadPosted, type Visibility } from '../lib/mastodon/index.ts'
+import { htmlToText, statusIdIn, type MastodonClient, type NetworkError as MastodonError, type Result, type StatusDraft, type ThreadItem, type ThreadPosted, type Visibility } from '../lib/mastodon/index.ts'
 import { credentialsRefused, notReady, partsToRemove, removeEach } from './held.ts'
 import { claimPart, isLaterPart, laterPart, partKey, postedParts, recordCall, savePart, textsOf, upSince } from './parts.ts'
 import { unseen, type DueItem, type NetworkError, type Problem, type PublishContext, type PublishOutcome, type Publisher } from './types.ts'
@@ -186,6 +186,14 @@ export const mastodonPublisher: Publisher = {
     const seen = await lookFor(client, account.value.id, item, { index: 0, draft: drafts(item)[0]!, under: target.value }, await sendsOf(item, ctx), ctx)
     if (seen.post) return { ok: true, url: seen.post.url }
     return { ok: false, absent: !seen.unknown, message: seen.unknown?.message ?? `The account’s recent posts on ${client.origin} do not show it. If you can see it there, give its address as url.` }
+  },
+
+  async recent(since, ctx) {
+    const opened = await mastodonFor(ctx.env, ctx.account)
+    if (!opened.ok) return { ok: false, message: opened.message }
+    const { client } = opened, account = await client.account(), seen = account.ok ? await client.recentStatuses(account.value.id, since) : account
+    if (!seen.ok) return { ok: false, message: `${client.origin} could not be read: ${seen.error.message}` }
+    return { ok: true, posts: seen.value.statuses.map(status => ({ id: status.id, url: status.url, text: htmlToText(status.contentHtml), at: Date.parse(status.createdAt) })), complete: seen.value.complete }
   },
 
   async readBack(url, ctx, item) {

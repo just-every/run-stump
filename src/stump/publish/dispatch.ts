@@ -200,6 +200,14 @@ function decideSend(env: StumpEnv, row: SendRow, agent: NonNullable<Sender['agen
   return stop('policy_day_limit', `Sending it now would take agents past one of the company's daily limits (rule ${today.deciding?.rule ?? 'unset'}). Schedule it again or send it yourself.`)
 }
 
+/** Why the agent that scheduled this item may not send it unasked as the company's policy stands now, or null when it may. A daily limit is weighed on the day it goes out. */
+export async function agentMaySend(env: StumpEnv, row: SendRow, now: number): Promise<Stop | null> {
+  const { agent } = scheduledSender(row), by = parse<ScheduledBy>(row.scheduled_by), sponsor = by?.person_id ?? row.person_id
+  if (!agent) return null
+  const stopped = decideSend(env, row, agent, sponsor, false, await snapshot(env.DB, row, agent.id, sponsor, Math.floor(now / DAY) * DAY, by?.standing), now)
+  return stopped?.code === 'policy_day_limit' ? null : stopped
+}
+
 /**
  * Claims one item for sending: only while it is still in the state and at the
  * exact revision, time and account that were read, and while no Pause covers it. Two workers

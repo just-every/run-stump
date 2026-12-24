@@ -162,7 +162,7 @@ export function TodayPage() {
     <section className="st-page st-today" aria-labelledby="today-title">
       <h1 id="today-title">Today</h1>
       <p className="st-lead">{now === null ? ' ' : new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(now))}</p>
-      {ready || work.error ? <><Failed error={notices.error} />{notices.data ? <NeedsYou list={notices.data} held={shown} /> : null}</> : null}
+      {ready || work.error ? <><Failed error={notices.error} />{notices.data ? <NeedsYou list={notices.data} held={shown} onChange={() => { void work.refresh(); void notices.refresh() }} /> : null}</> : null}
       {ready || work.error ? <div className={counted ? 'st-today-grid' : 'st-today-grid solo'}>
         {quiet && work.data ? <div className="st-today-main"><Quiet role={work.data.who.person.role as Role} venues={work.data.venues.size} product={[...work.data.products.values()][0] ?? null} /></div> : <div className="st-today-main">
           <section className="st-panel focus" aria-labelledby="today-due">

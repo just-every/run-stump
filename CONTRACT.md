@@ -406,7 +406,7 @@ The primary journey: turn a release or relevant conversation into an eligible po
 2. Removing the admin who connected a company account leaves it connected and the company's.
 3. Reconnecting a person's expired account is refused for anyone but its owner.
 4. A revocation made at the network is detected at the next call or refresh, unschedules the account's items and lists them to its owner.
-5. Reconnecting restores no unscheduled item by itself; the owner re-queues the items they choose.
+5. Reconnecting restores no unscheduled item by itself; the owner re-queues the items they choose. One action puts back, each at its own time, every held item whose words, pictures, account and time are still as they were approved, and names each item it leaves out and why: changed, its time passed, never approved, or already on the network by hand. A yes to it serves that one connection.
 6. Each connection shows its owner, who connected it and when.
 
 #### STUMP-PUBLISH-002 — Bluesky posts and threads

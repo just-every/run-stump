@@ -113,7 +113,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | --- | --- |
 | `stump.desk.read` | Reads only, so no `idempotency_key`: `approvals` (what waits for a person’s yes: `shows` gives each request in the words of its page, `null` when it is about sensitive information and only the page shows it, with the page, the agent and the end time), `accounts`, `inbox` (optional inbox_item_id), `calendar` (from, to), `paused`, `drafts`, `draft` (item_id), `venues`, `venue` (venue_id), `venue_rules` (venue_id), `watches`, `findings` (watch_id), `products`, `claims`, `ideas`, `handoffs`, `tracking_rules`, `ledger`, `ledger_entry` (entry_id). Each answers what the area's own tool answers |
 | `stump.outside.list` | No action, only `since` (a time with its zone, such as `2026-12-23T08:00:00Z`). The replies and questions from outside the company that wait in the inbox, by ids and times only. `open` names the call that shows the words. Offered to a key made at `/agents/keys`, not to a credential made in Settings |
-| `stump.accounts.connect` | `start` (network, owner), `complete` (the person finishes this at the network, or types an app password in **Settings › Accounts**; `page_id` when their sign-in at Meta opened several Pages; answers `still_held`, the posts to schedule again), `list`, `disconnect` (account_id), `reconnect` (account_id; `handle` when an imported account was renamed), `record_label` (account_id, automated_label) |
+| `stump.accounts.connect` | `start` (network, owner), `complete` (the person finishes this at the network, or types an app password in **Settings › Accounts**; `page_id` when their sign-in at Meta opened several Pages; answers `still_held`, the posts to put back or schedule again), `list`, `disconnect` (account_id), `reconnect` (account_id; `handle` when an imported account was renamed), `record_label` (account_id, automated_label) |
 | `stump.brand.manage` | `product_create` (name), `product_update` (product_id), `product_list`, `site_read` (url), `company_update` (company_names), `claim_create` (text, kind, owner_id), `claim_update` (claim_id), `claim_retire` (claim_id), `claim_get` (claim_id), `claim_list`, `voice_create` (person_id, samples), `voice_update` (voice_id), `voice_get` (voice_id), `voice_list` |
 | `stump.calendar.pause` | `pause`, `resume`, `state` (only reads what is paused, under the policy answer for everyday work; `paused` in `range` below says the same) |
 | `stump.calendar.notices` | `list`: what needs your person now (failed, unconfirmed and held posts, accounts whose sign-in ended with `at` since when and `posts`, the posts that wait on it with their times, requests waiting for a yes), what to press, and `told`, whether a mail reached them. Read it each day. When `told` is not `sent` and `mail_from` is null, [no mail told them or will](/docs/notices): tell them yourself. `mail_from` is the earliest time of a mail still to come |
@@ -132,7 +132,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id: reads an X account's mentions, or the replies to and comments on the 20 latest posts Stump published for a Bluesky, Facebook or Instagram account, with an optional entry_id for one of them. Answers to posts another tool sent are not read). Nothing polls the inbox on its own: poll each account daily, or a customer's question waits unseen, `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
-| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id): sends the rest of a partly posted thread or a held post, and puts a held post whose time is still ahead back on that time, `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone): one approval covers the post on all its accounts, and names any that stays behind and why. An X account without its Automated label refuses the whole call for an agent: schedule the others one by one. When none can go out and none is planned, nobody is asked: each is marked `held` with its reason. `conflict` means one became ready or got a time meanwhile, and the schedule is unchanged: send the call again |
+| `stump.items.schedule` | `schedule` (item_id, account_id, at, optional time_zone and previous_at to require the current scheduled time), `publish` (item_id), `resume` (item_id): sends the rest of a partly posted thread or a held post, and puts a held post whose time is still ahead back on that time, `resolve` (item_id, decision), `schedule_master` (master_id, at, optional time_zone): one approval covers the post on all its accounts, and names any that stays behind and why. An X account without its Automated label refuses the whole call for an agent: schedule the others one by one. When none can go out and none is planned, nobody is asked: each is marked `held` with its reason. `conflict` means one became ready or got a time meanwhile, and the schedule is unchanged: send the call again. `put_back` (account_id, optional item_ids): after an account whose sign-in ended is connected again, returns the posts it held to the times they had, see [After a sign-in ended](#after-a-sign-in-ended). `put_back_preview` (account_id, optional item_ids) only reads: what would go back and what would not, and why |
 | `stump.items.media` | `attach` (item_id, file, optional replaces: the media_id of an image it takes the place of), `set_alt` (media_id, alt), `remove` (media_id). Each is a save: see [After a save](#after-a-save). `get` (media_id) only reads: it answers the picture in base64, see [Take everything to another service](/docs/data#take-everything-to-another-service) |
 | `stump.ledger.search` | `search` (optional account_id, from, to and other filters, `rank_by` for the best past posts first), `get` (entry_id, includes performance and traffic), `history`, `export_csv` |
 | `stump.results.read` | `report` (period and optional UTC date, with CSV), `campaign` (campaign, optional account_id, period, date, vane_from and vane_to, limit, offset and continuation) |
@@ -177,6 +177,25 @@ On an X account without its Automated label an agent can make this change but ca
 4. Check that the item reads `scheduled`.
 
 For a master post, `after_save` lists each variant the save moved.
+
+## After a sign-in ended
+
+A post that waited on the account reads `held` and does not go out by itself, also not after a person connected the account again. `needs_you.held_since_sign_in` in `stump.calendar.plan` `range` then names the account and its posts.
+
+1. Read `stump.items.schedule` `put_back_preview` with the `account_id`. `goes_back` lists what would go out at the time it had, `left_out` every other post with its `reason` and `why`.
+2. Call `put_back` with the `account_id`. One yes covers the posts the request names, 20 at a time, and Stump asks company policy, Pause and sign-off again when each goes out. A yes serves this connection only: when the sign-in ends again before it is used, or a post in the request changes, ask again.
+3. Settle each of `left_out` by itself:
+
+| `reason` | What to do |
+| --- | --- |
+| `changed`, `time_moved`, `never_approved` | Nobody approved it as it is now: `schedule` it |
+| `time_passed` | `schedule` it at a new time, or `publish` it |
+| `out_by_hand` | Somebody put it up at the network, at the address in `why`: `stump.drafts.revise` `discard` |
+| `handed_off` | A person has it to post by hand: leave it |
+| `near_duplicate` | It nearly repeats another post: change it, or give it a later time |
+| `next_call` | Call `put_back` again |
+
+Stump looks for posts put up by hand on Bluesky, Mastodon, Facebook and Instagram. On X and LinkedIn it does not, and `notes` says so: ask the person first. When the network cannot be read, the call answers `network_error` and puts nothing back.
 
 ## Correct a wrong post
 

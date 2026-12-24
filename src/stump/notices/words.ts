@@ -49,10 +49,10 @@ export function matterWords(matter: Matter, now: number): MatterWords {
       const scheduled = matter.scheduled ? `${count(matter.scheduled, 'post is', 'posts are')} still scheduled${stillFor ? `, for ${stillFor}` : ''}: ${matter.scheduled === 1 ? 'it goes' : 'they go'} out on time if you connect the account before then.` : ''
       const none = matter.held || matter.scheduled ? '' : 'No planned post waits on it.'
       return { title: `Connect again: ${where}`, what: [matter.step ?? 'The account no longer lets Stump post.', since, held, scheduled, none].filter(Boolean).join(' '),
-        press: matter.held ? 'Connect the account again. Then open Today, which lists the held posts, and give each a new time.' : 'Connect the account again.', link: 'Connect the account' }
+        press: matter.held ? 'Connect the account again. Then open Today: one press puts back the held posts nobody has changed and whose time is still ahead. The others are listed there with the reason, to settle one by one.' : 'Connect the account again.', link: 'Connect the account' }
     }
-    case 'reconnected': return { title: `Still held: ${where}`, what: `The account is connected again, but ${count(matter.held, 'post that was held while it was not needs', 'posts that were held while it was not need')} a new time. ${matter.held === 1 ? 'It does' : 'They do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.`,
-      press: 'Open each held post on Today, pick a new time and press Schedule.', link: 'Open Today' }
+    case 'reconnected': return { title: `Still held: ${where}`, what: `The account is connected again. ${count(matter.held, 'post it held meanwhile does', 'posts it held meanwhile do')} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.`,
+      press: 'Open Today and press Put back: posts nobody has changed go out at the times they had. Give each of the others a new time.', link: 'Open Today' }
     case 'approval': {
       const posts = matter.scheduled > 1 ? `${matter.scheduled} posts` : 'a post', late = matter.due !== null && matter.due <= now
       return { title: `Waiting for a yes: ${posts}${matter.account || matter.network ? ` for ${where}` : ''}${timed}`,

@@ -130,6 +130,9 @@ export async function saveFollowers(db: D1Database, accountId: string, followers
   await db.prepare('UPDATE stump_accounts SET follower_count=?,updated_at=? WHERE id=?').bind(followers, now, accountId).run()
 }
 
+/** What a post's history says when an ended sign-in took it off the schedule; the put-back finds the ones changed since by it (publish/put-back.ts). */
+export const LOST_SIGN_IN = 'account needs reconnecting'
+
 /**
  * The network refused the account's credentials (a 401, a revoked or expired
  * token, a refused refresh): the account reads expired, the contract's word,
@@ -147,7 +150,7 @@ export async function needsReconnect(db: D1Database, env: StumpEnv, row: Account
     ...held.flatMap(id => [
       db.prepare("UPDATE stump_items SET state='held',hold=?,updated_at=? WHERE id=? AND state='scheduled' AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND state<>'connected')")
         .bind(JSON.stringify({ owner_id: owner, reason, next_attempt_at: null, kind: 'reconnect' }), now, id, row.id),
-      db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) SELECT ?,?,'scheduled','held','account needs reconnecting',? WHERE changes()=1").bind(crypto.randomUUID(), id, now),
+      db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,reason,at) SELECT ?,?,'scheduled','held',?,? WHERE changes()=1").bind(crypto.randomUUID(), id, LOST_SIGN_IN, now),
     ]),
   ])
   return reason

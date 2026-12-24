@@ -2,7 +2,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import type { MetaComment, MetaError, MetaList, MetaOutcome } from '../lib/meta/index.ts'
 import { sameXText } from '../lib/x/index.ts'
 import { claimPart, postedParts } from './parts.ts'
-import type { DueItem, NetworkError, PublishContext, ReadBack, Unseen } from './types.ts'
+import type { DueItem, NetworkError, PublishContext, Publisher, ReadBack, Unseen } from './types.ts'
 
 // How a Facebook or Instagram post whose answer was lost is found again instead
 // of being sent twice (D-5). Only a complete list, read once the network has had
@@ -27,6 +27,10 @@ export async function sendsOf(ctx: PublishContext, item: DueItem): Promise<Sends
     FROM stump_network_calls WHERE item_id=? AND account_id=? AND act='post'`).bind(item.id, item.id, ctx.account.id).first<{ first: number | null; last: number | null; lost: number }>()
   return row?.first == null || row.last === null ? null : { first: row.first, last: row.last, lost: row.lost === 1 }
 }
+
+/** What the account shows as posted, for a look at posts put up by hand. */
+export const recentOf = (read: MetaList<Seen>): Awaited<ReturnType<NonNullable<Publisher['recent']>>> => read.ok
+  ? { ok: true, posts: read.value.map(post => ({ id: post.id, url: post.url, text: post.text, at: post.createdAt })), complete: read.complete } : { ok: false, message: read.error.message }
 
 /** The company's link tags may have changed since the send, so links compare by where they lead, as they do on X. */
 const same = (a: string, b: string) => sameXText(a, b)

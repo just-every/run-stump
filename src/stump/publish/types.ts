@@ -77,6 +77,8 @@ export interface Publisher {
   readBack?(url: string, ctx: PublishContext, item?: DueItem): Promise<ReadBack>
   /** Looks for an unanswered single post among the account's own, where the network can be asked without its address. `absent`: the posts were read and it is not among them. */
   find?(item: DueItem, ctx: PublishContext): Promise<{ ok: true; url: string } | { ok: false; message: string; absent?: boolean }>
+  /** What the account has posted since a time, whoever put it up, where reading that is free. Sends and records nothing. `complete` is false when there is more than it read. */
+  recent?(since: number, ctx: PublishContext): Promise<{ ok: true; posts: RecentPost[]; complete: boolean } | { ok: false; message: string }>
   /**
    * Deletes one of the account's own posts at the network (a thread's parts with it).
    * not_found: the network no longer has it. Data's erasure and the ledger's
@@ -85,6 +87,7 @@ export interface Publisher {
   remove(entry: RemoveEntry, ctx: PublishContext): Promise<RemoveOutcome>
 }
 
+export interface RecentPost { id: string; url: string; text: string; at: number | null }
 export interface RemoveEntry { network: string; account_id: string; network_id: string }
 export interface RemoveOutcome { outcome: 'deleted' | 'not_found' | 'failed'; error?: string }
 

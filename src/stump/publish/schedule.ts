@@ -148,9 +148,9 @@ function providerStep(row: FullItemRow, account: AccountRow): { provider: string
  * the time as well: one the check found is measured again from the time it is given now, and so is
  * every item once another passed because the two were far enough apart.
  */
-export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null): Promise<Plan['checked']> {
+export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null, recheck = false): Promise<Plan['checked']> {
   const same = row.account_id === account.id, flags = JSON.parse(row.flags) as Array<{ code: string }>, repeats = (flag: { code: string }) => REPEATS.includes(flag.code)
-  if (same && !flags.some(repeats) && !await ctx.db.prepare("SELECT 1 FROM stump_items WHERE id<>? AND instr(flags,'\"repeats_outside_window\"')>0 LIMIT 1").bind(row.id).first()) return null
+  if (same && !recheck && !flags.some(repeats) && !await ctx.db.prepare("SELECT 1 FROM stump_items WHERE id<>? AND instr(flags,'\"repeats_outside_window\"')>0 LIMIT 1").bind(row.id).first()) return null
   const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null, scheduled_at: at,
     reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown> }
   const check = await checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, row.person_id), ctx.now())
@@ -178,7 +178,7 @@ export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow,
 }
 
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
-export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean } = {}): Promise<Plan> {
+export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean; /** Looks for repeats again also where the item's own check found none: others may have gone out since. */ recheck?: boolean } = {}): Promise<Plan> {
   const stored = await item(ctx, input.item_id)
   let row = stored
   if (typeof input.previous_at === 'string' && (row.state !== 'scheduled' && row.state !== 'paused' || row.account_id !== input.account_id
@@ -213,7 +213,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const slots = await ctx.db.prepare('SELECT time_zone FROM stump_queue_slots WHERE account_id=?').bind(account.id).first<{ time_zone: string }>()
   const zone = typeof input.time_zone === 'string' ? input.time_zone : row.time_zone ?? slots?.time_zone ?? 'UTC'
   const at = options.now ? ctx.now() : typeof input.at === 'string' && validZone(zone) ? parseAt(input.at, zone) : null
-  const checked = await checkedFor(ctx, stored, account, at)
+  const checked = await checkedFor(ctx, stored, account, at, options.recheck)
   if (checked) row = { ...stored, flags: checked.flags }
   const flagged = blockingFlags(row)
   if (flagged.length && !options.holdFlagged) refuse('item_flagged', { item_id: row.id, flag: flagged[0]!.code, flags: flagged })
@@ -280,7 +280,7 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
  * Puts a checked item on the schedule: paused while a Pause covers its account. Only the
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
-export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string }; blueskyReply?: BlueskyReplyTarget } = {}) {
+export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string }; blueskyReply?: BlueskyReplyTarget; /** The account's revision this was decided on: a sign-in that ends or starts meanwhile leaves the post where it was. */ connection?: number } = {}) {
   const { item: row, account, venue } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
   const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
@@ -297,6 +297,10 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
     condition.sql += ` AND hold=? AND ${NOT_PAUSED('stump_items')} AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=?) AND ${options.release.guard.sql}`
     condition.values.push(row.hold, account.id, account.revision, ...options.release.guard.values)
+  }
+  if (options.connection !== undefined) {
+    condition.sql += " AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=? AND state='connected')"
+    condition.values.push(account.id, options.connection)
   }
   // On the owner's lasting yes: a take-back that lands first leaves this post where it was.
   if (ctx.standing) {

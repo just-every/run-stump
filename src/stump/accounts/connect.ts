@@ -303,7 +303,7 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
       ctx.db.prepare('UPDATE stump_connections SET completed_at=?,account_id=? WHERE id=?').bind(now, id, connection.id),
       // What the ended access held stays held, and no longer asks for a reconnect that has happened.
       ctx.db.prepare("UPDATE stump_items SET hold=json_set(hold,'$.reason',?) WHERE account_id=? AND state='held' AND json_extract(hold,'$.kind')='reconnect'")
-        .bind(`${shownHandle({ network: connection.network, handle: connected.handle })} is connected again. Schedule this post again, or publish it now.`, id),
+        .bind(`${shownHandle({ network: connection.network, handle: connected.handle })} is connected again. Schedule this post again, publish it now, or put back on Today every post it held.`, id),
       ...finish,
     ])
   } else {
@@ -315,7 +315,7 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
     ])
   }
   ctx.emit('account.connected', `stump://accounts/${id}`, { network: connection.network })
-  // Reconnecting sends nothing by itself: what waited on it is named here, for a person to schedule again.
+  // Reconnecting sends nothing by itself: what waited on it is named here, for a person to put back (stump.items.schedule put_back) or schedule again.
   const waiting = kept ? (await ctx.db.prepare("SELECT id,scheduled_at FROM stump_items WHERE account_id=? AND state='held' AND json_extract(hold,'$.kind')='reconnect' ORDER BY scheduled_at,id")
     .bind(id).all<{ id: string; scheduled_at: number | null }>()).results : []
   return { account: accountView((await readAccount(ctx.db, id))!), still_held: waiting.map(item => ({ item_id: item.id, scheduled_at: item.scheduled_at === null ? null : new Date(item.scheduled_at).toISOString() })) }

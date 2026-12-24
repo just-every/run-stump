@@ -1,0 +1,225 @@
+import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
+import { shownHandle } from '../accounts/handle.ts'
+import { LOST_SIGN_IN, readableView, readAccount, type AccountRow } from '../accounts/store.ts'
+import { refuse } from '../actions/refusals.ts'
+import type { ActionContext, Args } from '../actions/types.ts'
+import { repeats, type DuplicateMatch } from '../drafting/duplicates.ts'
+import { ownPostIds } from '../inbox/store.ts'
+import { DEFAULT_DUPLICATE_THRESHOLD, similarityScore } from '../lib/text/similarity.ts'
+import { variantReservation } from '../venues/limits.ts'
+import { agentMaySend } from './dispatch.ts'
+import { approvalLine } from './evidence.ts'
+import type { FullItemRow } from './items.ts'
+import { textsOf } from './parts.ts'
+import { publishers } from './publishers.ts'
+import type { Reads } from './reads.ts'
+import { commit, mayPublishTo, money, prepare, publishClasses, type Plan } from './schedule.ts'
+import { outgoingWords, sendKind } from './standing.ts'
+import { sendable } from './tick.ts'
+import { wallTime } from './time.ts'
+
+// One action for the posts an account held while its sign-in was over (STUMP-CONNECT-001.4). It puts back, each at its
+// own time, exactly the ones that are still what somebody approved. Every other one stays held or a draft and is named
+// with its reason. The scheduler asks company policy, Pause and sign-off again when each of them goes out.
+
+/** How many posts one call puts back: a person reads them all before a yes, and the yes checks each in full, which takes some 700 of the 1,000 queries one request may make. */
+export const AT_ONCE = 20
+/** The records one waiting request may name are 100; the account is one of them. */
+const NAMED = 99
+const EXCERPT = 60
+
+export interface LeftOut { item_id: string; reason: string; why: string; words: string; at: number | null; zone: string }
+interface Candidate { row: FullItemRow; approved_at: number | null; left: Pick<LeftOut, 'reason' | 'why'> | null }
+interface PutBack { account: AccountRow; plans: Plan[]; left: LeftOut[]; notes: string[] }
+
+type Row = FullItemRow & { saved_at: number | null; moved_at: number | null; reserved: number }
+const wordsOf = (row: FullItemRow) => (row.text ?? (row.parts ? (JSON.parse(row.parts) as string[])[0] : null) ?? '').replace(/\s+/g, ' ').trim()
+const excerpt = (row: FullItemRow) => { const words = wordsOf(row); return words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1).trimEnd()}…` : words || 'A post without words' }
+const isHeld = (row: FullItemRow) => row.state === 'held' && !!row.hold && (JSON.parse(row.hold) as { kind?: string }).kind === 'reconnect'
+const leftOut = (row: FullItemRow, reason: string, why: string): LeftOut => ({ item_id: row.id, reason, why, words: excerpt(row), at: row.scheduled_at, zone: row.time_zone ?? 'UTC' })
+
+/** The account these posts wait on: connected again, and one this person may publish to. */
+async function reconnected(ctx: ActionContext, accountId: string): Promise<AccountRow> {
+  const account = await readAccount(ctx.db, accountId)
+  if (!account) refuse('not_found', { account_id: accountId })
+  mayPublishTo(ctx, account, { id: '', person_id: ctx.person.id })
+  const view = await readableView(ctx.env, account)
+  if (view.state !== 'connected') refuse('account_not_connected', { account_id: account.id, state: view.state, reconnect_url: view.reconnect_url })
+  return account
+}
+
+/**
+ * The posts the ended sign-in stopped, the ones still to come first, in the order of their times: the ones still held for it, and the ones it held that
+ * were changed since and wait as drafts, until their time is past and the account was connected once more. What is left out from Stump's own records alone says so here.
+ */
+async function candidates(ctx: ActionContext, account: AccountRow): Promise<Candidate[]> {
+  const rows = (await ctx.db.prepare(`SELECT i.*,(SELECT MAX(r.at) FROM stump_item_revisions r WHERE r.item_id=i.id) AS saved_at,
+      (SELECT MAX(h.at) FROM stump_item_history h WHERE h.item_id=i.id AND h.reason='moved to the next open slot') AS moved_at,
+      EXISTS(${variantReservation.replaceAll('?', 'i.id')}) AS reserved
+    FROM stump_items i WHERE i.account_id=?1 AND ((i.state='held' AND json_extract(i.hold,'$.kind')='reconnect')
+      OR (i.state IN ('draft','ready','held') AND i.scheduled_by IS NOT NULL AND EXISTS(SELECT 1 FROM stump_item_history h WHERE h.item_id=i.id AND h.to_state='held' AND h.reason=?2
+        AND h.at>=unixepoch(json_extract(i.scheduled_by,'$.at'))*1000
+        AND (i.scheduled_at>?4 OR h.at>=COALESCE((SELECT MAX(c.completed_at) FROM stump_connections c WHERE c.account_id=?1 AND c.completed_at<?3),0)))))
+    ORDER BY COALESCE(i.scheduled_at,0)<=?4,i.scheduled_at,i.id LIMIT ${NAMED}`).bind(account.id, LOST_SIGN_IN, account.connected_at ?? 0, ctx.now()).all<Row>()).results
+  return rows.map(row => {
+    const by = row.scheduled_by ? JSON.parse(row.scheduled_by) as { at?: string } : null, approved_at = by?.at ? Date.parse(by.at) : null
+    const left = approved_at === null ? { reason: 'never_approved', why: 'Nobody has decided on a time for it yet. Schedule it by itself.' }
+      : !isHeld(row) || (row.saved_at ?? 0) > approved_at ? { reason: 'changed', why: 'Its words, pictures or settings were changed after it was approved. Schedule it by itself.' }
+        : (row.moved_at ?? 0) > approved_at ? { reason: 'time_moved', why: 'Its time was moved after it was approved. Schedule it by itself.' }
+          : row.reserved ? { reason: 'handed_off', why: 'Somebody was given it to post by hand.' }
+            : row.scheduled_at === null || row.scheduled_at <= ctx.now() ? { reason: 'time_passed', why: 'Its time has passed. Give it a new one.' } : null
+    return { row, approved_at, left }
+  })
+}
+
+/** An agent's own schedule nobody said yes to counts only while company policy lets that agent post unasked. */
+async function unapproved(ctx: ActionContext, row: FullItemRow, plan: Plan): Promise<boolean> {
+  const by = JSON.parse(row.scheduled_by!) as { agent?: unknown; approved_by?: unknown[] }
+  return !!by.agent && !by.approved_by?.length && !plan.signoff && !!await agentMaySend(ctx.env, row, ctx.now())
+}
+
+function refusedBecause(error: ToolRefusal): Pick<LeftOut, 'reason' | 'why'> {
+  const flag = (error.details?.flags as Array<{ code: string; matches?: DuplicateMatch[]; window_days?: number }> | undefined)?.find(entry => entry.code === 'near_duplicate')
+  if (flag) return { reason: 'near_duplicate', why: `It nearly repeats ${repeats(flag.matches ?? [], flag.window_days)}.` }
+  if (error.code === 'in_the_past') return { reason: 'time_passed', why: 'Its time has passed. Give it a new one.' }
+  return { reason: error.code, why: error.message }
+}
+
+/**
+ * Leaves out what the account itself already shows: a person who saw that a post did not go out may have put it up by hand.
+ * Posts Stump sent are its own business, so only the ones it has no record of count here.
+ */
+async function withoutPosted(ctx: ActionContext, account: AccountRow, plans: Plan[], approvedAt: Map<string, number>): Promise<{ left: LeftOut[]; notes: string[] }> {
+  const network = NETWORK_NAMES[account.network], publisher = publishers[account.network]
+  if (!publisher?.recent) return { left: [], notes: [`Stump does not read ${shownHandle(account)}'s posts on ${network}: if somebody put one of these up there by hand, take it out first.`] }
+  const seen = await publisher.recent(Math.min(...plans.map(plan => approvedAt.get(plan.item.id)!)), { db: ctx.db, env: ctx.env, account, prices: await xPrices(ctx.db, account.network), now: ctx.now })
+  if (!seen.ok) refuse('network_error', { account_id: account.id, network: account.network, reason: `Stump looks at the account's posts first, so that none that is already up goes out again, and could not read them: ${seen.message}` })
+  const own = await ownPostIds(ctx.db, account.id, seen.posts.map(post => post.id)), byHand = seen.posts.filter(post => !own.has(post.id))
+  const left = plans.flatMap(plan => {
+    // A person copies the words as they were written; Stump adds tags to the company's own links.
+    const texts = [wordsOf(plan.item), textsOf(plan.due)[0] ?? ''].filter(Boolean)
+    const same = plan.due.reply_to ? undefined : byHand.find(post => (post.at === null || post.at >= approvedAt.get(plan.item.id)!) && texts.some(text => similarityScore(post.text, text) >= DEFAULT_DUPLICATE_THRESHOLD))
+    return same ? [leftOut(plan.item, 'out_by_hand', `It is already on ${network}, put up by hand: ${same.url}. Discard this copy.`)] : []
+  })
+  const unknown = plans.filter(plan => plan.due.reply_to || !textsOf(plan.due)[0]?.trim()).length
+  return { left, notes: [
+    ...(seen.complete ? [] : [`${shownHandle(account)} has more recent posts on ${network} than Stump read: if somebody put one of these up by hand a while ago, take it out first.`]),
+    ...(unknown ? [`${unknown === 1 ? 'One of these is an answer or has' : `${unknown} of these are answers or have`} no words, so Stump cannot tell whether somebody put ${unknown === 1 ? 'it' : 'them'} up by hand.`] : []),
+  ] }
+}
+
+/** What one call puts back and what it leaves, with every check of a schedule made again. Changes nothing. */
+async function plan(ctx: ActionContext, args: Args): Promise<PutBack> {
+  const account = await reconnected(ctx, String(args.account_id)), found = await candidates(ctx, account)
+  const asked = Array.isArray(args.item_ids) ? new Set(args.item_ids as string[]) : null
+  const plans: Plan[] = [], left: LeftOut[] = [], approvedAt = new Map<string, number>()
+  for (const { row, approved_at, left: because } of found) {
+    if (because) { left.push(leftOut(row, because.reason, because.why)); continue }
+    if (asked && !asked.has(row.id)) { left.push(leftOut(row, 'not_asked', 'This call does not name it.')); continue }
+    if (plans.length === AT_ONCE) { left.push(leftOut(row, 'next_call', `One call puts back ${AT_ONCE} posts. Call it again for this one.`)); continue }
+    try {
+      const one = await prepare(ctx, 'put_back', { item_id: row.id, account_id: account.id, at: new Date(row.scheduled_at!).toISOString(), ...(row.time_zone ? { time_zone: row.time_zone } : {}) }, { recheck: true })
+      if (await unapproved(ctx, row, one)) { left.push(leftOut(row, 'never_approved', 'An agent scheduled it without anybody\'s yes, and company policy asks for one now. Schedule it by itself.')); continue }
+      plans.push(one)
+      approvedAt.set(row.id, approved_at!)
+    } catch (error) {
+      // A product rule refuses the whole call, as it does for every variant of a master; any other check leaves out this post.
+      if (!(error instanceof ToolRefusal) || error.code === 'act_refused') throw error
+      const { reason, why } = refusedBecause(error)
+      left.push(leftOut(row, reason, why))
+    }
+  }
+  const looked = plans.length ? await withoutPosted(ctx, account, plans, approvedAt) : { left: [], notes: [] }
+  const out = new Set(looked.left.map(post => post.item_id))
+  const known = new Set(found.map(({ row }) => row.id)), strangers = [...asked ?? []].filter(id => !known.has(id))
+  if (strangers.length) refuse('conflict', { account_id: account.id, item_ids: strangers, reason: 'These posts are not held for this account\'s sign-in.' })
+  return { account, plans: plans.filter(one => !out.has(one.item.id)), left: [...left, ...looked.left].sort((a, b) => (a.at ?? 0) - (b.at ?? 0)),
+    notes: [...looked.notes, ...(found.length === NAMED ? [`${shownHandle(account)} holds more posts than the ${NAMED} looked at here. Read Held on Today for all of them.`] : [])] }
+}
+
+const leftView = (post: LeftOut) => ({ item_id: post.item_id, reason: post.reason, why: post.why, words: post.words, scheduled_at: post.at === null ? null : new Date(post.at).toISOString(), time_zone: post.zone })
+const nothing = (account: AccountRow, left: ReturnType<typeof leftView>[]) => refuse('conflict', { account_id: account.id, left_out: left,
+  reason: left.length ? `None of its held posts can go back as it was approved: left_out says why for each.` : 'It holds no post for a sign-in that ended.' })
+
+/** A cheap first look for the policy: who the account reaches and what X charges. The posts themselves are checked in full before anybody is asked. */
+async function covered(ctx: ActionContext, args: Args) {
+  const account = await reconnected(ctx, String(args.account_id)), found = await candidates(ctx, account)
+  const asked = Array.isArray(args.item_ids) ? new Set(args.item_ids as string[]) : null
+  const rows = found.filter(({ row, left }) => !left && (!asked || asked.has(row.id))).slice(0, AT_ONCE).map(({ row }) => row)
+  if (!rows.length) nothing(account, found.flatMap(({ row, left }) => left ? [leftView(leftOut(row, left.reason, left.why))] : []))
+  return { account, rows }
+}
+
+export async function putBackClasses(ctx: ActionContext, args: Args) {
+  const { account, rows } = await covered(ctx, args), quote = publishers[account.network]?.quote
+  let micro = 0
+  if (quote) { const prices = await xPrices(ctx.db, account.network); for (const row of rows) micro += quote(await sendable(ctx.db, row, account), prices) }
+  return publishClasses(account.follower_count ?? 0, micro)
+}
+
+export const putBackKind = async (ctx: ActionContext, args: Args) => {
+  const { account, rows } = await covered(ctx, args)
+  return sendKind(ctx, rows.map(item => ({ item, account_id: account.id })))
+}
+
+/** How many posts a waiting request puts back, read from the line the person is shown: its list also names the ones that stay. */
+export const postsNamed = (name: string | undefined) => { const found = /^Put back (\d+) post/.exec(name ?? ''); return found ? Number(found[1]) : null }
+
+/** What the person reads before a yes: every post that goes back with its words, pictures and time, then every one that does not and why. */
+async function said(ctx: ActionContext, { account, plans, left, notes }: PutBack) {
+  const when = (one: Plan) => wallTime(one.at, one.zone)
+  return {
+    ...outgoingWords(plans.map(one => ({ ...one, when: when(one) }))),
+    target: { id: account.id, name: `Put back ${plans.length} ${plans.length === 1 ? 'post' : 'posts'} held on ${account.network} ${shownHandle(account)}, ${plans.length === 1 ? 'at its' : 'each at its'} own time` },
+    items: [
+      ...await Promise.all(plans.map(async one => `${await approvalLine(ctx, one.item, account.id, one.due)} for ${when(one)}`)),
+      ...left.map(post => `Not put back: "${post.words}"${post.at === null ? '' : `, planned for ${wallTime(post.at, post.zone)}`}. ${post.why}`),
+      ...notes,
+      // Names the sign-in, so a yes for this one never serves a later one.
+      `For the sign-in of ${account.connected_at === null ? 'an unknown time' : wallTime(account.connected_at, plans[0]?.zone)} only`,
+    ],
+    ...money(plans.reduce((sum, one) => sum + one.charge_micro, 0)),
+  }
+}
+
+export async function putBackSummary(ctx: ActionContext, args: Args) {
+  const all = await plan(ctx, args)
+  if (!all.plans.length) nothing(all.account, all.left.map(leftView))
+  return said(ctx, all)
+}
+
+/** The same, for a page or an agent to read first. */
+export async function putBackPreview(ctx: ActionContext, args: Args) {
+  const { account, plans, left, notes } = await plan(ctx, args)
+  return { account_id: account.id, revision: account.revision, connected_at: account.connected_at === null ? null : new Date(account.connected_at).toISOString(),
+    goes_back: plans.map(one => ({ item_id: one.item.id, words: excerpt(one.item), scheduled_at: new Date(one.at).toISOString(), time_zone: one.zone })), left_out: left.map(leftView), notes }
+}
+
+export type PutBackPreview = Awaited<ReturnType<typeof putBackPreview>>
+export type PutBackResult = Awaited<ReturnType<typeof putBack>>
+
+/** The account at its connection, and each post by its own name: a change to one of them ends a request that waits. */
+export async function putBackReads(ctx: ActionContext, accountId: string): Promise<Reads> {
+  const account = await readAccount(ctx.db, accountId)
+  if (!account) return { 'the account': null }
+  const posts = await candidates(ctx, account)
+  return { 'the account': { id: account.id, revision: account.revision, state: account.state, connected_at: account.connected_at, network: account.network, handle: account.handle, network_user_id: account.network_user_id },
+    ...Object.fromEntries(posts.map(({ row }) => [`post ${row.id}`, { revision: row.revision, state: row.state, hold: row.hold, scheduled_at: row.scheduled_at, time_zone: row.time_zone, scheduled_by: row.scheduled_by, venue_id: row.venue_id, reserved: (row as Row).reserved }])) }
+}
+
+export async function putBack(ctx: ActionContext, args: Args, approved: (now: () => Promise<Awaited<ReturnType<typeof said>>>) => Promise<void>) {
+  const all = await plan(ctx, args)
+  if (!all.plans.length) nothing(all.account, all.left.map(leftView))
+  await approved(() => said(ctx, all))
+  const back: Array<Awaited<ReturnType<typeof commit>>> = [], left = [...all.left]
+  for (const one of all.plans) {
+    // A post or an account that changes while the others are written stays as it is, and says so.
+    try { back.push(await commit(ctx, one, { reason: 'put back after the account was connected again', connection: all.account.revision })) }
+    catch (error) {
+      if (!(error instanceof ToolRefusal)) throw error
+      left.push(leftOut(one.item, error.code === 'revision_conflict' ? 'changed' : error.code, error.code === 'revision_conflict' ? 'It or its account changed while this ran.' : error.message))
+    }
+  }
+  return { account_id: all.account.id, put_back: back.map(({ id, state, network, url, scheduled_at, time_zone, hold, error }) => ({ id, state, network, url, scheduled_at, time_zone, hold, error })), left_out: left.map(leftView), notes: all.notes }
+}

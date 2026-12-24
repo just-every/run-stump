@@ -20,6 +20,7 @@ import { agentRuleBroken } from '../publish/rules.ts'
 import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
 import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
+import { putBack, putBackClasses, putBackKind, putBackPreview, putBackReads, putBackSummary } from '../publish/put-back.ts'
 import { masterReads, postReads } from '../publish/reads.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { wallTime } from '../publish/time.ts'
@@ -65,6 +66,15 @@ async function masterRevision(args: Args, ctx: ActionContext) {
   if (!row) refuse('not_found', { master_id: String(args.master_id) })
   return row.revision
 }
+
+/** The account a put_back call names. */
+async function accountOf(args: Args, ctx: ActionContext) {
+  const account = await readAccount(ctx.db, String(args.account_id))
+  if (!account) refuse('not_found', { account_id: String(args.account_id) })
+  return account
+}
+const accountTarget = (args: Args) => ({ kind: 'account', id: String(args.account_id) })
+const itemIds = { type: 'array', minItems: 1, maxItems: 100, uniqueItems: true, items: id, description: 'put_back: only these of the account\'s held posts. Left out, every one that is still as it was approved.' }
 
 /** What sending the rest of one item computes: its remaining posts and their charge. */
 async function rest(ctx: ActionContext, row: FullItemRow, verb: string) {
@@ -219,7 +229,7 @@ async function mediaEdit(ctx: ActionContext, itemId: string, change: (guard: unk
 
 export const itemTools: StumpTool[] = [{
   name: TOOL, title: 'Schedule and publish items',
-  description: `Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items (on X, Mastodon, Facebook and Instagram, resolve with decision posted and no url looks for the post and sends nothing), or schedule every variant of a master post with one action. ${FIRST_YES} A post reads as posted only once the network reads it back.`,
+  description: `Schedule an item to a connected account at a time in its time zone, publish it now, resume a partly posted thread, verify an uncertain Bluesky post, thread or reply at its scheduled record, settle other uncertain items (on X, Mastodon, Facebook and Instagram, resolve with decision posted and no url looks for the post and sends nothing), or schedule every variant of a master post with one action. After an account whose sign-in ended is connected again, put_back returns its held posts to the times they had, on one yes: only those still as they were approved, with every other one named in left_out and why; put_back_preview shows both lists and changes nothing. ${FIRST_YES} A post reads as posted only once the network reads it back.`,
   scope: 'stump:items', untrusted: true, classes: ['external', 'money', 'gated', 'standard'], clauses: ['STUMP-PUBLISH-002', 'STUMP-PUBLISH-003', 'STUMP-PUBLISH-004', 'STUMP-PUBLISH-005', 'STUMP-PUBLISH-014', 'STUMP-PUBLISH-016', 'STUMP-PUBLISH-006', 'STUMP-DRAFT-010', 'STUMP-SURFACE-005'],
   standing: SEND_WORDS,
   actions: {
@@ -403,6 +413,26 @@ export const itemTools: StumpTool[] = [{
           ...(hold.reason === 'account_not_connected' ? { account_id: hold.fields?.account_id ?? null, reconnect_url: hold.fields?.reconnect_url ?? null } : {}) })) }
       },
       outcome: (result, ctx) => outcomeLinks(ctx.env.AUTH_ORIGIN, (result as { scheduled: After[] }).scheduled),
+    },
+    put_back: {
+      roles: EDITORS,
+      properties: { account_id: id, item_ids: itemIds }, required: ['account_id'],
+      async classify(args, ctx, completed) {
+        if (!completed) return putBackClasses(ctx, args)
+        mayPublishTo(ctx, await accountOf(args, ctx), { id: '', person_id: ctx.person.id })
+        return [...completed]
+      },
+      summary: (args, ctx) => putBackSummary(ctx, args), kind: (args, ctx) => putBackKind(ctx, args),
+      target: accountTarget, revision: async (args, ctx) => (await accountOf(args, ctx)).revision, reads: (args, ctx) => putBackReads(ctx, String(args.account_id)),
+      run: (args, ctx) => putBack(ctx, args, now => asApproved(ctx, now)),
+      outcome: (result, ctx) => outcomeLinks(ctx.env.AUTH_ORIGIN, (result as { put_back: After[] }).put_back),
+    },
+    put_back_preview: {
+      roles: EDITORS, read: true,
+      properties: { account_id: id, item_ids: itemIds }, required: ['account_id'],
+      classify: () => [{ class: 'standard', facts: { measure: 0 } }],
+      target: accountTarget,
+      run: (args, ctx) => putBackPreview(ctx, args),
     },
   },
 }, {

@@ -4,7 +4,7 @@ import {
 } from '../lib/meta/index.ts'
 import { notReady } from './held.ts'
 import { keptContainer, prepareContainer } from './instagram-container.ts'
-import { answersOf, findSent, metaUnread, readBackAt, sendsOf, type ReadSince } from './meta-find.ts'
+import { answersOf, findSent, metaUnread, readBackAt, recentOf, sendsOf, type ReadSince } from './meta-find.ts'
 import { answerTo, metaError, metaFault, sharedProblems, soon, targetComment, type MetaAccount } from './meta-post.ts'
 import { metaRemove } from './meta-remove.ts'
 import { postedParts, recordCall, savePart } from './parts.ts'
@@ -66,6 +66,11 @@ export const instagramPublisher: Publisher = {
       const back = await readMediaComment(account.api, id)
       return back.ok ? { ok: true, value: { text: back.value.text, createdAt: back.value.createdAt } } : back
     })
+  },
+
+  async recent(since, ctx) {
+    const opened = await metaFor(ctx.env, ctx.db, ctx.account)
+    return opened.ok ? recentOf(await recentMedia(opened.client, opened.credentials.ig_id!, since)) : { ok: false, message: opened.message }
   },
 
   remove: metaRemove,

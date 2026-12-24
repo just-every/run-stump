@@ -210,6 +210,32 @@ const PAGES = 3;
 /** How far an instance's clock may run behind: a status with the same words this long before sinceMs may be the one looked for. */
 const CLOCK_MS = 60 * 60_000;
 
+/** One page of the account's own statuses, newest first and without boosts. A status that cannot be read is null. */
+async function statusPage(deps: HttpDeps, origin: string, token: string, accountId: string, before: string | null): Promise<Result<Array<{ status: PostedStatus | null; edited: boolean }>>> {
+  const q = new URLSearchParams({ limit: String(PAGE), exclude_reblogs: 'true', ...(before ? { max_id: before } : {}) });
+  const res = await send(deps, { method: 'GET', url: `${origin}/api/v1/accounts/${encodeURIComponent(accountId)}/statuses?${q.toString()}`, headers: { ...bearer(token), accept: 'application/json' }, write: false });
+  if (!res.ok) return fail(res.error);
+  if (!Array.isArray(res.value.json)) return invalidResponse('Account statuses answered with something other than a list', res.value.status);
+  return ok((res.value.json as unknown[]).map((raw) => ({ status: parseStatus(raw), edited: (raw as { edited_at?: unknown } | null)?.edited_at != null })));
+}
+
+/** The account's own statuses since a time, as the instance shows them. */
+export async function recentStatuses(deps: HttpDeps, origin: string, token: string, accountId: string, sinceMs: number): Promise<Result<{ statuses: PostedStatus[]; complete: boolean }>> {
+  const statuses: PostedStatus[] = [];
+  let unread = false, before: string | null = null;
+  for (let page = 0; page < PAGES; page++) {
+    const res = await statusPage(deps, origin, token, accountId, before);
+    if (!res.ok) return res;
+    const read = res.value.flatMap(({ status }) => status ?? []);
+    unread ||= read.length < res.value.length;
+    statuses.push(...read.filter((status) => Date.parse(status.createdAt) >= sinceMs));
+    const oldest = read.at(-1);
+    if (!oldest || Date.parse(oldest.createdAt) < sinceMs) return ok({ statuses, complete: !unread });
+    before = oldest.id;
+  }
+  return ok({ statuses, complete: false });
+}
+
 /**
  * Looks for a status the account already posted with this exact text, for the case where the
  * answer to a post was lost and the idempotency key is no longer remembered (it is kept one hour,
@@ -220,15 +246,12 @@ export async function findPostedStatuses(deps: HttpDeps, origin: string, token: 
   const matches: PostedStatus[] = [];
   let unsure = false, before: string | null = null;
   for (let page = 0; page < PAGES; page++) {
-    const q = new URLSearchParams({ limit: String(PAGE), exclude_reblogs: 'true', ...(before ? { max_id: before } : {}) });
-    const res = await send(deps, { method: 'GET', url: `${origin}/api/v1/accounts/${encodeURIComponent(c.accountId)}/statuses?${q.toString()}`, headers: { ...bearer(token), accept: 'application/json' }, write: false });
-    if (!res.ok) return fail(res.error);
-    if (!Array.isArray(res.value.json)) return invalidResponse('Account statuses answered with something other than a list', res.value.status);
-    const statuses = (res.value.json as unknown[]).flatMap((raw) => {
-      const status = parseStatus(raw);
+    const res = await statusPage(deps, origin, token, c.accountId, before);
+    if (!res.ok) return res;
+    const statuses = res.value.flatMap(({ status, edited }) => {
       // One that cannot be read may be the one looked for.
       unsure ||= !status;
-      return status ? [{ status, edited: (raw as { edited_at?: unknown }).edited_at != null }] : [];
+      return status ? [{ status, edited }] : [];
     });
     for (const { status, edited: changed } of statuses) {
       const at = Date.parse(status.createdAt);

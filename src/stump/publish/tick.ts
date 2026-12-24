@@ -1,6 +1,6 @@
 import type { PostAttempt } from '../lib/bluesky/index.ts'
 import { xPrices } from '../accounts/apps.ts'
-import { readAccount, saveFollowers, type AccountRow } from '../accounts/store.ts'
+import { LOST_SIGN_IN, readAccount, saveFollowers, type AccountRow } from '../accounts/store.ts'
 import type { StumpEnv } from '../env.ts'
 import { moveItem, NOT_PAUSED, type ItemState, type Mover } from '../items/state.ts'
 import { annotatePosted, recordOutcome, type LedgerItem } from '../ledger/record.ts'
@@ -135,7 +135,7 @@ async function apply(db: D1Database, mover: Mover, item: ItemRow & { state: 'pos
   const now = mover.now(), owner = holdOwner(item)
   if (outcome.state === 'held') {
     const { owner_id: stepOwner, ...step } = outcome.provider_step ?? { owner_id: null }
-    return moveItem(mover, item, 'held', outcome.error.code, {
+    return moveItem(mover, item, 'held', outcome.kind === 'reconnect' ? LOST_SIGN_IN : outcome.error.code, {
       error: JSON.stringify(outcome.error),
       hold: hold(stepOwner ?? owner, outcome.reason ?? outcome.error.message, {
         ...step, kind: outcome.kind, code: outcome.error.code,

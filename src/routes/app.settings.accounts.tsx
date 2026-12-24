@@ -111,7 +111,7 @@ function AccountRow({ account, owner, connectedBy, reviewers, open, mine, onTogg
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     {open ? <div className="st-panel">
-      {account.state === 'expired' ? <p className="st-note">{account.state_reason ?? 'The network refused its access.'} Its posts are not sent. Once it is reconnected, those Stump is holding wait until you schedule them again.</p> : null}
+      {account.state === 'expired' ? <p className="st-note">{account.state_reason ?? 'The network refused its access.'} Its posts are not sent. Once it is reconnected, those Stump is holding wait until you put them back on Today.</p> : null}
       {account.instance ? <div className="st-meta">Server: {account.instance}</div> : null}
       {account.network === 'x' ? <div className="st-meta">{account.automated_label ? `Automated label recorded · ${account.operator_bio === true ? 'operator named in the bio' : `operator: ${account.operator_bio ?? ''}`}` : 'No Automated label recorded. Agents cannot publish here until it is.'}</div> : null}
       {mine && imported ? <div className="st-form"><label className="st-field">New handle, if it was renamed<input value={renamed} maxLength={300} autoComplete="off" placeholder={account.handle} onChange={event => setRenamed(event.target.value)} /></label></div> : null}

@@ -112,7 +112,7 @@ async function releasable(ctx: ActionContext, args: Args) {
     if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
   }
   // Nobody is asked for a yes that would change nothing.
-  if (!waiting) refuse('invalid_state', { reason: 'None of these posts waits for its removal from an old tool.', next: 'A post held for another reason, such as a reconnected account, goes back with stump.items.schedule at the time you choose.' })
+  if (!waiting) refuse('invalid_state', { reason: 'None of these posts waits for its removal from an old tool.', next: 'Posts an account held while its sign-in was over go back with stump.items.schedule put_back. A post held for another reason goes back with schedule at the time you choose.' })
   // Whoever is asked reads the posts in the order they go out, drafts last.
   const items = lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line)
   posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))

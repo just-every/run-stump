@@ -1,6 +1,7 @@
 import { runAction } from '../ui/api.ts'
 import { Outcome, PanelTitle, useRun } from '../ui/kit.tsx'
 import type { MailState, NoticeList } from './list.ts'
+import { PutBack } from './PutBack.tsx'
 
 export const loadNotices = () => runAction<NoticeList>('stump.calendar.notices', { action: 'list' })
 
@@ -15,16 +16,16 @@ export function mailWords(mail: MailState): string | null {
   }
 }
 
-/** Accounts to connect again, and posts that Held below does not show: one that is partly out, or a thread whose send was cut off. */
+/** Accounts to connect again or whose posts can go back, and posts that Held below does not show: one that is partly out, or a thread whose send was cut off. */
 export const needsYou = (list: NoticeList, held: ReadonlySet<string>) =>
-  list.items.filter(item => item.kind === 'reconnect' || (['failed', 'partly_posted', 'uncertain', 'held'].includes(item.kind) && !held.has(item.subject_id)))
+  list.items.filter(item => item.kind === 'reconnect' || item.kind === 'reconnected' || (['failed', 'partly_posted', 'uncertain', 'held'].includes(item.kind) && !held.has(item.subject_id)))
 
-export function NeedsYou({ list, held }: { list: NoticeList; held: ReadonlySet<string> }) {
+export function NeedsYou({ list, held, onChange }: { list: NoticeList; held: ReadonlySet<string>; onChange(): void }) {
   const rows = needsYou(list, held), words = mailWords(list.mail)
   if (!rows.length && !words) return null
   return <section className="st-panel" aria-labelledby="today-needs">
     <PanelTitle icon="mail" id="today-needs">Needs you</PanelTitle>
-    {rows.length ? <ul className="st-list">{rows.map(row => <li className="st-row" key={row.id}>
+    {rows.length ? <ul className="st-list">{rows.map(row => row.kind === 'reconnected' ? <PutBack key={row.id} row={row} onChange={onChange} /> : <li className="st-row" key={row.id}>
       <div className="st-row-main"><div className="st-name">{row.title}</div><div className="st-meta">{row.what}{row.reason && row.kind !== 'reconnect' ? ` ${row.reason}` : ''}</div></div>
       <a className="st-button quiet small" href={row.url}>{row.link}</a>
     </li>)}</ul> : null}

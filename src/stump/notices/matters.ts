@@ -6,6 +6,7 @@ import { agentDoorTrust, stumpPeople } from '../agent-door/index.ts'
 import type { StumpEnv } from '../env.ts'
 import { ADMINS, EDITORS } from '../people/roles.ts'
 import { listPeople, type StumpPerson } from '../people/store.ts'
+import { postsNamed } from '../publish/put-back.ts'
 import { parseAt, validZone } from '../publish/time.ts'
 
 // What needs a person now, read from the records themselves each time: posts
@@ -123,7 +124,7 @@ async function accountMatters(env: StumpEnv, people: StumpPerson[]): Promise<Mat
     const posts = (parse<Array<{ id: string; at: number | null; held: number }>>(row.posts) ?? []).map(post => ({ ...post, held: post.held === 1 })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1))
     // The minute the sign-in was found ended marks the account; a post held then can be the first to have shown it.
     const ended = row.state === 'expired' && row.connected_at !== null ? Math.min(row.since ?? row.updated_at, row.updated_at) : row.since
-    // The person who connected it again was told that its held posts need a new time; the list keeps them until they have one.
+    // The person who connected it again was told that its held posts wait; the list keeps them until they are put back or get a new time.
     if (view.state === 'connected' && row.held) found.push({
       event: `reconnected:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnected', subject_id: row.id, account_id: row.id, account: accountWords(row), network: row.network,
       at: row.connected_at, due: null, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: null, step: null,
@@ -141,13 +142,14 @@ async function accountMatters(env: StumpEnv, people: StumpPerson[]): Promise<Mat
 
 /** The actions that put a post out once somebody says yes. */
 const SENDS: Record<string, readonly string[]> = {
-  'stump.items.schedule': ['schedule', 'publish', 'resume', 'resolve', 'schedule_master'],
+  'stump.items.schedule': ['schedule', 'publish', 'resume', 'resolve', 'schedule_master', 'put_back'],
   'stump.calendar.plan': ['queue', 'release_import'],
   'stump.inbox.reply': ['reply'],
 }
 interface Asked {
   tool: string; args?: Record<string, unknown>; approvers: string[]; expires_at: string; withdrawn?: string
   principal: { person: { id: string }; agent: { name: string } }
+  summary?: { target?: { name?: string } }
 }
 interface AskedItem { id: string; state: string; network: string | null; scheduled_at: number | null; time_zone: string | null; slot_zone: string | null; handle: string | null; display_name: string | null; account_id: string | null }
 
@@ -166,7 +168,8 @@ async function approvalMatters(env: StumpEnv, people: StumpPerson[], now: number
     if (saved.withdrawn || !SENDS[saved.tool]?.includes(action) || (action === 'resolve' && args.decision !== 'retry')) continue
     const answered = new Set((JSON.parse(row.approvals) as Array<{ ref: string }>).map(mark => mark.ref)), refs = saved.approvers.filter(ref => !answered.has(ref))
     const [where, ...values] = typeof args.master_id === 'string' ? ['i.master_id=?', args.master_id]
-      : Array.isArray(args.item_ids) ? ['i.id IN (SELECT value FROM json_each(?))', JSON.stringify(args.item_ids)] : ['i.id=?', String(args.item_id ?? '')]
+      : Array.isArray(args.item_ids) ? ['i.id IN (SELECT value FROM json_each(?))', JSON.stringify(args.item_ids)]
+        : action === 'put_back' ? ["i.account_id=? AND i.state='held' AND json_extract(i.hold,'$.kind')='reconnect'", String(args.account_id)] : ['i.id=?', String(args.item_id ?? '')]
     const items = (await env.DB.prepare(`SELECT i.id,i.state,i.scheduled_at,i.time_zone,s.time_zone AS slot_zone,a.id AS account_id,a.network,a.handle,a.display_name FROM stump_items i
       LEFT JOIN stump_accounts a ON a.id=COALESCE(?,i.account_id) LEFT JOIN stump_queue_slots s ON s.account_id=a.id WHERE ${where} ORDER BY i.scheduled_at,i.id`)
       .bind(typeof args.account_id === 'string' ? args.account_id : null, ...values).all<AskedItem>()).results
@@ -177,11 +180,11 @@ async function approvalMatters(env: StumpEnv, people: StumpPerson[], now: number
     const zone = zoneOf(args.time_zone, first?.time_zone, first?.slot_zone)
     // Only a call that carries a time, or puts a post back on the one it has, has a moment to meet; any other goes out on the yes.
     const at = typeof args.at === 'string' ? parseAt(args.at, zone)
-      : ['resume', 'release_import'].includes(action) ? open.map(item => item.scheduled_at).find(time => time !== null && time > now) ?? null : null
+      : ['resume', 'release_import', 'put_back'].includes(action) ? open.map(item => item.scheduled_at).find(time => time !== null && time > now) ?? null : null
     const may = await Promise.all(answerers.map(async person => (await Promise.all(refs.map(ref => matchesRef(rt, person!, saved.principal.person.id, ref)))).some(Boolean) ? person!.id : null))
     found.push({
       event: `approval:${row.id}`, kind: 'approval', subject_id: row.id, account_id: one?.account_id ?? null, account: one ? accountWords(one as { network: string; handle: string; display_name: string | null }) : null, network: one?.network ?? null,
-      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: open.length, posts: [], asked_by: saved.principal.agent.name, ends: Date.parse(saved.expires_at),
+      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: action === 'put_back' ? postsNamed(saved.summary?.target?.name) ?? open.length : open.length, posts: [], asked_by: saved.principal.agent.name, ends: Date.parse(saved.expires_at),
       url: `${env.AUTH_ORIGIN}/agents/approvals/${encodeURIComponent(row.id)}`, people: may.filter((id): id is string => id !== null),
     })
   }

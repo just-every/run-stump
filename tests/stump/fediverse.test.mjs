@@ -173,7 +173,11 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
   assert.deepEqual([(await item(second)).state, up(late).length], ['posted', 1])
 
   // The server ends the sign-in before it can say whether a post is up: that stays unknown, and is not a draft to edit and send.
-  const last = await write('Tools are half price in the yard until noon.')
+  const last = await write('Tools are half price in the yard until noon.'), ahead = []
+  for (const text of ['A ladder to lend, just ask at the desk.', 'Copper offcuts are free for the school.']) {
+    ahead.push(await write(text))
+    await act('items.schedule', { action: 'schedule', item_id: ahead.at(-1), account_id: account, at: new Date(now + 24 * 60 * MINUTE).toISOString() })
+  }
   server.lose = server.down = true
   await publish(last)
   server.lose = server.down = false; now += 10 * MINUTE; server.tokens.clear()
@@ -195,4 +199,17 @@ test('a fediverse server that is not Mastodon connects and publishes to whom the
 
   // Stump does not collect replies there, and says so rather than answering with none.
   assert.equal((await act('inbox.read', { action: 'list', account_id: account })).not_collected.network, 'mastodon')
+
+  // Signed in again, the owner puts back what waited. One went up by hand meanwhile and stays; a server that cannot be read puts nothing back.
+  const [ladder, copper] = ahead
+  const back = await act('accounts.connect', { action: 'reconnect', account_id: account })
+  await app.request('owner', `/app/connected/mastodon?${new URLSearchParams({ code: randomUUID(), state: new URL(back.consent_url).searchParams.get('state') })}`)
+  const hand = ulid(); server.posts.push({ ...server.posts[0], id: hand, url: `${ORIGIN}/@harbor/statuses/${hand}`, created_at: new Date(now).toISOString(), content: '<p>A ladder to lend, just ask at the desk!</p>', text: 'by hand' })
+  server.down = true
+  assert.equal((await refused('items.schedule', { action: 'put_back', account_id: account })).code, 'network_error')
+  server.down = false
+  const { put_back, left_out } = await act('items.schedule', { action: 'put_back', account_id: account })
+  assert.deepEqual([put_back.map(row => [row.id, row.state]), left_out.map(row => [row.item_id, row.reason])], [[[copper, 'scheduled']], [[friday, 'never_approved'], [ladder, 'out_by_hand']]])
+  now += 25 * 60 * MINUTE; await app.scheduled(now)
+  assert.deepEqual([(await item(copper)).state, up('Copper offcuts are free for the school.').length, up('A ladder to lend, just ask at the desk.').length], ['posted', 1, 0])
 })

@@ -28,7 +28,7 @@ async function yes({ waits, words }, how) {
   const path = `/agents/api/approvals/${waits.id}`, { approval: shown } = (await app.json('owner', path)).body
   const after = await app.json('owner', `${path}/approve`, { revision: shown.revision, summary_sha256: shown.summary_sha256, yes: how })
   assert.equal(after.body.approval?.state, 'executed', JSON.stringify(after.body))
-  return { kind: shown.standing.surface, ...shown.summary, after: after.body.approval.links }
+  return { kind: shown.standing?.surface, ...shown.summary, after: after.body.approval.links }
 }
 /** The installation's own schedule, every five minutes up to a time. */
 async function until(iso) { for (const end = Date.parse(iso); now < end;) { now = Math.min(end, (Math.floor(now / 300_000) + 1) * 300_000); await app.scheduled(now) } }
@@ -171,7 +171,14 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.match(network.media.get(carousel.network_id).caption, /More at harbor\.example\/joints$/, 'an address nobody can tap stays as it was written')
 
   // Thursday. Meta ends the sign-in: the post waits and says so, the owner signs in again, and it goes out once.
-  await done('items.schedule', { action: 'schedule', item_id: quiet.id, account_id: facebook, at: '2027-01-14T10:00:00Z' })
+  // From now on the owner wants to say yes to every post. One was scheduled before that, and nobody was asked about it.
+  const unasked = await plan(facebook, '2027-01-15T11:30:00Z', 'Bleed a radiator that stays cold at the top.')
+  const setPolicy = async document => assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
+  await setPolicy({ ...policy, rules: [...policy.rules, { id: 'sends', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }] })
+  const hose = await plan(facebook, '2027-01-15T09:00:00Z', 'Drain the garden hose before the weekend.', [van]), loft = await plan(facebook, '2027-01-15T10:00:00Z', 'Is the lid still on your loft tank?')
+  const closed = await plan(facebook, '2027-01-15T11:00:00Z', 'The office stays closed on Monday. Call the mobile for a burst pipe.')
+  quiet.planned = await agent('items.schedule', { action: 'schedule', item_id: quiet.id, account_id: facebook, at: '2027-01-14T10:00:00Z' })
+  for (const { planned } of [quiet, hose, loft, closed]) await yes(planned)
   network.expired = true
   await until('2027-01-14T10:05:00Z')
   assert.deepEqual([(await item(quiet.id)).state, (await item(quiet.id)).hold.kind], ['held', 'reconnect'])
@@ -179,6 +186,30 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   network.expired = false
   await consent(ok(await owner('accounts.connect', { action: 'reconnect', account_id: facebook })))
   assert.match((await item(quiet.id)).hold.reason, /is connected again\. Schedule this post again/)
+  // Four more waited for Friday. Meanwhile the agent changed the words of one and the owner put one up by hand. One yes puts back the
+  // one that is still what was approved, and the owner reads which stay and why.
+  const lid = await item(loft.id)
+  await done('drafts.revise', { action: 'save', item_id: loft.id, expected_revision: lid.revision, text: 'Is the lid still on your loft tank? Mice like it open.' })
+  network.posts.set(`${PAGE.id}_777`, { id: `${PAGE.id}_777`, text: 'The office stays closed on Monday. Call the mobile for a burst pipe!', network: 'facebook', at: now, photos: [] })
+  const back = () => agent('items.schedule', { action: 'put_back', account_id: facebook }), early = await back()
+  assert.ok(early.waits, JSON.stringify(early))
+  // The sign-in ends once more before the owner answers: that yes was for the connection before.
+  network.expired = true
+  await agent('inbox.read', { action: 'poll', account_id: facebook, entry_id: (await done('ledger.search', { action: 'search', state: 'posted' })).items.find(row => row.network_id === first.network_id).id })
+  network.expired = false
+  await consent(ok(await owner('accounts.connect', { action: 'reconnect', account_id: facebook })))
+  const stale = `/agents/api/approvals/${early.waits.id}`, { approval: read0 } = (await app.json('owner', stale)).body
+  assert.notEqual((await app.json('owner', `${stale}/approve`, { revision: read0.revision, summary_sha256: read0.summary_sha256 })).body.approval?.state, 'executed')
+  assert.equal((await item(hose.id)).state, 'held')
+  const said = await yes(await back(), 'once')
+  assert.match(said.target.name, /^Put back 1 post held on facebook/); assert.equal(said.text, 'Drain the garden hose before the weekend.')
+  assert.deepEqual(said.items.filter(line => line.startsWith('Not put back')).map(line => line.replace(/^.*?UTC\)\. /, '')), ['Its time has passed. Give it a new one.',
+    'Its words, pictures or settings were changed after it was approved. Schedule it by itself.', `It is already on Facebook, put up by hand: https://www.facebook.com/${PAGE.username}/posts/777. Discard this copy.`,
+    'An agent scheduled it without anybody\'s yes, and company policy asks for one now. Schedule it by itself.'])
+  assert.deepEqual([await item(hose.id), await item(loft.id), await item(closed.id), await item(unasked.id)].map(row => [row.state, row.scheduled_at]),
+    [['scheduled', '2027-01-15T09:00:00.000Z'], ['draft', '2027-01-15T10:00:00.000Z'], ['held', '2027-01-15T11:00:00.000Z'], ['held', '2027-01-15T11:30:00.000Z']])
+  assert.equal((await back()).refused, 'conflict')
+  await setPolicy(policy)
   assert.equal((await done('items.schedule', { action: 'publish', item_id: quiet.id, account_id: facebook })).outcome, 'posted')
   assert.equal([...network.posts.values()].filter(row => row.text.startsWith('Book your')).length, 1)
 

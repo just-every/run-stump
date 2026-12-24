@@ -159,6 +159,14 @@ export const blueskyPublisher: Publisher = {
     return drafts(item, images).flatMap((draft, index) => opened.client.check(draft).map(problem => ({ ...problem, path: item.format === 'thread' ? `parts[${index}]` : problem.path })))
   },
 
+  async recent(since, ctx) {
+    const opened = await blueskyFor(ctx.env, ctx.db, ctx.account, ctx.now)
+    if (!opened.ok) return { ok: false, message: opened.message }
+    const seen = await opened.client.recentPosts(since)
+    if (!seen.ok) return { ok: false, message: seen.error.message }
+    return { ok: true, posts: seen.value.posts.map(post => ({ id: post.uri, url: post.webUrl, text: post.text, at: post.createdAt === null ? null : Date.parse(post.createdAt) })), complete: seen.value.complete }
+  },
+
   async publish(item, ctx) {
     const opened = await blueskyFor(ctx.env, ctx.db, ctx.account, ctx.now)
     if (!opened.ok) return notReady(opened)

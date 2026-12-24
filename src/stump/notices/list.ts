@@ -59,8 +59,10 @@ export async function listNotices(ctx: ActionContext): Promise<NoticeList> {
 /** What the everyday calendar read says about it: how many things need the caller, and whether anybody is told. */
 export async function noticeSummary(ctx: ActionContext) {
   const { items, total, mail } = await listNotices(ctx)
-  const ended = items.filter(item => item.kind === 'reconnect')
+  const ended = items.filter(item => item.kind === 'reconnect'), back = items.filter(item => item.kind === 'reconnected')
   return { total, mail: mail.state, note: mail.note,
+    // Connected again, its posts still wait: one call puts back those that are as they were approved.
+    ...(back.length ? { held_since_sign_in: back.map(item => ({ account_id: item.subject_id, account: item.account, network: item.network, posts: item.posts, next: 'Read stump.items.schedule put_back_preview for this account, then call put_back.' })) } : {}),
     // An account that lets nothing go out is named here at once: which one, since when, what waits on it and where a person signs in again.
     ...(ended.length ? { sign_in_ended: ended.map(item => ({ account_id: item.subject_id, account: item.account, network: item.network, since: item.at, posts: item.posts, reconnect_url: item.url })) } : {}), ...(total ? { next: 'Read stump.calendar.notices list, and tell the person you work for what no mail has told or will tell: told is not sent, and mail_from is null.' } : {}) }
 }
