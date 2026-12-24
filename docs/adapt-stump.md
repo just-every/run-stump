@@ -328,6 +328,33 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.62 to v0.1.61
+
+v0.1.62 adds no migration, binding, secret or scheduled job, and starting either
+release changes no record. Both open the same store. On v0.1.61 the fault comes
+back: a lasting yes that was taken back can stand again when an earlier approval
+finishes late. So the owner prepares first:
+
+1. Under **Settings, Agents**, set **Sending outside the company** to **Ask
+   first**, or change it in the Business where that manages the policy. **Allow**
+   sends without asking. Look for a narrower rule that lets one agent send: it
+   wins over the general answer.
+2. Take back each lasting yes under **Goes out without asking you** that should
+   not stand.
+3. Wait until no answered request still reads **Approved. The action is
+   running**. If one says the action may have taken effect, do not approve or send
+   it again: look at the ledger and the network.
+4. Pause publishing and let posts in progress settle.
+5. Serve v0.1.61. Read **Goes out without asking you** again, and the calendar.
+   Posts a person approved, and held posts put back on a yes of their own, keep
+   their times. Look for duplicates and discard what is already up.
+6. Resume publishing. Stay on **Ask first**, and answer with **Yes to this one
+   only**.
+
+Requests that wait, keys, the queue and Pause go on unchanged, both ways. Under
+**Ask first** a post that an agent scheduled without a yes of its own is held at
+its time: give it a time yourself, or have the agent ask again.
+
 ## Go back from v0.1.61 to v0.1.60
 
 v0.1.61 adds no migration, binding, secret or scheduled job, and starting either

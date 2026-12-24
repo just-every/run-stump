@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.62 — 2026-12-24
+
+Taking back a lasting yes now holds, also when an earlier approval finishes late. Until now, if you pressed Yes, to this and later ones on two requests of the same kind and took the second back while the first was still running, the first could allow that kind again, and the next post or reply went out without asking you. Now what you had approved still goes out once, and it leaves no lasting yes behind. A lasting yes you give after the take-back counts as before.
+
+The Agents page, Settings and the answers to your agent now say when the next one does not ask you after a take-back. Company policy can let it go out, refuse it or ask somebody else, and a newer lasting yes lets it go out. They also say that a post already scheduled on that yes is held unless company policy lets it go out.
+
+The update does not end a permission that already came back. After you update, open Settings, Agents, look under Goes out without asking you, and take back each one you do not want. Then look at the calendar. Posts you approved yourself, and held posts you put back, keep their times, so discard what should not go out and check the network for a copy somebody already put up by hand.
+
+If you chose Ask first for sending outside the company because of this fault, keep it for as long as you want to be asked every time. Allow sends without asking. If a request says the action may have taken effect, do not approve or send it again before you have looked at the ledger and the network.
+
+Mastodon's own servers, Facebook and Instagram have still not been tried with a real account, so look at your first post there yourself.
+
+Make a backup before you update. There is no database migration, no setting changes and nothing has to be asked again. You can go back to v0.1.61 on the same data, but the fault comes back with it, so choose Ask first for sending outside the company before you do.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [The first post or reply](docs/agents.md#the-first-post-or-reply), [After a sign-in ended](docs/agents.md#after-a-sign-in-ended) and [the way back](docs/adapt-stump.md#go-back-from-v0162-to-v0161).
+
+Keep rer 0.2.282 and the frozen lock. No migration, binding, secret or scheduled job. The shared agent door changes in seven files, recorded in base-copies.json: standing.ts, approvals.ts and approval-execution.ts carry the repair, and pages.ts, page-words.ts, answers.ts and wire.ts the wording. Follow OPERATIONS.md and docs/adapt-stump.md. RELEASE.json has what to check and the whole way back. For supported recovery keep signed v0.1.61 with rer 0.2.282 isolated and read-only on retained stores through return.
+
 ## 0.1.61 — 2026-12-24
 
 After you sign an account in again, one press on Today, or one yes to your agent, puts back the posts it held, each at the time it had. Up to 20 go back at a time, and only those nobody has changed since they were approved. Stump names every other post and why it stays: it was changed, its time has passed, nobody approved it, a person has it to post by hand, it nearly repeats another post, or it is already up.
