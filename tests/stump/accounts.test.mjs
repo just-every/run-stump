@@ -385,6 +385,10 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   assert.deepEqual([back.id, back.state, back.state_reason], [account.id, 'connected', null])
   // Reconnecting restores nothing by itself: the owner re-queues what they choose.
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: later.id })).body.result.state, 'held')
+  // Stump does not read posts on X, so before anybody puts them back it says who looks for ones put up by hand.
+  const look = (await app.action('owner', 'stump.items.schedule', { action: 'put_back_preview', account_id: account.id })).body.result
+  assert.ok(look.goes_back.some(post => post.item_id === later.id) && look.goes_back.every(post => post.look_first))
+  assert.match(look.notes[0], /^Look at @synthetic_co on X first\. Stump does not read its posts there/)
   // Resuming one whose time is still ahead puts it back on that time; it does not go out early.
   const posts = x.posts.size, resumed = (await app.action('owner', 'stump.items.schedule', { action: 'resume', item_id: later.id })).body.result
   assert.deepEqual([resumed.outcome, resumed.item.scheduled_at, x.posts.size], ['scheduled', queued.scheduled_at, posts])

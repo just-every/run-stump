@@ -49,10 +49,10 @@ export function matterWords(matter: Matter, now: number): MatterWords {
       const scheduled = matter.scheduled ? `${count(matter.scheduled, 'post is', 'posts are')} still scheduled${stillFor ? `, for ${stillFor}` : ''}: ${matter.scheduled === 1 ? 'it goes' : 'they go'} out on time if you connect the account before then.` : ''
       const none = matter.held || matter.scheduled ? '' : 'No planned post waits on it.'
       return { title: `Connect again: ${where}`, what: [matter.step ?? 'The account no longer lets Stump post.', since, held, scheduled, none].filter(Boolean).join(' '),
-        press: matter.held ? 'Connect the account again. Then open Today: one press puts back the held posts nobody has changed and whose time is still ahead. The others are listed there with the reason, to settle one by one.' : 'Connect the account again.', link: 'Connect the account' }
+        press: matter.held ? 'Connect the account again. Then open Today: one press puts back the held posts nobody has changed and whose time is still ahead. The others are listed there with the reason, to settle one by one. If you put one up by hand meanwhile, discard it in Stump, or it can go out twice.' : 'Connect the account again.', link: 'Connect the account' }
     }
     case 'reconnected': return { title: `Still held: ${where}`, what: `The account is connected again. ${count(matter.held, 'post it held meanwhile does', 'posts it held meanwhile do')} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.`,
-      press: 'Open Today and press Put back: posts nobody has changed go out at the times they had. Give each of the others a new time.', link: 'Open Today' }
+      press: `Open Today and press Put back: posts nobody has changed go out at the times they had. Give each of the others a new time. ${['x', 'linkedin'].includes(matter.network ?? '') ? `Stump does not read your posts on ${network}: look there first, and discard in Stump what somebody put up by hand.` : 'First discard in Stump what somebody put up by hand: Stump looks for it, but cannot tell for an answer or a picture without words.'}`, link: 'Open Today' }
     case 'approval': {
       const posts = matter.scheduled > 1 ? `${matter.scheduled} posts` : 'a post', late = matter.due !== null && matter.due <= now
       return { title: `Waiting for a yes: ${posts}${matter.account || matter.network ? ` for ${where}` : ''}${timed}`,

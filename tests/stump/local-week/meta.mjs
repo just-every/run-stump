@@ -25,6 +25,8 @@ export function meta({ now, picture }) {
     lists_down: false,
     /** While true the Page's own list does not show a post from the last few minutes yet. */
     lists_late: false,
+    /** While true each page of the Page's list holds only its newest post and says that there are more. */
+    more_posts: false,
     /** While true Instagram prepares no picture and answers with a server error. */
     down: false,
     /** While true every list of comments says that there is more of it. */
@@ -90,7 +92,7 @@ export function meta({ now, picture }) {
       return publish({ text: param('message') ?? '', link: param('link') ?? null, photos: attached }, post => ({ id: post.id }))
     }
     if (state.lists_down && method === 'GET' && (edgeName === 'published_posts' || edgeName === 'media')) return lost()
-    if (id === PAGE.id && edgeName === 'published_posts') return J({ data: [...posts.values()].filter(post => !post.deleted && !(state.lists_late && post.at > now() - 240_000)).reverse().map(postAnswer), paging: { cursors: { before: 'a', after: 'b' } } })
+    if (id === PAGE.id && edgeName === 'published_posts') return J({ data: [...posts.values()].filter(post => !post.deleted && !(state.lists_late && post.at > now() - 240_000)).reverse().slice(0, state.more_posts ? 1 : undefined).map(postAnswer), paging: { cursors: { before: 'a', after: 'b' }, ...(state.more_posts ? { next: `${GRAPH}${path}` } : {}) } })
     if (id === INSTAGRAM.id && edgeName === 'content_publishing_limit') return J({ data: [{ quota_usage: media.size, config: { quota_total: 100, quota_duration: 86400 } }] })
     if (id === INSTAGRAM.id && edgeName === 'media' && method === 'POST') return container(param)
     if (id === INSTAGRAM.id && edgeName === 'media') return J({ data: [...media.values()].filter(post => !post.deleted).reverse().map(mediaAnswer), paging: { cursors: { before: 'a', after: 'b' } } })

@@ -19,9 +19,9 @@ export interface ItemRow extends LedgerItem {
   utm_content: string | null; state: ItemState; format: DueItem['format']; reply_to: string | null; options: string; scheduled_at: number | null; flags: string; hold: string | null; queued: number
 }
 
-/** The due item as its network receives it: links to the company's own domains tagged. */
-export async function sendable(db: D1Database, row: ItemRow, account: AccountRow): Promise<DueItem> {
-  return outgoing(db, await dueItem(db, row, account), row.campaign, row.utm_content)
+/** The due item as its network receives it: links to the company's own domains tagged. `pictures` false reads none, for a look at the words alone. */
+export async function sendable(db: D1Database, row: ItemRow, account: AccountRow, pictures = true): Promise<DueItem> {
+  return outgoing(db, await dueItem(db, row, account, pictures), row.campaign, row.utm_content)
 }
 
 export interface Flag { code: string; blocking: boolean; [fact: string]: unknown }
@@ -43,11 +43,11 @@ export async function mediaOf(db: D1Database, itemId: string): Promise<Media[]> 
   return rows.map(row => ({ ...row, bytes: row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : Uint8Array.from(row.bytes) }))
 }
 
-export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow): Promise<DueItem> {
+export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow, pictures = true): Promise<DueItem> {
   return {
     id: row.id, format: row.format, network: account.network, account_id: account.id, person_id: row.person_id, revision: row.revision,
     text: row.text, parts: row.parts ? JSON.parse(row.parts) : null, reply_to: row.reply_to ? JSON.parse(row.reply_to) : null,
-    options: JSON.parse(row.options), scheduled_at: row.scheduled_at ?? Date.now(), media: await mediaOf(db, row.id),
+    options: JSON.parse(row.options), scheduled_at: row.scheduled_at ?? Date.now(), media: pictures ? await mediaOf(db, row.id) : [],
   }
 }
 

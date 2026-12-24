@@ -48,12 +48,28 @@ export async function stump({ bindings = {}, edge = null, signedOwner = false, c
   // Wrap the built Worker only in this fixture, keeping the test clock out of the application.
   const clockModule = server => ({ type: 'ESModule', path: join(server, 'test-clock.js'), contents: `
     import worker from './index.js'
+    // Counts the statements each request sends the database, a batch's one by one, as the platform's limit may. They stay the platform's own objects.
+    const counted = env => {
+      let statements = 0
+      const watch = statement => {
+        const { bind, ...reads } = Object.fromEntries(['bind', 'first', 'all', 'run', 'raw'].map(name => [name, statement[name].bind(statement)]))
+        for (const [name, read] of Object.entries(reads)) statement[name] = (...args) => { statements++; return read(...args) }
+        statement.bind = (...values) => watch(bind(...values))
+        return statement
+      }
+      return { count: () => statements, env: { ...env, DB: { prepare: sql => watch(env.DB.prepare(sql)), batch: all => { statements += all.length; return env.DB.batch(all) } } } }
+    }
     export default { ...worker, async fetch(request, env, context) {
       const time = request.headers.get('stump-test-time')
       if (time === null) return worker.fetch(request, env, context)
       const realNow = Date.now
       Date.now = () => Number(time)
-      try { return await worker.fetch(request, env, context) }
+      const store = counted(env)
+      try {
+        const answer = await worker.fetch(request, store.env, context), response = new Response(answer.body, answer)
+        response.headers.set('stump-test-statements', String(store.count()))
+        return response
+      }
       finally { Date.now = realNow }
     }, async scheduled(controller, env, context) {
       const realNow = Date.now

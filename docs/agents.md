@@ -183,8 +183,10 @@ For a master post, `after_save` lists each variant the save moved.
 A post that waited on the account reads `held` and does not go out by itself, also not after a person connected the account again. `needs_you.held_since_sign_in` in `stump.calendar.plan` `range` then names the account and its posts.
 
 1. Read `stump.items.schedule` `put_back_preview` with the `account_id`. `goes_back` lists what would go out at the time it had, `left_out` every other post with its `reason` and `why`.
-2. Call `put_back` with the `account_id`. One yes covers the posts the request names, 20 at a time, and Stump asks company policy, Pause and sign-off again when each goes out. A yes serves this connection only: when the sign-in ends again before it is used, or a post in the request changes, ask again.
-3. Settle each of `left_out` by itself:
+2. Tell the person what `notes` says, and which posts read `look_first: true`: Stump cannot tell whether somebody put those up by hand, so they look at the network. `discard` with `stump.drafts.revise` what is already up.
+3. Call `put_back` with the `account_id`. One yes covers the posts the request names, up to 20 at a time and fewer with long threads, many links or large pictures. Stump asks company policy, Pause and sign-off again when each goes out. A yes serves this connection only: when the sign-in ends again before it is used, a post in the request changes, its time passes or somebody puts it up by hand, ask again.
+4. Read the answer: `put_back` names each post with its state, `paused` during a Pause, and `left_out` the others. `warnings` says when the account's access ends before a post goes out.
+5. Settle each of `left_out` by itself:
 
 | `reason` | What to do |
 | --- | --- |
@@ -193,9 +195,19 @@ A post that waited on the account reads `held` and does not go out by itself, al
 | `out_by_hand` | Somebody put it up at the network, at the address in `why`: `stump.drafts.revise` `discard` |
 | `handed_off` | A person has it to post by hand: leave it |
 | `near_duplicate` | It nearly repeats another post: change it, or give it a later time |
-| `next_call` | Call `put_back` again |
+| `next_call` | Call `put_back` again. When the ones before it all stay, name these in `item_ids` |
+| `unconfirmed`, `not_reached` | The call broke off: read `put_back_preview` again before anything else |
 
-Stump looks for posts put up by hand on Bluesky, Mastodon, Facebook and Instagram. On X and LinkedIn it does not, and `notes` says so: ask the person first. When the network cannot be read, the call answers `network_error` and puts nothing back.
+`look_first` is true for:
+
+- every post on X and LinkedIn, whose posts Stump does not read;
+- an answer to somebody, on any network;
+- a picture or a link without words, which leaves nothing to compare;
+- every post, when the account has more recent posts than Stump could read. `notes` then says so.
+
+For any other post Stump reads what the account has published on Bluesky, Mastodon, Facebook or Instagram since the post was written, and compares the words. Words somebody changed a lot are not recognised. When the network cannot be read, the call answers `network_error` and puts nothing back. Stump looks when it is asked and again at the yes, not when a post goes out: one put up by hand after that goes out a second time. `schedule`, `resume` and `publish` for one post do not look at all.
+
+An agent cannot put posts back on an X account without its Automated label: a person presses **Put back** on **Today**.
 
 ## Correct a wrong post
 
