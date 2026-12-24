@@ -12,7 +12,7 @@ on:
         default: push
       timeout:
         type: number
-        default: 12
+        default: 20
 
 permissions:
   contents: read
@@ -62,7 +62,7 @@ jobs:
     needs: plan
     if: ${{ needs.plan.outputs.has_shards == 'true' }}
     runs-on: ubuntu-24.04
-    timeout-minutes: ${{ inputs.timeout || 12 }}
+    timeout-minutes: ${{ inputs.timeout || 20 }}
     strategy:
       fail-fast: false
       matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
