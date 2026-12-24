@@ -12,6 +12,8 @@ import { noticeMail, type GoingOut, type Waiting } from './words.ts'
 
 /** How far back a post that ended is still told. Older ones stay in the list a person or agent reads. */
 export const TOLD_WITHIN = 3 * DAY
+/** Whether a mail still tells this, a waiting yes aside. An ended sign-in is told while posts wait on it, however old it is; one that nothing waits on, only while it is news. */
+export const isTold = (matter: Matter, now: number) => matter.kind !== 'reconnected' && (matter.at === null || matter.at >= now - TOLD_WITHIN || (matter.kind === 'reconnect' && matter.posts.length > 0))
 /** After one mail the next waits this long, so an outage that fails posts one by one is not a mail each. */
 const GATHER = 15 * MINUTE
 /** How long a claimed mail may run before it reads as unconfirmed. */
@@ -59,7 +61,7 @@ export async function tellPeople(env: StumpEnv, now: number): Promise<{ sent: nu
   if (!sender) return done
   const db = env.DB, { matters, people } = await openMatters(env, now, now - TOLD_WITHIN)
   const quiet = await readQuiet(db)
-  const tell = matters.filter(matter => !heldBack(quiet, matter) && (matter.kind === 'approval' ? yesIsDue(matter, now) : matter.kind !== 'reconnected'))
+  const tell = matters.filter(matter => !heldBack(quiet, matter) && (matter.kind === 'approval' ? yesIsDue(matter, now) : isTold(matter, now)))
   if (!tell.length) return done
   const told = new Set((await db.prepare('SELECT event,person_id FROM stump_notices WHERE event IN (SELECT value FROM json_each(?))').bind(JSON.stringify(tell.map(matter => matter.event)))
     .all<{ event: string; person_id: string }>()).results.map(row => `${row.person_id} ${row.event}`))

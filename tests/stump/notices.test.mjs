@@ -193,10 +193,14 @@ test('an account to connect again is one mail however many posts wait, a yes is 
   assert.ok(told()[0].text.includes(`${app.origin}/agents/approvals/${approval.id}`))
 
   net.revoked = true
-  for (let index = 0; index < 5; index++) await schedule(account, now() + HOUR + index * HOUR)
+  const lost = []
+  for (let index = 0; index < 5; index++) lost.push(await schedule(account, now() + HOUR + index * HOUR))
+  const ended = now() + HOUR
   for (let index = 0; index < 8; index++) await tick(HOUR)
   assert.equal(told().length, 2)
-  assert.match(told()[1].text, /5 posts are held and do not go out by themselves/)
+  // Which account, since when, the times of the five and nothing of their words.
+  assert.match(told()[1].text, /Nothing has gone out there since \w+ \d+ \w+, \d\d:\d\d \(Europe\/Berlin\)\. 5 posts are held and do not go out by themselves, planned for (?:\w+ \d+ \w+, \d\d:\d\d(?:; )?){5} \(Europe\/Berlin\)/)
+  assert.doesNotMatch(told()[1].text + told()[1].html, /Private wording/)
   assert.ok(told()[1].text.includes(`${app.origin}/app/settings/accounts?reconnect=${account.id}`))
 
   const range = async () => {
@@ -204,6 +208,10 @@ test('an account to connect again is one mail however many posts wait, a yes is 
     return (await app.mcp(agent.token, 'stump.calendar.plan', { action: 'range', from: day, to: next })).result.structuredContent
   }
   assert.equal((await range()).needs_you.mail, 'on')
+  // The calendar an agent reads each day names the account, since when, the posts it holds and where a person signs in again.
+  const [named] = (await range()).needs_you.sign_in_ended
+  assert.deepEqual([named.account_id, named.since, named.posts.map(post => [post.item_id, post.held]), named.reconnect_url],
+    [account.id, new Date(ended).toISOString(), lost.map(id => [id, true]), `${app.origin}/app/settings/accounts?reconnect=${account.id}`])
   await app.restart(undefined, { MAIL_PROVIDER: 'none', MAIL_API_KEY: undefined, MAIL_FROM: undefined })
   const { needs_you } = await range()
   assert.deepEqual([needs_you.total, needs_you.mail], [2, 'not_set_up'])
@@ -217,4 +225,15 @@ test('an account to connect again is one mail however many posts wait, a yes is 
   assert.deepEqual([after.subject_id, after.posts_held, after.told, after.mail_from], [account.id, 5, 'not_told', null])
   // Whether a person is told is theirs to decide, not their agent's.
   assert.ok((await app.mcp(agent.token, NOTICES, { action: 'set_mail', on: false })).error)
+
+  // A sign-in that ends while no post waits on it is told too, once, and only while it is news.
+  await app.restart()
+  for (const item_id of lost) await act('stump.drafts.revise', { action: 'discard', item_id })
+  const end = at => app.db.prepare("UPDATE stump_accounts SET state='expired',state_reason='Its access was revoked at the network.',connected_at=?,updated_at=? WHERE id=?").bind(at - HOUR, at, account.id).run()
+  const before = told().length
+  await end(now() - 4 * DAY); await tick(HOUR)
+  assert.deepEqual([told().length, (await act(NOTICES, { action: 'list' })).items.find(item => item.kind === 'reconnect').mail_from], [before, null])
+  await end(now()); await tick(HOUR); await tick(HOUR)
+  assert.equal(told().length, before + 1)
+  assert.match(told().at(-1).text, /No planned post waits on it\./)
 })

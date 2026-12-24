@@ -9,11 +9,13 @@ import { listPeople, type StumpPerson } from '../people/store.ts'
 import { parseAt, validZone } from '../publish/time.ts'
 
 // What needs a person now, read from the records themselves each time: posts
-// that failed, are not confirmed or are held for good, accounts that must be
-// connected again while posts wait on them, and agents' requests to post that
-// wait for a yes. The mail (send.ts), the tool and Today all read this one list.
+// that failed, are not confirmed or are held for good, accounts whose sign-in
+// ended, and agents' requests to post that wait for a yes. The mail (send.ts),
+// the tool and Today all read this one list.
 
 export type MatterKind = 'failed' | 'partly_posted' | 'uncertain' | 'held' | 'reconnect' | 'reconnected' | 'approval'
+
+export interface MatterPost { id: string; at: number | null; held: boolean }
 
 export interface Matter {
   /** Names this one happening, the same on every read: a post that fails again later is a new one. */
@@ -37,6 +39,8 @@ export interface Matter {
   /** For `reconnect` the posts held and still scheduled on the account, for `approval` the posts asked about. */
   held: number
   scheduled: number
+  /** The posts behind those two counts for an account, in the order of their times, by id alone. */
+  posts: MatterPost[]
   /** A request to post that names no time goes out as soon as someone says yes. */
   asked_by: string | null
   /** When a request ends unanswered; null for everything else. */
@@ -91,37 +95,45 @@ async function itemMatters(env: StumpEnv, people: StumpPerson[], now: number, si
       code: row.state === 'posting' ? 'interrupted' : safeCode(kind === 'held' ? hold?.code : error?.code), reason: (kind === 'failed' || kind === 'partly_posted' ? error?.message : hold?.reason) ?? null,
       // A network that kept a post past its time is quoted in that hold, so only the holds Stump words itself are named here.
       step: kind === 'held' && (['signoff', 'check'].includes(hold?.kind ?? '') || hold?.code === 'overdue') ? hold?.reason ?? null : null,
-      held: 0, scheduled: 0, asked_by: null, ends: null, url: `${env.AUTH_ORIGIN}/app/compose?item=${encodeURIComponent(row.id)}`,
+      held: 0, scheduled: 0, posts: [], asked_by: null, ends: null, url: `${env.AUTH_ORIGIN}/app/compose?item=${encodeURIComponent(row.id)}`,
       people: kind === 'uncertain' ? actors(people, row, ADMINS, hold?.owner_id ?? null) : actors(people, row, EDITORS),
     }
   })
 }
 
-/** One matter for each account that must be connected again, however many posts wait on it. A new connection that ends later is a new one. */
+/**
+ * One matter for each account whose sign-in ended, however many posts wait on it, also when none does: nothing goes out
+ * there and its inbox is not read. A new connection that ends later is a new one. An account an import brought was never
+ * signed in to, so it counts only while posts wait on it.
+ */
 async function accountMatters(env: StumpEnv, people: StumpPerson[]): Promise<Matter[]> {
-  type Row = AccountRow & { held: number; scheduled: number; first: number | null; since: number | null; slot_zone: string | null; item_zone: string | null }
+  type Row = AccountRow & { held: number; scheduled: number; first: number | null; posts: string | null; since: number | null; slot_zone: string | null; item_zone: string | null }
   const waits = "(i.state='scheduled' OR (i.state='held' AND json_extract(i.hold,'$.kind')='reconnect'))"
-  const rows = (await env.DB.prepare(`SELECT a.*,s.time_zone AS slot_zone,w.held,w.scheduled,w.first,w.item_zone,
+  const rows = (await env.DB.prepare(`SELECT a.*,s.time_zone AS slot_zone,COALESCE(w.held,0) AS held,COALESCE(w.scheduled,0) AS scheduled,w.first,w.item_zone,w.posts,
       (SELECT MIN(h.at) FROM stump_item_history h JOIN stump_items i ON i.id=h.item_id WHERE i.account_id=a.id AND i.state='held' AND h.to_state='held' AND h.at>=COALESCE(a.connected_at,0)
         AND json_extract(i.hold,'$.kind')='reconnect') AS since
-    FROM (SELECT i.account_id,SUM(i.state='held') AS held,SUM(i.state='scheduled') AS scheduled,MIN(i.scheduled_at) AS first,MIN(i.time_zone) AS item_zone
-      FROM stump_items i WHERE i.state IN ('scheduled','held') AND i.account_id IS NOT NULL AND ${waits} GROUP BY i.account_id) w
-    JOIN stump_accounts a ON a.id=w.account_id LEFT JOIN stump_queue_slots s ON s.account_id=a.id
-    WHERE a.state<>'disconnected' ORDER BY a.id`).all<Row>()).results
+    FROM stump_accounts a LEFT JOIN (SELECT i.account_id,SUM(i.state='held') AS held,SUM(i.state='scheduled') AS scheduled,MIN(i.scheduled_at) AS first,MIN(i.time_zone) AS item_zone,
+        json_group_array(json_object('id',i.id,'at',i.scheduled_at,'held',i.state='held')) AS posts
+      FROM stump_items i WHERE i.state IN ('scheduled','held') AND i.account_id IS NOT NULL AND ${waits} GROUP BY i.account_id) w ON w.account_id=a.id
+    LEFT JOIN stump_queue_slots s ON s.account_id=a.id
+    WHERE a.state<>'disconnected' AND (w.account_id IS NOT NULL OR (a.state='expired' AND a.connected_at IS NOT NULL)) ORDER BY a.id`).all<Row>()).results
   const found: Matter[] = []
   for (const row of rows) {
     const view = await readableView(env, row)
+    const posts = (parse<Array<{ id: string; at: number | null; held: number }>>(row.posts) ?? []).map(post => ({ ...post, held: post.held === 1 })).sort((a, b) => (a.at ?? 0) - (b.at ?? 0) || (a.id < b.id ? -1 : 1))
+    // The minute the sign-in was found ended marks the account; a post held then can be the first to have shown it.
+    const ended = row.state === 'expired' && row.connected_at !== null ? Math.min(row.since ?? row.updated_at, row.updated_at) : row.since
     // The person who connected it again was told that its held posts need a new time; the list keeps them until they have one.
     if (view.state === 'connected' && row.held) found.push({
       event: `reconnected:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnected', subject_id: row.id, account_id: row.id, account: accountWords(row), network: row.network,
       at: row.connected_at, due: null, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: null, step: null,
-      held: row.held, scheduled: 0, asked_by: null, ends: null, url: `${env.AUTH_ORIGIN}/app`, people: actors(people, row, EDITORS),
+      held: row.held, scheduled: 0, posts: posts.filter(post => post.held), asked_by: null, ends: null, url: `${env.AUTH_ORIGIN}/app`, people: actors(people, row, EDITORS),
     })
     if (view.state !== 'expired') continue
     found.push({
       event: `account:${row.id}:${row.connected_at ?? 'never'}`, kind: 'reconnect', subject_id: row.id, account_id: row.id, account: accountWords(row), network: row.network,
-      at: row.since, due: row.first, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: view.state_reason, step: view.state_reason,
-      held: row.held, scheduled: row.scheduled, asked_by: null, ends: null, url: reconnectUrl(env, row.id), people: actors(people, row, ADMINS),
+      at: ended, due: row.first, zone: zoneOf(row.slot_zone, row.item_zone), code: null, reason: view.state_reason, step: view.state_reason,
+      held: row.held, scheduled: row.scheduled, posts, asked_by: null, ends: null, url: reconnectUrl(env, row.id), people: actors(people, row, ADMINS),
     })
   }
   return found
@@ -169,7 +181,7 @@ async function approvalMatters(env: StumpEnv, people: StumpPerson[], now: number
     const may = await Promise.all(answerers.map(async person => (await Promise.all(refs.map(ref => matchesRef(rt, person!, saved.principal.person.id, ref)))).some(Boolean) ? person!.id : null))
     found.push({
       event: `approval:${row.id}`, kind: 'approval', subject_id: row.id, account_id: one?.account_id ?? null, account: one ? accountWords(one as { network: string; handle: string; display_name: string | null }) : null, network: one?.network ?? null,
-      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: open.length, asked_by: saved.principal.agent.name, ends: Date.parse(saved.expires_at),
+      at: row.asked ? Date.parse(row.asked) : null, due: at, zone, code: null, reason: null, step: null, held: 0, scheduled: open.length, posts: [], asked_by: saved.principal.agent.name, ends: Date.parse(saved.expires_at),
       url: `${env.AUTH_ORIGIN}/agents/approvals/${encodeURIComponent(row.id)}`, people: may.filter((id): id is string => id !== null),
     })
   }

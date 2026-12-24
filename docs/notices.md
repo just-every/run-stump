@@ -7,7 +7,7 @@ Stump sends you a mail when a post needs you, so you can close the browser once 
 | The network refused a post, or took only part of a thread | Within a minute or two |
 | A network did not confirm a post, or took it and could not show it, so it may or may not be out | After five minutes, if it is still not confirmed. A send that was cut off is told after thirty |
 | Stump stopped a post before it went out: a check, a missed time, a sign-off, a limit that needs a person | Within a minute or two |
-| An account must be connected again while posts wait on it | Within a minute or two of Stump finding out, in one mail however many posts wait |
+| The sign-in of a connected account ended | Within a minute or two of Stump finding out, in one mail however many posts wait: which account, since when, the times of the posts it holds, and the page to sign in again. An account with no planned post is told too, for three days |
 | An agent asked to publish and nobody has said yes | A day before the post is due, or before the request itself ends if that is sooner. A request for a nearer time, or with no time, is told ten minutes after it was made, and at once when the post is due within the hour |
 
 A post that waits for a network's limit and is tried again by itself is not a mail. Nor is a request that is no post, such as a change to access: those wait on **Today**.

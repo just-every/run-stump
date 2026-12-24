@@ -8,11 +8,19 @@ import { unconfirmedWords } from './unconfirmed.ts'
 
 const count = (number: number, one: string, many = `${one}s`) => `${number} ${number === 1 ? one : many}`
 
-/** "Wed 23 Dec, 09:00 (America/New_York)": the time as the account's own calendar shows it. */
-export function clock(ms: number, zone: string): string {
+/** "Wed 23 Dec, 09:00": the time on the zone's own clock. */
+function wall(ms: number, zone: string): string {
   const parts = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { timeZone: zone, weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })
     .formatToParts(new Date(ms)).map(part => [part.type, part.value]))
-  return `${parts.weekday} ${parts.day} ${parts.month}, ${parts.hour}:${parts.minute} (${zone})`
+  return `${parts.weekday} ${parts.day} ${parts.month}, ${parts.hour}:${parts.minute}`
+}
+/** "Wed 23 Dec, 09:00 (America/New_York)": the time as the account's own calendar shows it. */
+export const clock = (ms: number, zone: string) => `${wall(ms, zone)} (${zone})`
+
+/** The planned times of the posts that wait, so a person knows which they are without a word of them: "Sat 16 Jan, 10:00; Sun 17 Jan, 10:00 (Europe/Berlin)". */
+function plannedFor(posts: Matter['posts'], zone: string): string {
+  const times = posts.flatMap(post => post.at === null ? [] : [wall(post.at, zone)]), named = times.slice(0, NAMED)
+  return times.length ? `${named.join('; ')}${times.length > named.length ? `; and ${times.length - named.length} more` : ''} (${zone})` : ''
 }
 
 const networkOf = (network: string | null) => network ? (NETWORK_NAMES as Record<string, string>)[network] ?? network : 'the network'
@@ -35,9 +43,12 @@ export function matterWords(matter: Matter, now: number): MatterWords {
       return { title: `Held: ${where}${timed}`, what: `${matter.step ?? `Stump stopped this post before it went out${because(matter.code)}.`} It does not go out by itself.`,
       press: 'Open the post, mend what stopped it, pick a new time and press Schedule.', link: 'Open the post' }
     case 'reconnect': {
-      const held = matter.held ? `${count(matter.held, 'post is', 'posts are')} held and ${matter.held === 1 ? 'does' : 'do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.` : ''
-      const scheduled = matter.scheduled ? `${count(matter.scheduled, 'post is', 'posts are')} still scheduled${matter.held || matter.due === null ? '' : `, the first for ${clock(matter.due, matter.zone)}`}: ${matter.scheduled === 1 ? 'it goes' : 'they go'} out on time if you connect the account before then.` : ''
-      return { title: `Connect again: ${where}`, what: [matter.step ?? 'The account no longer lets Stump post.', held, scheduled].filter(Boolean).join(' '),
+      const since = matter.at === null ? '' : `Nothing has gone out there since ${clock(matter.at, matter.zone)}.`
+      const heldFor = plannedFor(matter.posts.filter(post => post.held), matter.zone), stillFor = plannedFor(matter.posts.filter(post => !post.held), matter.zone)
+      const held = matter.held ? `${count(matter.held, 'post is', 'posts are')} held and ${matter.held === 1 ? 'does' : 'do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}${heldFor ? `, planned for ${heldFor}` : ''}.` : ''
+      const scheduled = matter.scheduled ? `${count(matter.scheduled, 'post is', 'posts are')} still scheduled${stillFor ? `, for ${stillFor}` : ''}: ${matter.scheduled === 1 ? 'it goes' : 'they go'} out on time if you connect the account before then.` : ''
+      const none = matter.held || matter.scheduled ? '' : 'No planned post waits on it.'
+      return { title: `Connect again: ${where}`, what: [matter.step ?? 'The account no longer lets Stump post.', since, held, scheduled, none].filter(Boolean).join(' '),
         press: matter.held ? 'Connect the account again. Then open Today, which lists the held posts, and give each a new time.' : 'Connect the account again.', link: 'Connect the account' }
     }
     case 'reconnected': return { title: `Still held: ${where}`, what: `The account is connected again, but ${count(matter.held, 'post that was held while it was not needs', 'posts that were held while it was not need')} a new time. ${matter.held === 1 ? 'It does' : 'They do'} not go out by ${matter.held === 1 ? 'itself' : 'themselves'}.`,

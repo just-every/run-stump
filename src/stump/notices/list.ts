@@ -1,7 +1,7 @@
 import type { ActionContext } from '../actions/types.ts'
 import type { StumpEnv } from '../env.ts'
 import { DAY, openMatters, yesDueAt, type Matter, type MatterKind } from './matters.ts'
-import { goingOut, mailWorks, noticePerson, SENDING, TOLD_WITHIN } from './send.ts'
+import { goingOut, isTold, mailWorks, noticePerson, SENDING } from './send.ts'
 import { heldBack, readQuiet, type Quiet } from './quiet.ts'
 import { goingOutWords, matterWords } from './words.ts'
 
@@ -27,6 +27,8 @@ export async function mailState(env: StumpEnv, personId: string, quiet?: Quiet):
 export interface NoticeEntry {
   id: string; kind: MatterKind; title: string; what: string; press: string; link: string; url: string; reason: string | null
   subject_id: string; network: string | null; account: string | null; at: string | null; due: string | null; posts_held: number | null; posts_scheduled: number | null
+  /** The posts an ended sign-in holds or will hold, or held until it was connected again, with their planned times; null for everything else. */
+  posts: Array<{ item_id: string; at: string | null; held: boolean }> | null
   /** What mail said about it to this person: sent, unconfirmed (it may have arrived), or not_told. */
   told: 'sent' | 'unconfirmed' | 'not_told'; told_at: string | null
   /** The earliest time of a mail that has not gone yet; null when none will go. */
@@ -41,13 +43,14 @@ export async function listNotices(ctx: ActionContext): Promise<NoticeList> {
     .all<{ event: string; state: string; told_at: number }>()).results.map(row => [row.event, row]))
   const out = await goingOut(ctx.db, ctx.person, now), quiet = await readQuiet(ctx.db), mailed = await mailState(ctx.env, ctx.person.id, quiet)
   // A yes is mailed about near its time; anything else on the scheduler's next pass, unless it is older than a mail still tells.
-  const mailFrom = (matter: Matter) => mailed.state !== 'on' || matter.kind === 'reconnected' || heldBack(quiet, matter) ? null
+  const mailFrom = (matter: Matter) => mailed.state !== 'on' || heldBack(quiet, matter) ? null
     : matter.kind === 'approval' ? matter.due !== null && matter.due - now <= -DAY ? null : Math.max(now, yesDueAt(matter, now))
-      : matter.at !== null && matter.at < now - TOLD_WITHIN && matter.kind !== 'reconnect' ? null : now
+      : isTold(matter, now) ? now : null
   const items = mine.sort((a, b) => (b.at ?? now) - (a.at ?? now)).slice(0, LISTED).map((matter): NoticeEntry => {
     const mail = told.get(matter.event), sending = mail?.state === 'sending' && now - mail.told_at < SENDING
     return { id: matter.event, kind: matter.kind, ...matterWords(matter, now), url: matter.url, reason: matter.reason, subject_id: matter.subject_id, network: matter.network, account: matter.account,
       at: iso(matter.at), due: iso(matter.due), posts_held: matter.kind === 'reconnect' || matter.kind === 'reconnected' ? matter.held : null, posts_scheduled: matter.kind === 'reconnect' ? matter.scheduled : null,
+      posts: matter.kind === 'reconnect' || matter.kind === 'reconnected' ? matter.posts.map(post => ({ item_id: post.id, at: iso(post.at), held: post.held })) : null,
       told: !mail || sending ? 'not_told' : mail.state === 'sent' ? 'sent' : 'unconfirmed', told_at: mail && !sending ? iso(mail.told_at) : null, mail_from: mail ? null : iso(mailFrom(matter)) }
   })
   return { items, total: mine.length, mail: mailed, going_out: { posts: out.posts, next_at: iso(out.next?.at ?? null), words: goingOutWords(out) } }
@@ -55,8 +58,11 @@ export async function listNotices(ctx: ActionContext): Promise<NoticeList> {
 
 /** What the everyday calendar read says about it: how many things need the caller, and whether anybody is told. */
 export async function noticeSummary(ctx: ActionContext) {
-  const { total, mail } = await listNotices(ctx)
-  return { total, mail: mail.state, note: mail.note, ...(total ? { next: 'Read stump.calendar.notices list, and tell the person you work for what no mail has told or will tell: told is not sent, and mail_from is null.' } : {}) }
+  const { items, total, mail } = await listNotices(ctx)
+  const ended = items.filter(item => item.kind === 'reconnect')
+  return { total, mail: mail.state, note: mail.note,
+    // An account that lets nothing go out is named here at once: which one, since when, what waits on it and where a person signs in again.
+    ...(ended.length ? { sign_in_ended: ended.map(item => ({ account_id: item.subject_id, account: item.account, network: item.network, since: item.at, posts: item.posts, reconnect_url: item.url })) } : {}), ...(total ? { next: 'Read stump.calendar.notices list, and tell the person you work for what no mail has told or will tell: told is not sent, and mail_from is null.' } : {}) }
 }
 
 export async function setMail(ctx: ActionContext, on: boolean): Promise<MailState> {
