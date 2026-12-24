@@ -3,7 +3,7 @@ import type { ReactNode } from 'react'
 // The homepage's pictures of Stump, as live text. Each one is a tidier copy of a
 // screen in src/routes: its words, fields and results are the screen's own, and
 // its company is the invented one `rer dev --demo` opens (src/stump/demo).
-// tests/stump/site-landing.test.mjs holds them to the tool.
+// No test compares them with the tool: change a screen's words here too.
 
 const Check = () => <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m5 12.5 4.5 4.5L19 7.5" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
 export const Tick = ({ size = 'md' }: { size?: 'sm' | 'md' }) => <span className={`lp-tick lp-tick--${size}`} aria-hidden="true"><Check /></span>
@@ -55,7 +55,7 @@ export function Composer() {
 export const NETWORK_NEEDS: Array<[network: string, needs: string]> = [
   ['Bluesky', 'Your account'],
   ['Mastodon', 'Your account'],
-  ['X', 'Your own X app, paid per post'],
+  ['X', 'Your own X app, paid per post and read'],
   ['LinkedIn', 'Personal profiles, your own app'],
   ['Facebook', 'A Page, your own Meta app'],
   ['Instagram', 'Professional account and a picture, same Meta app'],
@@ -65,7 +65,7 @@ export function Networks() {
   return <div className="lp-card lp-feature">
     <p className="lp-card-title">What you need first</p>
     <ul className="lp-rows lp-needs">{NETWORK_NEEDS.map(([network, needs]) => <li key={network}><span className="lp-row-name">{network}</span><span className="lp-row-meta">{needs}</span></li>)}</ul>
-    <p className="lp-note">Mastodon’s own servers and the real Facebook and Instagram have not been tried yet: check your first post there yourself. Facebook and Instagram need Stump at a public address, and Meta may ask to verify your business. X has to approve AI-written replies before you send any.</p>
+    <p className="lp-note">Mastodon’s own servers and the real Facebook and Instagram have not been tried yet: check your first post there yourself. Facebook and Instagram need Stump at a public address, and Meta may ask to verify your business. On X, an agent posts only from an account that carries X’s Automated label, and Stump holds every reply your AI provider drafts: write those yourself.</p>
   </div>
 }
 
@@ -130,12 +130,12 @@ export function Keys() {
   </div>
 }
 
-/** The mail about a post X refused, in the words src/stump/notices/words.ts writes. */
+/** The mail about a post held because the X credits ran out, in the words src/stump/notices/words.ts writes. */
 export function Mail() {
   return <div className="lp-card lp-feature">
-    <p className="lp-card-title">Not posted: @juniper_demo on X, due Wed 23 Dec, 14:00 (America/Denver)</p>
-    <p className="lp-small">X did not take this post (credits exhausted). It does not go out by itself.</p>
-    <p className="lp-small">Open the post, change it if it needs it, pick a new time and press Schedule.</p>
+    <p className="lp-card-title">Held: @juniper_demo on X, due Wed 23 Dec, 14:00 (America/Denver)</p>
+    <p className="lp-small">Stump stopped this post before it went out (credits exhausted). It does not go out by itself.</p>
+    <p className="lp-small">Open the post, mend what stopped it, pick a new time and press Schedule.</p>
     <div className="lp-pills"><Pill>Open the post</Pill></div>
     <div className="lp-hairline" />
     <p className="lp-label">Still going out</p>
