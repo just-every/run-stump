@@ -328,6 +328,28 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.61 to v0.1.60
+
+v0.1.61 adds no migration, binding, secret or scheduled job, and starting either
+release changes no record. Both open the same store.
+
+1. Settle the requests that wait under Approvals. v0.1.60 does not know
+   `put_back`: a yes to one there ends the request and puts nothing back. A
+   request to apply an import names more on v0.1.61, so ask for it again on the
+   release that serves.
+2. Pause publishing and let posts in progress settle.
+3. Serve v0.1.60 and look at the calendar. Posts that went back on v0.1.61 keep
+   their times and go out.
+4. Compare the posts that are still held with the account at the network, and
+   discard what is already up. v0.1.60 does not look for posts put up by hand.
+5. Resume publishing. Put back the others one at a time, with
+   `stump.items.schedule` `resume` or in Compose.
+
+To rehearse both ways on disposable storage, build this checkout and v0.1.60,
+then run `node tests/stump/put-back-return.mjs /path/to/built-v0.1.60`. It takes
+three posts held for an ended sign-in through the update, back and forward again
+with a request to put them back still open, and counts what the network was sent.
+
 ## Go back from v0.1.60 to v0.1.59
 
 v0.1.60 adds no migration, binding, secret or scheduled job, and changes no

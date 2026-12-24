@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.61 — 2026-12-24
+
+After you sign an account in again, one press on Today, or one yes to your agent, puts back the posts it held, each at the time it had. Up to 20 go back at a time, and only those nobody has changed since they were approved. Stump names every other post and why it stays: it was changed, its time has passed, nobody approved it, a person has it to post by hand, it nearly repeats another post, or it is already up.
+
+Stump leaves out what it finds you put up by hand on Bluesky, Mastodon, Facebook and Instagram. Look at the network yourself first where it cannot tell, and it marks those posts: everything on X and LinkedIn, answers to somebody, and pictures or links without words. It says so too when an account has more recent posts than it could read. It does not look again when a post goes out, so do not put one up by hand after you put it back.
+
+The mail about an ended sign-in now says since when and which planned posts wait, and it comes also when none waits. Your agent reads the same in the calendar.
+
+Moving from another tool is clearer. Whoever is asked to approve an import reads the name of the file, what each count means and which posts a later file changes. Imported posts that wait for their release stand on their days in the calendar, marked Paused. A list that names a post Stump already has keeps one entry for it, and Stump says which planned posts of a file you discarded, sent or scheduled here.
+
+One check reads the comments on your latest Facebook and Instagram posts, and Today shows who waits for an answer. The calendar shows times on your own clock. An agent reads the list of erasures only under your answer for personal data.
+
+Mastodon's own servers, Facebook and Instagram have still not been tried with a real account, so look at your first post there yourself.
+
+Make a backup before you update. There is no database migration, and you can go back to v0.1.60 on the same data. A request to put posts back that is still open ends when you go back, and so does one to apply an import: ask again.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [After a sign-in ended](docs/agents.md#after-a-sign-in-ended), [notices](docs/notices.md) and [the way back](docs/adapt-stump.md#go-back-from-v0161-to-v0160).
+
+Keep rer 0.2.282 and the frozen lock. No migration, binding, secret or scheduled job; the shared agent door is unchanged from v0.1.60. Follow OPERATIONS.md and docs/adapt-stump.md. RELEASE.json has the whole way back. For supported recovery keep signed v0.1.60 with rer 0.2.282 isolated and read-only on retained stores through return.
+
 ## 0.1.60 — 2026-12-23
 
 Nothing Stump does has changed: this version corrects what the website, the guides and two sentences in the tool say about it.
