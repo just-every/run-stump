@@ -184,7 +184,7 @@ A post that waited on the account reads `held` and does not go out by itself, al
 
 1. Read `stump.items.schedule` `put_back_preview` with the `account_id`. `goes_back` lists what would go out at the time it had, `left_out` every other post with its `reason` and `why`.
 2. Tell the person what `notes` says, and which posts read `look_first: true`: Stump cannot tell whether somebody put those up by hand, so they look at the network. `discard` with `stump.drafts.revise` what is already up.
-3. Call `put_back` with the `account_id`. One yes covers the posts the request names, up to 20 at a time and fewer with long threads, many links or large pictures. Stump asks company policy, Pause and sign-off again when each goes out. A yes serves this connection only: when the sign-in ends again before it is used, a post in the request changes, its time passes or somebody puts it up by hand, ask again.
+3. Call `put_back` with the `account_id`. One yes covers the posts the request names, up to 20 at a time and fewer with long threads, many links or large pictures. Stump asks company policy, Pause and sign-off again when each goes out. A yes serves this connection only: when the sign-in ends again before it is used, a post in the request changes, its time passes or somebody puts it up by hand, ask again. With a lasting yes for posts nobody is asked, so have the person look first.
 4. Read the answer: `put_back` names each post with its state, `paused` during a Pause, and `left_out` the others. `warnings` says when the account's access ends before a post goes out.
 5. Settle each of `left_out` by itself:
 
