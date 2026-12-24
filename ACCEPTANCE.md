@@ -385,10 +385,10 @@ Core · published · **partial** · From new
 2. Removing the admin who connected a company account leaves it connected and the company's.
 3. Reconnecting a person's expired account is refused for anyone but its owner.
 4. A revocation made at the network is detected at the next call or refresh, unschedules the account's items and lists them to its owner.
-5. Reconnecting restores no unscheduled item by itself; the owner re-queues the items they choose. One action puts back, each at its own time, every held item whose words, pictures, account and time are still as they were approved, and names each item it leaves out and why: changed, its time passed, never approved, or already on the network by hand. A yes to it serves that one connection.
+5. Reconnecting restores no unscheduled item by itself; the owner re-queues the items they choose. One action puts back, each at its own time, every held item whose words, pictures, account and time are still as they were approved, and names each item it leaves out and why: changed, its time passed, never approved, or already on the network by hand. Where Stump cannot tell whether an item is already on the network, it says before the yes that a person looks for it there first. A yes to it serves that one connection.
 6. Each connection shows its owner, who connected it and when.
 
-**Evidence.** `tests/stump/accounts.test.mjs` "X refusing the account's token marks it expired, holds its posts with the reconnect step, and only its owner's reconnect brings it back"; `tests/stump/accounts.test.mjs` "removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft"; held-out acceptance A09, A10
+**Evidence.** `tests/stump/accounts.test.mjs` "X refusing the account's token marks it expired, holds its posts with the reconnect step, and only its owner's reconnect brings it back"; `tests/stump/accounts.test.mjs` "removing a person disconnects their own X account at X and returns their posts waiting on a rate limit to draft"; `tests/stump/local-week.test.mjs` "a plumber posts to Facebook and Instagram for a week, and each post, comment and result is what Meta itself shows"; held-out acceptance A09, A10
 **Gap.** A company account outliving the admin who connected it (point 2) is built and not proven.
 
 #### STUMP-PUBLISH-002 — Bluesky posts and threads

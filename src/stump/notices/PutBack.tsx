@@ -32,7 +32,7 @@ export function PutBack({ row, onChange }: { row: NoticeEntry; onChange(): void 
       <ul className="st-list" aria-label="Goes back">{back.map(post => <li className="st-meta" key={post.item_id}>{when(post.scheduled_at)}: <a href={`/app/compose?item=${encodeURIComponent(post.item_id)}`}>“{post.words}”</a>{post.look_first ? '. Look for it there first' : ''}</li>)}</ul>
       <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy} onClick={() => void press()}>Put {posts(back.length)} back</button></div>
     </> : null}
-    {next.length ? <div className="st-actions st-spaced"><span className="st-meta">{posts(next.length)} more to look at after these.</span>
+    {next.length ? <div className="st-actions st-spaced"><span className="st-meta">{next.length} more {next.length === 1 ? 'post' : 'posts'} to look at after these.</span>
       <button className="st-button quiet small" type="button" disabled={busy} onClick={() => setOnly(next.map(post => post.item_id))}>Look at the next ones</button></div> : null}
     {stays.length ? <>
       <p className="st-meta">Stays until you decide about it:</p>
