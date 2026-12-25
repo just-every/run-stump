@@ -24,7 +24,8 @@ export type Credentials =
   | { network: 'mastodon'; origin: string; redirect_uri: string; access_token: string }
   | { network: 'bluesky'; pds_url: string; auth: BlueskyAuth }
   | { network: 'x'; tokens: XTokenSet; user_id: string; username: string }
-  | { network: 'linkedin'; tokens: LinkedInTokenSet; urn: string }
+  /** `app` is the Client ID the member signed in with: LinkedIn numbers a member for each app. Absent from a sign-in before 0.1.63. */
+  | { network: 'linkedin'; tokens: LinkedInTokenSet; urn: string; app?: string }
   | MetaCredentials
 
 /** A Page's own token, and whose consent it came from: Meta's id of the person gives the grant back, the digest finds it again. */

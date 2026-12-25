@@ -262,9 +262,13 @@ function sameName(row: Pick<AccountRow, 'network' | 'handle'>, { handle, display
   return held === given || row.network === 'mastodon' && !held.includes('@') && held === given.split('@')[0]
 }
 
-/** LinkedIn numbers a member anew for each app: once the company has put in other app keys, the id on record says nothing. */
-const newKeys = async (ctx: ActionContext, held: AccountRow) => held.network === 'linkedin'
-  && !!await ctx.db.prepare("SELECT 1 FROM stump_network_apps WHERE network='linkedin' AND updated_at>?").bind(held.connected_at ?? 0).first()
+/** LinkedIn numbers a member anew for each app: once the company has another app, the id on record says nothing. A new secret of the same app changes no number. */
+async function newKeys(ctx: ActionContext, held: AccountRow): Promise<boolean> {
+  if (held.network !== 'linkedin') return false
+  const creds = await openCredentials(ctx.env, held).catch(() => null)
+  if (creds?.network === 'linkedin' && creds.app) return creds.app !== (await appKeys(ctx.db, ctx.env, 'linkedin'))?.clientId
+  return !!await ctx.db.prepare("SELECT 1 FROM stump_network_apps WHERE network='linkedin' AND updated_at>?").bind(held.connected_at ?? 0).first()
+}
 /** An account goes by its name while its network id is not known, as after an import, or means nothing any more. */
 const byName = async (ctx: ActionContext, held: AccountRow) => !held.network_user_id || await newKeys(ctx, held)
 
@@ -289,19 +293,19 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   const existing = await refuseOwnedElsewhere(ctx, connection.network, connected.networkUserId, { kind: ownerKind, person_id: ownerId }, () => connected.revoke())
   // The posts an account held wait for the one it was, and a yes names it, so another one never takes its place. One that goes
   // by its name has that name, unless its owner named the handle it has now when they started.
-  const named = reconnecting !== null && await byName(ctx, reconnecting)
-  const same = !reconnecting || (named ? sameName(reconnecting, connected) || !!pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected)
-    : reconnecting.network_user_id === connected.networkUserId)
+  const known = reconnecting?.network_user_id === connected.networkUserId, named = reconnecting !== null && !known && await byName(ctx, reconnecting)
+  const same = !reconnecting || known || named && (sameName(reconnecting, connected) || !!pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected))
   if (reconnecting && (!same || existing && existing.id !== reconnecting.id)) {
     await connected.revoke()
     refuse('different_account', { account_id: reconnecting.id, expected: reconnecting.handle, handle: connected.handle,
       ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : named ? { may_name_handle: true } : {}) })
   }
   // Connected as a new account, it is still the one an import holds under this name, or the one from before the app keys changed: its waiting posts go with it.
-  // Two Pages or two people can share a name, and then neither is taken: the owner connects each from its own Reconnect link.
+  // Two Pages or two people can share a name, and then neither is taken: the owner connects each from its own Reconnect link. Nobody said
+  // here which account they mean, so one that works is never taken, and a LinkedIn name has to be the same in full.
   const underName: AccountRow[] = []
-  if (!existing && !reconnecting) for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND (network_user_id IS NOT NULL OR state='expired') AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if (sameName(row, connected) && await byName(ctx, row)) underName.push(row)
+  if (!existing && !reconnecting) for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state<>'connected' AND (network_user_id IS NOT NULL OR state='expired') AND owner_kind=? AND owner_person_id IS ?")
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if ((row.network === 'linkedin' ? nameWords(row.handle).join(' ') === nameWords(connected.handle).join(' ') : sameName(row, connected)) && await byName(ctx, row)) underName.push(row)
   const kept = existing ?? reconnecting ?? (underName.length === 1 || !['facebook', 'linkedin'].includes(connection.network) ? underName[0] : undefined), now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,
@@ -394,7 +398,7 @@ async function exchange(ctx: ActionContext, connection: ConnectionRow, pending: 
   if (!member.ok) networkError('linkedin', member.error)
   return {
     networkUserId: member.value.sub, handle: member.value.name, displayName: member.value.name, instance: null, expiresAt: Date.parse(tokens.value.expiresAt),
-    credentials: { network: 'linkedin', tokens: tokens.value, urn: member.value.urn }, postLimit: 3000,
+    credentials: { network: 'linkedin', tokens: tokens.value, urn: member.value.urn, app: keys.clientId }, postLimit: 3000,
     // Share on LinkedIn grants no read of a member's followers (docs/networks.md).
     followers: null,
     // LinkedIn's member products offer no token revocation endpoint.

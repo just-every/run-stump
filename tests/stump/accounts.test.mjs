@@ -478,10 +478,22 @@ test('a LinkedIn profile comes back only as the person it was, under an imported
   await keys('third-app')
   member = { sub: 'member-1-third', name: 'Ines Rowe' }
   assert.deepEqual([(await signIn()).may_name_handle, (await signIn({ handle: 'Ines Rowe' })).result.account.id], [true, 'buf_ines'])
+  const add = async () => (await connect({ action: 'complete', connection_id: (await connect({ action: 'start', network: 'linkedin', owner: 'me' })).result.connection_id, code: 'synthetic-code' })).result.account.id
+  // A new secret of the same app changes no member's number, so somebody of a like name is not them, and they are, whatever their name.
+  await keys('third-app')
+  member = { sub: 'member-4', name: 'Ines Rowe Marsh' }
+  assert.equal((await signIn()).code, 'different_account')
+  member = { sub: 'member-1-third', name: 'Ines Marsh' }
+  assert.equal((await signIn()).result.account.id, 'buf_ines')
+  // After another app, Connect takes no account that still works, and one whose sign-in ended only under the same full name.
   await keys('fourth-app')
-  member = { sub: 'member-1-fourth', name: 'Ines Rowe' }
-  const anew = await connect({ action: 'start', network: 'linkedin', owner: 'me' })
-  assert.equal((await connect({ action: 'complete', connection_id: anew.result.connection_id, code: 'synthetic-code' })).result.account.id, 'buf_ines')
+  member = { sub: 'member-4', name: 'Ines Marsh Rowe' }
+  const like = await add(); assert.notEqual(like, 'buf_ines')
+  await own.db.prepare("UPDATE stump_accounts SET state='expired' WHERE id='buf_ines'").run()
+  member = { sub: 'member-5', name: 'Ines Marsh Tallow' }
+  assert.ok(![like, 'buf_ines'].includes(await add()))
+  member = { sub: 'member-1-fourth', name: 'Ines Marsh' }
+  assert.equal(await add(), 'buf_ines')
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {
