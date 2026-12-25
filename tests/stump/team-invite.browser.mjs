@@ -71,7 +71,7 @@ for (const width of [1440, 390]) {
         if (outcome !== 'refused') {
           assert.equal(invitationDelivery?.state, 'submitted')
           assert.ok(!invitationDelivery?.handoff, 'accepted or ambiguous submissions expose no handoff')
-          await expect(page.getByText(`Invitation sent to ${email}: your mail service accepted it. If it does not arrive, look in the spam folder. To send another, cancel this one and invite them again.`, { exact: true })).toBeVisible()
+          await expect(page.getByText(`Stump handed the invitation for ${email} to your mail service. If it does not arrive, look in the spam folder. To send another, cancel this one and invite them again.`, { exact: true })).toBeVisible()
           await expect(panel).toHaveCount(0)
         } else {
           assert.equal(invitationDelivery?.state, 'refused')

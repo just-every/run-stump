@@ -95,7 +95,7 @@ function InvitationOutcome({ answer: { result: person, invitationDelivery: deliv
       ? `${person.display_name} is invited. Mail is off on this computer. At /signin, choose Sign in as ${person.display_name}.`
       : delivery?.state === 'none'
         ? `Invitation created for ${person.email}. No email was sent.`
-        : `Invitation sent to ${person.email}: your mail service accepted it. If it does not arrive, look in the spam folder. To send another, cancel this one and invite them again.`
+        : `Stump handed the invitation for ${person.email} to your mail service. If it does not arrive, look in the spam folder. To send another, cancel this one and invite them again.`
   return <><p className="st-note" role="status">{message}</p>
     {delivery?.state === 'existing' && person.status === 'invited' ? <p className="st-note">The earlier invitation still works. To send another mail, cancel it and invite them again.</p> : null}</>
 }
