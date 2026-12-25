@@ -35,10 +35,10 @@ export async function tagOwnLinksDetailed(db: D1Database, input: TagInput, rules
     replaceCampaign: input.replaceCampaign, content: input.content, shortPaths: await shortPaths(db, input.text) }), rules_set: true }
 }
 
+const tagsOf = (kind: 'item' | 'handoff') => `SELECT c.utm_campaign FROM stump_campaign_members m JOIN stump_campaigns c ON c.id=m.campaign_id WHERE m.kind='${kind}' AND m.id=?`
+export const CAMPAIGN_TAGS = { item: tagsOf('item'), handoff: tagsOf('handoff') }
 /** Free-form campaign tags keep the link author's existing UTM. A workspace takes precedence. */
 export async function campaignLinkTags(db: D1Database, kind: 'item' | 'handoff', id: string, campaign: string | null) {
-  const member = campaign && await db.prepare(`SELECT c.utm_campaign FROM stump_campaigns c
-    JOIN stump_campaign_members m ON m.campaign_id=c.id
-    WHERE c.utm_campaign=? AND m.kind=? AND m.id=?`).bind(campaign, kind, id).first<{ utm_campaign: string }>()
-  return { campaign: campaign ?? '', replaceCampaign: !!member }
+  const tags = campaign ? (await db.prepare(CAMPAIGN_TAGS[kind]).bind(id).all<{ utm_campaign: string }>()).results : []
+  return { campaign: campaign ?? '', replaceCampaign: tags.some(tag => tag.utm_campaign === campaign) }
 }

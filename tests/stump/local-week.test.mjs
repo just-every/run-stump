@@ -284,6 +284,8 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
     const answer = await app.request('owner', `/agents/api/approvals/${id}/approve`, { method: 'POST', body: JSON.stringify({ revision, summary_sha256, yes: 'once' }) })
     return { statements: Number(answer.headers.get('stump-test-statements')), body: await answer.json() }
   }
+  // The pictures one call opens are limited: the last post's are recorded as large as that, so it waits for the next call.
+  await app.db.prepare('UPDATE stump_media SET size=30000000 WHERE item_id=?').bind(planned[74].id).run()
   network.more_posts = true
   assert.match((await preview()).notes[0], /^Look at .* on Facebook first\. It has more recent posts than Stump could read/)
   network.more_posts = false
@@ -306,6 +308,7 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.equal(secondAsk.summary.items.filter(line => line.endsWith('Look for it on Facebook first')).length, 1)
   assert.deepEqual((await app.db.prepare("SELECT id FROM stump_items WHERE account_id=? AND state='scheduled' ORDER BY scheduled_at").bind(facebookAgain).all()).results.map(row => row.id), going.slice(0, -1).map(post => post.id))
   assert.ok(pressed.statements > 400 && pressed.statements < 950, `a yes for 71 posts sent ${pressed.statements} statements`)
+  await app.db.prepare('UPDATE stump_media SET size=length(bytes) WHERE item_id=?').bind(planned[74].id).run()
   // The rest goes back with a second yes, and each post is on the Page once.
   assert.equal((await press(await shown(await ask()))).body.approval.state, 'executed')
   for (const { at: time } of planned.slice(1)) { now = Date.parse(time); await app.scheduled(now) }

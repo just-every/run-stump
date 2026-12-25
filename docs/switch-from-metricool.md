@@ -89,7 +89,7 @@ Follower history, link page visits and the old reports do not come across. Keep 
 4. **Read `flags`** on the arrived posts. A weekly post in the same words needs a [repeat window](/docs/agents#plan-from-last-year) shorter than a week. Settle that before you ask anyone to reword.
 5. **Export again on the day of the switch**, and send the whole file again with the same IDs. The preview names each change. `warnings` names posts that were in an earlier file and are missing from this one: ask whether they were deleted, and `discard` them here if so. A post whose time has passed was most likely sent by the old tool, whether or not its export still lists it: look at the network, then give it `status` `sent` and its address in your file.
 6. **The owner deletes the planned posts in the old tool**, for the accounts that moved, and then presses **Settings → Import → Record removal only**. An agent cannot say this for them.
-7. **Release** with `stump.calendar.plan` `release_import`: up to 250 posts and drafts in one decision. Posts go back to their own times, once. A post whose time has passed waits for you.
+7. **Release** with `stump.calendar.plan` `release_import`: up to 200 posts and drafts in one decision. Posts go back to their own times, once. A post whose time has passed waits for you.
 8. **Watch the first post go out on each account** in the [ledger](/docs/ledger).
 
 The calls, their limits and Undo are the same as in [Run the move as the company's agent](/docs/switch-from-buffer#run-the-move-as-the-companys-agent) and [Take over a Buffer queue](/docs/agents#take-over-a-buffer-queue). Send `source: "posts"` where those say `buffer`, and read `options.source_post` where they say `options.buffer`.

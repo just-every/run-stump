@@ -6,6 +6,7 @@ import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
+import { RELEASE_AT_ONCE } from '../imports/release.ts'
 import { shownHold, waitingDraft, waitingUpdate } from '../imports/old-queue.ts'
 import { pictureFlag } from '../drafting/imported-pictures.ts'
 import { excerptTitle } from '../lib/discovery/index.ts'
@@ -23,6 +24,7 @@ import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { blockingFlags, checkedFor, commit, item as readSchedulable, mayPublishTo, money, mover, place, prepare, publishClasses, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, offSlot, readSlots, saveSlots, slotsView } from '../publish/slots.ts'
+import { requireSignoff } from '../signoff/store.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
 const scope = { enum: ['all', 'account'] }
@@ -94,13 +96,18 @@ async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string
   return written!.meta.changes > 0
 }
 
-/** How many imported posts one call takes: a yes to that many stays under the 1,000 queries one request may make. */
-const IMPORTED = { type: 'array', minItems: 1, maxItems: 250, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 64 } }
+const IMPORTED = { type: 'array', minItems: 1, maxItems: RELEASE_AT_ONCE, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 64 } }
 
 /** The call's own view of its posts, read together at one moment. What it writes goes to the store itself, and only while each post is still as it was read. */
 async function lookingAt(ctx: ActionContext, args: Args): Promise<ActionContext> {
   const now = ctx.now()
   return { ...ctx, db: await lookUp(ctx.db, args.item_ids as string[]), now: () => now }
+}
+
+/** Whether its account asks for no sign-off, or has it for this revision. */
+async function signedOff(ctx: ActionContext, row: FullItemRow, account: AccountRow) {
+  try { await requireSignoff(ctx.db, row, account.id); return true }
+  catch (error) { if (error instanceof ToolRefusal && error.code === 'signoff_required') return false; throw error }
 }
 
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out; a draft stays a draft. */
@@ -110,7 +117,7 @@ async function releasable(asked: ActionContext, args: Args) {
   const lines: Array<{ at: number; line: string }> = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
-  const byPerson = new Map<string, { account: AccountRow; broken: BrokenRule; posts: number }>(), unready: string[] = []
+  const byPerson = new Map<string, { account: AccountRow; broken: BrokenRule; posts: number }>(), unready: Array<{ id: string; flags: ReturnType<typeof blockingFlags> }> = [], unsigned: FullItemRow[] = []
   let waiting = 0
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
@@ -122,9 +129,13 @@ async function releasable(asked: ActionContext, args: Args) {
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
     const { account, due, line } = cleared, draft = waitingDraft(row), broken = ctx.agent && !draft ? agentRuleBroken(account) : null
     if (broken) { byPerson.set(account.id, { account, broken, posts: (byPerson.get(account.id)?.posts ?? 0) + 1 }); continue }
-    // Read again as the release reads it: a repeat noted at the import may be far enough away by now, or the other way round.
-    const checked = draft ? null : await checkedFor(ctx, row, account, row.scheduled_at)
-    if (!draft && (blockingFlags(checked ?? row).length || pictureFlag(due.options, due.media.length))) { unready.push(row.id); continue }
+    if (!draft) {
+      if (!await signedOff(ctx, row, account)) { unsigned.push(row); continue }
+      // Read again as the release reads it: a repeat noted at the import may be far enough away by now, or the other way round.
+      const checked = await checkedFor(ctx, row, account, row.scheduled_at, 'own', due.media), picture = pictureFlag(due.options, due.media.length)
+      const flags = [...blockingFlags(checked ?? row), ...(picture ? [picture] : [])]
+      if (flags.length) { unready.push({ id: row.id, flags }); continue }
+    }
     lines.push({ at: row.scheduled_at ?? Infinity, line })
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
     if (draft) { drafts++; continue }
@@ -137,11 +148,16 @@ async function releasable(asked: ActionContext, args: Args) {
   if (!waiting) refuse('invalid_state', { reason: 'None of these posts waits for its removal from an old tool.', next: 'Posts an account held while its sign-in was over go back with stump.items.schedule put_back. A post held for another reason goes back with schedule at the time you choose.' })
   const [ruled] = byPerson.values()
   if (!posts.length && !drafts && ruled) await refuseAct(ctx, 'stump.calendar.plan', 'release_import', ruled.broken.source, { account_id: ruled.account.id, reason: ruled.broken.reason, ...(ruled.broken.rules ? { rules: ruled.broken.rules } : {}) })
-  if (!posts.length && !drafts && unready.length) refuse('item_flagged', { item_id: unready[0], item_ids: unready })
+  if (!posts.length && !drafts && unready[0]) refuse('item_flagged', { item_id: unready[0].id, item_ids: unready.map(({ id }) => id), flag: unready[0].flags[0]!.code, flags: unready[0].flags })
+  if (!posts.length && !drafts && unsigned[0]) refuse('signoff_required', { item_id: unsigned[0].id, revision: unsigned[0].revision, item_ids: unsigned.map(({ id }) => id), reason: 'Complete sign-off on this revision before its release.' })
+  const stay = (count: number) => count === 1 ? 'It stays' : 'They stay'
   // Whoever is asked reads the posts in the order they go out, then the drafts, then what this yes leaves waiting.
   const items = [...lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line),
     ...[...byPerson.values()].map(({ account, posts }) => `Not in this release: ${posts} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}. An agent may not schedule there, so a person releases ${posts === 1 ? 'it' : 'them'} in Settings, Import.`),
-    ...(unready.length ? [`Not in this release: ${unready.length} that still ${unready.length === 1 ? 'needs' : 'need'} something first, such as a picture. ${unready.length === 1 ? 'It stays' : 'They stay'} paused.`] : [])]
+    ...(unready.length ? [`Not in this release: ${unready.length} that still ${unready.length === 1 ? 'needs' : 'need'} something first, such as a picture. ${stay(unready.length)} paused.`] : []),
+    ...(unsigned.length ? [`Not in this release: ${unsigned.length} that ${unsigned.length === 1 ? 'waits' : 'wait'} for sign-off. ${stay(unsigned.length)} paused.`] : []),
+    // Said of every release and not of the posts it is true of by now, so a yes given a little later still counts.
+    ...(posts.length ? ['A post whose time passes before you say yes is held for a new time. One whose publishing is paused by then stays paused.'] : [])]
   posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
   return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
@@ -470,7 +486,7 @@ export const calendarTools: StumpTool[] = [{
           if (row.scheduled_at !== null && row.scheduled_at > now) {
             // A released post goes on the schedule through every check a schedule meets; one that fails stays paused, named with its reason.
             try {
-              const plan = await prepare(look, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true, stored: row })
+              const plan = await prepare(look, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true, stored: row, recheck: 'own' })
               await place(ctx, plan, { reason, release: { guard, evidence }, pause: null })
             } catch (error) {
               if (!(error instanceof ToolRefusal)) throw error

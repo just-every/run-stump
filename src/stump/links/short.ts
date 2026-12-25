@@ -65,12 +65,14 @@ async function checkedDestination(ctx: ActionContext, input: string): Promise<st
 /** The codes of short links named in a text, each once. */
 export const shortCodesIn = (text: string) => [...new Set([...text.matchAll(new RegExp(`${SHORT_PATH}(${SHORT_CODE})(?![0-9a-z])`, 'g'))].map(match => match[1]))]
 
+export const SHORT_LINK = `SELECT code,${latestDestination} AS destination FROM stump_short_links WHERE code=?`
+/** The versions of one link, the one readers reach now first. */
+export const LINK_VERSIONS = 'SELECT revision,destination FROM stump_short_link_versions WHERE code=? ORDER BY revision DESC'
 /** This company's own short links in a text, with where each leads now. */
 async function shortLinksIn(db: D1Database, text: string) {
   const codes = shortCodesIn(text)
   if (!codes.length) return []
-  return (await db.prepare(`SELECT code,${latestDestination} AS destination FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))`)
-    .bind(JSON.stringify(codes)).all<{ code: string; destination: string }>()).results
+  return (await Promise.all(codes.map(code => db.prepare(SHORT_LINK).bind(code).first<{ code: string; destination: string }>()))).filter(row => row !== null)
 }
 
 /** The paths of this company's own short links in a text. Their tags are on the destination. */

@@ -75,8 +75,8 @@ export async function savePath(ctx: ActionContext, accountId: string, current: P
 }
 
 const REVIEWABLE = ['draft', 'ready', 'held', 'failed', 'paused']
-const savedReview = (db: D1Database, itemId: string) =>
-  db.prepare('SELECT * FROM stump_item_signoff WHERE item_id=?').bind(itemId).first<Review>()
+export const REVIEW = 'SELECT * FROM stump_item_signoff WHERE item_id=?'
+const savedReview = (db: D1Database, itemId: string) => db.prepare(REVIEW).bind(itemId).first<Review>()
 
 async function loadReview(ctx: ActionContext, args: Args) {
   const item = await readItem(ctx.db, String(args.item_id))

@@ -9,7 +9,6 @@ import { repeats, type DuplicateMatch } from '../drafting/duplicates.ts'
 import { ownPostIds } from '../inbox/store.ts'
 import { pauseFor, type Pause } from '../items/state.ts'
 import { DEFAULT_DUPLICATE_THRESHOLD, normalizeForSimilarity, similarityScore } from '../lib/text/similarity.ts'
-import { shortCodesIn } from '../links/short.ts'
 import { variantReservation } from '../venues/limits.ts'
 import { agentMaySend } from './dispatch.ts'
 import { approvalLine } from './evidence.ts'
@@ -17,7 +16,6 @@ import type { FullItemRow } from './items.ts'
 import { textsOf } from './parts.ts'
 import { lookAt } from './look.ts'
 import { publishers } from './publishers.ts'
-import { readOnce } from './read-once.ts'
 import type { Reads } from './reads.ts'
 import { mayPublishTo, money, place, prepare, publishClasses, type Plan } from './schedule.ts'
 import { outgoingWords, sendKind } from './standing.ts'
@@ -45,7 +43,7 @@ interface Candidate { row: Row; left: Pick<LeftOut, 'reason' | 'why'> | null }
 interface Back extends Plan { line: string; look: boolean }
 interface PutBack { account: AccountRow; plans: Back[]; left: LeftOut[]; notes: string[] }
 
-type Row = FullItemRow & { saved_at: number | null; moved_at: number | null; reserved: number; signed: number; picture_bytes: number }
+type Row = FullItemRow & { saved_at: number | null; moved_at: number | null; reserved: number; picture_bytes: number }
 const wordsOf = (row: FullItemRow) => (row.text ?? (row.parts ? (JSON.parse(row.parts) as string[])[0] : null) ?? '').replace(/\s+/g, ' ').trim()
 const excerpt = (row: FullItemRow) => { const words = wordsOf(row); return words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1).trimEnd()}…` : words || 'A post without words' }
 const isHeld = (row: FullItemRow) => row.state === 'held' && !!row.hold && (JSON.parse(row.hold) as { kind?: string }).kind === 'reconnect'
@@ -69,7 +67,6 @@ async function candidates(ctx: ActionContext, account: AccountRow): Promise<Cand
   const rows = (await ctx.db.prepare(`SELECT i.*,(SELECT MAX(r.at) FROM stump_item_revisions r WHERE r.item_id=i.id) AS saved_at,
       (SELECT MAX(h.at) FROM stump_item_history h WHERE h.item_id=i.id AND h.reason='moved to the next open slot') AS moved_at,
       EXISTS(${variantReservation.replaceAll('?', 'i.id')}) AS reserved,
-      EXISTS(SELECT 1 FROM stump_signoff_paths path WHERE path.account_id=i.account_id) AS signed,
       (SELECT COALESCE(SUM(m.size),0) FROM stump_media m WHERE m.item_id=i.id) AS picture_bytes
     FROM stump_items i WHERE i.account_id=?1 AND ((i.state='held' AND json_extract(i.hold,'$.kind')='reconnect')
       OR (i.state IN ('draft','ready','held') AND i.scheduled_by IS NOT NULL AND EXISTS(SELECT 1 FROM stump_item_history h WHERE h.item_id=i.id AND h.to_state='held' AND h.reason=?2
@@ -89,13 +86,8 @@ async function candidates(ctx: ActionContext, account: AccountRow): Promise<Cand
 
 /** The queries one post takes in a yes, beyond the ones all of them share: what a look asks about it, twice, and its three writes. */
 function queriesFor(row: Row, network: string): number {
-  const { link } = JSON.parse(row.options) as { link?: { url?: string } }, texts = [...(row.parts ? JSON.parse(row.parts) as string[] : [row.text ?? '']), link?.url ?? '']
-  const linked = texts.filter(text => shortCodesIn(text).length).length, codes = shortCodesIn(texts.join('\n')).length
-  // Its sign-off, its campaign's tags, and where its short links lead.
-  const tags = (row.campaign ? 1 : 0) + linked
-  const look = row.signed * 3 + tags + codes + (linked > 1 ? 1 : 0) + (isMeta(network) ? 2 : 0) + (row.reply_to || row.venue_id ? 10 : 0)
-  // What X charges is worked out before either look, from the words with their tags.
-  return look * 2 + 3 + (publishers[network]?.quote ? tags : 0)
+  const look = (isMeta(network) ? 2 : 0) + (row.reply_to || row.venue_id ? 10 : 0)
+  return look * 2 + 3
 }
 
 /** Which of them one call looks at, in the order of their times; the others wait for the next. */
@@ -205,7 +197,7 @@ async function covered(ctx: ActionContext, args: Args) {
 export async function putBackClasses(ctx: ActionContext, args: Args) {
   const { account, rows } = await covered(ctx, args), quote = publishers[account.network]?.quote
   let micro = 0
-  if (quote) { const once = readOnce(ctx.db), prices = await xPrices(ctx.db, account.network); for (const row of rows) micro += quote(await sendable(once, row, account, []), prices) }
+  if (quote) { const once = await lookAt(ctx.db, rows), prices = await xPrices(ctx.db, account.network); for (const row of rows) micro += quote(await sendable(once, row, account, []), prices) }
   return publishClasses(account.follower_count ?? 0, micro)
 }
 

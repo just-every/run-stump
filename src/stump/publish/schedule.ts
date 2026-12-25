@@ -147,12 +147,13 @@ function providerStep(row: FullItemRow, account: AccountRow): { provider: string
  * network's count depend on the account, so an item checked for another account (or none) is
  * checked again for this one, and that check decides (D-2, STUMP-TRUTH-004). A repeat depends on
  * the time as well: one the check found is measured again from the time it is given now, and so is
- * every item once another passed because the two were far enough apart.
+ * every item once another passed because the two were far enough apart. A release moves no time, so `own` measures
+ * only the posts that carry a repeat of their own.
  */
-export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null, recheck = false, pictures?: Picture[]): Promise<Plan['checked']> {
+export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null, recheck: boolean | 'own' = false, pictures?: Picture[]): Promise<Plan['checked']> {
   const same = row.account_id === account.id, flags = JSON.parse(row.flags) as Array<{ code: string }>, repeats = (flag: { code: string }) => REPEATS.includes(flag.code)
-  if (same && !recheck && !flags.some(repeats)
-    && (await ctx.db.prepare("SELECT id FROM stump_items WHERE instr(flags,'\"repeats_outside_window\"')>0 LIMIT 2").all<{ id: string }>()).results.every(({ id }) => id === row.id)) return null
+  if (same && recheck !== true && !flags.some(repeats)
+    && (recheck === 'own' || (await ctx.db.prepare("SELECT id FROM stump_items WHERE instr(flags,'\"repeats_outside_window\"')>0 LIMIT 2").all<{ id: string }>()).results.every(({ id }) => id === row.id))) return null
   const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null, scheduled_at: at,
     reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown>, ...(pictures ? { media: pictures } : {}) }
   const check = await checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, row.person_id), ctx.now())
@@ -180,7 +181,7 @@ export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow,
 }
 
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
-export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean; /** Looks for repeats again also where the item's own check found none: others may have gone out since. */ recheck?: boolean; /** The item as this call has read it already. */ stored?: FullItemRow } = {}): Promise<Plan> {
+export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean; /** Looks for repeats again also where the item's own check found none: others may have gone out since. */ recheck?: boolean | 'own'; /** The item as this call has read it already. */ stored?: FullItemRow } = {}): Promise<Plan> {
   const stored = options.stored ?? await item(ctx, input.item_id)
   let row = stored
   if (typeof input.previous_at === 'string' && (row.state !== 'scheduled' && row.state !== 'paused' || row.account_id !== input.account_id

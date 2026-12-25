@@ -3,6 +3,7 @@ import type { AccountRow } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { publishedLinks } from '../links/evidence.ts'
+import { LINK_VERSIONS } from '../links/short.ts'
 import { sendsCard } from './outgoing.ts'
 import { textsOf } from './parts.ts'
 import type { DueItem } from './types.ts'
@@ -69,7 +70,7 @@ export async function asApproved(ctx: ActionContext, now: () => Promise<Approval
 export async function destinations(db: D1Database, origin: string, due: Pick<DueItem, 'format' | 'text' | 'parts' | 'options'>) {
   const refs = publishedLinks([...textsOf(due), due.options.link?.url].join('\n'), origin, [])
   return Promise.all(refs.map(async path => {
-    const current = await db.prepare('SELECT revision,destination FROM stump_short_link_versions WHERE code=? ORDER BY revision DESC LIMIT 1')
+    const current = await db.prepare(LINK_VERSIONS)
       .bind(path.slice(3)).first<{ revision: number; destination: string }>()
     return current ? `${path} v${current.revision} → ${current.destination}` : `${path} missing`
   }))
