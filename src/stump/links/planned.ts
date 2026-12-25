@@ -10,7 +10,7 @@ export async function tooLongWithTags(db: D1Database, rules: StoredRules | null)
   if (!rules?.own_domains.length) return []
   const { results } = await db.prepare(`SELECT i.id,i.network,i.text,i.parts,i.campaign,i.utm_content,i.scheduled_at,
       EXISTS (SELECT 1 FROM stump_campaign_members m JOIN stump_campaigns c ON c.id=m.campaign_id WHERE m.kind='item' AND m.id=i.id AND c.utm_campaign=i.campaign) AS workspace FROM stump_items i
-    WHERE i.state IN ('scheduled','held') AND i.scheduled_at IS NOT NULL AND i.network IN ('x','mastodon','bluesky','linkedin')
+    WHERE i.state IN ('scheduled','held','paused') AND i.scheduled_at IS NOT NULL AND i.network IN ('x','mastodon','bluesky','linkedin')
       AND EXISTS (SELECT 1 FROM json_each(?) d WHERE instr(lower(COALESCE(i.parts,i.text)),d.value)>0) ORDER BY i.scheduled_at,i.id`).bind(JSON.stringify(rules.own_domains)).all<Planned>()
   const long: TooLong[] = []
   for (const row of results) for (const text of row.parts ? JSON.parse(row.parts) as string[] : [row.text ?? '']) {

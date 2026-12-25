@@ -142,14 +142,15 @@ test('with the tags switched off a short link follows its page on its own site, 
   const elsewhere = await app.action('owner', tool, { action: 'change_destination', short_code: link.code, destination: moved.replace('example.com', 'example.net') })
   assert.deepEqual([elsewhere.status, elsewhere.body.field], [400, 'destination'])
 
-  const plan = async text => {
+  const plan = async (text, state = 'scheduled') => {
     const { id } = (await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: own.id, network: 'bluesky', text })).body.result
-    await app.db.prepare("UPDATE stump_items SET state='scheduled',scheduled_at=? WHERE id=?").bind(Date.now() + 86_400_000, id).run()
+    await app.db.prepare("UPDATE stump_items SET state=?,scheduled_at=? WHERE id=?").bind(state, Date.now() + 86_400_000, id).run()
     return id
   }
   await plan('Short enough either way: https://example.com/rooms')
-  const long = await plan(`${'The front desk sees which bookings move. '.repeat(5)}Read how: https://example.com/repairs-in-one-room`)
+  const words = `${'The front desk sees which bookings move. '.repeat(5)}Read how: https://example.com/repairs-in-one-room`
+  const long = [await plan(words), await plan(`Again. ${words}`, 'paused')]
   const rules = await asOwner({ action: 'set_rules', own_domains: ['example.com'], mediums })
-  assert.deepEqual(rules.too_long.map(post => [post.item_id, post.limit, post.count > post.limit]), [[long, 300, true]])
+  assert.deepEqual(rules.too_long.map(post => [post.item_id, post.limit, post.count > post.limit]), long.map(id => [id, 300, true]))
   assert.equal((await asOwner({ action: 'set_rules', own_domains: [], mediums })).too_long, undefined)
 })
