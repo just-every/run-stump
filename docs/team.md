@@ -21,7 +21,7 @@ Posts that already stand on the schedule when you set or change the steps have n
 
 ## Inviting someone
 
-An owner or admin invites a person by email with their name, role and connection: founder, employee, contractor, investor, advisor, friend or family. They may add the person's disclosure lines. The person joins when they sign in with that email. Nobody joins without an invitation.
+An owner or admin invites a person by email with their name, role and connection: founder, employee, contractor, investor, advisor, friend or family. They may add the person's disclosure lines. The person joins when they sign in with that email. Nobody joins without an invitation. The link in it works for seven days, and **Settings → Team** says until when. Invite the same address again after that and a new link goes out. Before that no second mail is sent: cancel the invitation first, then invite them again.
 
 Until they sign in, an invited person holds nothing: a hand-off, a draft in their voice or a voice guide for them is refused with "<name> has not accepted their invitation yet".
 

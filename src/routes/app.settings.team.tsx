@@ -95,8 +95,9 @@ function InvitationOutcome({ answer: { result: person, invitationDelivery: deliv
       ? `${person.display_name} is invited. Mail is off on this computer. At /signin, choose Sign in as ${person.display_name}.`
       : delivery?.state === 'none'
         ? `Invitation created for ${person.email}. No email was sent.`
-        : `Invitation sent to ${person.email}: your mail service accepted it. If it does not arrive, look in the spam folder, then invite them again.`
-  return <p className="st-note" role="status">{message}</p>
+        : `Invitation sent to ${person.email}: your mail service accepted it. If it does not arrive, look in the spam folder. To send another, cancel this one and invite them again.`
+  return <><p className="st-note" role="status">{message}</p>
+    {delivery?.state === 'existing' && person.status === 'invited' ? <p className="st-note">The earlier invitation still works. To send another mail, cancel it and invite them again.</p> : null}</>
 }
 
 function InvitationHandoff({ email, handoff, onDismiss }: { email: string; handoff: { url: string; expiresAt: number }; onDismiss(): void }) {
@@ -184,13 +185,14 @@ function Person({ person, manage, owner, self, onChange, label }: { person: Team
 }
 
 function Pending({ person, manage, onChange, label }: { person: TeamPerson; manage: boolean; onChange(note: string): void; label(value: string): string }) {
-  const { message, run } = useRun()
+  const { message, run } = useRun(), ends = person.invitation_ends
   return <tr>
     <td><div className="st-cell-person"><Initials name={person.display_name} /><div className="st-row-main">
       <div className="st-name">{person.display_name}</div><div className="st-meta">{[person.email, person.connection ? label(person.connection) : null].filter(Boolean).join(' · ')}</div><Outcome message={message} />
     </div></div></td>
     <td><span className="st-team-role"><span className="st-dot muted" aria-hidden="true" />{label(person.role)}</span></td>
-    <td className="st-meta">{person.invited_at ? when(person.invited_at) : ''}</td>
+    <td className="st-meta">{person.invited_at ? when(person.invited_at) : ''}{ends === undefined ? null
+      : <div>{ends && Date.parse(ends) > Date.now() ? `Its link works until ${when(ends)}` : 'Its link has run out. Invite them again to send a new one.'}</div>}</td>
     {manage ? <td className="st-team-more"><MoreMenu label={`More actions for ${person.display_name}`} items={[
       { label: 'Cancel invitation', danger: true, run: () => void run(() => runAction<RemovedPerson>('stump.team.manage', { action: 'remove', idempotency_key: key(), person_id: person.id }))
         .then(removed => { if (removed) onChange(`Invitation to ${removed.email} cancelled.`) }) },

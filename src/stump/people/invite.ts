@@ -77,36 +77,38 @@ export function baseInvite(env: StumpEnv, sender: Sender, notice?: { owner: bool
   const operator = (email: string) => env.DB.prepare('SELECT id,status FROM oa_operators WHERE email=?').bind(email).first<{ id: string; status: string }>()
   return {
     async reinvite(member) {
-      if (!notice?.owner) return false
+      if (!notice?.owner) return null
       const held = await env.DB.prepare(`SELECT o.display_name FROM oa_operators o
         JOIN oa_invitation_cancellations c ON c.operator_id=o.id AND c.operator_version=o.version
         WHERE o.id=? AND o.email=? AND o.role='member' AND o.status='inactive'`)
         .bind(member.id, member.email).first<{ display_name: string }>()
-      if (!held) return false
+      if (!held) return null
       const outcome = await sender.invite({ email: member.email, displayName: held.display_name, role: 'member', returnTo: '/app' }, member.id)
-      notice.receive(delivery(outcome, env.AUTH_ORIGIN, true))
-      return true
+      const delivered = delivery(outcome, env.AUTH_ORIGIN, true)
+      notice.receive(delivered)
+      return { sent: delivered.state === 'submitted' }
     },
     async invite({ email, displayName }) {
       const existing = await operator(email)
-      if (existing && existing.status !== 'inactive' && (existing.status !== 'active' || await holdsAddress(env.DB, existing.id, email))) {
-        if (notice && existing.status === 'invited') {
-          // Reissue revokes older rows and cancellation changes the operator version.
-          // Base revokes the newest unconsumed invitation of a pending operator when delivery fails.
-          const previous = await env.DB.prepare(`SELECT t.revoked_at IS NOT NULL AND t.consumed_at IS NULL AS refused
-            FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id AND o.version=t.operator_version
-            WHERE o.id=? AND o.status='invited' AND t.kind='invite'
-            ORDER BY t.rowid DESC LIMIT 1`).bind(existing.id).first<{ refused: number }>()
-          if (previous?.refused) refuse('previous_invitation_refused')
-        }
+      // Reissue revokes older rows and cancellation changes the operator version.
+      // Base revokes the newest unconsumed invitation of a pending operator when delivery fails.
+      const previous = existing?.status === 'invited' ? await env.DB.prepare(`SELECT t.revoked_at IS NOT NULL AND t.consumed_at IS NULL AS refused,t.expires_at
+        FROM oa_tokens t JOIN oa_operators o ON o.id=t.operator_id AND o.version=t.operator_version
+        WHERE o.id=? AND o.status='invited' AND t.kind='invite'
+        ORDER BY t.rowid DESC LIMIT 1`).bind(existing.id).first<{ refused: number; expires_at: number }>() : null
+      // A link that has run out lets nobody in, so whoever is invited again gets a new one.
+      const ranOut = !!previous && previous.expires_at <= Date.now()
+      if (existing && !ranOut && existing.status !== 'inactive' && (existing.status !== 'active' || await holdsAddress(env.DB, existing.id, email))) {
+        if (previous?.refused) refuse('previous_invitation_refused')
         notice?.receive({ state: 'existing' })
-        return existing.id
+        return { id: existing.id, sent: false }
       }
       const outcome = await sender.invite({ email, displayName, role: 'member', returnTo: '/app' })
       const invited = await operator(email)
       if (!invited) throw new Error('Base recorded no operator for the invitation')
-      notice?.receive(delivery(outcome, env.AUTH_ORIGIN, notice.owner))
-      return invited.id
+      const delivered = delivery(outcome, env.AUTH_ORIGIN, !!notice?.owner)
+      notice?.receive(delivered)
+      return { id: invited.id, sent: delivered.state === 'submitted' }
     },
   }
 }

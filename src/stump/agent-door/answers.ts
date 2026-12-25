@@ -253,8 +253,8 @@ export const stumpAnswers = {
   source_required: f => ({ message: `A contact route needs ${text(f.field)}: the public page it came from and when it was read.`, next: 'Add the source address and read_at, then resend.' }),
   reply_target_not_found: f => ({ message: `The reply this answers is gone.${because(f)}`, next: 'Mark the inbox item done; carry on with other replies.' }),
   not_connected: f => ({ message: `${text(f.seed)} is not connected to Stump.${because(f)}`, next: `Connect ${text(f.seed)} with stump.stack.connect, then resend.` }),
-  previous_invitation_refused: { message: 'This person\'s last invitation was refused, so Stump does not invite them again.',
-    next: 'Do not invite them again unless they ask; carry on with other work.' },
+  previous_invitation_refused: { message: 'The last invitation mail to this person could not be sent, and nothing was sent now.',
+    next: 'Tell the person you work for: they cancel the invitation under Settings, Team, look at the mail settings and invite them again.' },
   mail_unavailable: { message: 'Stump cannot send mail right now, so the invitation was not sent.',
     next: 'Resend later; if it keeps failing, tell the person who runs Stump that mail is not set up.' },
 } satisfies Record<string, AnswerEntry>

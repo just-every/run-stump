@@ -302,3 +302,26 @@ test('only the owner can invite a joined teammate back after restore, and only a
   assert.equal((await restored.json('rejoined', '/auth/magic-link', { email })).status, 202)
   assert.equal(await restored.signIn('rejoined', email), 303, 'a new link still signs them in')
 })
+
+test('inviting again mails a new link once the first has run out, and says so when it does not', async t => {
+  let now = Date.parse('2027-03-01T09:00:00Z')
+  const app = await stump({ clock: () => now }); t.after(() => app.stop())
+  await app.owner()
+  const email = app.email('late'), manage = args => app.action('owner', 'stump.team.manage', args)
+  const invite = async () => (await manage({ action: 'invite', email, display_name: 'Synthetic Late', role: 'editor', connection: 'employee' })).body
+  const ends = async () => (await manage({ action: 'list' })).body.result.items.find(person => person.email === email).invitation_ends
+  const first = await invite()
+  assert.deepEqual([first.result.invitation, first.invitationDelivery.state, app.sentTo(email).length], [{ by: 'email', sent: true }, 'submitted', 1])
+  assert.equal(await ends(), '2027-03-08T09:00:00.000Z')
+  now += 2 * 86_400_000
+  const early = await invite()
+  assert.deepEqual([early.result.invitation.sent, early.invitationDelivery.state, app.sentTo(email).length], [false, 'existing', 1])
+  assert.match(early.result.invitation.note, /No new mail was sent/)
+  now += 9 * 86_400_000
+  assert.equal(await ends(), '2027-03-08T09:00:00.000Z')
+  const again = await invite()
+  assert.deepEqual([again.result.id, again.result.invitation, app.sentTo(email).length], [first.result.id, { by: 'email', sent: true }, 2])
+  assert.equal(await ends(), '2027-03-19T09:00:00.000Z')
+  assert.equal(await app.signIn('late', email), 303)
+  assert.equal((await app.json('late', '/app/api/me')).body.person.role, 'editor')
+})
