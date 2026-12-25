@@ -15,7 +15,8 @@ export interface FullItemRow extends ItemRow {
   posted_at: number | null; error: string | null; recipient: string | null; subject: string | null; differs_from_master: number; created_at: number; updated_at: number
 }
 
-export const readItem = (db: D1Database, id: string) => db.prepare('SELECT * FROM stump_items WHERE id=?').bind(id).first<FullItemRow>()
+export const ITEM = 'SELECT * FROM stump_items WHERE id=?'
+export const readItem = (db: D1Database, id: string) => db.prepare(ITEM).bind(id).first<FullItemRow>()
 
 export async function itemView(db: D1Database, row: FullItemRow) {
   const media = (await db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(row.id).all<ImageSummary>()).results

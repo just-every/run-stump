@@ -1,8 +1,8 @@
 import type { DueItem, Media, Picture } from './types.ts'
 
+export const PICTURES = 'SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id'
 /** An item's pictures in the order they are sent, without their bytes. */
-export const picturesOf = async (db: D1Database, itemId: string) =>
-  (await db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(itemId).all<Picture>()).results
+export const picturesOf = async (db: D1Database, itemId: string) => (await db.prepare(PICTURES).bind(itemId).all<Picture>()).results
 
 /** The item with its pictures' bytes: to send it, and where a network's own check opens the files. */
 export async function withBytes(db: D1Database, due: DueItem): Promise<DueItem<Media>> {

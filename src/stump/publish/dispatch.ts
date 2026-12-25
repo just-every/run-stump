@@ -32,6 +32,7 @@ export interface SendRow {
   scheduled_by: string | null; agent: string | null; options: string
 }
 
+export const SENT_ELSEWHERE = 'SELECT id,url,posted_at FROM stump_ledger WHERE id=?'
 /**
  * The ledger entry of an imported post that the tool it came from sent itself, as a later file showed. It is
  * read by the entry's own id: an Undo that keeps an edited entry no longer lists it as imported.
@@ -39,7 +40,7 @@ export interface SendRow {
 export async function sentElsewhere(db: D1Database, row: Pick<SendRow, 'options'>) {
   const origin = originOf(parse(row.options))
   if (!origin) return null
-  const sent = await db.prepare('SELECT id,url,posted_at FROM stump_ledger WHERE id=?').bind(origin.sent)
+  const sent = await db.prepare(SENT_ELSEWHERE).bind(origin.sent)
     .first<{ id: string; url: string | null; posted_at: number | null }>()
   return sent && { ...sent, tool: origin.tool, posted_at: sent.posted_at === null ? null : new Date(sent.posted_at).toISOString() }
 }

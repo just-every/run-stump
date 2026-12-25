@@ -6,7 +6,6 @@ import { LOST_SIGN_IN, readableView, readAccount, type AccountRow } from '../acc
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { repeats, type DuplicateMatch } from '../drafting/duplicates.ts'
-import { originOf } from '../imports/origin.ts'
 import { ownPostIds } from '../inbox/store.ts'
 import { pauseFor, type Pause } from '../items/state.ts'
 import { DEFAULT_DUPLICATE_THRESHOLD, normalizeForSimilarity, similarityScore } from '../lib/text/similarity.ts'
@@ -16,6 +15,7 @@ import { agentMaySend } from './dispatch.ts'
 import { approvalLine } from './evidence.ts'
 import type { FullItemRow } from './items.ts'
 import { textsOf } from './parts.ts'
+import { lookAt } from './look.ts'
 import { publishers } from './publishers.ts'
 import { readOnce } from './read-once.ts'
 import type { Reads } from './reads.ts'
@@ -89,11 +89,11 @@ async function candidates(ctx: ActionContext, account: AccountRow): Promise<Cand
 
 /** The queries one post takes in a yes, beyond the ones all of them share: what a look asks about it, twice, and its three writes. */
 function queriesFor(row: Row, network: string): number {
-  const options = JSON.parse(row.options) as { link?: { url?: string } }, texts = [...(row.parts ? JSON.parse(row.parts) as string[] : [row.text ?? '']), options.link?.url ?? '']
+  const { link } = JSON.parse(row.options) as { link?: { url?: string } }, texts = [...(row.parts ? JSON.parse(row.parts) as string[] : [row.text ?? '']), link?.url ?? '']
   const linked = texts.filter(text => shortCodesIn(text).length).length, codes = shortCodesIn(texts.join('\n')).length
-  // Its pictures, whether the tool it came from sent it, its sign-off, its campaign's tags, and where its short links lead.
+  // Its sign-off, its campaign's tags, and where its short links lead.
   const tags = (row.campaign ? 1 : 0) + linked
-  const look = 1 + (originOf(options) ? 1 : 0) + row.signed * 3 + tags + codes + (linked > 1 ? 1 : 0) + (isMeta(network) ? 2 : 0) + (row.reply_to || row.venue_id ? 10 : 0)
+  const look = row.signed * 3 + tags + codes + (linked > 1 ? 1 : 0) + (isMeta(network) ? 2 : 0) + (row.reply_to || row.venue_id ? 10 : 0)
   // What X charges is worked out before either look, from the words with their tags.
   return look * 2 + 3 + (publishers[network]?.quote ? tags : 0)
 }
@@ -168,9 +168,10 @@ async function plan(ctx: ActionContext, args: Args): Promise<PutBack> {
   const strangers = (args.item_ids as string[] | undefined ?? []).filter(id => !known.has(id))
   if (strangers.length) refuse('conflict', { account_id: account.id, item_ids: strangers, reason: 'These posts are not held for this account\'s sign-in.' })
   // One look is taken at one moment, so what the posts share is read once for all of them.
-  const now = ctx.now(), look = { ...ctx, db: readOnce(ctx.db), now: () => now }, plans: Back[] = [], left: LeftOut[] = []
+  const now = ctx.now(), taken = atOnce(found, args, account.network), db = await lookAt(ctx.db, taken.filter(({ left }) => !left).map(({ row }) => row))
+  const look = { ...ctx, db, now: () => now }, plans: Back[] = [], left: LeftOut[] = []
   const unapproved = unapprovedIn(ctx)
-  for (const { row, left: because } of atOnce(found, args, account.network)) {
+  for (const { row, left: because } of taken) {
     if (because) { left.push(leftOut(row, because.reason, because.why)); continue }
     try {
       const one = await prepare(look, 'put_back', { item_id: row.id, account_id: account.id, at: new Date(row.scheduled_at!).toISOString(), ...(row.time_zone ? { time_zone: row.time_zone } : {}) }, { recheck: true, stored: row })

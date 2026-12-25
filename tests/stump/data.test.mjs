@@ -472,6 +472,40 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   for (const read of [later, early]) await until('undo', read, ['undone'])
 })
 
+test('one yes releases a company\'s whole queue, and names the posts only a person may release', async t => {
+  const own = await stump({ edge: async () => null })
+  t.after(() => own.stop())
+  await own.owner()
+  const owner = async (tool, args) => { const answer = await own.action('owner', tool, args); assert.equal(answer.status, 200, JSON.stringify(answer.body)); return answer.body.result }
+  // Ninety posts for Bluesky and X, no two alike, five without the picture they had, and twenty-eight drafts.
+  const words = index => Array.from({ length: 8 }, (_, word) => createHash('sha256').update(`${index}.${word}`).digest('hex').slice(0, 9)).join(' ')
+  const posts = Array.from({ length: 118 }, (_, index) => ({ id: `p${index}`, account: index % 3 ? 'sky' : 'x', text: words(index), status: index < 90 ? 'scheduled' : 'draft',
+    ...(index < 90 ? { at: new Date((next + index * 7200) * 1000).toISOString() } : {}), ...(index < 90 && index % 18 === 1 ? { pictures: [{ url: 'https://buffer-media.example.test/gone.png', alt: 'A bench' }] } : {}) }))
+  const file = { format: 'stump-posts', from: 'Oldtool', time_zone: 'UTC', accounts: [{ id: 'sky', network: 'bluesky', handle: 'bench.example' }, { id: 'x', network: 'x', handle: '@bench' }], posts }
+  const { plan_id } = await owner('stump.data.import', { action: 'import_plan', source: 'posts', file: { name: 'posts.json', text: JSON.stringify(file) } })
+  let moved; do moved = await owner('stump.data.import', { action: 'import_apply', plan_id }); while (!moved.done)
+  const agent = (await own.json('owner', '/app/api/agent-credentials', { name: 'Moving agent' })).body
+  const rules = [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'sends', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }]
+  assert.equal((await own.json('owner', '/agents/api/policy', { document: { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', spend: { none: true }, rules } }, 'PUT')).status, 200)
+  const list = async state => (await owner('stump.drafts.revise', { action: 'list', state })).items.map(item => item.id)
+  const item_ids = [...await list('paused'), ...await list('draft')]
+  const { clearance_id, recorded } = await owner('stump.calendar.plan', { action: 'record_clearance', item_ids, confirm_source_cleared: true })
+  assert.equal(recorded.length, 118)
+  const asked = await own.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids, clearance_id, confirm_source_cleared: true })
+  const { id } = asked.result._meta['com.runeditrun/approval'], { approval } = (await own.json('owner', `/agents/api/approvals/${id}`)).body
+  assert.equal(approval.summary.target.name, 'Release 83 imported posts, 28 of them drafts that stay drafts')
+  assert.deepEqual(approval.summary.items.slice(83), ['Not in this release: 30 for @bench on X. An agent may not schedule there, so a person releases them in Settings, Import.',
+    'Not in this release: 5 that still need something first, such as a picture. They stay paused.'])
+  const yes = await own.request('owner', `/agents/api/approvals/${id}/approve`, { method: 'POST', body: JSON.stringify({ revision: approval.revision, summary_sha256: approval.summary_sha256, yes: 'once' }) })
+  assert.equal((await yes.json()).approval.state, 'executed')
+  // A hosted Stump gets 1,000 queries for one request.
+  assert.ok(Number(yes.headers.get('stump-test-statements')) < 1000, `the yes sent ${yes.headers.get('stump-test-statements')} statements`)
+  assert.deepEqual([(await list('scheduled')).length, (await list('paused')).length], [55, 35])
+  // Nobody is asked for a yes to posts that would all stay where they are.
+  const rest = await list('paused'), alone = await own.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids: rest, clearance_id, confirm_source_cleared: true })
+  assert.equal(alone.error?.code, 'act_refused')
+})
+
 test('a changed redirect invalidates Buffer release evidence and stops delivery without rewriting its history', async () => {
   await app.owner()
   await act('stump.links.manage', { action: 'set_rules', own_domains: ['fern.example'], mediums: { published: 'social', handoff: 'community' } })

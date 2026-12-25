@@ -151,7 +151,8 @@ function providerStep(row: FullItemRow, account: AccountRow): { provider: string
  */
 export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null, recheck = false, pictures?: Picture[]): Promise<Plan['checked']> {
   const same = row.account_id === account.id, flags = JSON.parse(row.flags) as Array<{ code: string }>, repeats = (flag: { code: string }) => REPEATS.includes(flag.code)
-  if (same && !recheck && !flags.some(repeats) && !await ctx.db.prepare("SELECT 1 FROM stump_items WHERE id<>? AND instr(flags,'\"repeats_outside_window\"')>0 LIMIT 1").bind(row.id).first()) return null
+  if (same && !recheck && !flags.some(repeats)
+    && (await ctx.db.prepare("SELECT id FROM stump_items WHERE instr(flags,'\"repeats_outside_window\"')>0 LIMIT 2").all<{ id: string }>()).results.every(({ id }) => id === row.id)) return null
   const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null, scheduled_at: at,
     reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown>, ...(pictures ? { media: pictures } : {}) }
   const check = await checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, row.person_id), ctx.now())

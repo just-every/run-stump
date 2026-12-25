@@ -1,22 +1,27 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
-import { refuse } from '../actions/refusals.ts'
+import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import * as campaigns from '../campaigns/store.ts'
+import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount, type AccountRow } from '../accounts/store.ts'
 import { EDITORS, EVERYONE, READERS } from '../people/roles.ts'
 import { shownHold, waitingDraft, waitingUpdate } from '../imports/old-queue.ts'
+import { pictureFlag } from '../drafting/imported-pictures.ts'
 import { excerptTitle } from '../lib/discovery/index.ts'
 import { heldForImport, moveItem, NOT_PAUSED, pauseFor, type ItemState } from '../items/state.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { approvalLine, asApproved, deliveryEvidence } from '../publish/evidence.ts'
+import { lookUp } from '../publish/look.ts'
 import { itemOutcome } from '../publish/outcome.ts'
+import { publishers } from '../publish/publishers.ts'
+import { agentRuleBroken, type BrokenRule } from '../publish/rules.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
 import { sendable } from '../publish/tick.ts'
 import { wallTime } from '../publish/time.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
-import { commit, item as readSchedulable, mayPublishTo, money, mover, place, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
+import { blockingFlags, checkedFor, commit, item as readSchedulable, mayPublishTo, money, mover, place, prepare, publishClasses, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, offSlot, readSlots, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
@@ -89,32 +94,54 @@ async function confirmDraft(ctx: ActionContext, row: FullItemRow, reason: string
   return written!.meta.changes > 0
 }
 
+/** How many imported posts one call takes: a yes to that many stays under the 1,000 queries one request may make. */
+const IMPORTED = { type: 'array', minItems: 1, maxItems: 250, uniqueItems: true, items: { type: 'string', minLength: 1, maxLength: 64 } }
+
+/** The call's own view of its posts, read together at one moment. What it writes goes to the store itself, and only while each post is still as it was read. */
+async function lookingAt(ctx: ActionContext, args: Args): Promise<ActionContext> {
+  const now = ctx.now()
+  return { ...ctx, db: await lookUp(ctx.db, args.item_ids as string[]), now: () => now }
+}
+
 /** The imported posts a release would put back on the schedule, and what X charges for them when they go out; a draft stays a draft. */
-async function releasable(ctx: ActionContext, args: Args) {
+async function releasable(asked: ActionContext, args: Args) {
   if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared')
+  const ctx = await lookingAt(asked, args)
   const lines: Array<{ at: number; line: string }> = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
+  const byPerson = new Map<string, { account: AccountRow; broken: BrokenRule; posts: number }>(), unready: string[] = []
   let waiting = 0
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
     if (!row || !waitingUpdate(row)) continue
     waiting++
-    // A post the release will skip as already out is no part of what it is weighed or approved for.
+    // A post the release will skip is no part of what it is weighed or approved for: one already out, one an agent may not schedule, one that still lacks something.
     let cleared: Awaited<ReturnType<typeof clearance>>
-    try { cleared = await clearance(ctx, row, args); lines.push({ at: row.scheduled_at ?? Infinity, line: cleared.line }) }
+    try { cleared = await clearance(ctx, row, args) }
     catch (error) { if (error instanceof ToolRefusal && error.code === 'already_posted') continue; throw error }
+    const { account, due, line } = cleared, draft = waitingDraft(row), broken = ctx.agent && !draft ? agentRuleBroken(account) : null
+    if (broken) { byPerson.set(account.id, { account, broken, posts: (byPerson.get(account.id)?.posts ?? 0) + 1 }); continue }
+    // Read again as the release reads it: a repeat noted at the import may be far enough away by now, or the other way round.
+    const checked = draft ? null : await checkedFor(ctx, row, account, row.scheduled_at)
+    if (!draft && (blockingFlags(checked ?? row).length || pictureFlag(due.options, due.media.length))) { unready.push(row.id); continue }
+    lines.push({ at: row.scheduled_at ?? Infinity, line })
     // Nothing goes out for a draft until it is scheduled, which is decided on its own.
-    if (waitingDraft(row)) { drafts++; continue }
+    if (draft) { drafts++; continue }
     posts.push({ item: row, account_id: cleared.account.id, account: cleared.account, due: cleared.due, ...(row.scheduled_at === null ? {} : { when: wallTime(row.scheduled_at, row.time_zone) }) })
-    const left = await remaining(ctx, row)
-    charge_micro += left.charge_micro
-    if (row.account_id && left.posts) reach.set(row.account_id, left.followers)
+    // Nothing of it is out yet: it waits as it came.
+    charge_micro += publishers[cleared.account.network]?.quote?.(cleared.due, await xPrices(ctx.db, cleared.account.network)) ?? 0
+    reach.set(cleared.account.id, cleared.account.follower_count ?? 0)
   }
   // Nobody is asked for a yes that would change nothing.
   if (!waiting) refuse('invalid_state', { reason: 'None of these posts waits for its removal from an old tool.', next: 'Posts an account held while its sign-in was over go back with stump.items.schedule put_back. A post held for another reason goes back with schedule at the time you choose.' })
-  // Whoever is asked reads the posts in the order they go out, drafts last.
-  const items = lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line)
+  const [ruled] = byPerson.values()
+  if (!posts.length && !drafts && ruled) await refuseAct(ctx, 'stump.calendar.plan', 'release_import', ruled.broken.source, { account_id: ruled.account.id, reason: ruled.broken.reason, ...(ruled.broken.rules ? { rules: ruled.broken.rules } : {}) })
+  if (!posts.length && !drafts && unready.length) refuse('item_flagged', { item_id: unready[0], item_ids: unready })
+  // Whoever is asked reads the posts in the order they go out, then the drafts, then what this yes leaves waiting.
+  const items = [...lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line),
+    ...[...byPerson.values()].map(({ account, posts }) => `Not in this release: ${posts} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}. An agent may not schedule there, so a person releases ${posts === 1 ? 'it' : 'them'} in Settings, Import.`),
+    ...(unready.length ? [`Not in this release: ${unready.length} that still ${unready.length === 1 ? 'needs' : 'need'} something first, such as a picture. ${unready.length === 1 ? 'It stays' : 'They stay'} paused.`] : [])]
   posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
   return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
@@ -358,17 +385,18 @@ export const calendarTools: StumpTool[] = [{
     },
     record_clearance: {
       roles: EDITORS, personOnly: true,
-      properties: { item_ids: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: accountId }, confirm_source_cleared: { type: 'boolean' } },
+      properties: { item_ids: IMPORTED, confirm_source_cleared: { type: 'boolean' } },
       required: ['item_ids', 'confirm_source_cleared'],
       classify: args => standard((args.item_ids as string[]).length),
       async run(args, ctx) {
+        const look = await lookingAt(ctx, args)
         const id = crypto.randomUUID(), at = ctx.now(), recorded: string[] = [], skipped: Array<{ item_id: string; reason: string; fields?: Record<string, unknown> }> = []
         for (const item of args.item_ids as string[]) {
-          const row = await readItem(ctx.db, item)
+          const row = await readItem(look.db, item)
           const source = row && waitingUpdate(row)
           if (!row || !source) continue
           let evidence: string
-          try { ({ evidence } = await clearance(ctx, row, args)) }
+          try { ({ evidence } = await clearance(look, row, args)) }
           catch (error) {
             if (!(error instanceof ToolRefusal) || error.code !== 'already_posted') throw error
             skipped.push({ item_id: item, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
@@ -391,41 +419,42 @@ export const calendarTools: StumpTool[] = [{
     },
     release_import: {
       roles: EDITORS,
-      properties: { item_ids: { type: 'array', minItems: 1, maxItems: 500, uniqueItems: true, items: accountId }, confirm_source_cleared: { type: 'boolean' },
+      properties: { item_ids: IMPORTED, confirm_source_cleared: { type: 'boolean' },
         clearance_id: { ...accountId, description: 'Agents supply hold.clearance.id from drafts.revise get. Only a signed-in editor records removal from the old tool.' } },
       required: ['item_ids', 'confirm_source_cleared'],
       async classify(args, ctx, completed) {
         if (completed) {
+          const look = await lookingAt(ctx, args)
           for (const id of args.item_ids as string[]) {
-            const row = await readSchedulable(ctx, id)
-            const account = row.account_id && await readAccount(ctx.db, row.account_id)
+            const row = await readSchedulable(look, id)
+            const account = row.account_id && await readAccount(look.db, row.account_id)
             if (!account) refuse('not_found', { account_id: row.account_id })
             mayPublishTo(ctx, account, row)
           }
           return [...completed]
         }
-        const { followers, charge_micro, drafts } = await releasable(ctx, args), posts = (args.item_ids as string[]).length - drafts
+        const { followers, charge_micro, drafts, posts } = await releasable(ctx, args)
         // Confirming drafts puts nothing on the schedule; each is weighed when it is scheduled.
-        if (drafts && !posts) return standard(drafts)
-        return [{ class: 'live', facts: { measure: posts, service: 'publishing queue' } }, ...publishClasses(followers, charge_micro)]
+        if (drafts && !posts.length) return standard(drafts)
+        return [{ class: 'live', facts: { measure: posts.length, service: 'publishing queue' } }, ...publishClasses(followers, charge_micro)]
       },
       async summary(args, ctx) {
-        const { items, posts, charge_micro, drafts } = await releasable(ctx, args)
-        return { ...outgoingWords(posts), target: { name: `Release ${items.length} imported posts${drafts ? `, ${drafts} of them drafts that stay drafts` : ''}` }, items, ...money(charge_micro) }
+        const { items, posts, charge_micro, drafts } = await releasable(ctx, args), all = posts.length + drafts
+        return { ...outgoingWords(posts), target: { name: `Release ${all} imported post${all === 1 ? '' : 's'}${drafts ? `, ${drafts} of them drafts that stay drafts` : ''}` }, items, ...money(charge_micro) }
       },
       // A draft that stays a draft sends nothing.
       async kind(args, ctx) { return sendKind(ctx, (await releasable(ctx, args)).posts) },
       async run(args, ctx) {
         if (args.confirm_source_cleared !== true) refuse('confirm_source_cleared', { reason: 'Clear the queue in the tool you switched from first.' })
-        const guard = await queueGuard(ctx)
+        const guard = await queueGuard(ctx), look = await lookingAt(ctx, args)
         const now = ctx.now(), released: string[] = [], drafts: string[] = [], overdue: string[] = [], stillPaused: string[] = [], skipped: Array<{ item_id: string; reason: string; fields?: Record<string, unknown> }> = []
         for (const id of args.item_ids as string[]) {
-          const row = await readItem(ctx.db, id)
+          const row = await readItem(look.db, id)
           const imported = row && waitingUpdate(row)
           if (!row || !imported) { skipped.push({ item_id: id, reason: !row ? 'not_found' : row.state !== 'paused' ? 'not_paused' : 'not_imported' }); continue }
-          // A clearance can be withdrawn while another item in this batch is being scheduled.
+          // A clearance can be withdrawn while another item in this batch is being scheduled: the write below asks for the hold as it was read.
           let evidence: string
-          try { ({ evidence } = await clearance(ctx, row, args)) }
+          try { ({ evidence } = await clearance(look, row, args)) }
           catch (error) {
             if (!(error instanceof ToolRefusal)) throw error
             skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
@@ -437,13 +466,12 @@ export const calendarTools: StumpTool[] = [{
             else skipped.push({ item_id: id, reason: 'conflict' })
             continue
           }
-          if (await pauseFor(ctx.db, row.account_id)) { stillPaused.push(id); continue }
+          if (await pauseFor(look.db, row.account_id)) { stillPaused.push(id); continue }
           if (row.scheduled_at !== null && row.scheduled_at > now) {
             // A released post goes on the schedule through every check a schedule meets; one that fails stays paused, named with its reason.
             try {
-              const plan = await prepare(ctx, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true })
-              if (plan.item.hold !== row.hold || plan.item.revision !== row.revision || plan.item.account_id !== row.account_id || plan.item.scheduled_at !== row.scheduled_at) refuse('conflict', { item_id: id })
-              await place(ctx, plan, { reason, release: { guard, evidence } })
+              const plan = await prepare(look, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true, stored: row })
+              await place(ctx, plan, { reason, release: { guard, evidence }, pause: null })
             } catch (error) {
               if (!(error instanceof ToolRefusal)) throw error
               skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
