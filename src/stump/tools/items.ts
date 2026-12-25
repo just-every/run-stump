@@ -424,7 +424,7 @@ export const itemTools: StumpTool[] = [{
       },
       summary: (args, ctx) => putBackSummary(ctx, args), kind: (args, ctx) => putBackKind(ctx, args),
       target: accountTarget, revision: async (args, ctx) => (await accountOf(args, ctx)).revision, reads: (args, ctx) => putBackReads(ctx, String(args.account_id)),
-      run: (args, ctx) => putBack(ctx, args, now => asApproved(ctx, now)),
+      run: (args, ctx) => putBack(ctx, args),
       outcome: (result, ctx) => outcomeLinks(ctx.env.AUTH_ORIGIN, (result as { put_back: After[] }).put_back),
     },
     put_back_preview: {

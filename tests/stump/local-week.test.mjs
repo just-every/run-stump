@@ -289,28 +289,29 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   network.more_posts = true
   assert.match((await preview()).notes[0], /^Look at .* on Facebook first\. It has more recent posts than Stump could read/)
   network.more_posts = false
-  // While the first request waits, the first post's time passes: that yes no longer fits and puts nothing back.
-  const outdated = await shown(await ask())
+  // While the request waits, the first post's time passes, one is reworded and one is taken off: the yes serves all the others.
+  const secondAsk = await shown(await ask())
   now = Date.parse(planned[0].at) + 60_000
-  assert.equal((await press(outdated)).body.approval.code, 'approval_evidence_changed')
-  const look = await preview(), secondAsk = await shown(await ask())
+  ok(await owner('drafts.revise', { action: 'save', item_id: planned[8].id, text: `${planned[8].text} From today.` }))
+  ok(await owner('drafts.revise', { action: 'discard', item_id: planned[9].id }))
+  const look = await preview()
   // The store breaks off at the last one: the ones before it are back, and the next yes takes it.
   await app.db.prepare(`CREATE TRIGGER breaks BEFORE UPDATE OF state ON stump_items WHEN OLD.id='${planned[73].id}' BEGIN SELECT RAISE(ABORT,'the store broke off'); END`).run()
   const pressed = await press(secondAsk)
   await app.db.prepare('DROP TRIGGER breaks').run()
   assert.equal(pressed.body.approval.state, 'executed', JSON.stringify(pressed.body))
-  const going = planned.filter((_, index) => ![0, 5, 7, 74].includes(index)), stays = [[planned[0].id, 'time_passed'], [planned[5].id, 'out_by_hand'], [planned[7].id, 'changed'], [planned[74].id, 'next_call']]
+  const going = planned.filter((_, index) => ![0, 5, 7, 8, 9, 74].includes(index)), stays = [[planned[0].id, 'time_passed'], [planned[5].id, 'out_by_hand'], [planned[7].id, 'changed'], [planned[8].id, 'changed'], [planned[74].id, 'next_call']]
   assert.deepEqual(look.goes_back.map(post => post.item_id), going.map(post => post.id))
   assert.deepEqual(look.left_out.filter(post => post.item_id !== ends.id).map(post => [post.item_id, post.reason]), stays)
   assert.deepEqual(look.goes_back.filter(post => post.look_first).map(post => post.item_id), [planned[3].id])
-  assert.match(secondAsk.summary.target.name, /^Put back 71 posts/)
+  assert.match(secondAsk.summary.target.name, /^Put back 72 posts/)
   for (const { id } of going) assert.equal(secondAsk.summary.items.filter(line => line.includes(`(item ${id}, `)).length, 1)
   assert.equal(secondAsk.summary.items.filter(line => line.endsWith('Look for it on Facebook first')).length, 1)
   assert.deepEqual((await app.db.prepare("SELECT id FROM stump_items WHERE account_id=? AND state='scheduled' ORDER BY scheduled_at").bind(facebookAgain).all()).results.map(row => row.id), going.slice(0, -1).map(post => post.id))
-  assert.ok(pressed.statements > 400 && pressed.statements < 950, `a yes for 71 posts sent ${pressed.statements} statements`)
+  assert.ok(pressed.statements > 400 && pressed.statements < 950, `a yes for 69 posts sent ${pressed.statements} statements`)
   await app.db.prepare('UPDATE stump_media SET size=length(bytes) WHERE item_id=?').bind(planned[74].id).run()
   // The rest goes back with a second yes, and each post is on the Page once.
   assert.equal((await press(await shown(await ask()))).body.approval.state, 'executed')
   for (const { at: time } of planned.slice(1)) { now = Date.parse(time); await app.scheduled(now) }
-  for (const [index, { text }] of planned.entries()) if (index !== 3) assert.equal([...network.posts.values()].filter(row => row.text.startsWith(text)).length, [0, 7].includes(index) ? 0 : 1, text)
+  for (const [index, { text }] of planned.entries()) if (index !== 3) assert.equal([...network.posts.values()].filter(row => row.text.startsWith(text)).length, [0, 7, 8, 9].includes(index) ? 0 : 1, text)
 })

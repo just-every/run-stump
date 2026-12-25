@@ -1,4 +1,4 @@
-import { ToolRefusal } from '../../modules/agent-door/index.ts'
+import { ToolRefusal, type ApprovalSummary } from '../../modules/agent-door/index.ts'
 import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { isMeta } from '../accounts/meta.ts'
@@ -10,6 +10,7 @@ import { ownPostIds } from '../inbox/store.ts'
 import { pauseFor, type Pause } from '../items/state.ts'
 import { DEFAULT_DUPLICATE_THRESHOLD, normalizeForSimilarity, similarityScore } from '../lib/text/similarity.ts'
 import { variantReservation } from '../venues/limits.ts'
+import { askedRequest } from './asked.ts'
 import { agentMaySend } from './dispatch.ts'
 import { approvalLine } from './evidence.ts'
 import type { FullItemRow } from './items.ts'
@@ -158,7 +159,8 @@ async function withoutPosted(ctx: ActionContext, account: AccountRow, plans: Bac
 async function plan(ctx: ActionContext, args: Args): Promise<PutBack> {
   const account = await reconnected(ctx, String(args.account_id)), found = await candidates(ctx, account), known = new Set(found.map(({ row }) => row.id))
   const strangers = (args.item_ids as string[] | undefined ?? []).filter(id => !known.has(id))
-  if (strangers.length) refuse('conflict', { account_id: account.id, item_ids: strangers, reason: 'These posts are not held for this account\'s sign-in.' })
+  // One that a waiting request names and that was settled by itself since only leaves it.
+  if (strangers.length && !await askedRequest(ctx)) refuse('conflict', { account_id: account.id, item_ids: strangers, reason: 'These posts are not held for this account\'s sign-in.' })
   // One look is taken at one moment, so what the posts share is read once for all of them.
   const now = ctx.now(), taken = atOnce(found, args, account.network), db = await lookAt(ctx.db, taken.filter(({ left }) => !left).map(({ row }) => row))
   const look = { ...ctx, db, now: () => now }, plans: Back[] = [], left: LeftOut[] = []
@@ -198,7 +200,10 @@ export async function putBackClasses(ctx: ActionContext, args: Args) {
   const { account, rows } = await covered(ctx, args), quote = publishers[account.network]?.quote
   let micro = 0
   if (quote) { const once = await lookAt(ctx.db, rows), prices = await xPrices(ctx.db, account.network); for (const row of rows) micro += quote(await sendable(once, row, account, []), prices) }
-  return publishClasses(account.follower_count ?? 0, micro)
+  const classes = publishClasses(account.follower_count ?? 0, micro), priced = classes.find(item => item.class === 'money')
+  // Posts that left a waiting request make it cheaper: it keeps the price that was asked for, which is then the most it costs.
+  const most = (await askedRequest(ctx))?.classes.find(item => item.class === 'money')
+  return most && most.facts.measure! > (priced?.facts.measure ?? 0) ? [...classes.filter(item => item !== priced), most] : classes
 }
 
 export const putBackKind = async (ctx: ActionContext, args: Args) => {
@@ -209,27 +214,39 @@ export const putBackKind = async (ctx: ActionContext, args: Args) => {
 /** How many posts a waiting request puts back, read from the line the person is shown: its list also names the ones that stay. */
 export const postsNamed = (name: string | undefined) => { const found = /^Put back (\d+) post/.exec(name ?? ''); return found ? Number(found[1]) : null }
 
+const named = (one: Back) => `${one.line} for ${wallTime(one.at, one.zone)}`
+const lookFirst = (account: AccountRow) => ` · Look for it on ${NETWORK_NAMES[account.network]} first`
+/** Names the sign-in, so a yes for this one never serves a later one. */
+const forSignIn = (account: AccountRow, zone: string | undefined) => `For the sign-in of ${account.connected_at === null ? 'an unknown time' : wallTime(account.connected_at, zone)} only`
+const STILL_AS_IT_WAS = 'A post that is changed, scheduled by itself or past its time before you say yes is left out, and the others go back'
+
+/** The posts a yes named and that still read as they did then. One that Stump could tell was not up yet, and now cannot, is no longer among them. */
+function approvedOf(all: PutBack, { items = [] }: Readonly<ApprovalSummary>): PutBack {
+  if (![...all.plans, ...all.left].some(({ zone }) => items.includes(forSignIn(all.account, zone)))) refuse('approval_evidence_changed')
+  const lines = new Set(items), good = (one: Back) => lines.has(named(one) + lookFirst(all.account)) || !one.look && lines.has(named(one))
+  return { ...all, plans: all.plans.filter(good), left: [...all.left, ...all.plans.filter(one => !good(one)).map(one => leftOut(one.item, 'not_asked', 'The yes does not name it as it is now. Put it back with another call.'))] }
+}
+
 /** What the person reads before a yes: every post that goes back with its words, pictures and time, then every one that does not and why. */
 function said({ account, plans, left, notes }: PutBack) {
-  const when = (one: Plan) => wallTime(one.at, one.zone)
   return {
-    ...outgoingWords(plans.map(one => ({ ...one, when: when(one) }))),
+    ...outgoingWords(plans.map(one => ({ ...one, when: wallTime(one.at, one.zone) }))),
     target: { id: account.id, name: `Put back ${plans.length} ${plans.length === 1 ? 'post' : 'posts'} held on ${account.network} ${shownHandle(account)}, ${plans.length === 1 ? 'at its' : 'each at its'} own time` },
     items: [
       ...notes,
-      ...plans.map(one => `${one.line} for ${when(one)}${one.look ? ` · Look for it on ${NETWORK_NAMES[account.network]} first` : ''}`),
+      ...plans.map(one => named(one) + (one.look ? lookFirst(account) : '')),
       ...left.map(post => `Not put back: "${post.words}"${post.at === null ? '' : `, planned for ${wallTime(post.at, post.zone)}`}. ${post.why}`),
-      // Names the sign-in, so a yes for this one never serves a later one.
-      `For the sign-in of ${account.connected_at === null ? 'an unknown time' : wallTime(account.connected_at, plans[0]?.zone)} only`,
+      ...(plans.length > 1 ? [STILL_AS_IT_WAS] : []),
+      forSignIn(account, plans[0]?.zone),
     ],
     ...money(plans.reduce((sum, one) => sum + one.charge_micro, 0)),
   }
 }
 
 export async function putBackSummary(ctx: ActionContext, args: Args) {
-  const all = await plan(ctx, args)
+  const asked = await askedRequest(ctx), found = await plan(ctx, args), all = asked ? approvedOf(found, asked.summary) : found
   if (!all.plans.length) nothing(all.account, all.left.map(leftView))
-  return said(all)
+  return asked?.summary ?? said(all)
 }
 
 /** What a Pause means for them: they go back and wait. Beside the request and not in it, so a Pause that starts or ends leaves a yes good. */
@@ -245,19 +262,18 @@ export async function putBackPreview(ctx: ActionContext, args: Args) {
 export type PutBackPreview = Awaited<ReturnType<typeof putBackPreview>>
 export type PutBackResult = Awaited<ReturnType<typeof putBack>>
 
-/** The account at its connection, and each post by its own name: a change to one of them ends a request that waits. */
+/** The account at its connection, and that it still holds something: a change to a post only takes that post out of a request that waits. */
 export async function putBackReads(ctx: ActionContext, accountId: string): Promise<Reads> {
   const account = await readAccount(ctx.db, accountId)
   if (!account) return { 'the account': null }
   const posts = await candidates(ctx, account)
   return { 'the account': { id: account.id, revision: account.revision, state: account.state, connected_at: account.connected_at, network: account.network, handle: account.handle, network_user_id: account.network_user_id },
-    ...Object.fromEntries(posts.map(({ row }) => [`post ${row.id}`, { revision: row.revision, state: row.state, hold: row.hold, scheduled_at: row.scheduled_at, time_zone: row.time_zone, scheduled_by: row.scheduled_by, venue_id: row.venue_id, reserved: (row as Row).reserved }])) }
+    'the posts held for it': posts.some(({ left }) => !left) }
 }
 
-export async function putBack(ctx: ActionContext, args: Args, approved: (now: () => Promise<ReturnType<typeof said>>) => Promise<void>) {
-  const all = await plan(ctx, args)
+export async function putBack(ctx: ActionContext, args: Args) {
+  const found = await plan(ctx, args), all = ctx.approved ? approvedOf(found, ctx.approved) : found
   if (!all.plans.length) nothing(all.account, all.left.map(leftView))
-  await approved(async () => said(all))
   const back: Array<Awaited<ReturnType<typeof place>> & { one: Plan }> = [], left = [...all.left]
   const pause = await pauseFor(ctx.db, all.account.id)
   let stopped = false
