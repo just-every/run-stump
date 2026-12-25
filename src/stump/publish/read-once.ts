@@ -1,16 +1,15 @@
-const READS = /^\s*(SELECT|WITH)\b/i
+const READS = /^\s*(SELECT|WITH)\b/i, FILES = /\bbytes\b/i
 
 /**
- * The store for one look at many posts: what every one of them asks for in the same words (the link rules, the claims, the
- * account) is read once, so twenty posts with links and pictures stay within the 1,000 queries one request may make. What
- * names one of `own`, the posts themselves, is never kept: their pictures would pile up in memory. A write goes straight
- * through and ends what is kept.
+ * The store for one look at many posts: what is asked for in the same words (the link rules, the claims, the account, the
+ * posts that went out before) is read once, so an account's whole queue stays within the 1,000 queries one request may make.
+ * Picture files are never kept: they would pile up in memory. A write goes straight through and ends what is kept.
  */
-export function readOnce(db: D1Database, own: ReadonlySet<string>): D1Database {
+export function readOnce(db: D1Database): D1Database {
   const kept = new Map<string, Promise<unknown>>(), real = new WeakMap<object, { statement: D1PreparedStatement; sql: string; values: unknown[] }>()
   const through = <T>(sql: string, run: () => Promise<T>) => { if (!READS.test(sql)) kept.clear(); return run() }
   async function once<T>(how: string, sql: string, values: unknown[], run: () => Promise<T>): Promise<T> {
-    if (!READS.test(sql) || values.some(value => typeof value === 'string' && own.has(value))) return through(sql, run)
+    if (!READS.test(sql) || FILES.test(sql)) return through(sql, run)
     const key = JSON.stringify([how, sql, values]), found = kept.get(key) as Promise<T> | undefined ?? run()
     kept.set(key, found)
     // Each caller gets rows of its own to change.

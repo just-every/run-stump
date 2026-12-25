@@ -8,7 +8,7 @@ import { shownHandle } from '../accounts/handle.ts'
 import { isMeta } from '../accounts/meta.ts'
 import { accessEndsAt, readAccount, reconnectUrl, type AccountRow } from '../accounts/store.ts'
 import { refuseWaiting } from '../imports/old-queue.ts'
-import { moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover } from '../items/state.ts'
+import { moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover, type Pause } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
 import { checkDraft, loadBrand } from '../drafting/check.ts'
 import { recordOutcome } from '../ledger/record.ts'
@@ -28,7 +28,8 @@ import { afterPosted, blockingFlags, deliver, holdFor, holdOwner, sendable } fro
 import { deliveryEvidence } from './evidence.ts'
 import { claimToSend, sentElsewhere } from './dispatch.ts'
 import { parseAt, validZone } from './time.ts'
-import type { BlueskyReplyTarget, DueItem, Unseen } from './types.ts'
+import { picturesOf } from './pictures.ts'
+import type { BlueskyReplyTarget, DueItem, Picture, Unseen } from './types.ts'
 
 // Scheduling and delivery truth (STUMP-PUBLISH-006, STUMP-DRAFT-010). Every
 // door schedules through prepare(): the same checks, in the same order, before
@@ -148,11 +149,11 @@ function providerStep(row: FullItemRow, account: AccountRow): { provider: string
  * the time as well: one the check found is measured again from the time it is given now, and so is
  * every item once another passed because the two were far enough apart.
  */
-export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null, recheck = false): Promise<Plan['checked']> {
+export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: AccountRow, at: number | null, recheck = false, pictures?: Picture[]): Promise<Plan['checked']> {
   const same = row.account_id === account.id, flags = JSON.parse(row.flags) as Array<{ code: string }>, repeats = (flag: { code: string }) => REPEATS.includes(flag.code)
   if (same && !recheck && !flags.some(repeats) && !await ctx.db.prepare("SELECT 1 FROM stump_items WHERE id<>? AND instr(flags,'\"repeats_outside_window\"')>0 LIMIT 1").bind(row.id).first()) return null
   const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null, scheduled_at: at,
-    reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown> }
+    reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown>, ...(pictures ? { media: pictures } : {}) }
   const check = await checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, row.person_id), ctx.now())
   if (same) return { flags: JSON.stringify([...flags.filter(flag => !repeats(flag)), ...check.flags.filter(repeats)]), claims_used: row.claims_used }
   return { flags: JSON.stringify(check.flags), claims_used: JSON.stringify(check.claims_used) }
@@ -178,8 +179,8 @@ export async function refuseSentElsewhere(db: D1Database, row: Pick<FullItemRow,
 }
 
 /** Checks one item for one account at one time and answers what scheduling it means. Changes nothing. */
-export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean; /** Looks for repeats again also where the item's own check found none: others may have gone out since. */ recheck?: boolean } = {}): Promise<Plan> {
-  const stored = await item(ctx, input.item_id)
+export async function prepare(ctx: ActionContext, action: string, input: { item_id?: unknown; account_id?: unknown; at?: unknown; time_zone?: unknown; previous_at?: unknown }, options: { now?: boolean; holdFlagged?: boolean; accountMayWait?: boolean; unsettled?: boolean; /** Looks for repeats again also where the item's own check found none: others may have gone out since. */ recheck?: boolean; /** The item as this call has read it already. */ stored?: FullItemRow } = {}): Promise<Plan> {
+  const stored = options.stored ?? await item(ctx, input.item_id)
   let row = stored
   if (typeof input.previous_at === 'string' && (row.state !== 'scheduled' && row.state !== 'paused' || row.account_id !== input.account_id
     || row.scheduled_at === null || row.scheduled_at !== parseAt(input.previous_at, 'UTC')))
@@ -213,12 +214,12 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   const slots = await ctx.db.prepare('SELECT time_zone FROM stump_queue_slots WHERE account_id=?').bind(account.id).first<{ time_zone: string }>()
   const zone = typeof input.time_zone === 'string' ? input.time_zone : row.time_zone ?? slots?.time_zone ?? 'UTC'
   const at = options.now ? ctx.now() : typeof input.at === 'string' && validZone(zone) ? parseAt(input.at, zone) : null
-  const checked = await checkedFor(ctx, stored, account, at, options.recheck)
+  const pictures = await picturesOf(ctx.db, row.id), checked = await checkedFor(ctx, stored, account, at, options.recheck, pictures)
   if (checked) row = { ...stored, flags: checked.flags }
   const flagged = blockingFlags(row)
   if (flagged.length && !options.holdFlagged) refuse('item_flagged', { item_id: row.id, flag: flagged[0]!.code, flags: flagged })
   // The checks see the text as it will go out, own links tagged (STUMP-LINK-001).
-  const due = await sendable(ctx.db, row, account)
+  const due = await sendable(ctx.db, row, account, pictures)
   const missingAlt = due.media.find(media => !media.alt?.trim())
   if (missingAlt) refuse('alt_text_missing', { item_id: row.id, media_id: missingAlt.id })
   // Checked here too: a post imported before pictures were fetched passed its draft check without one.
@@ -276,12 +277,18 @@ export async function remaining(ctx: ActionContext, row: FullItemRow): Promise<{
   return { posts: texts.length - done, charge_micro: publishers[account.network]?.quote?.(rest, await xPrices(ctx.db, account.network)) ?? 0, followers }
 }
 
+/** Puts a checked item on the schedule and answers it as every door shows it. */
+export async function commit(ctx: ActionContext, plan: Plan, options: Parameters<typeof place>[2] = {}) {
+  const { warnings } = await place(ctx, plan, options)
+  return { ...await itemView(ctx.db, (await readItem(ctx.db, plan.item.id))!), ...(warnings ? { warnings } : {}) }
+}
+
 /**
  * Puts a checked item on the schedule: paused while a Pause covers its account. Only the
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
-export async function commit(ctx: ActionContext, plan: Plan, options: { queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string }; blueskyReply?: BlueskyReplyTarget; /** The account's revision this was decided on: a sign-in that ends or starts meanwhile leaves the post where it was. */ connection?: number } = {}) {
-  const { item: row, account, venue } = plan, now = ctx.now(), pause = await pauseFor(ctx.db, account.id)
+export async function place(ctx: ActionContext, plan: Plan, options: {queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string }; blueskyReply?: BlueskyReplyTarget; /** The account's revision this was decided on: a sign-in that ends or starts meanwhile leaves the post where it was. */ connection?: number; /** The Pause as read once for many posts: one that starts or ends meanwhile leaves the post where it was. */ pause?: Pause | null } = {}) {
+  const { item: row, account, venue } = plan, now = ctx.now(), pause = options.pause === undefined ? await pauseFor(ctx.db, account.id) : options.pause
   const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
     sql: `scheduled_at IS ? AND account_id IS ? AND NOT ${SIGNOFF_PENDING('stump_items', '?')}
@@ -302,6 +309,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
     condition.sql += " AND EXISTS(SELECT 1 FROM stump_accounts WHERE id=? AND revision=? AND state='connected')"
     condition.values.push(account.id, options.connection)
   }
+  if (options.pause !== undefined) condition.sql += ` AND ${pause ? 'NOT ' : ''}${NOT_PAUSED('stump_items')}`
   // On the owner's lasting yes: a take-back that lands first leaves this post where it was.
   if (ctx.standing) {
     condition.sql += ` AND ${ctx.standing.sql}`
@@ -351,7 +359,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: { queued?:
   ctx.emit('item.scheduled', `stump://items/${row.id}`, { account_id: account.id })
   const ends = await accessEndsAt(ctx.env, account)
   return {
-    ...await itemView(ctx.db, (await readItem(ctx.db, row.id))!),
+    state: to,
     ...(ends !== null && plan.at >= ends ? { warnings: [{ code: 'access_ends_first', access_ends_at: new Date(ends).toISOString(), reconnect_url: reconnectUrl(ctx.env, account.id),
       message: `Stump's access to ${shownHandle(account)} on ${account.network} ${ends <= ctx.now() ? 'ended' : 'ends'} ${new Date(ends).toISOString()}, before this post goes out. Its owner reconnects it at reconnect_url first; otherwise the post is held at its time.` }] } : {}),
   }

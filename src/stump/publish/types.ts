@@ -5,10 +5,12 @@ import type { XPriceTable } from '../lib/x/index.ts'
 
 export interface BlueskyReplyTarget { root: StrongRef; parent: StrongRef }
 
-export interface Media { id: string; name: string; type: string; size: number; alt: string | null; bytes: Uint8Array }
+/** A picture as a check or a person's yes names it. Its bytes are read only to send it. */
+export interface Picture { id: string; name: string; type: string; size: number; alt: string | null; sha256: string }
+export interface Media extends Picture { bytes: Uint8Array }
 
-/** A scheduled item as the scheduler hands it to a network's publisher: the exact revision it claimed. */
-export interface DueItem {
+/** An item as it leaves for its network. The scheduler hands a publisher the exact revision it claimed, with its pictures' bytes. */
+export interface DueItem<P extends Picture = Picture> {
   id: string
   format: 'post' | 'thread' | 'reply' | 'pitch'
   network: string
@@ -21,7 +23,7 @@ export interface DueItem {
   /** What the composer recorded beside the text: poll, content_warning, visibility, link. */
   options: ItemOptions
   scheduled_at: number
-  media: Media[]
+  media: P[]
 }
 
 export interface ItemOptions {
@@ -69,7 +71,7 @@ export interface Publisher {
   check(item: DueItem, ctx: PublishContext): Promise<Problem[]>
   /** What publishing the item costs at the network from the company's price table, in millionths of a dollar. */
   quote?(item: DueItem, prices: XPriceTable): number
-  publish(item: DueItem, ctx: PublishContext & {
+  publish(item: DueItem<Media>, ctx: PublishContext & {
     checkpoint(attempt: PostAttempt): Promise<void>
     postingGuard(): D1PreparedStatement
   }): Promise<PublishOutcome>

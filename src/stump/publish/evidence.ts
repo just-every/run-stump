@@ -35,7 +35,7 @@ function pollWords(network: string, { options, duration_minutes, expires_in, mul
 
 /** One planned post as the approval shows and binds it. */
 async function approvalDetails(item: { id: string; revision: number }, accountId: string, due: DueItem) {
-  const media = await Promise.all(due.media.map(async file => ({ id: file.id, sha256: await hex(file.bytes), alt: file.alt ?? null })))
+  const media = due.media.map(({ id, sha256, alt }) => ({ id, sha256, alt }))
   const content = await hex(enc.encode(JSON.stringify({ account_id: accountId, format: due.format, text: due.text, parts: due.parts, reply_to: due.reply_to, options: due.options, media })))
   const words = textsOf(due).join(' / ').replace(/\s+/g, ' ').trim()
   const excerpt = words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1)}…` : words

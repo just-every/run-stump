@@ -35,6 +35,8 @@ const ownerSigned = async (db: D1Database, item: Pick<FullItemRow, 'id' | 'revis
 export async function sendKind(ctx: ActionContext, posts: Array<{ item: Pick<FullItemRow, 'id' | 'revision' | 'reply_to'>; account_id: string | null }>): Promise<string | null> {
   const kinds = new Set<string>()
   for (const { item, account_id } of posts) {
+    // One more post of a kind already found changes nothing.
+    if (!item.reply_to && kinds.has(POST)) continue
     if (await ownerSigned(ctx.db, item, account_id)) continue
     const engaged = item.reply_to && await ctx.db.prepare(`SELECT ${KNOWN_REPLY('i')} AS known FROM stump_items i WHERE i.id=?`).bind(item.id).first<number>('known')
     kinds.add(!item.reply_to ? POST : engaged ? REPLY : COMMENT)

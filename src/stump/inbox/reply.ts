@@ -21,7 +21,7 @@ import { readPerson } from '../people/store.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken, ONE_REPLY, UNENGAGED, X_AI_STEP } from '../publish/rules.ts'
 import type { BlueskyReplyTarget } from '../publish/types.ts'
-import { blockingFlags, commit, earlierReply, mover, prepare, sendNow } from '../publish/schedule.ts'
+import { blockingFlags, earlierReply, mover, place, prepare, sendNow } from '../publish/schedule.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, rulesOf } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
@@ -257,7 +257,7 @@ export async function runReply(ctx: ActionContext, args: Args) {
   }
   const sendable = await prepare(ctx, 'reply', { item_id: itemId, account_id: account.id }, { now: true })
   if (revision !== undefined && sendable.item.revision !== revision) refuse('revision_conflict', { item_id: itemId, current_revision: sendable.item.revision })
-  await commit(ctx, sendable, { blueskyReply })
+  await place(ctx, sendable, { blueskyReply })
   const sent = await sendNow(ctx, itemId, 'scheduled')
   return answer(ctx, plan, itemId, { outcome: sent.outcome })
 }

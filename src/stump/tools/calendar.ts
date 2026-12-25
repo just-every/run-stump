@@ -16,7 +16,7 @@ import { sendable } from '../publish/tick.ts'
 import { wallTime } from '../publish/time.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
-import { commit, item as readSchedulable, mayPublishTo, money, mover, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
+import { commit, item as readSchedulable, mayPublishTo, money, mover, place, prepare, publishClasses, remaining, scheduleClasses, refuseSentElsewhere, type Plan } from '../publish/schedule.ts'
 import { checkSlots, nextOpen, offSlot, readSlots, saveSlots, slotsView } from '../publish/slots.ts'
 import { CALENDAR_STATES, calendarRange } from '../calendar/range.ts'
 
@@ -443,7 +443,7 @@ export const calendarTools: StumpTool[] = [{
             try {
               const plan = await prepare(ctx, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true })
               if (plan.item.hold !== row.hold || plan.item.revision !== row.revision || plan.item.account_id !== row.account_id || plan.item.scheduled_at !== row.scheduled_at) refuse('conflict', { item_id: id })
-              await commit(ctx, plan, { reason, release: { guard, evidence } })
+              await place(ctx, plan, { reason, release: { guard, evidence } })
             } catch (error) {
               if (!(error instanceof ToolRefusal)) throw error
               skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })

@@ -121,22 +121,24 @@ async function earlierTexts(db: D1Database, draft: Draft, now: number, windowDay
   const [items, ledger] = await db.batch([
     db.prepare(`SELECT i.id,i.state,i.url,i.text,i.parts,i.network,i.account_id,i.venue_id,i.master_id,i.posted_at,i.scheduled_at,COALESCE(i.posted_at,i.scheduled_at,i.updated_at) AS at,a.owner_kind
       FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id
-      WHERE i.state IN ${QUEUED} AND NOT (${TAKEN_DOWN}) AND i.id<>? AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(draft.id ?? '', since),
-    db.prepare(`SELECT l.id,l.state,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
-      WHERE l.state IN ('posted','uncertain') AND l.text IS NOT NULL AND COALESCE(l.item_id,'')<>? AND COALESCE(l.posted_at,l.created_at)>=?`).bind(draft.id ?? '', since),
+      WHERE i.state IN ${QUEUED} AND NOT (${TAKEN_DOWN}) AND COALESCE(i.posted_at,i.scheduled_at,i.updated_at)>=?`).bind(since),
+    db.prepare(`SELECT l.id,l.item_id,l.state,l.handoff_id,l.text,l.network,l.account_id,l.venue_id,l.url,l.posted_at AS at,a.owner_kind FROM stump_ledger l LEFT JOIN stump_accounts a ON a.id=l.account_id
+      WHERE l.state IN ('posted','uncertain') AND l.text IS NOT NULL AND COALESCE(l.posted_at,l.created_at)>=?`).bind(since),
   ])
+  // The item itself is left out here and not in the query: a look at many posts reads this once for all of them.
+  const others = (rows: unknown[], own: string) => (rows as Row[]).filter(row => (row[own] ?? '') !== (draft.id ?? ''))
   const scope = (row: Row) => ({ network: (row.network as string | null) ?? undefined, account_id: (row.account_id as string | null) ?? undefined,
     venue_id: (row.venue_id as string | null) ?? undefined, own_account: row.owner_kind === 'company', group_id: (row.master_id as string | null) ?? undefined })
   const iso = (at: unknown) => new Date(Number(at)).toISOString()
   // A handed-off post's ledger entry also names its hand-off, so a hold names the earlier hand-off as well as the post.
   const earlier = new Map<string, Omit<DuplicateMatch, 'score'>>()
   const texts = [
-    ...(items!.results as Row[]).map(row => {
+    ...others(items!.results, 'id').map(row => {
       const out = row.posted_at ?? (row.state === 'partly_posted' ? row.at : null)
       earlier.set(`item:${row.id}`, { id: String(row.id), kind: 'item', url: (row.url as string | null) ?? null, ...(row.state === 'uncertain' ? { uncertain: true } : out ? { posted_at: iso(out) } : row.scheduled_at ? { scheduled_at: iso(row.scheduled_at) } : {}) })
       return { id: `item:${row.id}`, text: itemText(row), at: iso(row.at), scope: scope(row) }
     }),
-    ...(ledger!.results as Row[]).map(row => {
+    ...others(ledger!.results, 'item_id').map(row => {
       earlier.set(`ledger:${row.id}`, { id: String(row.id), kind: 'ledger', url: (row.url as string | null) ?? null, ...(row.handoff_id ? { handoff_id: String(row.handoff_id) } : {}), ...(row.state === 'uncertain' ? { uncertain: true } : row.at ? { posted_at: iso(row.at) } : {}) })
       return { id: `ledger:${row.id}`, text: String(row.text), at: iso(row.at), scope: scope(row) }
     }),
@@ -235,8 +237,8 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
 
   // A picture the post had in the tool it was imported from and does not hold here: it never goes out without it unnoticed.
   if (draft.id && importedPictures(draft.options).length) {
-    const attached = await db.prepare('SELECT COUNT(*) AS n FROM stump_media WHERE item_id=?').bind(draft.id).first<{ n: number }>()
-    const missing = pictureFlag(draft.options, attached?.n ?? 0)
+    const attached = draft.media?.length ?? (await db.prepare('SELECT COUNT(*) AS n FROM stump_media WHERE item_id=?').bind(draft.id).first<{ n: number }>())?.n ?? 0
+    const missing = pictureFlag(draft.options, attached)
     if (missing) flags.push(missing)
   }
 

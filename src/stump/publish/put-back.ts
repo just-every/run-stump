@@ -1,12 +1,14 @@
 import { ToolRefusal } from '../../modules/agent-door/index.ts'
 import { NETWORK_NAMES, xPrices } from '../accounts/apps.ts'
 import { shownHandle } from '../accounts/handle.ts'
+import { isMeta } from '../accounts/meta.ts'
 import { LOST_SIGN_IN, readableView, readAccount, type AccountRow } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { repeats, type DuplicateMatch } from '../drafting/duplicates.ts'
+import { originOf } from '../imports/origin.ts'
 import { ownPostIds } from '../inbox/store.ts'
-import { pauseFor } from '../items/state.ts'
+import { pauseFor, type Pause } from '../items/state.ts'
 import { DEFAULT_DUPLICATE_THRESHOLD, normalizeForSimilarity, similarityScore } from '../lib/text/similarity.ts'
 import { shortCodesIn } from '../links/short.ts'
 import { variantReservation } from '../venues/limits.ts'
@@ -17,7 +19,7 @@ import { textsOf } from './parts.ts'
 import { publishers } from './publishers.ts'
 import { readOnce } from './read-once.ts'
 import type { Reads } from './reads.ts'
-import { commit, mayPublishTo, money, prepare, publishClasses, type Plan } from './schedule.ts'
+import { mayPublishTo, money, place, prepare, publishClasses, type Plan } from './schedule.ts'
 import { outgoingWords, sendKind } from './standing.ts'
 import { sendable } from './tick.ts'
 import { wallTime } from './time.ts'
@@ -27,12 +29,12 @@ import { wallTime } from './time.ts'
 // with its reason. The scheduler asks company policy, Pause and sign-off again when each of them goes out.
 
 /**
- * How much one call looks at: a person reads every post before a yes, and the yes checks each in full twice. A thread's parts
- * and short links are looked up one by one, and pictures are read from the store. Within these a yes stays under the 1,000
- * queries one request may make, whatever the posts hold. Counted from the records, so every look at them stops at the same post.
+ * How much one call takes on: one yes for an account's whole queue, while the request stays under the 1,000 queries D1 gives it.
+ * A yes checks each post in full twice and then writes it. Counted from the records, so every look at them stops at the same post.
  */
-export const AT_ONCE = 20
-const LOOK_UPS = 60, PICTURE_BYTES = 30_000_000
+const QUERIES = 800
+/** Facebook and Instagram pictures are opened to measure them; the other networks need only what is on record about a picture. */
+const PICTURE_BYTES = 30_000_000
 /** The records one waiting request may name are 100; the account is one of them. */
 const NAMED = 99
 const EXCERPT = 60
@@ -43,7 +45,7 @@ interface Candidate { row: Row; left: Pick<LeftOut, 'reason' | 'why'> | null }
 interface Back extends Plan { line: string; look: boolean }
 interface PutBack { account: AccountRow; plans: Back[]; left: LeftOut[]; notes: string[] }
 
-type Row = FullItemRow & { saved_at: number | null; moved_at: number | null; reserved: number; picture_bytes: number }
+type Row = FullItemRow & { saved_at: number | null; moved_at: number | null; reserved: number; signed: number; picture_bytes: number }
 const wordsOf = (row: FullItemRow) => (row.text ?? (row.parts ? (JSON.parse(row.parts) as string[])[0] : null) ?? '').replace(/\s+/g, ' ').trim()
 const excerpt = (row: FullItemRow) => { const words = wordsOf(row); return words.length > EXCERPT ? `${words.slice(0, EXCERPT - 1).trimEnd()}…` : words || 'A post without words' }
 const isHeld = (row: FullItemRow) => row.state === 'held' && !!row.hold && (JSON.parse(row.hold) as { kind?: string }).kind === 'reconnect'
@@ -67,6 +69,7 @@ async function candidates(ctx: ActionContext, account: AccountRow): Promise<Cand
   const rows = (await ctx.db.prepare(`SELECT i.*,(SELECT MAX(r.at) FROM stump_item_revisions r WHERE r.item_id=i.id) AS saved_at,
       (SELECT MAX(h.at) FROM stump_item_history h WHERE h.item_id=i.id AND h.reason='moved to the next open slot') AS moved_at,
       EXISTS(${variantReservation.replaceAll('?', 'i.id')}) AS reserved,
+      EXISTS(SELECT 1 FROM stump_signoff_paths path WHERE path.account_id=i.account_id) AS signed,
       (SELECT COALESCE(SUM(m.size),0) FROM stump_media m WHERE m.item_id=i.id) AS picture_bytes
     FROM stump_items i WHERE i.account_id=?1 AND ((i.state='held' AND json_extract(i.hold,'$.kind')='reconnect')
       OR (i.state IN ('draft','ready','held') AND i.scheduled_by IS NOT NULL AND EXISTS(SELECT 1 FROM stump_item_history h WHERE h.item_id=i.id AND h.to_state='held' AND h.reason=?2
@@ -84,26 +87,42 @@ async function candidates(ctx: ActionContext, account: AccountRow): Promise<Cand
   })
 }
 
+/** The queries one post takes in a yes, beyond the ones all of them share: what a look asks about it, twice, and its three writes. */
+function queriesFor(row: Row, network: string): number {
+  const options = JSON.parse(row.options) as { link?: { url?: string } }, texts = [...(row.parts ? JSON.parse(row.parts) as string[] : [row.text ?? '']), options.link?.url ?? '']
+  const linked = texts.filter(text => shortCodesIn(text).length).length, codes = shortCodesIn(texts.join('\n')).length
+  // Its pictures, whether the tool it came from sent it, its sign-off, its campaign's tags, and where its short links lead.
+  const tags = (row.campaign ? 1 : 0) + linked
+  const look = 1 + (originOf(options) ? 1 : 0) + row.signed * 3 + tags + codes + (linked > 1 ? 1 : 0) + (isMeta(network) ? 2 : 0) + (row.reply_to || row.venue_id ? 10 : 0)
+  // What X charges is worked out before either look, from the words with their tags.
+  return look * 2 + 3 + (publishers[network]?.quote ? tags : 0)
+}
+
 /** Which of them one call looks at, in the order of their times; the others wait for the next. */
-function atOnce(found: Candidate[], args: Args): Candidate[] {
+function atOnce(found: Candidate[], args: Args, network: string): Candidate[] {
   const asked = Array.isArray(args.item_ids) ? new Set(args.item_ids as string[]) : null
-  let posts = 0, lookUps = 0, bytes = 0, full = false
+  let posts = 0, queries = 0, bytes = 0, full = false
   return found.map(({ row, left }) => {
     if (left) return { row, left }
     if (asked && !asked.has(row.id)) return { row, left: { reason: 'not_asked', why: 'This call does not name it.' } }
-    const parts = row.parts ? JSON.parse(row.parts) as string[] : [row.text ?? '']
-    lookUps += parts.length + shortCodesIn([...parts, row.options].join('\n')).length; bytes += row.picture_bytes
-    full ||= posts === AT_ONCE || posts > 0 && (lookUps > LOOK_UPS || bytes > PICTURE_BYTES)
-    if (full) return { row, left: { reason: 'next_call', why: `One request takes up to ${AT_ONCE} posts, fewer with long threads, many links or large pictures. This one is for the next.` } }
+    queries += queriesFor(row, network); if (isMeta(network)) bytes += row.picture_bytes
+    full ||= posts > 0 && (queries > QUERIES || bytes > PICTURE_BYTES)
+    if (full) return { row, left: { reason: 'next_call', why: `One request takes as many posts as Stump can check at once, ${posts} here. This one is for the next.` } }
     posts++
     return { row, left: null }
   })
 }
 
-/** An agent's own schedule nobody said yes to counts only while company policy lets that agent post unasked. */
-async function unapproved(ctx: ActionContext, row: FullItemRow, plan: Plan): Promise<boolean> {
-  const by = JSON.parse(row.scheduled_by!) as { agent?: unknown; approved_by?: unknown[] }
-  return !!by.agent && !by.approved_by?.length && !plan.signoff && !!await agentMaySend(ctx.env, row, ctx.now())
+/** An agent's own schedule nobody said yes to counts only while company policy lets that agent post unasked. Posts it scheduled on the same authority are decided once; an answer to somebody has a rule of its own. */
+function unapprovedIn(ctx: ActionContext) {
+  const decided = new Map<string, Promise<boolean>>()
+  return async (row: FullItemRow, plan: Plan): Promise<boolean> => {
+    const by = JSON.parse(row.scheduled_by!) as { person_id?: unknown; agent?: unknown; consent?: unknown; standing?: unknown; approved_by?: unknown[] }
+    if (!by.agent || by.approved_by?.length || plan.signoff) return false
+    const key = JSON.stringify([by.person_id, by.agent, by.consent, by.standing, row.reply_to && row.id]), stopped = decided.get(key) ?? agentMaySend(ctx.env, row, ctx.now()).then(Boolean)
+    decided.set(key, stopped)
+    return stopped
+  }
 }
 
 function refusedBecause(error: ToolRefusal): Pick<LeftOut, 'reason' | 'why'> {
@@ -148,15 +167,15 @@ async function plan(ctx: ActionContext, args: Args): Promise<PutBack> {
   const account = await reconnected(ctx, String(args.account_id)), found = await candidates(ctx, account), known = new Set(found.map(({ row }) => row.id))
   const strangers = (args.item_ids as string[] | undefined ?? []).filter(id => !known.has(id))
   if (strangers.length) refuse('conflict', { account_id: account.id, item_ids: strangers, reason: 'These posts are not held for this account\'s sign-in.' })
-  const look = { ...ctx, db: readOnce(ctx.db, known) }, plans: Back[] = [], left: LeftOut[] = []
-  for (const { row, left: because } of atOnce(found, args)) {
+  // One look is taken at one moment, so what the posts share is read once for all of them.
+  const now = ctx.now(), look = { ...ctx, db: readOnce(ctx.db), now: () => now }, plans: Back[] = [], left: LeftOut[] = []
+  const unapproved = unapprovedIn(ctx)
+  for (const { row, left: because } of atOnce(found, args, account.network)) {
     if (because) { left.push(leftOut(row, because.reason, because.why)); continue }
     try {
-      const one = await prepare(look, 'put_back', { item_id: row.id, account_id: account.id, at: new Date(row.scheduled_at!).toISOString(), ...(row.time_zone ? { time_zone: row.time_zone } : {}) }, { recheck: true })
-      if (await unapproved(ctx, row, one)) { left.push(leftOut(row, 'never_approved', 'An agent scheduled it without anybody\'s yes, and company policy asks for one now. Schedule it by itself.')); continue }
-      const line = await approvalLine(look, one.item, account.id, one.due)
-      // Its pictures are checked and in the line: twenty posts' worth of them does not stay in memory.
-      plans.push({ ...one, due: { ...one.due, media: [] }, line, look: false })
+      const one = await prepare(look, 'put_back', { item_id: row.id, account_id: account.id, at: new Date(row.scheduled_at!).toISOString(), ...(row.time_zone ? { time_zone: row.time_zone } : {}) }, { recheck: true, stored: row })
+      if (await unapproved(row, one)) { left.push(leftOut(row, 'never_approved', 'An agent scheduled it without anybody\'s yes, and company policy asks for one now. Schedule it by itself.')); continue }
+      plans.push({ ...one, line: await approvalLine(look, one.item, account.id, one.due), look: false })
     } catch (error) {
       // A product rule refuses the whole call, as it does for every variant of a master; any other check leaves out this post.
       if (!(error instanceof ToolRefusal) || error.code === 'act_refused') throw error
@@ -177,7 +196,7 @@ const nothing = (account: AccountRow, left: ReturnType<typeof leftView>[]) => re
 /** A cheap first look for the policy: who the account reaches and what X charges. The posts themselves are checked in full before anybody is asked. */
 async function covered(ctx: ActionContext, args: Args) {
   const account = await reconnected(ctx, String(args.account_id)), found = await candidates(ctx, account)
-  const rows = atOnce(found, args).filter(({ left }) => !left).map(({ row }) => row)
+  const rows = atOnce(found, args, account.network).filter(({ left }) => !left).map(({ row }) => row)
   if (!rows.length) nothing(account, found.flatMap(({ row, left }) => left ? [leftView(leftOut(row, left.reason, left.why))] : []))
   return { account, rows }
 }
@@ -185,7 +204,7 @@ async function covered(ctx: ActionContext, args: Args) {
 export async function putBackClasses(ctx: ActionContext, args: Args) {
   const { account, rows } = await covered(ctx, args), quote = publishers[account.network]?.quote
   let micro = 0
-  if (quote) { const once = readOnce(ctx.db, new Set(rows.map(row => row.id))), prices = await xPrices(ctx.db, account.network); for (const row of rows) micro += quote(await sendable(once, row, account, false), prices) }
+  if (quote) { const once = readOnce(ctx.db), prices = await xPrices(ctx.db, account.network); for (const row of rows) micro += quote(await sendable(once, row, account, []), prices) }
   return publishClasses(account.follower_count ?? 0, micro)
 }
 
@@ -221,13 +240,13 @@ export async function putBackSummary(ctx: ActionContext, args: Args) {
 }
 
 /** What a Pause means for them: they go back and wait. Beside the request and not in it, so a Pause that starts or ends leaves a yes good. */
-const paused = async (ctx: ActionContext, account: AccountRow) => await pauseFor(ctx.db, account.id) ? ['Publishing is paused for this account: these go back paused, and go out only once somebody resumes it.'] : []
+const paused = (pause: Pause | null) => pause ? ['Publishing is paused for this account: these go back paused, and go out only once somebody resumes it.'] : []
 
 /** The same, for a page or an agent to read first. */
 export async function putBackPreview(ctx: ActionContext, args: Args) {
   const { account, plans, left, notes } = await plan(ctx, args)
   return { account_id: account.id, revision: account.revision, connected_at: account.connected_at === null ? null : new Date(account.connected_at).toISOString(),
-    goes_back: plans.map(one => ({ item_id: one.item.id, words: excerpt(one.item), scheduled_at: new Date(one.at).toISOString(), time_zone: one.zone, look_first: one.look })), left_out: left.map(leftView), notes: [...await paused(ctx, account), ...notes] }
+    goes_back: plans.map(one => ({ item_id: one.item.id, words: excerpt(one.item), scheduled_at: new Date(one.at).toISOString(), time_zone: one.zone, look_first: one.look })), left_out: left.map(leftView), notes: [...paused(await pauseFor(ctx.db, account.id)), ...notes] }
 }
 
 export type PutBackPreview = Awaited<ReturnType<typeof putBackPreview>>
@@ -246,12 +265,13 @@ export async function putBack(ctx: ActionContext, args: Args, approved: (now: ()
   const all = await plan(ctx, args)
   if (!all.plans.length) nothing(all.account, all.left.map(leftView))
   await approved(async () => said(all))
-  const back: Array<Awaited<ReturnType<typeof commit>>> = [], left = [...all.left]
+  const back: Array<Awaited<ReturnType<typeof place>> & { one: Plan }> = [], left = [...all.left]
+  const pause = await pauseFor(ctx.db, all.account.id)
   let stopped = false
   for (const one of all.plans) {
     if (stopped) { left.push(leftOut(one.item, 'not_reached', 'Stump stopped before it and it stays held. Put it back with another call.')); continue }
     // A post or an account that changes while the others are written stays as it is, and says so.
-    try { back.push(await commit(ctx, one, { reason: 'put back after the account was connected again', connection: all.account.revision })) }
+    try { back.push({ one, ...await place(ctx, one, { reason: 'put back after the account was connected again', connection: all.account.revision, pause }) }) }
     catch (error) {
       // Once some are back, the answer names every post: the one whose write broke off, and those after it.
       if (!(error instanceof ToolRefusal)) {
@@ -263,6 +283,6 @@ export async function putBack(ctx: ActionContext, args: Args, approved: (now: ()
       left.push(leftOut(one.item, error.code === 'revision_conflict' ? 'changed' : error.code, error.code === 'revision_conflict' ? 'It or its account changed while this ran.' : error.message))
     }
   }
-  return { account_id: all.account.id, put_back: back.map(({ id, state, network, url, scheduled_at, time_zone, hold, error, warnings }) => ({ id, state, network, url, scheduled_at, time_zone, hold, error, ...(warnings ? { warnings } : {}) })),
-    left_out: left.map(leftView), notes: [...await paused(ctx, all.account), ...all.notes] }
+  return { account_id: all.account.id, put_back: back.map(({ one, state, warnings }) => ({ id: one.item.id, state, network: one.account.network, url: one.item.url, scheduled_at: new Date(one.at).toISOString(), time_zone: one.zone, ...(warnings ? { warnings } : {}) })),
+    left_out: left.map(leftView), notes: [...paused(pause), ...all.notes] }
 }

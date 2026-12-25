@@ -17,7 +17,7 @@ import { sendable } from '../publish/tick.ts'
 import { approvalLine, asApproved, deliveryEvidence } from '../publish/evidence.ts'
 import { itemView, readItem, type FullItemRow } from '../publish/items.ts'
 import { agentRuleBroken } from '../publish/rules.ts'
-import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
+import { blockingFlags, commit, holdOwner, item, mayPublishTo, mover, place, prepare, money, publishClasses, remaining, resolveUncertain, scheduleClasses, sendNow, SCHEDULABLE, type Plan } from '../publish/schedule.ts'
 import { itemOutcome, outcomeLinks, type After } from '../publish/outcome.ts'
 import { textsOf } from '../publish/parts.ts'
 import { putBack, putBackClasses, putBackKind, putBackPreview, putBackReads, putBackSummary } from '../publish/put-back.ts'
@@ -267,7 +267,7 @@ export const itemTools: StumpTool[] = [{
         await asApproved(ctx, () => summary(ctx, [plan], 'Publish now'))
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
-        await commit(ctx, plan)
+        await place(ctx, plan)
         return sendNow(ctx, plan.item.id, 'scheduled')
       },
       outcome: itemOutcome,
@@ -303,7 +303,7 @@ export const itemTools: StumpTool[] = [{
         if (back) { const item = await commit(ctx, plan); return { outcome: item.state, item } }
         const pause = await pauseFor(ctx.db, plan.account.id)
         if (pause) refuse('publishing_paused', { scope: pause.scope, account_id: pause.account_id })
-        await commit(ctx, plan)
+        await place(ctx, plan)
         return sendNow(ctx, row.id, 'scheduled')
       },
       outcome: itemOutcome,
@@ -370,7 +370,7 @@ export const itemTools: StumpTool[] = [{
         // The owner chose to send it again: it goes out now, through every check.
         const plan = await prepare(ctx, 'resolve', { item_id: row.id }, { now: true })
         if (plan.item.revision !== row.revision) refuse('revision_conflict', { item_id: row.id, current_revision: plan.item.revision })
-        await commit(ctx, plan)
+        await place(ctx, plan)
         return sendNow(ctx, row.id, 'scheduled')
       },
       outcome: itemOutcome,

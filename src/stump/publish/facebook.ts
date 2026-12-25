@@ -7,7 +7,7 @@ import { answerTo, metaError, metaFault, sharedProblems, targetComment, type Met
 import { metaRemove } from './meta-remove.ts'
 import { notReady } from './held.ts'
 import { postedParts, recordCall, savePart } from './parts.ts'
-import type { DueItem, PublishContext, PublishOutcome, Publisher } from './types.ts'
+import type { DueItem, Media, PublishContext, PublishOutcome, Publisher } from './types.ts'
 
 // Posts on the company's own Facebook Page through its Meta app: text, a link
 // with Facebook's own preview, one picture or several, and answers to comments
@@ -21,7 +21,7 @@ const published = ({ api, creds }: MetaAccount, item: DueItem, commentId: string
   ? answersOf(await readPageComments(api, commentId), row => row.authorId === creds.page_id, id => answerUrl(item, id))
   : recentPagePosts(api, creds.page_id, since)
 
-async function send({ ctx, api, creds }: MetaAccount, item: DueItem, commentId: string | null): Promise<MetaOutcome<string>> {
+async function send({ ctx, api, creds }: MetaAccount, item: DueItem<Media>, commentId: string | null): Promise<MetaOutcome<string>> {
   const text = item.text ?? ''
   if (commentId) { await call(ctx, item.id, 'post'); return answerPageComment(api, commentId, text) }
   if (item.media.length === 1) { await call(ctx, item.id, 'post'); return publishPagePhoto(api, creds.page_id, text, item.media[0]!) }

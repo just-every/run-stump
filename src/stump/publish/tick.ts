@@ -11,17 +11,18 @@ import { claimToSend, scheduledSender, type Stop } from './dispatch.ts'
 import { deliveryEvidence } from './evidence.ts'
 import { LATE } from './held.ts'
 import { outgoing } from './outgoing.ts'
+import { picturesOf, withBytes } from './pictures.ts'
 import { publishers as registered } from './publishers.ts'
 import { agentRuleBroken } from './rules.ts'
-import type { DueItem, Media, Publisher, PublishOutcome } from './types.ts'
+import type { DueItem, Picture, Publisher, PublishOutcome } from './types.ts'
 
 export interface ItemRow extends LedgerItem {
   utm_content: string | null; state: ItemState; format: DueItem['format']; reply_to: string | null; options: string; scheduled_at: number | null; flags: string; hold: string | null; queued: number
 }
 
-/** The due item as its network receives it: links to the company's own domains tagged. `pictures` false reads none, for a look at the words alone. */
-export async function sendable(db: D1Database, row: ItemRow, account: AccountRow, pictures = true): Promise<DueItem> {
-  return outgoing(db, await dueItem(db, row, account, pictures), row.campaign, row.utm_content)
+/** The due item as its network receives it: links to the company's own domains tagged. `pictures` are read here unless the caller has them. */
+export async function sendable(db: D1Database, row: ItemRow, account: AccountRow, pictures?: Picture[]): Promise<DueItem> {
+  return outgoing(db, dueItem(row, account, pictures ?? await picturesOf(db, row.id)), row.campaign, row.utm_content)
 }
 
 export interface Flag { code: string; blocking: boolean; [fact: string]: unknown }
@@ -38,16 +39,11 @@ export const hold = (owner: string, reason: string, extra: Record<string, unknow
 export const holdFor = (mover: Mover, item: ItemRow, stop: Stop) =>
   moveItem(mover, item, 'held', `held: ${stop.code}`, { hold: hold(holdOwner(item), stop.reason, { kind: stop.kind, code: stop.code }) }, { revision: item.revision })
 
-export async function mediaOf(db: D1Database, itemId: string): Promise<Media[]> {
-  const rows = (await db.prepare('SELECT id,name,type,size,alt,bytes FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(itemId).all<Omit<Media, 'bytes'> & { bytes: ArrayBuffer | number[] }>()).results
-  return rows.map(row => ({ ...row, bytes: row.bytes instanceof ArrayBuffer ? new Uint8Array(row.bytes) : Uint8Array.from(row.bytes) }))
-}
-
-export async function dueItem(db: D1Database, row: ItemRow, account: AccountRow, pictures = true): Promise<DueItem> {
+function dueItem(row: ItemRow, account: AccountRow, media: Picture[]): DueItem {
   return {
     id: row.id, format: row.format, network: account.network, account_id: account.id, person_id: row.person_id, revision: row.revision,
     text: row.text, parts: row.parts ? JSON.parse(row.parts) : null, reply_to: row.reply_to ? JSON.parse(row.reply_to) : null,
-    options: JSON.parse(row.options), scheduled_at: row.scheduled_at ?? Date.now(), media: pictures ? await mediaOf(db, row.id) : [],
+    options: JSON.parse(row.options), scheduled_at: row.scheduled_at ?? Date.now(), media,
   }
 }
 
@@ -98,7 +94,7 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
         const expected = row.scheduled_by && JSON.parse(row.scheduled_by).import_evidence
         if (expected && expected !== (await deliveryEvidence(db, env.AUTH_ORIGIN, account, due)).evidence) {
           outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'approval_evidence_changed', message: 'The imported post or destination changed. Review it and schedule again.' } }
-        } else outcome = await publisher.publish(due, { db, env, account, prices: await xPrices(db, account.network), now: () => Date.now(), checkpoint, postingGuard })
+        } else outcome = await publisher.publish(await withBytes(db, due), { db, env, account, prices: await xPrices(db, account.network), now: () => Date.now(), checkpoint, postingGuard })
       } catch (error) {
         // An exception after a request left may hide a post that went out: never retry it blindly (D-5).
         outcome = { state: 'uncertain', bluesky_attempt: attempt, error: { code: 'publisher_error', message: error instanceof Error ? error.message : 'The publisher failed.' } }

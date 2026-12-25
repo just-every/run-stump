@@ -65,21 +65,19 @@ async function checkedDestination(ctx: ActionContext, input: string): Promise<st
 /** The codes of short links named in a text, each once. */
 export const shortCodesIn = (text: string) => [...new Set([...text.matchAll(new RegExp(`${SHORT_PATH}(${SHORT_CODE})(?![0-9a-z])`, 'g'))].map(match => match[1]))]
 
-/** The paths of this company's own short links in a text. Their tags are on the destination. */
-export async function shortPaths(db: D1Database, text: string): Promise<string[]> {
+/** This company's own short links in a text, with where each leads now. */
+async function shortLinksIn(db: D1Database, text: string) {
   const codes = shortCodesIn(text)
   if (!codes.length) return []
-  return (await db.prepare('SELECT code FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(codes)).all<{ code: string }>()).results.map(row => SHORT_PATH + row.code)
+  return (await db.prepare(`SELECT code,${latestDestination} AS destination FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))`)
+    .bind(JSON.stringify(codes)).all<{ code: string; destination: string }>()).results
 }
 
+/** The paths of this company's own short links in a text. Their tags are on the destination. */
+export const shortPaths = async (db: D1Database, text: string) => (await shortLinksIn(db, text)).map(row => SHORT_PATH + row.code)
+
 /** Where the short links in a text lead now, so a check reads what a reader reaches. */
-export async function shortDestinations(db: D1Database, text: string): Promise<string[]> {
-  const codes = shortCodesIn(text)
-  if (!codes.length) return []
-  return (await db.prepare(`SELECT ${latestDestination} AS destination FROM stump_short_links WHERE code IN (SELECT value FROM json_each(?))`)
-    .bind(JSON.stringify(codes)).all<{ destination: string }>()).results.map(row => row.destination)
-}
+export const shortDestinations = async (db: D1Database, text: string) => (await shortLinksIn(db, text)).map(row => row.destination)
 
 export async function createShortLink(ctx: ActionContext, input: string) {
   const destination = await checkedDestination(ctx, input)

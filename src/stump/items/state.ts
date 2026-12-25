@@ -39,10 +39,11 @@ export function moveItem(mover: Mover, item: { id: string; state: ItemState }, t
   ]
 }
 
+export interface Pause { scope: 'all' | 'account'; account_id: string | null }
 /** The Pause covering an account's items now, if any: all publishing, or that account. */
-export async function pauseFor(db: D1Database, accountId: string | null): Promise<{ scope: 'all' | 'account'; account_id: string | null } | null> {
+export async function pauseFor(db: D1Database, accountId: string | null): Promise<Pause | null> {
   return db.prepare("SELECT scope,account_id FROM stump_pause WHERE scope_key='all' OR scope_key=? ORDER BY scope='all' DESC LIMIT 1")
-    .bind(`account:${accountId ?? ''}`).first<{ scope: 'all' | 'account'; account_id: string | null }>()
+    .bind(`account:${accountId ?? ''}`).first<Pause>()
 }
 
 /** SQL that is true while nothing pauses the item's account; `item` is the stump_items alias. */

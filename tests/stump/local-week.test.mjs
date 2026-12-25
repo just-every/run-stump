@@ -253,14 +253,14 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.equal((await (await asks(request)).json()).confirmation_code, answer.confirmation_code)
   assert.equal((await app.db.prepare("SELECT COUNT(*) AS n FROM stump_accounts WHERE state='connected'").first()).n, 1)
 
-  // February is planned: 23 posts with a link of their own and pictures, one of them a picture and a link without words. Then the sign-in ends.
+  // February is planned: 64 posts with a link of their own and pictures, one of them a picture and a link without words. Then the sign-in ends.
   const february = ok(await owner('accounts.connect', { action: 'start', network: 'facebook', owner: 'company' }))
   await consent(february)
   const facebookAgain = ok(await owner('accounts.connect', { action: 'complete', connection_id: february.connection_id, page_id: PAGE.id })).account.id, planned = []
   const syllables = 'ba ce di fo gu ha je ki lo mu na pe ri so tu va we xi yo zu'.split(' ')
   // Made-up words, so that no post nearly repeats another.
   const words = index => Array.from({ length: 8 }, (_, word) => { const n = index * 8 + word; return syllables[n % 20] + syllables[(n * 7 + index) % 20] + syllables[Math.floor(n / 20) % 20] }).join(' ')
-  for (let index = 0; index < 23; index++) {
+  for (let index = 0; index < 64; index++) {
     const { short_url } = ok(await owner('links.manage', { action: 'shorten', destination: `https://harbor.example/february/${index}?utm_source=facebook&utm_medium=social&utm_content=post${index}` }))
     const { id } = ok(await owner('drafts.write', { action: 'create', format: 'post', account_id: facebookAgain, network: 'facebook', text: index === 3 ? short_url : `${words(index)}. ${short_url}` }))
     for (const [file, alt] of index % 2 ? [van, tap] : [van]) ok(await owner('items.media', { action: 'attach', item_id: id, file, alt }))
@@ -293,19 +293,19 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   assert.equal((await press(outdated)).body.approval.code, 'approval_evidence_changed')
   const look = await preview(), secondAsk = await shown(await ask())
   // The store breaks off at the last one: the ones before it are back, and the next yes takes it.
-  await app.db.prepare(`CREATE TRIGGER breaks BEFORE UPDATE OF state ON stump_items WHEN OLD.id='${planned[21].id}' BEGIN SELECT RAISE(ABORT,'the store broke off'); END`).run()
+  await app.db.prepare(`CREATE TRIGGER breaks BEFORE UPDATE OF state ON stump_items WHEN OLD.id='${planned[62].id}' BEGIN SELECT RAISE(ABORT,'the store broke off'); END`).run()
   const pressed = await press(secondAsk)
   await app.db.prepare('DROP TRIGGER breaks').run()
   assert.equal(pressed.body.approval.state, 'executed', JSON.stringify(pressed.body))
-  const going = planned.filter((_, index) => ![0, 5, 7, 22].includes(index)), stays = [[planned[0].id, 'time_passed'], [planned[5].id, 'out_by_hand'], [planned[7].id, 'changed'], [planned[22].id, 'next_call']]
+  const going = planned.filter((_, index) => ![0, 5, 7, 63].includes(index)), stays = [[planned[0].id, 'time_passed'], [planned[5].id, 'out_by_hand'], [planned[7].id, 'changed'], [planned[63].id, 'next_call']]
   assert.deepEqual(look.goes_back.map(post => post.item_id), going.map(post => post.id))
   assert.deepEqual(look.left_out.filter(post => post.item_id !== ends.id).map(post => [post.item_id, post.reason]), stays)
   assert.deepEqual(look.goes_back.filter(post => post.look_first).map(post => post.item_id), [planned[3].id])
-  assert.match(secondAsk.summary.target.name, /^Put back 19 posts/)
+  assert.match(secondAsk.summary.target.name, /^Put back 60 posts/)
   for (const { id } of going) assert.equal(secondAsk.summary.items.filter(line => line.includes(`(item ${id}, `)).length, 1)
   assert.equal(secondAsk.summary.items.filter(line => line.endsWith('Look for it on Facebook first')).length, 1)
   assert.deepEqual((await app.db.prepare("SELECT id FROM stump_items WHERE account_id=? AND state='scheduled' ORDER BY scheduled_at").bind(facebookAgain).all()).results.map(row => row.id), going.slice(0, -1).map(post => post.id))
-  assert.ok(pressed.statements > 400 && pressed.statements < 800, `a yes for 19 posts sent ${pressed.statements} statements`)
+  assert.ok(pressed.statements > 400 && pressed.statements < 950, `a yes for 60 posts sent ${pressed.statements} statements`)
   // The rest goes back with a second yes, and each post is on the Page once.
   assert.equal((await press(await shown(await ask()))).body.approval.state, 'executed')
   for (const { at: time } of planned.slice(1)) { now = Date.parse(time); await app.scheduled(now) }

@@ -3,6 +3,7 @@ import { metaFor } from '../accounts/clients.ts'
 import { pictureProblems, type MetaContext, type MetaError, type MetaNetwork, type PostProblem } from '../lib/meta/index.ts'
 import { countText } from '../lib/text/index.ts'
 import { credentialsRefused, LATE } from './held.ts'
+import { withBytes } from './pictures.ts'
 import type { DueItem, NetworkError, Problem, PublishContext, PublishOutcome } from './types.ts'
 
 // What the Facebook and Instagram publishers share: what stops a post before
@@ -56,7 +57,7 @@ export async function sharedProblems(network: MetaNetwork, name: string, item: D
     if (opened.ok && !opened.credentials.scopes.includes(ANSWERS[network])) problems.push({ code: 'permissions_missing', message: `The sign-in did not allow ${ANSWERS[network]}, so Stump cannot answer comments. The account's owner reconnects it and leaves that permission on, or a person answers on ${name}.` })
     return problems
   }
-  return [...problems, ...pictureProblems(network, item.media).map(({ code, message, media_id }: PostProblem) => ({ code, message, ...(media_id ? { path: `media.${media_id}` } : {}) }))]
+  return [...problems, ...pictureProblems(network, (await withBytes(ctx.db, item)).media).map(({ code, message, media_id }: PostProblem) => ({ code, message, ...(media_id ? { path: `media.${media_id}` } : {}) }))]
 }
 
 /** What a refusal does to the item. Nothing is public after any of these but an open outcome, which is uncertain. */
