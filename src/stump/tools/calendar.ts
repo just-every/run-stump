@@ -159,7 +159,7 @@ async function releasable(asked: ActionContext, args: Args) {
     ...[...byPerson.values()].map(({ account, posts }) => `Not in this release: ${posts} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}. An agent may not schedule there, so a person releases ${posts === 1 ? 'it' : 'them'} in Settings, Import.`),
     ...(unready.length ? [`Not in this release: ${unready.length} that still ${unready.length === 1 ? 'needs' : 'need'} something first, such as a picture. ${stay(unready.length)} paused.`] : []),
     ...(unsigned.length ? [`Not in this release: ${unsigned.length} that ${unsigned.length === 1 ? 'waits' : 'wait'} for sign-off. ${stay(unsigned.length)} paused.`] : []),
-    ...[...away.values()].map(({ account, ids }) => `Not in this release: ${ids.length} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}, which is disconnected. ${stay(ids.length)} paused.`),
+    ...[...away.values()].map(({ account, ids }) => `Not in this release: ${ids.length} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}, which is disconnected. Nothing goes out there until somebody connects it again.`),
     // Said of every release and not of the posts it is true of by now, so a yes given a little later still counts.
     ...(posts.length ? ['A post whose time has passed when you say yes does not go out: it is held for a new time. One whose publishing is paused by then stays paused.'] : [])]
   posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
