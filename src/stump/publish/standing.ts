@@ -9,6 +9,7 @@ import { KNOWN_REPLY } from './dispatch.ts'
 import { readers } from './evidence.ts'
 import type { FullItemRow } from './items.ts'
 import { textsOf } from './parts.ts'
+import { readOnce } from './read-once.ts'
 import type { DueItem } from './types.ts'
 
 export const POST = 'stump.post', COMMENT = 'stump.comment', REPLY = 'stump.reply'
@@ -22,23 +23,25 @@ export const SEND_WORDS = {
 /** For the description of each tool that sends: when a send waits for the owner, and when it does not. */
 export const FIRST_YES = 'An agent\'s first post, reply or comment waits for the owner\'s yes and does not go out before it. It does not wait where a policy rule that names external lets it go, after the owner\'s lasting yes to that kind, or for a revision the owner signed off. A yes to one send does not cover the next one, and a policy that asks each time still asks. _meta com.runeditrun/standing says which kinds wait for you now.'
 
-/** The owner, signed in, signed off this exact revision for the account it goes out on: scheduling it carries out that yes. */
-const ownerSigned = async (db: D1Database, item: Pick<FullItemRow, 'id' | 'revision'>, accountId: string | null) => !!await db.prepare(`SELECT 1 FROM stump_item_signoff r
+/** The revision, and the account it goes out on, that the owner, signed in, signed off: scheduling it carries out that yes. */
+const OWNER_SIGNED = `SELECT r.revision,r.account_id FROM stump_item_signoff r
   JOIN stump_signoff_paths path ON path.id=r.path_id AND path.account_id=r.account_id AND r.next_step>json_array_length(path.steps)
   JOIN stump_item_history signed ON signed.item_id=r.item_id AND signed.agent_id IS NULL AND signed.reason LIKE 'signed off revision '||r.revision||', step %'
   JOIN stump_people p ON p.id=signed.person_id AND p.role='owner' AND p.status='active'
-  WHERE r.item_id=? AND r.revision=? AND r.account_id=? AND r.comment IS NULL
-    AND signed.at>=(SELECT max(at) FROM stump_item_history WHERE item_id=r.item_id AND reason='submitted revision '||r.revision||' for sign-off')`)
-  .bind(item.id, item.revision, accountId).first()
+  WHERE r.item_id=? AND r.comment IS NULL
+    AND signed.at>=(SELECT max(at) FROM stump_item_history WHERE item_id=r.item_id AND reason='submitted revision '||r.revision||' for sign-off')`
+const KNOWN = `SELECT ${KNOWN_REPLY('i')} AS known FROM stump_items i WHERE i.id=?`
 
 /** The kind of send these posts are together, or null when the owner already signed off every one. The least familiar decides. */
 export async function sendKind(ctx: ActionContext, posts: Array<{ item: Pick<FullItemRow, 'id' | 'revision' | 'reply_to'>; account_id: string | null }>): Promise<string | null> {
-  const kinds = new Set<string>()
+  const kinds = new Set<string>(), look = readOnce(ctx.db), replies = posts.filter(({ item }) => item.reply_to).map(({ item }) => item.id)
+  await Promise.all([look.together(OWNER_SIGNED, 'r.item_id', posts.map(({ item }) => item.id)), replies.length && look.together(KNOWN, 'i.id', replies)])
   for (const { item, account_id } of posts) {
     // One more post of a kind already found changes nothing.
     if (!item.reply_to && kinds.has(POST)) continue
-    if (await ownerSigned(ctx.db, item, account_id)) continue
-    const engaged = item.reply_to && await ctx.db.prepare(`SELECT ${KNOWN_REPLY('i')} AS known FROM stump_items i WHERE i.id=?`).bind(item.id).first<number>('known')
+    const signed = await look.prepare(OWNER_SIGNED).bind(item.id).first<{ revision: number; account_id: string }>()
+    if (signed?.revision === item.revision && signed.account_id === account_id) continue
+    const engaged = item.reply_to && (await look.prepare(KNOWN).bind(item.id).first<{ known: number }>())?.known
     kinds.add(!item.reply_to ? POST : engaged ? REPLY : COMMENT)
   }
   return [COMMENT, REPLY, POST].find(kind => kinds.has(kind)) ?? null

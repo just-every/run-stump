@@ -10,7 +10,7 @@ import { accessEndsAt, readAccount, reconnectUrl, type AccountRow } from '../acc
 import { refuseWaiting } from '../imports/old-queue.ts'
 import { moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover, type Pause } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
-import { checkDraft, loadBrand } from '../drafting/check.ts'
+import { checkDraft, loadBrand, repeatsOf } from '../drafting/check.ts'
 import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
@@ -156,8 +156,9 @@ export async function checkedFor(ctx: ActionContext, row: FullItemRow, account: 
     && (recheck === 'own' || (await ctx.db.prepare("SELECT id FROM stump_items WHERE instr(flags,'\"repeats_outside_window\"')>0 LIMIT 2").all<{ id: string }>()).results.every(({ id }) => id === row.id))) return null
   const draft = { ...row, account_id: account.id, network: row.network ?? account.network, parts: row.parts ? JSON.parse(row.parts) as string[] : null, scheduled_at: at,
     reply_to: row.reply_to ? JSON.parse(row.reply_to) as unknown : null, options: JSON.parse(row.options) as Record<string, unknown>, ...(pictures ? { media: pictures } : {}) }
-  const check = await checkDraft(ctx.db, await loadBrand(ctx.db), draft, await readPerson(ctx.db, row.person_id), ctx.now())
-  if (same) return { flags: JSON.stringify([...flags.filter(flag => !repeats(flag)), ...check.flags.filter(repeats)]), claims_used: row.claims_used }
+  const brand = await loadBrand(ctx.db)
+  if (same) return { flags: JSON.stringify([...flags.filter(flag => !repeats(flag)), ...(await repeatsOf(ctx.db, brand, draft, account, ctx.now())).flags]), claims_used: row.claims_used }
+  const check = await checkDraft(ctx.db, brand, draft, await readPerson(ctx.db, row.person_id), ctx.now())
   return { flags: JSON.stringify(check.flags), claims_used: JSON.stringify(check.claims_used) }
 }
 const REPEATS = ['near_duplicate', 'repeats_outside_window']
