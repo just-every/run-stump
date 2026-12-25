@@ -394,6 +394,10 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const twice = await preview(file([...past, { ...queue[0], id: 'q1-again', text: 'Cafe drill: soup is carrot.' }]))
   assert.ok(twice.warnings.some(note => /^Metricool plans 1 new post with the words of a post Stump already has: "Cafe drill: soup is carrot\."/.test(note) && note.includes(ids[0])), JSON.stringify(twice.warnings))
   assert.ok(!back.warnings.some(note => /^Metricool plans/.test(note)), 'a post the file plans under its own id is no second one')
+  // Whoever wrote the second file gave the same account another id.
+  const { accounts } = file([]), blue = accounts.find(row => row.id === 'blue')
+  const renamed = await preview({ ...file([{ ...queue[0], id: 'q1-again', account: 'blue-2', text: 'Cafe drill: soup is carrot.' }]), accounts: [{ ...blue, id: 'blue-2' }] })
+  assert.ok(renamed.warnings.some(note => /^Metricool plans 1 new post/.test(note)), JSON.stringify(renamed.warnings))
   // The other account may say the same: that is a post of its own, which nobody should delete.
   const elsewhere = await preview({ ...file([{ ...queue[0], id: 'q1-other', account: 'other', text: 'Cafe drill: soup is carrot.' }]), accounts: [{ id: 'other', network: 'bluesky', handle: 'second-cafe.example' }] })
   assert.ok(!elsewhere.warnings.some(note => /^Metricool plans/.test(note)), JSON.stringify(elsewhere.warnings))

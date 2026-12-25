@@ -1,4 +1,4 @@
-interface Known { state: string; words: string | null; network: string; account_id: string | null }
+interface Known { state: string; words: string | null; network: string; account_id: string | null; handle: string | null }
 
 /** Notes on posts the file still plans that no longer wait for it in Stump: this import neither brings them back nor holds them. */
 export function pastWaiting(ids: string[], items: ReadonlyMap<string, Known>, tool: string): string[] {
@@ -19,11 +19,11 @@ export const OPENING = 60
 const HERE = ['paused', 'ready', 'scheduled', 'posting', 'posted', 'partly_posted']
 
 /** Notes on posts the old tool plans under an id Stump does not know, with the words of a post it sends or has sent itself from the same account: somebody planned that one there again. `listed` are the posts here the file still plans under their own id. */
-export function plannedAgain(fresh: Array<{ words: string; network: string; account_id: string | null; at: string | null }>, listed: ReadonlySet<string>, items: ReadonlyMap<string, Known>, tool: string): string[] {
-  // Two shops of one company can say the same: only a post for the same account is that post again.
-  const key = ({ account_id, words }: { account_id: string | null; words: string | null }) => `${account_id}|${[...words ?? ''].slice(0, OPENING).join('')}`
-  const here = new Map([...items].filter(([id, item]) => item.words && !listed.has(id) && HERE.includes(item.state)).map(([id, item]) => [key(item), { id, state: item.state }]))
-  const again = fresh.flatMap(post => { const found = here.get(key(post)); return found ? [{ ...post, ...found }] : [] })
+export function plannedAgain(fresh: Array<{ words: string; network: string; account_id: string | null; handle: string | null; at: string | null }>, listed: ReadonlySet<string>, items: ReadonlyMap<string, Known>, tool: string): string[] {
+  // Two shops of one company can say the same: only a post for the same account is that post again, by its id or, where a file gives the account another id, by its name.
+  const keys = ({ account_id, network, handle, words }: Omit<Known, 'state'>) => [account_id, handle && `${network}|${handle.replace(/^@/, '').toLowerCase()}`].filter(Boolean).map(account => `${account}|${[...words ?? ''].slice(0, OPENING).join('')}`)
+  const here = new Map([...items].filter(([id, item]) => item.words && !listed.has(id) && HERE.includes(item.state)).flatMap(([id, item]) => keys(item).map(key => [key, { id, state: item.state }] as const)))
+  const again = fresh.flatMap(post => { const found = keys(post).map(key => here.get(key)).find(Boolean); return found ? [{ ...post, ...found }] : [] })
   if (!again.length) return []
   const names = again.slice(0, 20).map(post => `"${[...post.words].slice(0, OPENING).join('')}" (${post.network}${post.at ? `, ${post.at}` : ''}; here ${post.id}, ${post.state.replace(/_/g, ' ')})`).join('; ')
   return [`${tool} plans ${again.length === 1 ? '1 new post' : `${again.length} new posts`} with the words of a post Stump already has: ${names}${again.length > 20 ? '; and more' : ''}. Somebody planned ${again.length === 1 ? 'it' : 'them'} there again. Delete ${again.length === 1 ? 'it' : 'them'} in ${tool} now, or ${again.length === 1 ? 'it goes' : 'they go'} out twice.`]

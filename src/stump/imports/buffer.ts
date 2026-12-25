@@ -61,8 +61,8 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
     accounts.set(row.id, { id: row.id, handle: row.handle })
   }
   // Posts and entries this import wrote, with those an Undo kept because they were edited or sent since.
-  const items = new Map((await db.prepare('SELECT id,state,network,account_id,scheduled_at,substr(COALESCE(text,parts->>0),1,?) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(OPENING, idPrefix)
-    .all<{ id: string; state: string; network: string; account_id: string | null; scheduled_at: number | null; words: string | null }>()).results.map(row => [row.id, row]))
+  const items = new Map((await db.prepare('SELECT i.id,i.state,i.network,i.account_id,i.scheduled_at,substr(COALESCE(i.text,i.parts->>0),1,?) AS words,a.handle FROM stump_items i LEFT JOIN stump_accounts a ON a.id=i.account_id WHERE substr(i.id,1,4)=?').bind(OPENING, idPrefix)
+    .all<{ id: string; state: string; network: string; account_id: string | null; scheduled_at: number | null; words: string | null; handle: string | null }>()).results.map(row => [row.id, row]))
   const entries = new Set((await db.prepare('SELECT id FROM stump_ledger WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string }>()).results.map(row => row.id))
   // Every published post by its place on the network: the ones Stump sent itself are in the old tool's list or the network's archive too.
   const placed = (await db.prepare("SELECT id,account_id,network,network_id,url FROM stump_ledger WHERE account_id IS NOT NULL AND route='published'").all<{ id: string; account_id: string; network: string; network_id: string | null; url: string | null }>()).results
@@ -163,6 +163,9 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     return effect('slots', record, { account_id: account.id, account_target: account.target, time_zone: p.time_zone!, slots: p.slots!, created_by: ownerId })
   }
 
+  /** Whether a post the tool has sent still waits here as well. */
+  const copyWaits = (sourceId: string) => format.pending(sourceId.slice(sourceId.indexOf(':') + 1)).some(id => WAITS.includes(state.items.get(nativeId(id))?.state ?? ''))
+
   function mapSent(record: SourceRecord): MappingResult {
     // A post of a channel Stump cannot publish to has no account here: it is history, found by its network.
     const p = record.payload as Record<string, Json>, account = p.channel_key === null ? { id: null, target: null } : accountFor.get(String(p.channel_key))
@@ -171,8 +174,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     if (account.id && !state.ours.has(record.sourceId)) {
       const own = nativeId(record.sourceId), at = postPlaces(account.id, String(p.network), p.network_id, p.url), there = at.map(place => state.places.get(place)).find(id => id && id !== own)
       // While a copy of this post still waits here, an entry of its own is what keeps that copy from going out again (publish/dispatch.ts sentElsewhere).
-      const waits = format.pending(record.sourceId.slice(record.sourceId.indexOf(':') + 1)).some(id => WAITS.includes(state.items.get(nativeId(id))?.state ?? ''))
-      if (there && !waits) return keep('ledger_entry', record.sourceId, there, String(p.text).slice(0, 80), `This post is already on the ledger (${there}), with the same address. The entry is kept as it is, and this file's text and results for it are left out.`)
+      if (there && !copyWaits(record.sourceId)) return keep('ledger_entry', record.sourceId, there, String(p.text).slice(0, 80), `This post is already on the ledger (${there}), with the same address. The entry is kept as it is, and this file's text and results for it are left out.`)
       for (const place of at) state.places.set(place, own)
     }
     const values = (p.results ?? {}) as Record<string, number>
@@ -249,10 +251,11 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       for (const [index, name] of names.entries()) if (names.indexOf(name) !== index) shared.add(name)
       const accounts = new Map(read.rows.filter(row => row.kind === 'channel').map(row => {
         const network = String(row.payload.network)
-        return [row.sourceId, accountHeld(row.sourceId, network, handleOf(network, String(row.payload.handle)))?.id ?? nativeId(row.sourceId)]
+        const handle = handleOf(network, String(row.payload.handle))
+        return [row.sourceId, { account_id: accountHeld(row.sourceId, network, handle)?.id ?? nativeId(row.sourceId), handle: shared.has(nameKey(network, handle)) ? null : handle }]
       }))
       const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
-        .map(({ payload }) => ({ words: String((payload.parts as string[] | undefined)?.[0] ?? payload.text), network: String(payload.network), account_id: accounts.get(String(payload.channel_key)) ?? null, at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
+        .map(({ payload }) => ({ words: String((payload.parts as string[] | undefined)?.[0] ?? payload.text), network: String(payload.network), account_id: null, handle: null, ...accounts.get(String(payload.channel_key)), at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
       const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...plannedAgain(fresh, planned, state.items, tool), ...pastWaiting([...planned], state.items, tool), ...notesOf(parsed.warnings)]
       for (const name of shared) if (state.accounts.has(name)) notes.unshift(`Two of ${tool}'s channels are called "${name.slice(name.indexOf('|') + 1)}", as an account Stump already has is, and the file does not say which one that is. Each arrives as an account of its own that waits for its owner to connect it.`)
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
@@ -268,9 +271,10 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
         scheduleFor.set(row.sourceId, { zone, slots: slotsOf(rows) })
         if (zone && rows.length) records.push({ kind: 'schedule', sourceId: scheduleTarget(row.sourceId.slice('buffer-channel:'.length)), payload: { channel_key: row.sourceId, time_zone: zone, slots: slotsOf(rows) as unknown as Json } })
       }
-      // Channels first, then their schedules, then what waits: a yes writes the first part of a large file, and whoever
-      // gave it looks for the queue, not for last year's posts. Then what was sent, and each refused row with its reasons.
-      const place = (record: ParsedRecord) => record.kind === 'channel' ? 0 : record.kind === 'schedule' ? 1 : record.kind === 'queued' ? 2 : record.kind === 'buffer_draft' ? 3 : 4
+      // Channels first, then their schedules, then each post sent since that waits here too: until that is on record the copy
+      // would go out again. Then what waits: a yes writes the first part of a large file, and whoever gave it looks for the
+      // queue, not for last year's posts. Then what was sent, and each refused row with its reasons.
+      const place = ({ kind, sourceId }: ParsedRecord) => kind === 'channel' ? 0 : kind === 'schedule' ? 1 : kind === 'sent' && copyWaits(sourceId) ? 2 : kind === 'queued' ? 3 : kind === 'buffer_draft' ? 4 : 5
       const ordered = records.map((record, index) => ({ record, index })).sort((a, b) => place(a.record) - place(b.record) || a.index - b.index).map(entry => entry.record)
       const refusedRows = toRecords({ rows: [], rejected: read.rejected })
       rejected = refusedRows.map(record => ({ kind: record.kind, sourceId: record.sourceId, reason: mapRecord(record).rejection! }))
