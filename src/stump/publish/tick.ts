@@ -39,7 +39,8 @@ export const hold = (owner: string, reason: string, extra: Record<string, unknow
 export const holdFor = (mover: Mover, item: ItemRow, stop: Stop) =>
   moveItem(mover, item, 'held', `held: ${stop.code}`, { hold: hold(holdOwner(item), stop.reason, { kind: stop.kind, code: stop.code }) }, { revision: item.revision })
 
-function dueItem(row: ItemRow, account: AccountRow, media: Picture[]): DueItem {
+/** The item as it is written, before its links are tagged. */
+export function dueItem(row: ItemRow, account: AccountRow, media: Picture[]): DueItem {
   return {
     id: row.id, format: row.format, network: account.network, account_id: account.id, person_id: row.person_id, revision: row.revision,
     text: row.text, parts: row.parts ? JSON.parse(row.parts) : null, reply_to: row.reply_to ? JSON.parse(row.reply_to) : null,
@@ -91,8 +92,10 @@ export async function deliver(env: StumpEnv, row: ItemRow, mover: Mover, publish
     else {
       try {
         const due = await sendable(db, row, account)
-        const expected = row.scheduled_by && JSON.parse(row.scheduled_by).import_evidence
-        if (expected && expected !== (await deliveryEvidence(db, env.AUTH_ORIGIN, account, due)).evidence) {
+        const released = row.scheduled_by ? JSON.parse(row.scheduled_by) as { import_evidence?: string; import_written?: string } : {}
+        const shown = async (post: DueItem) => (await deliveryEvidence(db, env.AUTH_ORIGIN, account, post)).evidence
+        // The company may switch its link tags on or off between the release and the send, as for any planned post: then the words as written still have to be the ones released.
+        if (released.import_evidence && released.import_evidence !== await shown(due) && !(released.import_written && released.import_written === await shown(dueItem(row, account, due.media)))) {
           outcome = { state: 'held', kind: 'rule', next_attempt_at: null, error: { code: 'approval_evidence_changed', message: 'The imported post or destination changed. Review it and schedule again.' } }
         } else outcome = await publisher.publish(await withBytes(db, due), { db, env, account, prices: await xPrices(db, account.network), now: () => Date.now(), checkpoint, postingGuard })
       } catch (error) {

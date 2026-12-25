@@ -290,7 +290,7 @@ export async function commit(ctx: ActionContext, plan: Plan, options: Parameters
  * Puts a checked item on the schedule: paused while a Pause covers its account. Only the
  * revision that was checked goes on: an item saved since answers revision_conflict.
  */
-export async function place(ctx: ActionContext, plan: Plan, options: {queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string }; blueskyReply?: BlueskyReplyTarget; /** The account's revision this was decided on: a sign-in that ends or starts meanwhile leaves the post where it was. */ connection?: number; /** The Pause as read once for many posts: one that starts or ends meanwhile leaves the post where it was. */ pause?: Pause | null } = {}) {
+export async function place(ctx: ActionContext, plan: Plan, options: {queued?: boolean; reason?: string; release?: { guard: { sql: string; values: (string | number | null)[] }; evidence: string; written: string }; blueskyReply?: BlueskyReplyTarget; /** The account's revision this was decided on: a sign-in that ends or starts meanwhile leaves the post where it was. */ connection?: number; /** The Pause as read once for many posts: one that starts or ends meanwhile leaves the post where it was. */ pause?: Pause | null } = {}) {
   const { item: row, account, venue } = plan, now = ctx.now(), pause = options.pause === undefined ? await pauseFor(ctx.db, account.id) : options.pause
   const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
@@ -320,7 +320,7 @@ export async function place(ctx: ActionContext, plan: Plan, options: {queued?: b
   }
   const guard = { revision: row.revision, condition }
   // A Business agent's consent is kept so the send can check it still stands (dispatch.ts).
-  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), ...(ctx.standing ? { standing: ctx.standing.standing } : {}), ...(options.release && ctx.agent ? { import_evidence: options.release.evidence } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
+  const scheduledBy = JSON.stringify({ person_id: ctx.person.id, agent: ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null, ...(ctx.agent && ctx.consent ? { consent: ctx.consent } : {}), ...(ctx.standing ? { standing: ctx.standing.standing } : {}), ...(options.release && ctx.agent ? { import_evidence: options.release.evidence, import_written: options.release.written } : {}), approved_by: ctx.approvers, at: new Date(now).toISOString() })
   const set = {
     account_id: account.id, network: account.network, scheduled_at: plan.at, time_zone: plan.zone, scheduled_by: scheduledBy, queued: options.queued ? 1 : 0, hold: null, error: null,
     // The check for the account it now goes out on replaces the one made for another account.

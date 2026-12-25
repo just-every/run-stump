@@ -18,7 +18,7 @@ import { itemOutcome } from '../publish/outcome.ts'
 import { publishers } from '../publish/publishers.ts'
 import { agentRuleBroken, type BrokenRule } from '../publish/rules.ts'
 import { FIRST_YES, outgoingWords, SEND_WORDS, sendKind } from '../publish/standing.ts'
-import { sendable } from '../publish/tick.ts'
+import { dueItem, sendable } from '../publish/tick.ts'
 import { wallTime } from '../publish/time.ts'
 import type { DueItem } from '../publish/types.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
@@ -77,7 +77,9 @@ async function clearance(ctx: ActionContext, row: FullItemRow, args: Args) {
   if (ctx.agent && (!source || !saved?.id || saved.id !== args.clearance_id || saved.evidence !== evidence || saved.scheduled_at !== row.scheduled_at || saved.time_zone !== row.time_zone)) {
     refuse('confirm_source_cleared', { item_id: row.id, reason: `Missing or changed ${source?.tool ?? 'import'} clearance.` })
   }
-  return { account, due, evidence, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : row.scheduled_at === null ? 'with no time' : `on ${wallTime(row.scheduled_at, row.time_zone)}`}: ${[post, ...links].join(' · ')}` }
+  // The same evidence over the words as written: link tags may be switched on or off before the post goes out.
+  const written = ctx.agent ? (await deliveryEvidence(ctx.db, ctx.env.AUTH_ORIGIN, account, dueItem(row, account, due.media))).evidence : evidence
+  return { account, due, evidence, written, line: `${source ? `${source.tool} ${source.id}` : 'Import'} → ${account.network} ${shownHandle(account)} ${waitingDraft(row) ? 'as a draft, not scheduled' : row.scheduled_at === null ? 'with no time' : `on ${wallTime(row.scheduled_at, row.time_zone)}`}: ${[post, ...links].join(' · ')}` }
 }
 
 /**
@@ -473,8 +475,8 @@ export const calendarTools: StumpTool[] = [{
           const imported = row && waitingUpdate(row)
           if (!row || !imported) { skipped.push({ item_id: id, reason: !row ? 'not_found' : row.state !== 'paused' ? 'not_paused' : 'not_imported' }); continue }
           // A clearance can be withdrawn while another item in this batch is being scheduled: the write below asks for the hold as it was read.
-          let evidence: string
-          try { ({ evidence } = await clearance(look, row, args)) }
+          let evidence: string, written: string
+          try { ({ evidence, written } = await clearance(look, row, args)) }
           catch (error) {
             if (!(error instanceof ToolRefusal)) throw error
             skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
@@ -491,7 +493,7 @@ export const calendarTools: StumpTool[] = [{
             // A released post goes on the schedule through every check a schedule meets; one that fails stays paused, named with its reason.
             try {
               const plan = await prepare(look, 'release_import', { item_id: row.id, account_id: row.account_id ?? undefined, at: new Date(row.scheduled_at).toISOString(), time_zone: row.time_zone ?? undefined }, { accountMayWait: true, stored: row, recheck: 'own' })
-              await place(ctx, plan, { reason, release: { guard, evidence }, pause: null })
+              await place(ctx, plan, { reason, release: { guard, evidence, written }, pause: null })
             } catch (error) {
               if (!(error instanceof ToolRefusal)) throw error
               skipped.push({ item_id: id, reason: error.code, ...(error.details ? { fields: error.details } : {}) })
