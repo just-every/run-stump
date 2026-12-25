@@ -262,15 +262,11 @@ function sameName(row: Pick<AccountRow, 'network' | 'handle'>, { handle, display
   return held === given || row.network === 'mastodon' && !held.includes('@') && held === given.split('@')[0]
 }
 
-/**
- * Whether somebody else signed in than the one this account was connected as. The posts it held wait for that one, and a yes
- * names it. LinkedIn numbers a member anew for each app: once the company has put in other app keys, the name decides.
- */
-async function signedInAsAnother(ctx: ActionContext, held: AccountRow, connected: Connected): Promise<boolean> {
-  if (!held.network_user_id || held.network_user_id === connected.networkUserId) return false
-  const newKeys = held.network === 'linkedin' && await ctx.db.prepare("SELECT 1 FROM stump_network_apps WHERE network='linkedin' AND updated_at>?").bind(held.connected_at ?? 0).first()
-  return !(newKeys && sameName(held, connected))
-}
+/** LinkedIn numbers a member anew for each app: once the company has put in other app keys, the id on record says nothing. */
+const newKeys = async (ctx: ActionContext, held: AccountRow) => held.network === 'linkedin'
+  && !!await ctx.db.prepare("SELECT 1 FROM stump_network_apps WHERE network='linkedin' AND updated_at>?").bind(held.connected_at ?? 0).first()
+/** An account goes by its name while its network id is not known, as after an import, or means nothing any more. */
+const byName = async (ctx: ActionContext, held: AccountRow) => !held.network_user_id || await newKeys(ctx, held)
 
 /** Finishes a connection the same person started, and answers the account. */
 export async function completeConnection(ctx: ActionContext, input: CompleteInput) {
@@ -291,21 +287,22 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   const ownerKind = connection.owner_kind, ownerId = ownerKind === 'person' ? connection.person_id : null
   // Mastodon, X and LinkedIn first name the account here, once the consent is done; Bluesky was checked at start too.
   const existing = await refuseOwnedElsewhere(ctx, connection.network, connected.networkUserId, { kind: ownerKind, person_id: ownerId }, () => connected.revoke())
-  // An imported account has only the name its old tool gave it: posts wait on it, so another account never takes its place,
-  // unless its owner named the handle it has now when they started.
-  const wrong = reconnecting && !reconnecting.network_user_id && !sameName(reconnecting, connected)
-    && !(pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected))
-  if (reconnecting && (wrong || await signedInAsAnother(ctx, reconnecting, connected) || existing && existing.id !== reconnecting.id)) {
+  // The posts an account held wait for the one it was, and a yes names it, so another one never takes its place. One that goes
+  // by its name has that name, unless its owner named the handle it has now when they started.
+  const named = reconnecting !== null && await byName(ctx, reconnecting)
+  const same = !reconnecting || (named ? sameName(reconnecting, connected) || !!pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected)
+    : reconnecting.network_user_id === connected.networkUserId)
+  if (reconnecting && (!same || existing && existing.id !== reconnecting.id)) {
     await connected.revoke()
     refuse('different_account', { account_id: reconnecting.id, expected: reconnecting.handle, handle: connected.handle,
-      ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : reconnecting.network_user_id ? {} : { may_name_handle: true }) })
+      ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : named ? { may_name_handle: true } : {}) })
   }
-  // Connected as a new account, it is still the one an import holds under this name: its waiting posts go with it.
+  // Connected as a new account, it is still the one an import holds under this name, or the one from before the app keys changed: its waiting posts go with it.
   // Two Pages or two people can share a name, and then neither is taken: the owner connects each from its own Reconnect link.
-  const named = existing || reconnecting ? [] : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.filter(row => sameName(row, connected))
-  const imported = named.length === 1 || named.length && !['facebook', 'linkedin'].includes(connection.network) ? named[0]! : null
-  const kept = existing ?? reconnecting ?? imported, now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
+  const underName: AccountRow[] = []
+  if (!existing && !reconnecting) for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND (network_user_id IS NOT NULL OR state='expired') AND owner_kind=? AND owner_person_id IS ?")
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if (sameName(row, connected) && await byName(ctx, row)) underName.push(row)
+  const kept = existing ?? reconnecting ?? (underName.length === 1 || !['facebook', 'linkedin'].includes(connection.network) ? underName[0] : undefined), now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,
     connected.followers ?? null]

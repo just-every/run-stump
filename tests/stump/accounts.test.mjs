@@ -474,6 +474,14 @@ test('a LinkedIn profile comes back only as the person it was, under an imported
   assert.equal((await signIn()).code, 'different_account')
   member = { sub: 'member-1-again', name: 'Ines Tallow' }
   assert.equal((await signIn()).result.account.id, 'buf_ines')
+  // Somebody whose name changed as well says so, and Connect finds the account that waits as Reconnect does.
+  await keys('third-app')
+  member = { sub: 'member-1-third', name: 'Ines Rowe' }
+  assert.deepEqual([(await signIn()).may_name_handle, (await signIn({ handle: 'Ines Rowe' })).result.account.id], [true, 'buf_ines'])
+  await keys('fourth-app')
+  member = { sub: 'member-1-fourth', name: 'Ines Rowe' }
+  const anew = await connect({ action: 'start', network: 'linkedin', owner: 'me' })
+  assert.equal((await connect({ action: 'complete', connection_id: anew.result.connection_id, code: 'synthetic-code' })).result.account.id, 'buf_ines')
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {
