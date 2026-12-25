@@ -401,6 +401,11 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   // The other account may say the same: that is a post of its own, which nobody should delete.
   const elsewhere = await preview({ ...file([{ ...queue[0], id: 'q1-other', account: 'other', text: 'Cafe drill: soup is carrot.' }]), accounts: [{ id: 'other', network: 'bluesky', handle: 'second-cafe.example' }] })
   assert.ok(!elsewhere.warnings.some(note => /^Metricool plans/.test(note)), JSON.stringify(elsewhere.warnings))
+  // So may the other shop of the same name, which the file tells apart by its id.
+  const shops = (listed, ...from) => ({ ...file(from.map(account => ({ ...queued(`open-${account}`, 'Cafe drill: open late on Friday.'), account }))), accounts: listed.map(id => ({ id, network: 'facebook', handle: 'Cafe Drill' })) })
+  await apply((await preview(shops(['leeds', 'york'], 'york'))).plan_id)
+  const leeds = await preview(shops(['leeds'], 'leeds'))
+  assert.deepEqual([leeds.counts.created, (leeds.warnings ?? []).filter(note => /^Metricool plans/.test(note))], [1, []])
 
   // A post edited here keeps its edit, and whoever says yes to the file reads what it does not bring.
   await call('stump.drafts.revise', { action: 'save', item_id: draft.id, text: 'Cafe drill: meet Priti, our baker.' })

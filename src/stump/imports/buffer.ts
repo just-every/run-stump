@@ -252,7 +252,9 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       const accounts = new Map(read.rows.filter(row => row.kind === 'channel').map(row => {
         const network = String(row.payload.network)
         const handle = handleOf(network, String(row.payload.handle))
-        return [row.sourceId, { account_id: accountHeld(row.sourceId, network, handle)?.id ?? nativeId(row.sourceId), handle: shared.has(nameKey(network, handle)) ? null : handle }]
+        const held = accountHeld(row.sourceId, network, handle)
+        // A name says which account it is only where its id does not: two shops can carry one name.
+        return [row.sourceId, { account_id: held?.id ?? nativeId(row.sourceId), handle: held || state.ours.has(row.sourceId) || shared.has(nameKey(network, handle)) ? null : handle }]
       }))
       const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
         .map(({ payload }) => ({ words: String((payload.parts as string[] | undefined)?.[0] ?? payload.text), network: String(payload.network), account_id: null, handle: null, ...accounts.get(String(payload.channel_key)), at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
