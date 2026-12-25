@@ -33,6 +33,15 @@ async function undoAll(planId: string): Promise<Kept[]> {
   }
   throw new ImportError('undo_incomplete')
 }
+/** Every item in a state: the list answers up to 200 at a time. */
+async function everyItem(state: string): Promise<Item[]> {
+  const items: Item[] = []
+  for (;;) {
+    const page = await runAction<{ items: Item[]; total: number }>('stump.drafts.revise', { action: 'list', state, offset: items.length })
+    items.push(...page.items)
+    if (!page.items.length || items.length >= page.total) return items
+  }
+}
 /** Pictures and draft checks follow the records, a few per call. */
 async function settle(planId: string): Promise<Settling> {
   let last: Settling = {}
@@ -56,16 +65,18 @@ export function BufferImport() {
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(null); try { await work() } catch (cause) { setError(explain(cause)) } finally { setBusy(false) } }
   const { data, refresh } = useLoaded(async () => {
     const [lists, accounts, status] = await Promise.all([
-      Promise.all(['paused', 'draft', 'ready'].map(state => runAction<{ items: Item[]; total: number }>('stump.drafts.revise', { action: 'list', state, offset }))),
+      Promise.all(['paused', 'draft', 'ready'].map(everyItem)),
       runAction<{ items: Account[] }>('stump.accounts.connect', { action: 'list', include_unconnected: true }),
       fetch(`/api/operator/import/status?source=${SOURCE}`, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: '{}' })
         .then(response => response.ok ? response.json() as Promise<Status> : { head: null }),
     ])
     const applied = status.head?.job?.state === 'completed' ? status.head.planId ?? null : null
-    // One confirmation takes at most this many posts; the rest show once these are done.
-    const waiting = lists.flatMap(list => list.items).filter(item => item.hold?.kind === 'import').slice(0, RELEASE_AT_ONCE)
-    return { offset, more: lists.some(list => offset + list.items.length < list.total), waiting, accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
-  }, String(offset))
+    // Those whose removal nobody recorded yet come first, so each press reaches the next ones.
+    const waiting = lists.flat().filter(item => item.hold?.kind === 'import').sort((a, b) => Number(!!a.hold?.clearance) - Number(!!b.hold?.clearance))
+    return { waiting, accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
+  })
+  // One confirmation takes at most this many posts.
+  const total = data?.waiting.length ?? 0, shown = data?.waiting.slice(offset, offset + RELEASE_AT_ONCE) ?? []
 
   async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -107,11 +118,14 @@ export function BufferImport() {
     {kept ? <p className="st-note" role="status">{kept.length ? `Undone. Kept ${plural(kept.length, 'record')} edited or used since: ${kept.map(item => item.name ?? item.id).join(', ')}.` : 'Undone. Everything the import created is gone.'}</p> : null}
     {error ? <p className="st-error" role="alert">{error}</p> : null}
     {released ? <p className="st-note" role="status">{released}</p> : null}
-    {data && (data.offset || data.more) ? <div className="st-actions st-spaced">
-      <button className="st-button" type="button" disabled={!data.offset} onClick={() => setOffset(Math.max(0, data.offset - 200))}>Previous posts</button>
-      <button className="st-button" type="button" disabled={!data.more} onClick={() => setOffset(data.offset + 200)}>Next posts</button>
-    </div> : null}
-    {data?.waiting.length ? <Waiting key={data.offset} items={data.waiting} accounts={data.accounts} onReleased={async text => { await refresh(); setReleased(text) }} /> : null}
+    {total > RELEASE_AT_ONCE ? <>
+      <p className="st-note">{total} posts and drafts wait. The buttons below are for the {shown.length} shown here, {offset + 1} to {offset + shown.length}.</p>
+      <div className="st-actions st-spaced">
+        <button className="st-button" type="button" disabled={!offset} onClick={() => setOffset(Math.max(0, offset - RELEASE_AT_ONCE))}>Previous posts</button>
+        <button className="st-button" type="button" disabled={offset + RELEASE_AT_ONCE >= total} onClick={() => setOffset(offset + RELEASE_AT_ONCE)}>Next posts</button>
+      </div>
+    </> : null}
+    {data && shown.length ? <Waiting key={offset} items={shown} accounts={data.accounts} onReleased={async text => { setOffset(0); await refresh(); setReleased(text) }} /> : null}
   </section>
 }
 
