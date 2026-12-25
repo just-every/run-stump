@@ -98,8 +98,9 @@ export const ledgerTools: StumpTool[] = [{
       // Deleting the company's own post at its network computes destructive and external from the entry's records.
       classify: removalClasses,
       async summary(args, ctx) {
-        const { entry } = await one(ctx, String(args.entry_id))
-        return { target: { id: entry.id, name: `Mark a post${entry.network ? ` on ${entry.network}` : ''} removed` }, items: [String(entry.text ?? 'No text on record'), ...(entry.url ? [String(entry.url)] : []), `Reason: ${String(args.reason)}`] }
+        const { entry } = await one(ctx, String(args.entry_id)), where = entry.network ? ` on ${entry.network}` : ''
+        const deletes = (await removalClasses(args, ctx)).some(item => item.class === 'destructive')
+        return { target: { id: entry.id, name: deletes ? `Delete a post${where} and mark it removed here` : `Mark a post${where} removed here; nothing is deleted at a network` }, items: [String(entry.text ?? 'No text on record'), ...(entry.url ? [String(entry.url)] : []), `Reason: ${String(args.reason)}`] }
       },
       target: args => ({ kind: 'ledger', id: String(args.entry_id) }),
       run: markRemoved,

@@ -72,4 +72,11 @@ test('six yeses pressed together all go out while followers arrive; a passed lim
   assert.notEqual(first.scheduled_at, second.scheduled_at)
   await slots(['09:00', '16:00'])
   assert.equal(await yes(moved), 'approval_evidence_changed')
+
+  // A request to take a post down says that the yes deletes it at the network, and it does.
+  const entry = (await person('stump.ledger.search', { action: 'search', state: 'posted' })).items[0]
+  const down = (await app.mcp(agent.token, 'stump.ledger.correct', { action: 'mark_removed', entry_id: entry.id, reason: 'No longer true' })).result._meta['com.runeditrun/approval']
+  assert.match((await read(down)).summary.target.name, /^Delete a post on bluesky/)
+  assert.equal(await yes(down), 'sent')
+  assert.equal((await person('stump.ledger.search', { action: 'get', entry_id: entry.id })).removal.network_delete.outcome, 'deleted')
 })
