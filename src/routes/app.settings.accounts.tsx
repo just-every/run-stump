@@ -118,9 +118,10 @@ function AccountRow({ account, owner, connectedBy, reviewers, open, mine, onTogg
         : account.state === 'expired' ? <p className="st-note">{account.state_reason ?? 'The network refused its access.'} Its posts are not sent. Once it is reconnected, those Stump is holding wait until you put them back on Today.</p> : null}
       {account.instance ? <div className="st-meta">Server: {account.instance}</div> : null}
       {account.network === 'x' ? <div className="st-meta">{account.automated_label ? `Automated label recorded · ${account.operator_bio === true ? 'operator named in the bio' : `operator: ${account.operator_bio ?? ''}`}` : 'No Automated label recorded. Agents cannot publish here until it is.'}</div> : null}
-      {mine && (imported || account.network === 'linkedin' && account.state !== 'connected') ? <div className="st-form"><label className="st-field">{account.network === 'linkedin' ? 'Name on LinkedIn, if it is another one' : 'New handle, if it was renamed'}<input value={renamed} maxLength={300} autoComplete="off" placeholder={account.handle} onChange={event => setRenamed(event.target.value)} /></label></div> : null}
+      {mine && (imported || account.network === 'linkedin') ? <div className="st-form"><label className="st-field">{account.network === 'linkedin' ? 'Name on LinkedIn, if it is another one' : 'New handle, if it was renamed'}<input value={renamed} maxLength={300} autoComplete="off" placeholder={account.handle} onChange={event => setRenamed(event.target.value)} /></label></div> : null}
       {password ? <AppPassword started={password} onCancel={() => setPassword(null)} /> : mine ? <div className="st-actions st-spaced">
-        {account.state !== 'connected' ? <button className="st-button primary" type="button" disabled={busy} onClick={() => void reconnect()}>{imported ? 'Sign in' : 'Reconnect'}</button> : null}
+        {/* Also while it works: its access can have a last day, and LinkedIn asks again after another app. What is planned keeps its time. */}
+        <button className={account.state === 'connected' ? 'st-button' : 'st-button primary'} type="button" disabled={busy} onClick={() => void reconnect()}>{imported ? 'Sign in' : 'Reconnect'}</button>
         {account.state !== 'disconnected' ? confirming
           ? <button className="st-button danger" type="button" disabled={busy} onClick={() => void disconnect()}>Confirm disconnect</button>
           : <button className="st-button danger" type="button" onClick={() => setConfirming(true)}>Disconnect</button> : null}
