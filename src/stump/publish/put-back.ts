@@ -208,7 +208,8 @@ export async function putBackClasses(ctx: ActionContext, args: Args) {
 
 export const putBackKind = async (ctx: ActionContext, args: Args) => {
   const { account, rows } = await covered(ctx, args)
-  return sendKind(ctx, rows.map(item => ({ item, account_id: account.id })))
+  // An answer that left a waiting request leaves posts, which are another kind: the owner still decides on what the request asked.
+  return (await askedRequest(ctx))?.kind ?? sendKind(ctx, rows.map(item => ({ item, account_id: account.id })))
 }
 
 /** How many posts a waiting request puts back, read from the line the person is shown: its list also names the ones that stay. */
@@ -216,13 +217,13 @@ export const postsNamed = (name: string | undefined) => { const found = /^Put ba
 
 const named = (one: Back) => `${one.line} for ${wallTime(one.at, one.zone)}`
 const lookFirst = (account: AccountRow) => ` · Look for it on ${NETWORK_NAMES[account.network]} first`
-/** Names the sign-in, so a yes for this one never serves a later one. */
-const forSignIn = (account: AccountRow, zone: string | undefined) => `For the sign-in of ${account.connected_at === null ? 'an unknown time' : wallTime(account.connected_at, zone)} only`
+/** Names the sign-in, so a yes for this one never serves a later one. In UTC, because the posts of one request can have several zones and any of them can leave it. */
+const forSignIn = (account: AccountRow) => `For the sign-in of ${account.connected_at === null ? 'an unknown time' : wallTime(account.connected_at, 'UTC')} only`
 const STILL_AS_IT_WAS = 'A post that is changed, scheduled by itself or past its time before you say yes is left out, and the others go back'
 
 /** The posts a yes named and that still read as they did then. One that Stump could tell was not up yet, and now cannot, is no longer among them. */
 function approvedOf(all: PutBack, { items = [] }: Readonly<ApprovalSummary>): PutBack {
-  if (![...all.plans, ...all.left].some(({ zone }) => items.includes(forSignIn(all.account, zone)))) refuse('approval_evidence_changed')
+  if (!items.includes(forSignIn(all.account))) refuse('approval_evidence_changed')
   const lines = new Set(items), good = (one: Back) => lines.has(named(one) + lookFirst(all.account)) || !one.look && lines.has(named(one))
   return { ...all, plans: all.plans.filter(good), left: [...all.left, ...all.plans.filter(one => !good(one)).map(one => leftOut(one.item, 'not_asked', 'The yes does not name it as it is now. Put it back with another call.'))] }
 }
@@ -237,7 +238,7 @@ function said({ account, plans, left, notes }: PutBack) {
       ...plans.map(one => named(one) + (one.look ? lookFirst(account) : '')),
       ...left.map(post => `Not put back: "${post.words}"${post.at === null ? '' : `, planned for ${wallTime(post.at, post.zone)}`}. ${post.why}`),
       ...(plans.length > 1 ? [STILL_AS_IT_WAS] : []),
-      forSignIn(account, plans[0]?.zone),
+      forSignIn(account),
     ],
     ...money(plans.reduce((sum, one) => sum + one.charge_micro, 0)),
   }

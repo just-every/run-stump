@@ -268,7 +268,8 @@ test('a plumber posts to Facebook and Instagram for a week, and each post, comme
   }
   // Somebody puts one up by hand before it is approved, which counts just the same.
   now += 60_000; network.posts.set(`${PAGE.id}_901`, { id: `${PAGE.id}_901`, text: planned[5].text, network: 'facebook', at: now, photos: [] }); now += 300_000
-  for (const { id, at: time } of planned) ok(await owner('items.schedule', { action: 'schedule', item_id: id, account_id: facebookAgain, at: time }))
+  // The first one was planned in another time zone than the rest. Its time passes before the yes, which holds for the others all the same.
+  for (const [index, { id, at: time }] of planned.entries()) ok(await owner('items.schedule', { action: 'schedule', item_id: id, account_id: facebookAgain, at: time, ...(index ? {} : { time_zone: 'Asia/Kolkata' }) }))
   const ends = ok(await owner('drafts.write', { action: 'create', format: 'post', account_id: facebookAgain, network: 'facebook', text: 'Our phones are back.' }))
   network.expired = true
   await owner('items.schedule', { action: 'publish', item_id: ends.id, account_id: facebookAgain })
