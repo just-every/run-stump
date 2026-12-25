@@ -394,6 +394,9 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const twice = await preview(file([...past, { ...queue[0], id: 'q1-again', text: 'Cafe drill: soup is carrot.' }]))
   assert.ok(twice.warnings.some(note => /^Metricool plans 1 new post with the words of a post Stump already has: "Cafe drill: soup is carrot\."/.test(note) && note.includes(ids[0])), JSON.stringify(twice.warnings))
   assert.ok(!back.warnings.some(note => /^Metricool plans/.test(note)), 'a post the file plans under its own id is no second one')
+  // The other account may say the same: that is a post of its own, which nobody should delete.
+  const elsewhere = await preview({ ...file([{ ...queue[0], id: 'q1-other', account: 'other', text: 'Cafe drill: soup is carrot.' }]), accounts: [{ id: 'other', network: 'bluesky', handle: 'second-cafe.example' }] })
+  assert.ok(!elsewhere.warnings.some(note => /^Metricool plans/.test(note)), JSON.stringify(elsewhere.warnings))
 
   // A post edited here keeps its edit, and whoever says yes to the file reads what it does not bring.
   await call('stump.drafts.revise', { action: 'save', item_id: draft.id, text: 'Cafe drill: meet Priti, our baker.' })

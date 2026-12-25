@@ -61,8 +61,8 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
     accounts.set(row.id, { id: row.id, handle: row.handle })
   }
   // Posts and entries this import wrote, with those an Undo kept because they were edited or sent since.
-  const items = new Map((await db.prepare('SELECT id,state,network,scheduled_at,substr(COALESCE(text,parts->>0),1,?) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(OPENING, idPrefix)
-    .all<{ id: string; state: string; network: string; scheduled_at: number | null; words: string | null }>()).results.map(row => [row.id, row]))
+  const items = new Map((await db.prepare('SELECT id,state,network,account_id,scheduled_at,substr(COALESCE(text,parts->>0),1,?) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(OPENING, idPrefix)
+    .all<{ id: string; state: string; network: string; account_id: string | null; scheduled_at: number | null; words: string | null }>()).results.map(row => [row.id, row]))
   const entries = new Set((await db.prepare('SELECT id FROM stump_ledger WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string }>()).results.map(row => row.id))
   // Every published post by its place on the network: the ones Stump sent itself are in the old tool's list or the network's archive too.
   const placed = (await db.prepare("SELECT id,account_id,network,network_id,url FROM stump_ledger WHERE account_id IS NOT NULL AND route='published'").all<{ id: string; account_id: string; network: string; network_id: string | null; url: string | null }>()).results
@@ -140,9 +140,13 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     return { effects: [{ targetKind: kind, targetId: record.sourceId, value }] }
   }
 
+  /** The account Stump already has for one of the file's channels, by its name or by an earlier file. */
+  const accountHeld = (sourceId: string, network: string, handle: string) => state.ours.has(sourceId) ? null
+    : (shared.has(nameKey(network, handle)) ? undefined : state.accounts.get(nameKey(network, handle))) ?? state.accounts.get(nativeId(sourceId))
+
   function mapChannel(record: SourceRecord): MappingResult {
     const p = record.payload as Record<string, Json>, network = String(p.network), handle = handleOf(network, String(p.handle))
-    const key = nameKey(network, handle), found = state.ours.has(record.sourceId) ? null : (shared.has(key) ? undefined : state.accounts.get(key)) ?? state.accounts.get(nativeId(record.sourceId))
+    const found = accountHeld(record.sourceId, network, handle)
     if (found) {
       accountFor.set(record.sourceId, { id: found.id, target: null, slotted: state.slotted.has(found.id) })
       return keep('account', record.sourceId, found.id, handle, `Stump already has ${network} ${found.handle} (${found.id}); it is kept as it is and ${tool}'s posts attach to it.`)
@@ -241,11 +245,15 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       if ('from' in parsed) tool = parsed.from
       const read = 'from' in parsed ? parsed : supportedOnly(parsed), idsOf = (row: ImportRow) => format.pending(row.sourceId.slice(row.sourceId.indexOf(':') + 1)).map(nativeId)
       const planned = new Set(read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(idsOf))
-      const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
-        .map(({ payload }) => ({ words: String(payload.text), network: String(payload.network), at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
-      const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...plannedAgain(fresh, planned, state.items, tool), ...pastWaiting([...planned], state.items, tool), ...notesOf(parsed.warnings)]
       const names = read.rows.filter(row => row.kind === 'channel' && NAMED.includes(String(row.payload.network))).map(row => nameKey(String(row.payload.network), String(row.payload.handle)))
       for (const [index, name] of names.entries()) if (names.indexOf(name) !== index) shared.add(name)
+      const accounts = new Map(read.rows.filter(row => row.kind === 'channel').map(row => {
+        const network = String(row.payload.network)
+        return [row.sourceId, accountHeld(row.sourceId, network, handleOf(network, String(row.payload.handle)))?.id ?? nativeId(row.sourceId)]
+      }))
+      const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
+        .map(({ payload }) => ({ words: String((payload.parts as string[] | undefined)?.[0] ?? payload.text), network: String(payload.network), account_id: accounts.get(String(payload.channel_key)) ?? null, at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
+      const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...plannedAgain(fresh, planned, state.items, tool), ...pastWaiting([...planned], state.items, tool), ...notesOf(parsed.warnings)]
       for (const name of shared) if (state.accounts.has(name)) notes.unshift(`Two of ${tool}'s channels are called "${name.slice(name.indexOf('|') + 1)}", as an account Stump already has is, and the file does not say which one that is. Each arrives as an account of its own that waits for its owner to connect it.`)
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.
