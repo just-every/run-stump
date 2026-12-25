@@ -260,8 +260,10 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
         scheduleFor.set(row.sourceId, { zone, slots: slotsOf(rows) })
         if (zone && rows.length) records.push({ kind: 'schedule', sourceId: scheduleTarget(row.sourceId.slice('buffer-channel:'.length)), payload: { channel_key: row.sourceId, time_zone: zone, slots: slotsOf(rows) as unknown as Json } })
       }
-      // Channels first, then their schedules and posts, then each refused row with its reasons.
-      const ordered = [...records.filter(record => record.kind === 'channel'), ...records.filter(record => record.kind !== 'channel')]
+      // Channels first, then their schedules, then what waits: a yes writes the first part of a large file, and whoever
+      // gave it looks for the queue, not for last year's posts. Then what was sent, and each refused row with its reasons.
+      const place = (record: ParsedRecord) => record.kind === 'channel' ? 0 : record.kind === 'schedule' ? 1 : record.kind === 'queued' ? 2 : record.kind === 'buffer_draft' ? 3 : 4
+      const ordered = records.map((record, index) => ({ record, index })).sort((a, b) => place(a.record) - place(b.record) || a.index - b.index).map(entry => entry.record)
       const refusedRows = toRecords({ rows: [], rejected: read.rejected })
       rejected = refusedRows.map(record => ({ kind: record.kind, sourceId: record.sourceId, reason: mapRecord(record).rejection! }))
       return [...ordered, ...refusedRows as ParsedRecord[]]
