@@ -15,7 +15,9 @@ A role change applies from the person's next request.
 
 ## Sign-off before posting
 
-A post can wait for a yes before it is scheduled. In **Settings › Accounts**, the owner sets the steps for a company account under **Post sign-off**: who looks at it, named people or a role, and whether one of them or all of them must agree. An account with no steps needs no sign-off.
+A post can wait for a yes before it is scheduled. In **Settings › Accounts**, the owner sets the steps for a company account under **Post sign-off**: who looks at it, named people or a role, and whether one of them or all of them must agree. An account with no steps needs no sign-off. A personal account has none: only its own person posts there.
+
+Posts that already stand on the schedule when you set or change the steps have no such sign-off. Stump holds each at its time, until it is signed off and scheduled again. Let them go out first, or take them back to draft and send them for sign-off. The page and an agent's request say so before you agree.
 
 ## Inviting someone
 

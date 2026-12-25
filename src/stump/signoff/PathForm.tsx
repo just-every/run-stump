@@ -10,7 +10,7 @@ const blank = (): Step => ({ key: crypto.randomUUID(), mode: 'one', kind: 'peopl
 const title = (role: string) => role[0]!.toUpperCase() + role.slice(1)
 
 export function SignoffPathForm({ accountId, people }: { accountId: string; people: TeamPerson[] }) {
-  const { data, error } = useLoaded(() => runAction<{ steps: SignoffStep[] }>('stump.team.signoff', { action: 'get', account_id: accountId }))
+  const { data, error } = useLoaded(() => runAction<{ steps: SignoffStep[]; note?: string }>('stump.team.signoff', { action: 'get', account_id: accountId }))
   const { busy, message, run } = useRun()
   const [steps, setSteps] = useState<Step[]>([])
   const [savedOn, setSavedOn] = useState(false)
@@ -73,6 +73,7 @@ export function SignoffPathForm({ accountId, people }: { accountId: string; peop
           <button type="button" className="st-button quiet" onClick={() => setSteps(steps.filter(entry => entry.key !== step.key))}>Remove step</button>
         </div>
       </fieldset>)}
+      {data.note && steps.length ? <p className="st-note">{data.note}</p> : null}
       {savedOn && !steps.length ? <p className="st-meta">Saving the empty path turns off sign-off for this account.</p> : null}
       <div className="st-actions st-spaced">
         <button type="button" className="st-button outline" disabled={busy || steps.length >= 8} onClick={() => setSteps([...steps, blank()])}>Add step</button>

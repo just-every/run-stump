@@ -640,6 +640,9 @@ test('company account sign-off follows the ordered path for the exact draft revi
   assert.equal(free.state, 'scheduled')
   assert.ok(free.history.some(entry => /no sign-off path/.test(entry.reason)))
   assert.equal((await scheduleAgent({ ...timing, item_id: uncovered.id, account_id: other.id })).result.structuredContent.item.state, 'scheduled')
+  // Whoever is about to ask for sign-off here reads first that the planned post would be held at its time.
+  const before = ok(await app.action('owner', 'stump.team.signoff', { action: 'get', account_id: other.id }))
+  assert.deepEqual([before.scheduled, /^One post already stands .* hold it at its time/.test(before.note)], [1, true])
 
   const round = ok(await revise('writer', { ...submission, revision: 3 }))
   const returned = ok(await revise('reviewer', { ...decision, action: 'request_changes', revision: 3, review_id: round.review_id, comment: 'Name the accessible entrance.' }))

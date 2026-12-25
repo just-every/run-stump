@@ -55,6 +55,11 @@ export function sameSteps(current: SignoffStep[], proposed: unknown[]) {
   })
 }
 
+/** The posts that already stand on the account's schedule. Their yes is not one of the new steps, so each is held at its time. */
+export const scheduledOn = async (db: D1Database, accountId: string) =>
+  (await db.prepare("SELECT COUNT(*) AS n FROM stump_items WHERE account_id=? AND state IN ('scheduled','paused')").bind(accountId).first<{ n: number }>())!.n
+export const heldForSignoff = (posts: number) => `${posts === 1 ? 'One post already stands' : `${posts} posts already stand`} on this account's schedule. New steps hold ${posts === 1 ? 'it at its time' : 'each at its time'}, until it is signed off and scheduled again.`
+
 export async function savePath(ctx: ActionContext, accountId: string, current: Path | null, steps: SignoffStep[]) {
   if (sameSteps(current?.steps ?? [], steps)) return
   const id = crypto.randomUUID()

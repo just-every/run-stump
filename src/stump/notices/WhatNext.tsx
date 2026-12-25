@@ -34,7 +34,7 @@ function Next({ itemId, may, onDone }: { itemId: string; may: boolean; onDone():
         if (cause instanceof ActionError && cause.code === 'not_found_at_network') return null
         throw cause
       }
-    }, answer => answer === null ? `${network} does not show this post now. It can still appear after an outage, so look again later. If it stays away, write it again as a new post: this one stays unconfirmed.`
+    }, answer => answer === null ? `${network} does not show this post now. It can still appear later, so look again in an hour. ${item?.network === 'bluesky' ? 'If it stays away, write it again as a new post: this one stays unconfirmed.' : 'If it stays away, press It is not there, then pick a new time.'}`
       : answer.item.state === 'posted' ? 'Posted.' : failed)
     if (done) { onDone(); void refresh() }
   }

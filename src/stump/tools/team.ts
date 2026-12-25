@@ -6,7 +6,7 @@ import { answerRemovedPerson } from '../handoffs/lapse.ts'
 import { outsideVoice } from '../handoffs/brief.ts'
 import { disconnectAccount } from '../accounts/connect.ts'
 import type { AccountRow } from '../accounts/store.ts'
-import { checkedSteps, companyAccount, sameSteps, savePath, signoffPath, type SignoffStep } from '../signoff/store.ts'
+import { checkedSteps, companyAccount, heldForSignoff, sameSteps, savePath, scheduledOn, signoffPath, type SignoffStep } from '../signoff/store.ts'
 import { IMPORT_HOLD_SQL, moveItem, type ItemState } from '../items/state.ts'
 import { releaseInboxAssignments } from '../inbox/triage.ts'
 import { endHeldCalls } from '../agent-door/credentials.ts'
@@ -298,7 +298,8 @@ teamTools.push({
       classify: () => [{ class: 'standard', facts: { measure: 0 } }],
       async run(args, ctx) {
         const { id } = await companyAccount(ctx, String(args.account_id))
-        return { account_id: id, steps: (await signoffPath(ctx.db, id))?.steps ?? [] }
+        const posts = await scheduledOn(ctx.db, id)
+        return { account_id: id, steps: (await signoffPath(ctx.db, id))?.steps ?? [], scheduled: posts, ...(posts ? { note: heldForSignoff(posts) } : {}) }
       },
     },
     set: {
@@ -318,9 +319,11 @@ teamTools.push({
       },
       async summary(args, ctx) {
         const account = await companyAccount(ctx, String(args.account_id)), people = new Map((await listPeople(ctx.db)).map(person => [person.id, person.display_name]))
+        // Said of any number of them: a post that goes out before the yes leaves the request as it was.
+        const waiting = !sameSteps((await signoffPath(ctx.db, account.id))?.steps ?? [], args.steps as unknown[]) && await scheduledOn(ctx.db, account.id) > 0
         const who = (step: SignoffStep) => 'role' in step ? `${step.mode === 'all' ? 'every' : 'one'} ${step.role}` : `${step.mode === 'all' ? 'all' : 'one'} of ${step.person_ids.map(id => people.get(id) ?? id).join(', ')}`
         return { target: { id: account.id, name: account.display_name || account.handle },
-          items: (args.steps as SignoffStep[]).length ? (args.steps as SignoffStep[]).map((step, index) => `Sign-off step ${index + 1}: ${who(step)}`) : ['No sign-off from now on'] }
+          items: (args.steps as SignoffStep[]).length ? (args.steps as SignoffStep[]).map((step, index) => `Sign-off step ${index + 1}: ${who(step)}`).concat(waiting ? ['Posts that already stand on its schedule are held at their time, until each is signed off and scheduled again.'] : []) : ['No sign-off from now on'] }
       },
       async run(args, ctx) {
         const { id } = await companyAccount(ctx, String(args.account_id))
