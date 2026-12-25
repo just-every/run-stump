@@ -95,7 +95,7 @@ function InvitationOutcome({ answer: { result: person, invitationDelivery: deliv
       ? `${person.display_name} is invited. Mail is off on this computer. At /signin, choose Sign in as ${person.display_name}.`
       : delivery?.state === 'none'
         ? `Invitation created for ${person.email}. No email was sent.`
-        : `Invitation created for ${person.email}. Email delivery is unconfirmed.`
+        : `Invitation sent to ${person.email}: your mail service accepted it. If it does not arrive, look in the spam folder, then invite them again.`
   return <p className="st-note" role="status">{message}</p>
 }
 

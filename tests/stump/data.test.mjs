@@ -390,6 +390,19 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.ok(back.warnings.some(note => /discarded in Stump.*Maureen.*new id/.test(note)), JSON.stringify(back.warnings))
   assert.ok(back.warnings.some(note => /on the schedule here.*carrot.*go out twice/.test(note)), JSON.stringify(back.warnings))
   assert.equal(back.counts.created, 1, 'under a new id the dropped post comes in again')
+  // A colleague plans a post in the old tool again after it was emptied: whoever looks there once more is told that it would go out twice.
+  const twice = await preview(file([...past, { ...queue[0], id: 'q1-again', text: 'Cafe drill: soup is carrot.' }]))
+  assert.ok(twice.warnings.some(note => /^Metricool plans 1 new post with the words of a post Stump already has: "Cafe drill: soup is carrot\."/.test(note) && note.includes(ids[0])), JSON.stringify(twice.warnings))
+  assert.ok(!back.warnings.some(note => /^Metricool plans/.test(note)), 'a post the file plans under its own id is no second one')
+
+  // A post edited here keeps its edit, and whoever says yes to the file reads what it does not bring.
+  await call('stump.drafts.revise', { action: 'save', item_id: draft.id, text: 'Cafe drill: meet Priti, our baker.' })
+  const other = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[1], id: 'q2-again' }, queue[2], { ...queue[3], text: 'Cafe drill: meet Priti on Monday.' }]))
+  assert.deepEqual([other.changes.conflicts, /stay as they were edited here/.test(other.next)], [1, true])
+  await policy([...document.rules, { id: 'ask', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
+  const named = await app.mcp(agent.token, 'stump.data.import', { action: 'import_apply', plan_id: other.plan_id })
+  assert.deepEqual((await app.json('owner', '/agents/api/approvals/' + named.result._meta['com.runeditrun/approval'].id)).body.approval.summary.items.filter(line => /^Does not/.test(line)),
+    ['Does not change "Cafe drill: meet Priti on Monday.", because it was edited here since. The file has new words'])
 })
 
 test('Buffer clearance survives restart, can be withdrawn, and never replaces live posting authority', async () => {
@@ -432,7 +445,7 @@ test('Buffer clearance survives restart, can be withdrawn, and never replaces li
   await policy([...document.rules, { id: 'review', class: 'external', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
   const both = await call({ ...release, item_ids: [...items].sort((a, b) => b.scheduled_at.localeCompare(a.scheduled_at)).map(item => item.id), clearance_id, idempotency_key: 'both' })
   const order = (await app.json('owner', '/agents/api/approvals/' + both.result._meta['com.runeditrun/approval'].id)).body.approval.summary.items
-  assert.deepEqual(order.map(line => [next, next + 3600].findIndex(at => line.includes(`on ${wallTime(at * 1000, 'UTC')}`))), [0, 1], 'the owner reads the posts in the order they go out')
+  assert.deepEqual(order.slice(0, 2).map(line => [next, next + 3600].findIndex(at => line.includes(`on ${wallTime(at * 1000, 'UTC')}`))), [0, 1], 'the owner reads the posts in the order they go out')
   const held = await call({ ...first, idempotency_key: 'reviewed' })
   const approval = held.result?.structuredContent?.approval ?? held.result?._meta?.['com.runeditrun/approval']
   assert.ok(approval?.id, held.error?.code)
@@ -491,18 +504,20 @@ test('one yes releases a company\'s whole queue, and names the posts only a pers
   const item_ids = [...await list('paused'), ...await list('draft')]
   const { clearance_id, recorded } = await owner('stump.calendar.plan', { action: 'record_clearance', item_ids, confirm_source_cleared: true })
   assert.equal(recorded.length, 118)
-  const asked = await own.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids, clearance_id, confirm_source_cleared: true })
+  const release = item_ids => own.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids, clearance_id, confirm_source_cleared: true })
+  const asked = await release(item_ids)
   const { id } = asked.result._meta['com.runeditrun/approval'], { approval } = (await own.json('owner', `/agents/api/approvals/${id}`)).body
   assert.equal(approval.summary.target.name, 'Release 83 imported posts, 28 of them drafts that stay drafts')
   assert.deepEqual(approval.summary.items.slice(83), ['Not in this release: 30 for @bench on X. An agent may not schedule there, so a person releases them in Settings, Import.',
-    'Not in this release: 5 that still need something first, such as a picture. They stay paused.'])
+    'Not in this release: 5 that still need something first, such as a picture. They stay paused.',
+    'A post whose time passes before you say yes is held for a new time. One whose publishing is paused by then stays paused.'])
   const yes = await own.request('owner', `/agents/api/approvals/${id}/approve`, { method: 'POST', body: JSON.stringify({ revision: approval.revision, summary_sha256: approval.summary_sha256, yes: 'once' }) })
   assert.equal((await yes.json()).approval.state, 'executed')
   // A hosted Stump gets 1,000 queries for one request.
   assert.ok(Number(yes.headers.get('stump-test-statements')) < 1000, `the yes sent ${yes.headers.get('stump-test-statements')} statements`)
   assert.deepEqual([(await list('scheduled')).length, (await list('paused')).length], [55, 35])
   // Nobody is asked for a yes to posts that would all stay where they are.
-  const rest = await list('paused'), alone = await own.mcp(agent.token, 'stump.calendar.plan', { action: 'release_import', item_ids: rest, clearance_id, confirm_source_cleared: true })
+  const rest = await list('paused'), alone = await release(rest)
   assert.equal(alone.error?.code, 'act_refused')
 })
 

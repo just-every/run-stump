@@ -70,7 +70,7 @@ const some = <T>(items: T[], max: number) => ({ total: items.length, items: item
 const numbers = (summary: Record<string, unknown>) => Object.fromEntries(Object.entries(summary).filter(([, value]) => typeof value === 'number')
   .map(([key, value]) => [key.replace(/[A-Z]/g, letter => '_' + letter.toLowerCase()), value]))
 /** What an owner who is asked reads for each count: one post for two accounts is two. */
-const COUNTED: Record<string, string> = { sent: 'past posts for the ledger', queued: 'planned posts, which wait on hold', drafts: 'drafts, which stay drafts', history_only: 'past posts among them from accounts Stump does not post to' }
+const COUNTED: Record<string, string> = { sent: 'past posts for the ledger', queued: 'planned posts, which wait on hold', drafts: 'drafts, which stay drafts', history_only: 'of the past posts, from accounts Stump does not post to, kept as history only' }
 /** A refused row by its own kind and id; the reader numbers them `rejected:<n>:<kind>:<id>`. */
 const refusedRow = (row: Preview['rejected'][number]) => {
   const own = /^rejected:\d+:([^:]+):(.+)$/s.exec(row.sourceId)
@@ -83,12 +83,13 @@ function preview(plan: Preview) {
   const time = (field: string, value: unknown) => field === 'scheduled_at' && typeof value === 'number' ? new Date(value).toISOString() : value
   const changes = (plan.changes as Array<{ conflict?: boolean; fields?: Array<{ field: string; before: unknown; after: unknown }> }>)
     .map(row => row.fields ? { ...row, fields: row.fields.map(({ field, before, after }) => ({ field, before: time(field, before), after: time(field, after) })) } : row)
+  const conflicts = changes.filter(row => row.conflict).length
   const writes = Number(counts.created ?? 0) + Number(counts.updated ?? 0)
   return {
     plan_id: plan.planId, already_applied: plan.applied === true, counts: numbers(counts), warnings: warnings ?? [],
-    rejected: some(plan.rejected.map(refusedRow), 100), changes: { ...some(changes, 50), conflicts: changes.filter(row => row.conflict).length }, existing: some(plan.existing, 50),
+    rejected: some(plan.rejected.map(refusedRow), 100), changes: { ...some(changes, 50), conflicts }, existing: some(plan.existing, 50),
     next: plan.applied ? 'Stump already holds everything in this file as the file has it. There is nothing to apply.'
-      : writes ? 'Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected. Then call import_apply with this plan_id.'
+      : writes ? `Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected${conflicts ? ', and which posts changed there but stay as they were edited here (conflict in changes): put those changes in by hand' : ''}. Then call import_apply with this plan_id.`
         : 'This file would write nothing. Read rejected, changes and existing for why.',
   }
 }

@@ -85,7 +85,7 @@ export const teamTools: StumpTool[] = [{
       properties: { email, display_name: { type: 'string', minLength: 1, maxLength: 120 }, role, connection: { enum: [...CONNECTIONS] }, disclosure_lines: lines },
       required: ['email', 'display_name', 'role'],
       classify: () => access('widens'),
-      summary: args => ({ target: { email: normalEmail(args.email), name: String(args.display_name) }, role: String(args.role) }),
+      summary: args => ({ target: { email: normalEmail(args.email), name: String(args.display_name) }, role: String(args.role), items: [`Invites ${String(args.display_name)} to this team. The invitation goes to ${normalEmail(args.email)}.`] }),
       authority: async args => ({ subject: normalEmail(args.email), widens: true }),
       async run(args, ctx) {
         const address = normalEmail(args.email)

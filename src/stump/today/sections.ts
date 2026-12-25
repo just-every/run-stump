@@ -157,9 +157,12 @@ export function approvalRows(asks: WaitingApproval[]): HeldRow[] {
 
 export interface OutRow { id: string; time: string; network: string; who: string; text: string; paused: boolean; to: Dest }
 
-/** Items scheduled for the rest of today, in time order; a paused one says so. */
+/** An imported post that waits for its release: the tool it came from may still send it, and Stump does not. */
+export const waitsForRelease = (item: ItemRecord) => item.state === 'paused' && (item.hold as { kind?: string } | null)?.kind === 'import'
+
+/** Items scheduled for the rest of today, in time order; a paused one says so. One that waits for its release goes out from the old tool, not from here. */
 export function goingOut(items: ItemRecord[], accounts: Map<string, Account>, day: Day): OutRow[] {
-  return items.filter(item => (item.state === 'scheduled' || item.state === 'paused') && item.scheduled_at && at(item.scheduled_at) >= day.start && at(item.scheduled_at) < day.end)
+  return items.filter(item => (item.state === 'scheduled' || item.state === 'paused') && !waitsForRelease(item) && item.scheduled_at && at(item.scheduled_at) >= day.start && at(item.scheduled_at) < day.end)
     .sort((a, b) => at(a.scheduled_at) - at(b.scheduled_at))
     .map(item => {
       const account = item.account_id ? accounts.get(String(item.account_id)) : undefined

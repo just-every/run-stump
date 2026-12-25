@@ -94,7 +94,7 @@ function Connect({ items, owner, refresh }: { items: Credential[] | null; owner:
       <Outcome message={message} />
       {issued ? <div className="st-panel side">
         <p className="st-name">Give this token to {issued.name}.</p>
-        <p className="st-meta">It is shown once. It works as a Bearer token for <code>POST /mcp</code>.</p>
+        <p className="st-meta">It is shown once. Copy it now and hand it to the agent; there is nothing else for you to do. For the agent: it is the Bearer token for <code>POST /mcp</code>.</p>
         <div className="st-agents-token">
           <div className="st-secret">{issued.token}</div>
           <button className="st-button small" type="button" onClick={() => void copy(issued.token)}>Copy</button>

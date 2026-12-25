@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import branding from '../../../branding.json'
+import { RELEASE_AT_ONCE } from '../../imports/release.ts'
 import { runAction } from '../../ui/api.ts'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun, when } from '../../ui/kit.tsx'
 import { applyPlan, ImportError, planFile, settlePlan, undoPlan, type Kept, type Plan, type Settling } from '../../venues/ui/importer.ts'
@@ -62,7 +63,7 @@ export function BufferImport() {
     ])
     const applied = status.head?.job?.state === 'completed' ? status.head.planId ?? null : null
     // One confirmation takes at most this many posts; the rest show once these are done.
-    const waiting = lists.flatMap(list => list.items).filter(item => item.hold?.kind === 'import').slice(0, 500)
+    const waiting = lists.flatMap(list => list.items).filter(item => item.hold?.kind === 'import').slice(0, RELEASE_AT_ONCE)
     return { offset, more: lists.some(list => offset + list.items.length < list.total), waiting, accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
   }, String(offset))
 
@@ -110,7 +111,7 @@ export function BufferImport() {
       <button className="st-button" type="button" disabled={!data.offset} onClick={() => setOffset(Math.max(0, data.offset - 200))}>Previous posts</button>
       <button className="st-button" type="button" disabled={!data.more} onClick={() => setOffset(data.offset + 200)}>Next posts</button>
     </div> : null}
-    {data?.waiting.length ? <Waiting key={data.offset} items={data.waiting} accounts={data.accounts} onReleased={async text => { setReleased(text); await refresh() }} /> : null}
+    {data?.waiting.length ? <Waiting key={data.offset} items={data.waiting} accounts={data.accounts} onReleased={async text => { await refresh(); setReleased(text) }} /> : null}
   </section>
 }
 
@@ -126,7 +127,8 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
       { action: 'record_clearance', item_ids: items.map(item => item.id), confirm_source_cleared: confirmed }))
     if (result) {
       setCleared(false)
-      await onReleased(`Clearance ${confirmed ? 'recorded' : 'withdrawn'} for ${plural(result.recorded.length, 'post')}. Check remaining holds below.`)
+      await onReleased(confirmed ? `Recorded that ${plural(result.recorded.length, 'post')} ${result.recorded.length === 1 ? 'is' : 'are'} gone from ${tools}. Nothing goes out yet: they wait below until they are released.`
+        : `Withdrawn for ${plural(result.recorded.length, 'post')}. They stay on hold.`)
     }
   }
   async function release() {

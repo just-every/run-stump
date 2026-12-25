@@ -18,7 +18,7 @@ import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePos
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { postKey, postsDraftId, postsQueuedId, postsSentId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
-import { pastWaiting } from './past-waiting.ts'
+import { OPENING, pastWaiting, plannedAgain } from './past-waiting.ts'
 import { postPlaces } from './post-places.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
@@ -61,7 +61,7 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
     accounts.set(row.id, { id: row.id, handle: row.handle })
   }
   // Posts and entries this import wrote, with those an Undo kept because they were edited or sent since.
-  const items = new Map((await db.prepare('SELECT id,state,network,scheduled_at,substr(COALESCE(text,parts->>0),1,60) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(idPrefix)
+  const items = new Map((await db.prepare('SELECT id,state,network,scheduled_at,substr(COALESCE(text,parts->>0),1,?) AS words FROM stump_items WHERE substr(id,1,4)=?').bind(OPENING, idPrefix)
     .all<{ id: string; state: string; network: string; scheduled_at: number | null; words: string | null }>()).results.map(row => [row.id, row]))
   const entries = new Set((await db.prepare('SELECT id FROM stump_ledger WHERE substr(id,1,4)=?').bind(idPrefix).all<{ id: string }>()).results.map(row => row.id))
   // Every published post by its place on the network: the ones Stump sent itself are in the old tool's list or the network's archive too.
@@ -239,8 +239,11 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       try { parsed = format.read(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)) }
       catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
       if ('from' in parsed) tool = parsed.from
-      const read = 'from' in parsed ? parsed : supportedOnly(parsed), planned = read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(row => format.pending(row.sourceId.slice(row.sourceId.indexOf(':') + 1)).map(nativeId))
-      const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...pastWaiting([...new Set(planned)], state.items, tool), ...notesOf(parsed.warnings)]
+      const read = 'from' in parsed ? parsed : supportedOnly(parsed), idsOf = (row: ImportRow) => format.pending(row.sourceId.slice(row.sourceId.indexOf(':') + 1)).map(nativeId)
+      const planned = new Set(read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(idsOf))
+      const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
+        .map(({ payload }) => ({ words: String(payload.text), network: String(payload.network), at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
+      const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...plannedAgain(fresh, planned, state.items, tool), ...pastWaiting([...planned], state.items, tool), ...notesOf(parsed.warnings)]
       const names = read.rows.filter(row => row.kind === 'channel' && NAMED.includes(String(row.payload.network))).map(row => nameKey(String(row.payload.network), String(row.payload.handle)))
       for (const [index, name] of names.entries()) if (names.indexOf(name) !== index) shared.add(name)
       for (const name of shared) if (state.accounts.has(name)) notes.unshift(`Two of ${tool}'s channels are called "${name.slice(name.indexOf('|') + 1)}", as an account Stump already has is, and the file does not say which one that is. Each arrives as an account of its own that waits for its owner to connect it.`)

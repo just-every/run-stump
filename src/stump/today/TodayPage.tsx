@@ -14,7 +14,7 @@ import { useAfterPause } from '../ui/pause.tsx'
 import { JOB_WORDS, chipsFor, jobOf } from '../watches/finding-view.ts'
 import type { FindingList, WatchList } from '../watches/ui-types.ts'
 import { loadNotices, NeedsYou, needsYou } from '../notices/NeedsYou.tsx'
-import { approvalRows, dayOf, dueToday, findingChips, goingOut, heldRows, worthAnswering, type Day, type Dest, type WaitingApproval } from './sections.ts'
+import { approvalRows, dayOf, dueToday, findingChips, goingOut, heldRows, waitsForRelease, worthAnswering, type Day, type Dest, type WaitingApproval } from './sections.ts'
 
 // Today (SPEC §4.2): what needs this person today, each row opening the screen
 // that owns it. Every figure comes from the person door's existing reads.
@@ -45,6 +45,8 @@ async function loadWork() {
     waiting, unanswered: (inbox?.items ?? []).filter(item => item.may_reply), olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
     who, queue: queue.items, items: [...held.items, ...uncertain.items, ...failed.items, ...drafts.items, ...scheduled.items, ...paused.items],
     accounts: new Map(accounts.items.map(account => [account.id, account])),
+    // Imported posts that wait for their release, on every page of the list.
+    imported: paused.items.some(waitsForRelease),
     venues: new Map((venues?.items ?? []).map(venue => [venue.id, venue.name])),
     products: new Map(products.items.map(product => [product.id, product.name])),
   }
@@ -240,6 +242,7 @@ export function TodayPage() {
                 {row.paused ? <Chip tone="held">Paused</Chip> : null}
               </Go></li>)}
             </ul> : null}
+            {work.data?.imported ? <p className="st-meta">Stump does not send the imported posts that wait for their release. Until then the tool they came from may still send them. <a href="/app/settings/import">See them in Settings, Import</a>.</p> : null}
           </section>
         </div>}
 

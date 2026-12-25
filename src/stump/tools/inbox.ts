@@ -57,7 +57,7 @@ export const inboxTools: StumpTool[] = [{
       },
       async summary(args, ctx) {
         const row = await account(ctx, args), ceiling = row.network === 'x' ? pollCeiling(await xPrices(ctx.db)) : 0
-        return { target: { id: row.id, name: `Read the inbox of ${row.handle}` }, ...(ceiling > 0 ? { amount: { value: usdFromMicros(ceiling), currency: 'USD' }, payee: 'X' } : {}) }
+        return { target: { id: row.id, name: `Read the inbox of ${row.handle}` }, ...(ceiling > 0 ? { items: ['X charges for each mention this read brings, and nothing when there is none. The amount is the most one read can cost.'], amount: { value: usdFromMicros(ceiling), currency: 'USD' }, payee: 'X' } : {}) }
       },
       target: args => ({ kind: 'account', id: String(args.account_id) }),
       async run(args, ctx) { return pollInbox(ctx, await account(ctx, args), args.entry_id as string | undefined) },
