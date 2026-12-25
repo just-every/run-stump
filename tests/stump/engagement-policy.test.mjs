@@ -98,6 +98,7 @@ test('a month of posts is read after one yes: the owner sees the whole price, ea
   const args = { action: 'collect_many', posts, idempotency_key: crypto.randomUUID() }
   const { summary, yes } = await ask(args)
   assert.equal(Number(summary.amount.value), 0.015)
+  assert.ok(items.every(item => summary.items.some(line => line.startsWith(`"${item.text.slice(0, 20)}`))), 'whoever pays for the reading sees which posts it is about')
   assert.equal(edge.reads.length, 0)
   assert.equal((await yes()).body.approval.state, 'executed')
   assert.equal(edge.reads.length, 3)
