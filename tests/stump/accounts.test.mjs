@@ -381,6 +381,15 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   const queued = (await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: later.id })).body.result
   assert.deepEqual([queued.state, queued.hold.reason], ['held', step])
   assert.equal((await app.action('owner', 'stump.items.schedule', { action: 'publish', item_id: now.id, account_id: account.id })).body.code, 'account_not_connected')
+  // Somebody else is signed in at X when the owner reconnects: the account stays who it is, and what it held is not theirs.
+  x.user = { ...USER, id: '1500000000000000007', username: 'synthetic_other', name: 'Synthetic Other' }
+  const { connection_id } = (await app.action('owner', 'stump.accounts.connect', { action: 'reconnect', account_id: account.id })).body.result
+  const other = await app.action('owner', 'stump.accounts.connect', { action: 'complete', connection_id, code: 'synthetic-code' })
+  x.user = USER
+  assert.deepEqual([other.body.code, other.body.expected, other.body.handle], ['different_account', 'synthetic_co', 'synthetic_other'])
+  assert.ok([...x.issued].slice(-1).every(token => x.revoked.has(token)), 'the token of the wrong account is given back')
+  const same = (await app.action('owner', 'stump.accounts.connect', { action: 'list' })).body.result.items.find(item => item.id === account.id)
+  assert.deepEqual([same.handle, same.state, (await app.action('owner', 'stump.items.schedule', { action: 'put_back_preview', account_id: account.id })).body.code], ['synthetic_co', 'expired', 'account_not_connected'])
   const back = await connectX()
   assert.deepEqual([back.id, back.state, back.state_reason], [account.id, 'connected', null])
   // Reconnecting restores nothing by itself: the owner re-queues what they choose.
@@ -436,6 +445,35 @@ test('X refusing the account\'s token marks it expired, holds its posts with the
   assert.deepEqual([back2.id, back2.handle, back2.state], ['buf_other', 'new_other_co', 'connected'])
   x.user = USER
   await app.db.prepare("DELETE FROM stump_accounts WHERE id='buf_other'").run()
+})
+
+test('a LinkedIn profile comes back only as the person it was, under an imported name and after the company changed its app', async t => {
+  let member = { sub: 'member-1', name: 'Ines Tallow' }
+  const own = await stump({ edge: async request => {
+    const { href, pathname } = new URL(request.url)
+    if (href === 'https://www.linkedin.com/oauth/v2/accessToken') return Response.json({ access_token: randomBytes(16).toString('hex'), expires_in: 5_184_000, scope: 'openid profile w_member_social' })
+    return pathname === '/v2/userinfo' ? Response.json(member) : null
+  } })
+  t.after(() => own.stop())
+  const me = await own.owner(), connect = async args => (await own.action('owner', 'stump.accounts.connect', args)).body
+  const keys = async client_id => assert.equal((await own.action('owner', 'stump.setup.apps', { action: 'set', network: 'linkedin', client_id, client_secret: randomBytes(20).toString('hex') })).status, 200)
+  const signIn = async (args = {}) => connect({ action: 'complete', connection_id: (await connect({ action: 'reconnect', account_id: 'buf_ines', ...args })).result.connection_id, code: 'synthetic-code' })
+  await keys('first-app')
+  await own.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,owner_person_id,state,created_at,updated_at) VALUES('buf_ines','linkedin','Inès Tallow','Inès Tallow','person',?,'expired',1,1)").bind(me.id).run()
+  // Stump knows only the name Buffer had, and a colleague's profile is open in the browser.
+  member = { sub: 'member-2', name: 'Tom Reed' }
+  assert.deepEqual([(await signIn()).code, (await signIn()).may_name_handle], ['different_account', true])
+  member = { sub: 'member-1', name: 'Ines M. Tallow' }
+  assert.equal((await signIn()).result.account.id, 'buf_ines')
+  // From now on the member decides, not the name.
+  member = { sub: 'member-3', name: 'Ines Tallow' }
+  assert.equal((await signIn()).code, 'different_account')
+  // LinkedIn numbers the same member anew for another app, so after new keys the name decides once.
+  await keys('second-app')
+  member = { sub: 'member-9', name: 'Tom Reed' }
+  assert.equal((await signIn()).code, 'different_account')
+  member = { sub: 'member-1-again', name: 'Ines Tallow' }
+  assert.equal((await signIn()).result.account.id, 'buf_ines')
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {

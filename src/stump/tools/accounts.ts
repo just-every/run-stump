@@ -14,7 +14,7 @@ import { EVERYONE } from '../people/roles.ts'
 const CONNECTORS = ['owner', 'admin', 'editor', 'contributor', 'poster'] as const
 const id = { type: 'string', minLength: 1, maxLength: 64 }
 const network = { enum: [...NETWORKS] }
-const handle = { type: 'string', minLength: 1, maxLength: 300, description: 'start: the Bluesky account to connect, or the Facebook Page or Instagram account to take when the sign-in opens several, by name, username or ID. reconnect: the handle an imported account has now, when it was renamed.' }
+const handle = { type: 'string', minLength: 1, maxLength: 300, description: 'start: the Bluesky account to connect, or the Facebook Page or Instagram account to take when the sign-in opens several, by name, username or ID. reconnect: the handle, or on LinkedIn the name, an imported account has now, when it was renamed.' }
 /** A value the network gave or the person typed, which Stump keeps only sealed and never answers. */
 const secret = { type: 'string', minLength: 1, maxLength: 2048, writeOnly: true }
 

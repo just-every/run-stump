@@ -248,12 +248,28 @@ interface Connected { networkUserId: string; handle: string; displayName: string
   finish?(accountId: string, now: number): D1PreparedStatement[] }
 
 const bareName = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
-/** Whether a handle is the one an account without a network id carries. LinkedIn members have names, not handles, so none is compared; a Mastodon name without its server matches on any; a Facebook Page goes by its name or its username. */
+const nameWords = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)
+/** One name for the same person: a middle name, an accent or the ending of a profile's address may be there in only one of them. */
+function samePerson(one: string, other: string): boolean {
+  const [short, long] = [nameWords(one), nameWords(other)].sort((a, b) => a.length - b.length) as [string[], string[]]
+  return short.length > 0 && (short.every(word => long.includes(word)) || short.join('') === long.join(''))
+}
+/** Whether a handle is the one an account without a network id carries. LinkedIn members have names, not handles; a Mastodon name without its server matches on any; a Facebook Page goes by its name or its username. */
 function sameName(row: Pick<AccountRow, 'network' | 'handle'>, { handle, displayName }: Pick<Connected, 'handle' | 'displayName'>): boolean {
-  if (row.network === 'linkedin') return true
+  if (row.network === 'linkedin') return samePerson(row.handle, handle)
   const held = bareName(row.handle), given = bareName(handle)
   if (row.network === 'facebook' && displayName && bareName(displayName) === held) return true
   return held === given || row.network === 'mastodon' && !held.includes('@') && held === given.split('@')[0]
+}
+
+/**
+ * Whether somebody else signed in than the one this account was connected as. The posts it held wait for that one, and a yes
+ * names it. LinkedIn numbers a member anew for each app: once the company has put in other app keys, the name decides.
+ */
+async function signedInAsAnother(ctx: ActionContext, held: AccountRow, connected: Connected): Promise<boolean> {
+  if (!held.network_user_id || held.network_user_id === connected.networkUserId) return false
+  const newKeys = held.network === 'linkedin' && await ctx.db.prepare("SELECT 1 FROM stump_network_apps WHERE network='linkedin' AND updated_at>?").bind(held.connected_at ?? 0).first()
+  return !(newKeys && sameName(held, connected))
 }
 
 /** Finishes a connection the same person started, and answers the account. */
@@ -279,18 +295,16 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   // unless its owner named the handle it has now when they started.
   const wrong = reconnecting && !reconnecting.network_user_id && !sameName(reconnecting, connected)
     && !(pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected))
-  // A Meta sign-in can open another Page than the one this account is, so its own id is compared as well.
-  const other = reconnecting?.network_user_id && isMeta(connection.network) && reconnecting.network_user_id !== connected.networkUserId
-  if (reconnecting && (wrong || other || existing && existing.id !== reconnecting.id)) {
+  if (reconnecting && (wrong || await signedInAsAnother(ctx, reconnecting, connected) || existing && existing.id !== reconnecting.id)) {
     await connected.revoke()
     refuse('different_account', { account_id: reconnecting.id, expected: reconnecting.handle, handle: connected.handle,
       ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : reconnecting.network_user_id ? {} : { may_name_handle: true }) })
   }
   // Connected as a new account, it is still the one an import holds under this name: its waiting posts go with it.
-  // Two Pages can share a name, and then neither is taken: the owner connects each from its own Reconnect link.
+  // Two Pages or two people can share a name, and then neither is taken: the owner connects each from its own Reconnect link.
   const named = existing || reconnecting ? [] : (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND network_user_id IS NULL AND state='expired' AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.filter(row => row.network !== 'linkedin' && sameName(row, connected))
-  const imported = named.length === 1 || named.length && connection.network !== 'facebook' ? named[0]! : null
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.filter(row => sameName(row, connected))
+  const imported = named.length === 1 || named.length && !['facebook', 'linkedin'].includes(connection.network) ? named[0]! : null
   const kept = existing ?? reconnecting ?? imported, now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,

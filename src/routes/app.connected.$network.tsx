@@ -25,7 +25,7 @@ const WORDS: Record<string, string> = {
 function reason(outcome: Outcome): string {
   if (outcome.code === 'account_owned' && outcome.owner?.name) return `That account is already connected in Stump, owned by ${outcome.owner.name}.`
   if (outcome.code === 'different_account') return `You signed in as ${outcome.handle}, and this account is ${outcome.expected}. Nothing changed. ${outcome.connected_as ? 'Stump already has the account you signed in to.'
-    : `Sign in to the network as ${outcome.expected} and reconnect again.${outcome.may_name_handle ? ' If it was renamed, enter its new handle in Accounts first.' : ''}`}`
+    : `Sign in to the network as ${outcome.expected} and reconnect again.${outcome.may_name_handle ? ' If it is the same account under a new name, enter that name in Accounts first.' : ` To post as ${outcome.handle} too, connect it in Accounts as an account of its own.`}`}`
   if (typeof outcome.message === 'string') return outcome.message
   return WORDS[outcome.code ?? ''] ?? `Refused: ${(outcome.code ?? 'unknown').replace(/_/g, ' ')}.`
 }

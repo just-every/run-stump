@@ -15,7 +15,9 @@ Some networks end an account's access on a date that only its owner can move, su
 
 An account the network refuses reads **expired** in **Settings › Accounts**, with the reason, and Stump sends nothing on it. Whoever owns it presses **Reconnect** and signs in again, or types a new app password where the server has no consent screen. Do not disconnect it first: that takes its posts off the schedule.
 
-When the network withdraws the access, for example because the owner removed Stump from the apps there, everything scheduled on the account is held at once. Reconnecting sends nothing by itself. A post Stump was already holding is listed on Today and stays held until someone schedules it again, at its own time or a new one.
+Reconnecting takes only the account it was. Browsers often stay signed in to another profile, so if somebody else's opens, Stump refuses it by name and changes nothing: sign out at the network and reconnect again. Another profile is connected as an account of its own and gets none of the waiting posts.
+
+When the network withdraws the access, for example because the owner removed Stump from the apps there, everything scheduled on the account is held at once. Reconnecting sends nothing by itself. The held posts are listed on Today, where one button puts back all that are still as they were approved, each at its own time. An agent can ask for [one yes for the same posts](/docs/agents#after-a-sign-in-ended). A post that was changed since, or whose time has passed, is scheduled by itself.
 
 The same screen shows an account as expired when this installation has lost the key its sign-in was locked with. [Repair an installation](/docs/data#repair-an-installation) says what to look for first.
 

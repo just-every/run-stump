@@ -383,7 +383,7 @@ Core · published · **partial** · From new
 **Acceptance.** Through the app and MCP, against the network fakes:
 1. Removing a person disconnects their personal accounts, unschedules the items queued on them and lists those items for reassignment, and no personal account passes to anyone else.
 2. Removing the admin who connected a company account leaves it connected and the company's.
-3. Reconnecting a person's expired account is refused for anyone but its owner.
+3. Reconnecting a person's expired account is refused for anyone but its owner. Signing in as another account at the network than the one it was is refused and changes nothing.
 4. A revocation made at the network is detected at the next call or refresh, unschedules the account's items and lists them to its owner.
 5. Reconnecting restores no unscheduled item by itself; the owner re-queues the items they choose. One action puts back, each at its own time, every held item whose words, pictures, account and time are still as they were approved, and names each item it leaves out and why: changed, its time passed, never approved, or already on the network by hand. Where Stump cannot tell whether an item is already on the network, it says before the yes that a person looks for it there first. A yes to it serves that one connection.
 6. Each connection shows its owner, who connected it and when.

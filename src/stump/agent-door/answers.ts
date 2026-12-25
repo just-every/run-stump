@@ -100,7 +100,7 @@ export const stumpAnswers = {
     next: 'Adding credits is a person\'s step at the network; tell the person you work for and carry on with other networks.' }),
   different_account: f => ({ message: `The account that signed in is ${text(f.handle)}, not account ${text(f.account_id)} being reconnected${f.expected ? ` (${text(f.expected)})` : ''}. Nothing changed.`,
     next: f.connected_as ? `Stump already holds the account that signed in, as ${text(f.connected_as)}. If posts wait on ${text(f.account_id)} and that is where they belong, release them, then schedule each with account_id ${text(f.connected_as)}.`
-      : `The account's owner reconnects again, signed in as the original account.${f.may_name_handle ? ` If it is the same account under a new name, call reconnect again with handle set to the name it has now.` : ''}` }),
+      : `The account's owner reconnects again, signed in as the original account.${f.may_name_handle ? ` If it is the same account under a new name, call reconnect again with handle set to the name it has now.` : ` Posts that wait on it stay there. To post as ${text(f.handle)} as well, connect it with start, as an account of its own.`}` }),
   choose_page: f => ({ message: `The sign-in opened ${Array.isArray(f.pages) ? f.pages.length : 'several'} ${text(f.network)} accounts, and nothing is connected yet.`,
     next: 'Ask the person you work for which one it is, then call stump.accounts.connect complete with this connection_id and that page_id within 15 minutes.' }),
   consent_used: { message: 'This connection link was already completed.', next: newConnection },
