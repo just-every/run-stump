@@ -498,6 +498,15 @@ test('a LinkedIn profile comes back only as the person it was, under an imported
   assert.ok(![like, 'buf_ines'].includes(await add()))
   member = { sub: 'member-1-fourth', name: 'Ines Marsh' }
   assert.equal(await add(), 'buf_ines')
+  // Nobody has signed in to these two yet. Connect takes the one of exactly that name, and for a like name it asks which person is meant.
+  for (const [id, name] of [['buf_ada', 'Ada Marsh'], ['buf_ada_rowe', 'Ada Marsh Rowe']])
+    await own.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,owner_person_id,state,created_at,updated_at) VALUES(?,'linkedin',?,?,'person',?,'expired',1,1)").bind(id, name, name, me.id).run()
+  member = { sub: 'member-6', name: 'Ada Marsh' }
+  assert.equal(await add(), 'buf_ada')
+  member = { sub: 'member-7', name: 'Ada Rowe' }
+  const which = await connect({ action: 'complete', connection_id: (await connect({ action: 'start', network: 'linkedin', owner: 'me' })).result.connection_id, code: 'synthetic-code' })
+  assert.deepEqual([which.code, which.account_id], ['conflict', 'buf_ada_rowe']); assert.match(which.reason, /press Sign in beside Ada Marsh Rowe/)
+  assert.equal((await signIn({ account_id: 'buf_ada_rowe' })).result.account.id, 'buf_ada_rowe')
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {

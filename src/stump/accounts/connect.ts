@@ -303,10 +303,19 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   }
   // Connected as a new account, it is still the one an import holds under this name, or the one from before the app keys changed: its waiting posts go with it.
   // Two Pages or two people can share a name, and then neither is taken: the owner connects each from its own Reconnect link. Nobody said
-  // here which account they mean, so one that works is never taken, and a LinkedIn name has to be the same in full, unless an import holds it.
+  // here which account they mean, so one that works is never taken, and a LinkedIn name has to be the same in full.
   const underName: AccountRow[] = []
   if (!existing && !reconnecting) for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state<>'connected' AND (network_user_id IS NOT NULL OR state='expired') AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if ((row.network === 'linkedin' && row.network_user_id ? fullName(row.handle) === fullName(connected.handle) : sameName(row, connected)) && await byName(ctx, row)) underName.push(row)
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if ((row.network === 'linkedin' ? fullName(row.handle) === fullName(connected.handle) : sameName(row, connected)) && await byName(ctx, row)) underName.push(row)
+  if (!existing && !reconnecting && !underName.length && connection.network === 'linkedin') {
+    // An imported name can be this member's in a longer or shorter form, or somebody else's. Taking it could send one person's posts from another's profile, and an
+    // account beside it would leave that one without its sign-in: whoever knows says so with Sign in there.
+    const like = (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network='linkedin' AND state='expired' AND network_user_id IS NULL AND owner_kind=? AND owner_person_id IS ? ORDER BY handle,id").bind(ownerKind, ownerId).all<AccountRow>()).results.find(row => sameName(row, connected))
+    if (like) {
+      await connected.revoke()
+      refuse('conflict', { account_id: like.id, reason: `${like.handle} came with an import and waits for its first sign-in, and LinkedIn is signed in as ${connected.handle}. If that is the same person, press Sign in beside ${like.handle} in Accounts, and its posts stay with it. If it is somebody else, let ${like.handle} sign in first, or disconnect that account, and connect this one after that.` })
+    }
+  }
   if (!existing && !reconnecting && connection.network === 'linkedin') {
     // After another app LinkedIn gives the same member another number. A second account for them would leave their posts on the first, which then could not come back.
     for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network='linkedin' AND state='connected' AND network_user_id IS NOT NULL AND owner_kind=? AND owner_person_id IS ?").bind(ownerKind, ownerId).all<AccountRow>()).results)
