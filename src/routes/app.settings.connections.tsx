@@ -4,6 +4,7 @@ import { HydrationUnit } from '../base/hydration/unit'
 import type { FeedSummary } from '../stump/changelogs/feeds.ts'
 import { AiProviderPanel } from '../stump/drafting/AiProviderPanel.tsx'
 import { screenStyles } from '../stump/ledger/screen-styles.ts'
+import type { TooLong } from '../stump/links/planned.ts'
 import { ShortLinksPanel } from '../stump/links/ShortLinksPanel.tsx'
 import type { ConnectionView, OfferView, PreviewView, RulesView } from '../stump/stack/view.ts'
 import { me, runAction } from '../stump/ui/api.ts'
@@ -43,7 +44,7 @@ function ConnectionsPage() {
             line="Mark published posts in Vane. Add a Stats API key to see visits on each tagged post." />
         </> : null}
         <Links rules={data.rules} admin={data.admin} onChange={refresh} />
-        {data.editor ? <ShortLinksPanel /> : null}
+        {data.editor ? <ShortLinksPanel tagged={data.rules.own_domains.length > 0} /> : null}
       </> : null}
     </section>
   </HydrationUnit>
@@ -162,6 +163,7 @@ function Links({ rules, admin, onChange }: { rules: RulesView; admin: boolean; o
   const { busy, message, run } = useRun()
   const { shown, saved } = useSaved()
   const [sample, setSample] = useState<PreviewView | null>(null)
+  const [long, setLong] = useState<TooLong[]>([])
   const form = useRef<HTMLFormElement>(null)
   const tagged = rules.own_domains.length > 0
   /** Settings save as you go (L15): each change saves the rules as they now stand; a failed save keeps what was typed. */
@@ -169,8 +171,8 @@ function Links({ rules, admin, onChange }: { rules: RulesView; admin: boolean; o
     const data = new FormData(form.current!)
     const own_domains = String(data.get('domains')).split(/[\s,]+/).filter(Boolean)
     if (!own_domains.length && !rules.own_domains.length) return
-    const done = await run(() => runAction('stump.links.manage', { action: 'set_rules', idempotency_key: key(), own_domains, mediums: { published: data.get('published'), handoff: data.get('handoff') } }))
-    if (done !== undefined) { saved(); await onChange() }
+    const done = await run(() => runAction<{ too_long?: TooLong[] }>('stump.links.manage', { action: 'set_rules', idempotency_key: key(), own_domains, mediums: { published: data.get('published'), handoff: data.get('handoff') } }))
+    if (done !== undefined) { saved(); setLong(done.too_long ?? []); await onChange() }
   }
   async function preview(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -188,8 +190,10 @@ function Links({ rules, admin, onChange }: { rules: RulesView; admin: boolean; o
         <SelectField label="Medium for posts Stump publishes" name="published" defaultValue={rules.mediums?.published ?? 'social'} onChange={() => void save()}>{MEDIUMS.map(item => <option key={item} value={item}>{item}</option>)}</SelectField>
         <SelectField label="Medium for hand-offs" name="handoff" defaultValue={rules.mediums?.handoff ?? 'community'} onChange={() => void save()}>{MEDIUMS.map(item => <option key={item} value={item}>{item}</option>)}</SelectField>
       </div>
-      <p className="st-meta">Links to your domains go out with utm_ tags, which readers can see in the address. Leave the field empty and links go out as they are written.</p>
+      <p className="st-meta">Links to your domains go out with utm_ tags, which readers can see in the address, in posts already planned too. Leave the field empty and links go out as they are written.</p>
       <div className="st-actions"><Outcome message={message?.error ? message : null} /><Saved shown={shown && !busy} /></div>
+      {long.length ? <div className="st-note" role="status"><p>{long.length === 1 ? 'One planned post is' : `${long.length} planned posts are`} too long with the tags and will not go out. Shorten {long.length === 1 ? 'it' : 'each one'}, or clear the field again.</p>
+        <ul>{long.map(post => <li key={post.item_id}><a href={`/app/compose?item=${post.item_id}`}>{networkWord(post.network)}{post.scheduled_at ? `, ${when(post.scheduled_at)}` : ''}</a>: {post.count} of {post.limit}</li>)}</ul></div> : null}
     </form> : tagged ? <p>{rules.own_domains.join(', ')} · posts {rules.mediums?.published}, hand-offs {rules.mediums?.handoff}</p> : <p className="st-meta">Links go out as they are written, without tags.</p>}
     </section>
     {tagged ? <section className="st-panel" aria-labelledby="conn-try">

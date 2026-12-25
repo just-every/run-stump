@@ -170,7 +170,7 @@ export const brandTools: StumpTool[] = [{
         // those is the venue tool's, where company policy decides on the address.
         const own = isOwnUrl(page.url, (await readRules(ctx.db))?.own_domains ?? [])
         return { url: page.url, title: page.title, name, ...(own ? { text: page.text, read_at: page.read_at } : { text: null,
-          next: 'The words come back for pages on the company\'s own domains. Record those with stump.links.manage set_rules. Read a venue\'s rules with stump.venues.rules check_page.' }) }
+          next: 'The words come back for pages on the company\'s own domains. Those are the ones on record with stump.links.manage set_rules, which also adds visible utm_ tags to every link to them, in planned posts too: ask the owner before you record one. Read a venue\'s rules with stump.venues.rules check_page.' }) }
       },
     },
     company_update: {

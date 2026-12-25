@@ -29,10 +29,10 @@ interface Draft { id: string; utm_content: string; network: string | null; campa
 export async function linkResults(ctx: Pick<ActionContext, 'db' | 'env'>, draft: Draft): Promise<LinkResults | null> {
   if (!draft.network) return null
   const rules = await readRules(ctx.db), origin = ctx.env.AUTH_ORIGIN, label = draft.utm_content
-  if (!rules) {
+  if (!rules || !rules.own_domains.length && !publishedLinks(draft.text, origin, []).length) {
     if (!extractUrls(draft.text, { bare: false }).length) return null
     return { status: 'untagged', by: [], message: 'No company domain is on record, so links go out without tags and no visit can be traced to this post.',
-      next: 'An owner or admin records the company\'s domains with stump.links.manage set_rules. Then run this check again.' }
+      next: 'To count visits, an owner or admin records the company\'s domains with stump.links.manage set_rules. Every link to them then goes out with visible utm_ tags, in planned posts too, so ask the owner first.' }
   }
   if (draft.network === 'instagram' && !publishedLinks(draft.text, origin, rules.own_domains).some(ref => ref.startsWith('/s/'))) {
     if (!extractUrls(draft.text, { extraBareHosts: rules.own_domains }).length) return null

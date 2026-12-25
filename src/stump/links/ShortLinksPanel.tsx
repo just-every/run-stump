@@ -8,7 +8,7 @@ type ShortLink = LinkPage['items'][number]
 type History = Awaited<ReturnType<typeof shortLinkHistory>>
 const manage = <T,>(args: Record<string, unknown>) => runAction<T>('stump.links.manage', args)
 
-export function ShortLinksPanel() {
+export function ShortLinksPanel({ tagged }: { tagged: boolean }) {
   const offset = useRef(0)
   const { data, error, refresh } = useLoaded(() => manage<LinkPage>({ action: 'short_links', offset: offset.current }))
   const { busy, message, run } = useRun()
@@ -30,11 +30,13 @@ export function ShortLinksPanel() {
 
   return <section className="st-panel" aria-labelledby="conn-short-links">
     <PanelTitle icon="send" id="conn-short-links">Branded short links</PanelTitle>
+    {tagged ? <>
     <p className="st-meta st-conn-line">Share a tagged URL as a short link on this installation’s domain. Use Try a link above to add tags.</p>
     <form className="st-conn-form" onSubmit={create} aria-label="Create a short link">
       <label className="st-field">Tagged destination URL<input name="destination" type="url" required maxLength={4096} /></label>
       <div className="st-actions"><button className="st-button primary" type="submit" disabled={busy}>Shorten URL</button></div>
     </form>
+    </> : <p className="st-meta st-conn-line">A new short link needs your domain under Link tags. The ones below go on working, and you can still change where each leads on its own site.</p>}
     <Outcome message={message} />
     {error ? <p className="st-error" role="alert">{error}</p> : null}
     {data && data.items.length === 0 ? <p className="st-meta">No short links yet.</p> : null}

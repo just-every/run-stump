@@ -1,6 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { StumpTool } from '../actions/types.ts'
 import { checkRules, readRules, tagOwnLinksDetailed, writeRules } from '../links/index.ts'
+import { tooLongWithTags } from '../links/planned.ts'
 import { changeShortDestination, createShortLink, DESTINATION_MAX_LENGTH, listShortLinks, SHORT_CODE, shortLinkHistory } from '../links/short.ts'
 import { ADMINS, EDITORS, EVERYONE } from '../people/roles.ts'
 
@@ -23,14 +24,15 @@ export const linksTools: StumpTool[] = [{
       },
       required: ['own_domains', 'mediums'],
       classify: () => standard(),
-      summary: args => { const own = args.own_domains as string[]; return { target: { name: own.length ? `Add utm_ tags to links to ${own.join(', ')} in every post` : 'Stop adding utm_ tags to links' } } },
+      summary: args => { const own = args.own_domains as string[]; return { target: { name: own.length ? `Add utm_ tags to links to ${own.join(', ')} in every post, planned ones too` : 'Stop adding utm_ tags to links' } } },
       target: () => ({ kind: 'link-rules', id: 'rules' }),
       async run(args, ctx) {
         const { rules, errors } = checkRules({ own_domains: args.own_domains as string[], mediums: args.mediums as { published: string; handoff: string } })
         if (errors.length) refuse('invalid_arguments', { field: 'own_domains', errors })
         await writeRules(ctx.db, rules, ctx.person.id, ctx.now())
         ctx.emit('links.rules_set', 'stump://links/rules', { own_domains: rules.own_domains })
-        return view(await readRules(ctx.db))
+        const stored = await readRules(ctx.db), too_long = await tooLongWithTags(ctx.db, stored)
+        return { ...view(stored), ...(too_long.length ? { too_long, next: 'These planned posts are too long with their tags and will not go out. Shorten each one, or put a short link in it, or switch the tags off again.' } : {}) }
       },
     },
     rules: {

@@ -43,13 +43,14 @@ export function onlyHere(origin: string): string | null {
   return !isLocalOrigin(origin) ? null : `Short links here start with ${origin}, which opens only on the computer Stump runs on. In a post for the public one is a dead link. They work once Stump is deployed at a public address, or in a rehearsal on this computer.`
 }
 
-async function checkedDestination(ctx: ActionContext, input: string): Promise<string> {
+/** `now` is where the link leads already: with the tags switched off no domain is on record, and a page that moved can still be followed on its own site. */
+async function checkedDestination(ctx: ActionContext, input: string, now?: string): Promise<string> {
   const url = URL.parse(input)
   if (!/^https?:\/\//i.test(input) || !url || url.username || url.password) {
     refuse('invalid_arguments', { field: 'destination', reason: 'Enter a complete HTTP or HTTPS URL without a username or password.' })
   }
-  const rules = await readRules(ctx.db)
-  if (!rules || !isOwnHost(url.hostname, rules.own_domains)) {
+  const own = (await readRules(ctx.db))?.own_domains ?? []
+  if (!isOwnHost(url.hostname, own.length || !now ? own : [new URL(now).hostname])) {
     refuse('invalid_arguments', { field: 'destination', reason: 'Use a destination on a company domain listed in Link tags.' })
   }
   if (url.hostname === new URL(ctx.env.AUTH_ORIGIN).hostname && (url.pathname === '/s' || url.pathname.startsWith(SHORT_PATH))) {
@@ -96,7 +97,9 @@ export async function createShortLink(ctx: ActionContext, input: string) {
 }
 
 export async function changeShortDestination(ctx: ActionContext, code: string, input: string) {
-  const destination = await checkedDestination(ctx, input)
+  const link = await ctx.db.prepare(SHORT_LINK).bind(code).first<{ destination: string }>()
+  if (!link) refuse('not_found', { short_code: code })
+  const destination = await checkedDestination(ctx, input, link.destination)
   const version = await ctx.db.prepare(`INSERT INTO stump_short_link_versions (code, revision, destination, utm_content, person_id, agent_id, changed_at)
     SELECT code, revision + 1, ?, ?, ?, ?, ? FROM stump_short_link_versions WHERE code = ? ORDER BY revision DESC LIMIT 1
     RETURNING revision`).bind(destination, contentOf(new URL(destination)), ctx.person.id, ctx.agent?.id ?? null, ctx.now(), code).first<{ revision: number }>()
