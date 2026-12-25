@@ -166,12 +166,13 @@ export interface StartInput { network: Network; owner: 'me' | 'company'; instanc
 /**
  * One network account has one owner (STUMP-PUBLISH-001.3): connecting an account
  * Stump already holds for someone else is refused, naming that owner, and the
- * consent that proved its identity is given back to the network.
+ * consent that proved its identity is given back to the network. Not while the
+ * account works: a network can answer a second consent with the access it uses.
  */
 async function refuseOwnedElsewhere(ctx: ActionContext, network: Network, networkUserId: string, owner: { kind: 'person' | 'company'; person_id: string | null }, revoke?: () => Promise<void>) {
   const existing = await ctx.db.prepare('SELECT * FROM stump_accounts WHERE network=? AND network_user_id=?').bind(network, networkUserId).first<AccountRow>()
   if (!existing || (existing.owner_kind === owner.kind && existing.owner_person_id === owner.person_id)) return existing
-  await revoke?.()
+  if (existing.state !== 'connected') await revoke?.()
   refuse('account_owned', { network, handle: existing.handle, owner: { kind: existing.owner_kind, person_id: existing.owner_person_id, name: await ownerName(ctx.db, existing) } })
 }
 
@@ -297,7 +298,8 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   const known = reconnecting?.network_user_id === connected.networkUserId, named = reconnecting !== null && !known && await byName(ctx, reconnecting)
   const same = !reconnecting || known || named && (sameName(reconnecting, connected) || !!pending.renamed && sameName({ network: reconnecting.network, handle: pending.renamed }, connected))
   if (reconnecting && (!same || existing && existing.id !== reconnecting.id)) {
-    await connected.revoke()
+    // Mastodon gives a member the same token each time, so giving it back would end the access of an account that works.
+    if (existing?.state !== 'connected') await connected.revoke()
     refuse('different_account', { account_id: reconnecting.id, expected: reconnecting.handle, handle: connected.handle,
       ...(existing && existing.id !== reconnecting.id ? { connected_as: existing.id } : named ? { may_name_handle: true } : {}) })
   }
