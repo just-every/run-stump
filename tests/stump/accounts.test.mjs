@@ -507,6 +507,15 @@ test('a LinkedIn profile comes back only as the person it was, under an imported
   const which = await connect({ action: 'complete', connection_id: (await connect({ action: 'start', network: 'linkedin', owner: 'me' })).result.connection_id, code: 'synthetic-code' })
   assert.deepEqual([which.code, which.account_id], ['conflict', 'buf_ada_rowe']); assert.match(which.reason, /press Sign in beside Ada Marsh Rowe/)
   assert.equal((await signIn({ account_id: 'buf_ada_rowe' })).result.account.id, 'buf_ada_rowe')
+  // An import files a person's profile under the company. Connected as "Mine", or where two have the name, it is asked about too, and Sign in beside it still works.
+  for (const [id, name] of [['buf_cy', 'Cy Dorn'], ['buf_di_1', 'Di Eck'], ['buf_di_2', 'Di Eck']])
+    await own.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,owner_person_id,state,created_at,updated_at) VALUES(?,'linkedin',?,?,'company',NULL,'expired',1,1)").bind(id, name, name).run()
+  for (const [sub, name, owner, id] of [['member-8', 'Cy Dorn', 'me', 'buf_cy'], ['member-9', 'Di Eck', 'company', 'buf_di_1']]) {
+    member = { sub, name }
+    const asked = await connect({ action: 'complete', connection_id: (await connect({ action: 'start', network: 'linkedin', owner })).result.connection_id, code: 'synthetic-code' })
+    assert.deepEqual([asked.code, asked.account_id], ['conflict', id])
+    assert.equal((await signIn({ account_id: id })).result.account.id, id)
+  }
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {

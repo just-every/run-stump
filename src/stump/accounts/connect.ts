@@ -309,13 +309,15 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   const underName: AccountRow[] = []
   if (!existing && !reconnecting) for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state<>'connected' AND (network_user_id IS NOT NULL OR state='expired') AND owner_kind=? AND owner_person_id IS ?")
     .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if ((row.network === 'linkedin' ? fullName(row.handle) === fullName(connected.handle) : sameName(row, connected)) && await byName(ctx, row)) underName.push(row)
-  if (!existing && !reconnecting && !underName.length && connection.network === 'linkedin') {
-    // An imported name can be this member's in a longer or shorter form, or somebody else's. Taking it could send one person's posts from another's profile, and an
-    // account beside it would leave that one without its sign-in: whoever knows says so with Sign in there.
-    const like = (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network='linkedin' AND state='expired' AND network_user_id IS NULL AND owner_kind=? AND owner_person_id IS ? ORDER BY handle,id").bind(ownerKind, ownerId).all<AccountRow>()).results.find(row => sameName(row, connected))
+  if (!existing && !reconnecting && underName.length !== 1) {
+    // An imported name can be this member's in a longer or shorter form, or somebody else's, or two accounts can have it. Taking one could send one person's posts from
+    // another's profile, and an account beside it would leave that one without its sign-in: whoever knows says so with Sign in there. An import files every account
+    // under the company, so a personal one is looked up there too, for those who may sign it in.
+    const like = (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='expired' AND network_user_id IS NULL AND (owner_kind=? AND owner_person_id IS ? OR owner_kind='company' AND ?) ORDER BY handle,id")
+      .bind(connection.network, ownerKind, ownerId, isAdmin(ctx) ? 1 : 0).all<AccountRow>()).results.find(row => (row.network === 'linkedin' || row.owner_kind !== ownerKind) && sameName(row, connected))
     if (like) {
       await connected.revoke()
-      refuse('conflict', { account_id: like.id, reason: `${like.handle} came with an import and waits for its first sign-in, and LinkedIn is signed in as ${connected.handle}. If that is the same person, press Sign in beside ${like.handle} in Accounts, and its posts stay with it. If it is somebody else, let ${like.handle} sign in first, or disconnect that account, and connect this one after that.` })
+      refuse('conflict', { account_id: like.id, reason: `${like.handle} came with an import and waits for its first sign-in, and ${NETWORK_NAMES[connection.network]} is signed in as ${connected.handle}. If that is the same account, press Sign in beside ${like.handle} in Accounts, and its posts stay with it. If it is somebody else, let ${like.handle} sign in first, or disconnect that account, and connect this one after that.` })
     }
   }
   if (!existing && !reconnecting && connection.network === 'linkedin') {
