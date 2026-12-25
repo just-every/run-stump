@@ -78,6 +78,10 @@ test('link tags go on the company\'s own links only, and engagers and annotation
   await set({ action: 'set_rules', own_domains: ['example.com'], mediums: { published: 'social', handoff: 'community' } })
   const tagged = (await set({ action: 'preview', text: 'See https://example.com/a and https://elsewhere.org/b', route: 'published', source: 'bluesky', campaign: 'launch', content: 'item-1' })).body.result
   assert.equal(tagged.text, 'See https://example.com/a?utm_source=bluesky&utm_medium=social&utm_campaign=launch&utm_content=item-1 and https://elsewhere.org/b')
+  // Without a domain nothing is tagged any more.
+  await set({ action: 'set_rules', own_domains: [], mediums: { published: 'social', handoff: 'community' } })
+  assert.equal((await set({ action: 'preview', text: 'See https://example.com/a', route: 'published', source: 'bluesky', content: 'item-1' })).body.result.text, 'See https://example.com/a')
+  await set({ action: 'set_rules', own_domains: ['example.com'], mediums: { published: 'social', handoff: 'community' } })
 
   const connect = args => app.action('owner', 'stump.stack.connect', { action: 'connect', ...args })
   const orbit = await connect({ seed: 'orbit', origin: 'https://orbit.example.test', source_id: 'stump', secret: orbitSecret })

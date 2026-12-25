@@ -18,12 +18,12 @@ export const linksTools: StumpTool[] = [{
     set_rules: {
       roles: ADMINS,
       properties: {
-        own_domains: { type: 'array', minItems: 1, maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 253 } },
+        own_domains: { type: 'array', maxItems: 20, items: { type: 'string', minLength: 1, maxLength: 253 }, description: 'Links to these go out with utm_ tags, which readers can see. An empty list switches the tags off.' },
         mediums: { type: 'object', properties: { published: medium, handoff: medium }, required: ['published', 'handoff'], additionalProperties: false },
       },
       required: ['own_domains', 'mediums'],
       classify: () => standard(),
-      summary: () => ({ target: { name: 'Set the link tagging rules' } }),
+      summary: args => { const own = args.own_domains as string[]; return { target: { name: own.length ? `Add utm_ tags to links to ${own.join(', ')} in every post` : 'Stop adding utm_ tags to links' } } },
       target: () => ({ kind: 'link-rules', id: 'rules' }),
       async run(args, ctx) {
         const { rules, errors } = checkRules({ own_domains: args.own_domains as string[], mediums: args.mediums as { published: string; handoff: string } })

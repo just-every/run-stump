@@ -20,7 +20,7 @@ Until then you can already write, attach pictures and check. Leave out `account_
 
 Ask first for the company's time zone, if nobody told you. Stump does not know it: name it as `time_zone` when you schedule, or give the time in UTC.
 
-1. Record the company's web address with `stump.links.manage` `set_rules` as `own_domains`. Then `stump.brand.manage` `site_read` gives you the text of its pages.
+1. Record the company's web address with `stump.links.manage` `set_rules` as `own_domains`. Links to it then go out with visible `utm_` tags, so ask the owner first. Then `stump.brand.manage` `site_read` gives you the text of its pages.
 2. Record the offer as a claim with its proof: `stump.brand.manage` `claim_create`, with the web page as the source. A price, an end date or a number that matches no claim holds the post. Keep the price, the date and the service in one sentence, worded like the claim. Put greetings and lead-ins in a sentence of their own.
 3. With both accounts connected, call `stump.drafts.write` `master` with both `account_ids`. Each account gets its own variant: change one with `stump.drafts.revise` `save`. One yes then covers both.
 4. Attach the picture to each variant with `stump.items.media`, at most 1,900,000 bytes, with a description of what it shows. A phone photo is larger: resize it to about 1600 pixels wide first. Instagram takes no post without a picture, and only JPEG from 4 by 5 to 1.91 by 1. To swap a picture, attach the new one with `replaces` and the old `media_id`.

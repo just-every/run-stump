@@ -163,12 +163,12 @@ function Links({ rules, admin, onChange }: { rules: RulesView; admin: boolean; o
   const { shown, saved } = useSaved()
   const [sample, setSample] = useState<PreviewView | null>(null)
   const form = useRef<HTMLFormElement>(null)
-  const set = rules.mediums !== null
+  const tagged = rules.own_domains.length > 0
   /** Settings save as you go (L15): each change saves the rules as they now stand; a failed save keeps what was typed. */
   async function save() {
     const data = new FormData(form.current!)
     const own_domains = String(data.get('domains')).split(/[\s,]+/).filter(Boolean)
-    if (!own_domains.length) return
+    if (!own_domains.length && !rules.own_domains.length) return
     const done = await run(() => runAction('stump.links.manage', { action: 'set_rules', idempotency_key: key(), own_domains, mediums: { published: data.get('published'), handoff: data.get('handoff') } }))
     if (done !== undefined) { saved(); await onChange() }
   }
@@ -183,15 +183,16 @@ function Links({ rules, admin, onChange }: { rules: RulesView; admin: boolean; o
     <PanelTitle icon="send" id="conn-links">Link tags</PanelTitle>
     {admin ? <form className="st-conn-form" ref={form} onSubmit={event => { event.preventDefault(); void save() }} aria-label="Link tagging rules">
       <div className="st-form">
-        <label className="st-field">Your domains<input name="domains" required defaultValue={rules.own_domains.join(', ')} placeholder="example.com, docs.example.com" autoComplete="off"
+        <label className="st-field">Your domains<input name="domains" defaultValue={rules.own_domains.join(', ')} placeholder="example.com, docs.example.com" autoComplete="off"
           onBlur={event => { if (event.target.value.trim() !== rules.own_domains.join(', ')) void save() }} /></label>
         <SelectField label="Medium for posts Stump publishes" name="published" defaultValue={rules.mediums?.published ?? 'social'} onChange={() => void save()}>{MEDIUMS.map(item => <option key={item} value={item}>{item}</option>)}</SelectField>
         <SelectField label="Medium for hand-offs" name="handoff" defaultValue={rules.mediums?.handoff ?? 'community'} onChange={() => void save()}>{MEDIUMS.map(item => <option key={item} value={item}>{item}</option>)}</SelectField>
       </div>
+      <p className="st-meta">Links to your domains go out with utm_ tags, which readers can see in the address. Leave the field empty and links go out as they are written.</p>
       <div className="st-actions"><Outcome message={message?.error ? message : null} /><Saved shown={shown && !busy} /></div>
-    </form> : set ? <p>{rules.own_domains.join(', ')} · posts {rules.mediums?.published}, hand-offs {rules.mediums?.handoff}</p> : <p className="st-meta">The company has not set its link rules yet.</p>}
+    </form> : tagged ? <p>{rules.own_domains.join(', ')} · posts {rules.mediums?.published}, hand-offs {rules.mediums?.handoff}</p> : <p className="st-meta">Links go out as they are written, without tags.</p>}
     </section>
-    {set ? <section className="st-panel" aria-labelledby="conn-try">
+    {tagged ? <section className="st-panel" aria-labelledby="conn-try">
       <PanelTitle icon="check" id="conn-try">Try a link</PanelTitle>
       <form className="st-conn-form" onSubmit={preview} aria-label="Try a link">
         <div className="st-form">

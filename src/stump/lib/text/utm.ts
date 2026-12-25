@@ -79,7 +79,7 @@ const MEDIUMS = new Set(['social', 'community', 'referral', 'email', 'press'])
 
 export function validateLinkRules(rules: LinkRules): string[] {
   const errors: string[] = []
-  if (!rules.own_domains.some((d) => normalizeDomain(d))) errors.push('own_domains needs at least one domain')
+  if (rules.own_domains.some((d) => !normalizeDomain(d))) errors.push('own_domains has an empty name')
   for (const route of ['published', 'handoff'] as const) {
     const m = rules.mediums[route]
     if (!m || !MEDIUMS.has(m)) errors.push(`mediums.${route} must be one of ${[...MEDIUMS].join(', ')}`)
