@@ -37,7 +37,7 @@ export function matterWords(matter: Matter, now: number): MatterWords {
     case 'partly_posted': return { title: `Only partly posted: ${where}${timed}`, what: `The first part is out on ${network} and the rest is not${because(matter.code)}. The rest does not go out by itself.`,
       press: 'Open the post and press Post the rest.', link: 'Open the post' }
     case 'uncertain': return { title: `Not confirmed: ${where}${timed}`, what: `${unconfirmedWords(network, matter.code)} Stump does not send it again by itself.`,
-      press: matter.network === 'bluesky' ? 'Open the post and press Look for it on Bluesky. If it is not found yet, look again later.' : 'Look at the account first; a post can take an hour to show. Then open the post and press It is there or It is not there.', link: 'Open the post' }
+      press: matter.network === 'bluesky' ? 'Open the post and press Look for it on Bluesky. If it is not found yet, look again later.' : 'Look at the account. If the post is there, open it here and press It is there. If it is not, look again tomorrow before you press It is not there: a post can take hours to show, and one sent again would then be up twice.', link: 'Open the post' }
     case 'held': if (matter.code === 'already_posted') return { title: `Held: ${where}${timed}`, what: 'The tool this post came from already sent it, so Stump does not send it again.',
       press: 'Open the post and discard this copy.', link: 'Open the post' }
       return { title: `Held: ${where}${timed}`, what: `${matter.step ?? `Stump stopped this post before it went out${because(matter.code)}.`} It does not go out by itself.`,
