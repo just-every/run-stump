@@ -513,7 +513,7 @@ test('one yes releases a company\'s whole queue, and names the posts only a pers
   assert.equal(approval.summary.target.name, 'Release 83 imported posts, 28 of them drafts that stay drafts')
   assert.deepEqual(approval.summary.items.slice(83), ['Not in this release: 30 for @bench on X. An agent may not schedule there, so a person releases them in Settings, Import.',
     'Not in this release: 5 that still need something first, such as a picture. They stay paused.',
-    'A post whose time passes before you say yes is held for a new time. One whose publishing is paused by then stays paused.'])
+    'A post whose time has passed when you say yes does not go out: it is held for a new time. One whose publishing is paused by then stays paused.'])
   const yes = await own.request('owner', `/agents/api/approvals/${id}/approve`, { method: 'POST', body: JSON.stringify({ revision: approval.revision, summary_sha256: approval.summary_sha256, yes: 'once' }) })
   assert.equal((await yes.json()).approval.state, 'executed')
   // A hosted Stump gets 1,000 queries for one request.

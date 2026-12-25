@@ -117,7 +117,7 @@ async function releasable(asked: ActionContext, args: Args) {
   const lines: Array<{ at: number; line: string }> = [], posts: Array<{ item: FullItemRow; account_id: string; account: AccountRow; due: DueItem; when?: string }> = []
   let charge_micro = 0, drafts = 0
   const reach = new Map<string, number>()
-  const byPerson = new Map<string, { account: AccountRow; broken: BrokenRule; posts: number }>(), unready: Array<{ id: string; flags: ReturnType<typeof blockingFlags> }> = [], unsigned: FullItemRow[] = []
+  const byPerson = new Map<string, { account: AccountRow; broken: BrokenRule; posts: number }>(), unready: Array<{ id: string; flags: ReturnType<typeof blockingFlags> }> = [], unsigned: FullItemRow[] = [], away = new Map<string, { account: AccountRow; ids: string[] }>()
   let waiting = 0
   for (const id of args.item_ids as string[]) {
     const row = await readItem(ctx.db, id)
@@ -130,6 +130,7 @@ async function releasable(asked: ActionContext, args: Args) {
     const { account, due, line } = cleared, draft = waitingDraft(row), broken = ctx.agent && !draft ? agentRuleBroken(account) : null
     if (broken) { byPerson.set(account.id, { account, broken, posts: (byPerson.get(account.id)?.posts ?? 0) + 1 }); continue }
     if (!draft) {
+      if (account.state === 'disconnected') { away.set(account.id, { account, ids: [...away.get(account.id)?.ids ?? [], row.id] }); continue }
       if (!await signedOff(ctx, row, account)) { unsigned.push(row); continue }
       // Read again as the release reads it: a repeat noted at the import may be far enough away by now, or the other way round.
       const checked = await checkedFor(ctx, row, account, row.scheduled_at, 'own', due.media), picture = pictureFlag(due.options, due.media.length)
@@ -150,14 +151,17 @@ async function releasable(asked: ActionContext, args: Args) {
   if (!posts.length && !drafts && ruled) await refuseAct(ctx, 'stump.calendar.plan', 'release_import', ruled.broken.source, { account_id: ruled.account.id, reason: ruled.broken.reason, ...(ruled.broken.rules ? { rules: ruled.broken.rules } : {}) })
   if (!posts.length && !drafts && unready[0]) refuse('item_flagged', { item_id: unready[0].id, item_ids: unready.map(({ id }) => id), flag: unready[0].flags[0]!.code, flags: unready[0].flags })
   if (!posts.length && !drafts && unsigned[0]) refuse('signoff_required', { item_id: unsigned[0].id, revision: unsigned[0].revision, item_ids: unsigned.map(({ id }) => id), reason: 'Complete sign-off on this revision before its release.' })
+  const [gone] = away.values()
+  if (!posts.length && !drafts && gone) refuse('account_not_connected', { account_id: gone.account.id, state: gone.account.state, reconnect_url: gone.account.reconnect_url, item_ids: gone.ids })
   const stay = (count: number) => count === 1 ? 'It stays' : 'They stay'
   // Whoever is asked reads the posts in the order they go out, then the drafts, then what this yes leaves waiting.
   const items = [...lines.sort((a, b) => a.at === b.at ? 0 : a.at - b.at).map(({ line }) => line),
     ...[...byPerson.values()].map(({ account, posts }) => `Not in this release: ${posts} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}. An agent may not schedule there, so a person releases ${posts === 1 ? 'it' : 'them'} in Settings, Import.`),
     ...(unready.length ? [`Not in this release: ${unready.length} that still ${unready.length === 1 ? 'needs' : 'need'} something first, such as a picture. ${stay(unready.length)} paused.`] : []),
     ...(unsigned.length ? [`Not in this release: ${unsigned.length} that ${unsigned.length === 1 ? 'waits' : 'wait'} for sign-off. ${stay(unsigned.length)} paused.`] : []),
+    ...[...away.values()].map(({ account, ids }) => `Not in this release: ${ids.length} for ${shownHandle(account)} on ${NETWORK_NAMES[account.network]}, which is disconnected. ${stay(ids.length)} paused.`),
     // Said of every release and not of the posts it is true of by now, so a yes given a little later still counts.
-    ...(posts.length ? ['A post whose time passes before you say yes is held for a new time. One whose publishing is paused by then stays paused.'] : [])]
+    ...(posts.length ? ['A post whose time has passed when you say yes does not go out: it is held for a new time. One whose publishing is paused by then stays paused.'] : [])]
   posts.sort((a, b) => (a.item.scheduled_at ?? 0) - (b.item.scheduled_at ?? 0))
   return { items, posts, drafts, charge_micro, followers: [...reach.values()].reduce((sum, count) => sum + count, 0) }
 }
