@@ -312,12 +312,13 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   if (!existing && !reconnecting && underName.length !== 1) {
     // An imported name can be this member's in a longer or shorter form, or somebody else's, or two accounts can have it. Taking one could send one person's posts from
     // another's profile, and an account beside it would leave that one without its sign-in: whoever knows says so with Sign in there. An import files every account
-    // under the company, so a personal one is looked up there too, for those who may sign it in.
-    const like = (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='expired' AND network_user_id IS NULL AND (owner_kind=? AND owner_person_id IS ? OR owner_kind='company' AND ?) ORDER BY handle,id")
-      .bind(connection.network, ownerKind, ownerId, isAdmin(ctx) ? 1 : 0).all<AccountRow>()).results.find(row => (row.network === 'linkedin' || row.owner_kind !== ownerKind) && sameName(row, connected))
+    // under the company, so a personal one is looked up there too, and only an owner or admin may sign that one in.
+    const like = (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state='expired' AND network_user_id IS NULL AND (owner_kind=? AND owner_person_id IS ? OR owner_kind='company') ORDER BY handle,id")
+      .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results.find(row => (row.network === 'linkedin' || row.owner_kind !== ownerKind) && sameName(row, connected))
     if (like) {
+      const mine = like.owner_kind === 'person' || isAdmin(ctx)
       await connected.revoke()
-      refuse('conflict', { account_id: like.id, reason: `${like.handle} came with an import and waits for its first sign-in, and ${NETWORK_NAMES[connection.network]} is signed in as ${connected.handle}. If that is the same account, press Sign in beside ${like.handle} in Accounts, and its posts stay with it. If it is somebody else, let ${like.handle} sign in first, or disconnect that account, and connect this one after that.` })
+      refuse('conflict', { account_id: like.id, reason: `${like.handle} came with an import and waits for its first sign-in, and ${NETWORK_NAMES[connection.network]} is signed in as ${connected.handle}. If that is the same account, ${mine ? `press Sign in beside ${like.handle} in Accounts` : `ask an owner or admin to press Sign in beside ${like.handle} in Accounts, and sign in at ${NETWORK_NAMES[connection.network]} yourself in their browser`}, and its posts stay with it. If it is somebody else, let ${like.handle} sign in first, or ${mine ? 'disconnect that account' : 'have that account disconnected'}, and connect this one after that.` })
     }
   }
   if (!existing && !reconnecting && connection.network === 'linkedin') {

@@ -516,6 +516,16 @@ test('a LinkedIn profile comes back only as the person it was, under an imported
     assert.deepEqual([asked.code, asked.account_id], ['conflict', id])
     assert.equal((await signIn({ account_id: id })).result.account.id, id)
   }
+  // A colleague who may not sign in for the company is told who can, and gets no second account that would leave the imported one without its sign-in.
+  await own.db.prepare("INSERT INTO stump_accounts(id,network,handle,display_name,owner_kind,owner_person_id,state,created_at,updated_at) VALUES('buf_eva','linkedin','Eva Lind','Eva Lind','company',NULL,'expired',1,1)").run()
+  const email = own.email('editor')
+  await own.action('owner', 'stump.team.manage', { action: 'invite', email, display_name: 'Eva Lind', role: 'editor', connection: 'employee' })
+  assert.equal(await own.signIn('editor', email), 303)
+  member = { sub: 'member-10', name: 'Eva Lind' }
+  const hers = async args => (await own.action('editor', 'stump.accounts.connect', args)).body
+  const told = await hers({ action: 'complete', connection_id: (await hers({ action: 'start', network: 'linkedin', owner: 'me' })).result.connection_id, code: 'synthetic-code' })
+  assert.deepEqual([told.code, told.account_id], ['conflict', 'buf_eva']); assert.match(told.reason, /ask an owner or admin to press Sign in beside Eva Lind/)
+  assert.equal((await signIn({ account_id: 'buf_eva' })).result.account.id, 'buf_eva')
 })
 
 test('removing a post the company\'s account made deletes it at the network and keeps the entry on the record, unless the entry is under legal hold', async () => {
