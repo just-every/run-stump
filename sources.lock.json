@@ -6533,7 +6533,7 @@
       "executable": false
     },
     "tests/stump/money.test.mjs": {
-      "sha256": "c01d70ec4e79ee26211f412fff9dbab5d3ac35ee8243183dbf67ea461eaea5b2",
+      "sha256": "bc53fec5dd38890daa9c24a7d8728119c77ad5bef99185283d2d7590cc9b6322",
       "executable": false
     },
     "tests/stump/move-return.mjs": {
@@ -6621,7 +6621,7 @@
       "executable": false
     },
     "tests/stump/team-invite.browser.mjs": {
-      "sha256": "3877d79d9ea511120d8d3ddc29f0d26e0e0c0398a4ef44804eed2345d6a82dba",
+      "sha256": "3d9a3f2cb5609f00c3259ddec8f97c3c285306ebc02fa3a74e84183f8628e8ef",
       "executable": false
     },
     "tests/stump/team.test.mjs": {
@@ -6645,11 +6645,11 @@
       "executable": false
     },
     "tests/stump/watches.test.mjs": {
-      "sha256": "0df58ab3f216d10dec00d75053644519d69c73624a1358f26c8d5151aa15f1d5",
+      "sha256": "c967856b7d44fdccafbbf0936371446d398604b4fe004280cf1fb029382b80c4",
       "executable": false
     },
     "tests/stump/x-charge.test.mjs": {
-      "sha256": "bfa70185923f830b585ccc2d7dadb35bc16c9f49b3b1edff71d0ab03b9e04a9c",
+      "sha256": "3aa9917e81ce31d03746122473ade08bfbe65d4864286d826d1189284f7e6fd7",
       "executable": false
     },
     "tsconfig.json": {

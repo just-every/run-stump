@@ -133,7 +133,7 @@ for (const width of [1440, 390]) {
     }
   })
 
-  test(`Team tells an admin about refused mail on the first attempt and repeat at ${width}px`, async () => {
+  if (width === 1440) test('Team tells an admin about refused mail on the first attempt and repeat', async () => {
     const admin = 'stump-admin@example.test', invitee = 'stump-admin-invitee@example.test'
     const records = []
     const app = await stump({

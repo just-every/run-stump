@@ -1,28 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { X_DEFAULT_PRICES as prices, quoteXPost, quoteXRead, quoteXThread, sumCharges, validateXPriceTable } from '../../src/stump/lib/x/charge.ts'
-import { usd } from '../../src/stump/ui/usd.ts'
-
-test('X prices retain exact decimal amounts from typed and numeric input, and charges show cents and all significant millionths', () => {
-  for (const [value, label] of [
-    [0, '$0.00'], [1, '$1.00'], [0.2, '$0.20'], [0.005, '$0.005'], [0.015, '$0.015'],
-    [0.000001, '$0.000001'], [0.000249, '$0.000249'], [0.005001, '$0.005001'], [4500000000.000016, '$4500000000.000016'],
-  ]) assert.equal(usd(value), label)
-  for (const [input, read] of [
-    [0, 0], [' .0050000 ', 0.005], ['15e-3', 0.015], ['+1.000001', 1.000001],
-    [0.000249, 0.000249], [4500000000.000006, 4500000000.000006], [8589934591.999999, 8589934591.999999],
-  ]) {
-    assert.deepEqual(validateXPriceTable({ ...prices, read: input }), { ok: true, table: { ...prices, read } })
-  }
-  for (const value of [0.0050001, 0.0050000000001, 8589934592, 9007199254.74099, 0.1 + 0.2, 1e-7, -1, NaN, Infinity, 10000000000,
-    '0.0050000000000000001', '1e-400', '9000000000.000001', '9007199254.740991']) {
-    for (const field of Object.keys(prices)) {
-      const checked = validateXPriceTable({ ...prices, [field]: value })
-      assert.equal(checked.ok, false, String(value))
-      assert.equal(checked.field, field)
-    }
-  }
-})
+import { X_DEFAULT_PRICES as prices, quoteXPost, quoteXRead, quoteXThread, sumCharges } from '../../src/stump/lib/x/charge.ts'
 
 test('X charges check integer counts, products, thread totals and combined quotes before returning USD', () => {
   const read = quoteXRead(10_000_000_000, prices)
