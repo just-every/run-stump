@@ -97,7 +97,7 @@ function InvitationOutcome({ answer: { result: person, invitationDelivery: deliv
         ? `Invitation created for ${person.email}. No email was sent.`
         : `Stump handed the invitation for ${person.email} to your mail service. If it does not arrive, look in the spam folder. To send another, cancel this one and invite them again.`
   return <><p className="st-note" role="status">{message}</p>
-    {delivery?.state === 'existing' && person.status === 'invited' ? <p className="st-note">The earlier invitation still works. To send another mail, cancel it and invite them again.</p> : null}</>
+    {delivery?.state === 'existing' && person.status === 'invited' ? <p className="st-note">{person.invitation?.sign_in ? 'They have signed in here before and need no mail: they open /signin and enter this address.' : 'The earlier invitation still works. To send another mail, cancel it and invite them again.'}</p> : null}</>
 }
 
 function InvitationHandoff({ email, handoff, onDismiss }: { email: string; handoff: { url: string; expiresAt: number }; onDismiss(): void }) {
@@ -191,7 +191,7 @@ function Pending({ person, manage, onChange, label }: { person: TeamPerson; mana
       <div className="st-name">{person.display_name}</div><div className="st-meta">{[person.email, person.connection ? label(person.connection) : null].filter(Boolean).join(' · ')}</div><Outcome message={message} />
     </div></div></td>
     <td><span className="st-team-role"><span className="st-dot muted" aria-hidden="true" />{label(person.role)}</span></td>
-    <td className="st-meta">{person.invited_at ? when(person.invited_at) : ''}{ends === undefined ? null
+    <td className="st-meta">{person.invited_at ? when(person.invited_at) : ''}{person.sign_in ? <div>Signed in here before: opens /signin with this address</div> : ends === undefined ? null
       : <div>{ends && Date.parse(ends) > Date.now() ? `Its link works until ${when(ends)}` : 'Its link has run out. Invite them again to send a new one.'}</div>}</td>
     {manage ? <td className="st-team-more"><MoreMenu label={`More actions for ${person.display_name}`} items={[
       { label: 'Cancel invitation', danger: true, run: () => void run(() => runAction<RemovedPerson>('stump.team.manage', { action: 'remove', idempotency_key: key(), person_id: person.id }))

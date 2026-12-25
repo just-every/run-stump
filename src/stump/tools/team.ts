@@ -92,7 +92,7 @@ export const teamTools: StumpTool[] = [{
         // Owner authority moves only by transfer (set_role), never by invitation.
         if (args.role === 'owner') refuse('invalid_arguments', { field: 'role', reason: 'Invite as admin, then transfer ownership.' })
         const member = await ctx.db.prepare("SELECT id FROM stump_people WHERE email=? AND status='active'").bind(address).first<{ id: string }>()
-        let id: string, sent: boolean
+        let id: string, sent: boolean, has: 'link' | 'sign_in' | undefined
         if (member) {
           // Restore holds native access only. Never replace a joined person's profile or grant.
           const person = await readPerson(ctx.db, member.id)
@@ -106,7 +106,7 @@ export const teamTools: StumpTool[] = [{
           if (pending && pending.role !== args.role) mayChange(ctx, pending, args.role as Role)
           // The person is Base's operator for this email, invited and holding nothing until they sign in (D-1).
           // Inviting someone already invited replaces the invitation, so the newest role and connection apply.
-          ;({ id, sent } = await ctx.admin.invite({ email: address, displayName: String(args.display_name) }))
+          ;({ id, sent, has } = await ctx.admin.invite({ email: address, displayName: String(args.display_name) }))
           const now = ctx.now()
           const invited = await ctx.db.prepare(`INSERT INTO stump_people(id,email,display_name,role,connection,disclosure_lines,status,invited_at,invited_by,invited_by_agent)
             VALUES(?,?,?,?,?,?,'invited',?,?,?)
@@ -124,7 +124,9 @@ export const teamTools: StumpTool[] = [{
         // How the invitation reaches them: Base emails a sign-in link once deployed; a local installation sends no mail,
         // so they sign in from this computer at /signin.
         const invitation = ctx.env.AUTH_LOCAL === 'true' ? { by: 'this_computer' as const, sign_in: '/signin' } : { by: 'email' as const, sent,
-          ...(sent ? {} : { note: 'No new mail was sent. An invitation from before still works, and somebody who signed in here before uses that sign-in. To send another mail, a person cancels the invitation under Settings, Team, and invites them again.' }) }
+          ...(sent ? {} : { note: has === 'sign_in' ? 'No mail was sent, and none is needed: they have signed in here before. They open /signin and enter this address.'
+            : has === 'link' ? 'No new mail was sent: the invitation from before still works. To send another, a person cancels it under Settings, Team, and invites them again.'
+              : 'No mail went out. A person cancels the invitation under Settings, Team, looks at the mail settings and invites them again.' }), ...(has === 'sign_in' ? { sign_in: '/signin' } : {}) }
         return { ...publicPerson(invitedPerson), invitation }
       },
     },
@@ -133,10 +135,11 @@ export const teamTools: StumpTool[] = [{
       // Reading the team changes no one's access: standard work, so a policy that blocks access changes still lets an agent find the person ids drafts need.
       classify: () => [{ class: 'standard' as const, facts: { measure: 0 } }],
       async run(_args, ctx) {
-        // Until when the link in each waiting invitation works. On one computer nobody needs a link.
+        // Until when the link in each waiting invitation works. On one computer nobody needs a link, and neither does somebody who signed in before.
+        const signIn = new Set((await ctx.db.prepare("SELECT p.id FROM stump_people p JOIN oa_operators o ON o.id=p.id WHERE p.status='invited' AND o.status='active'").all<{ id: string }>()).results.map(row => row.id))
         const ends = ctx.env.AUTH_LOCAL === 'true' ? null : new Map((await ctx.db.prepare(`SELECT o.id,MAX(t.expires_at) AS ends FROM oa_operators o JOIN oa_tokens t ON t.operator_id=o.id AND t.operator_version=o.version
           WHERE o.status='invited' AND t.kind='invite' AND t.revoked_at IS NULL AND t.consumed_at IS NULL GROUP BY o.id`).all<{ id: string; ends: number }>()).results.map(row => [row.id, row.ends]))
-        const everyone = (await listPeople(ctx.db)).map(person => ({ ...publicPerson(person), ...(ends && person.status === 'invited' ? { invitation_ends: iso(ends.get(person.id) ?? null) } : {}) }))
+        const everyone = (await listPeople(ctx.db)).map(person => ({ ...publicPerson(person), ...(person.status !== 'invited' ? {} : signIn.has(person.id) ? { sign_in: '/signin' } : ends ? { invitation_ends: iso(ends.get(person.id) ?? null) } : {}) }))
         // A poster may be outside the company: they see their teammates' names, not addresses or who is invited.
         const items = ctx.person.role !== 'poster' ? everyone
           : everyone.filter(person => person.status === 'active').map(({ email, ...shown }) => shown.id === ctx.person.id ? { ...shown, email } : shown)
@@ -231,7 +234,9 @@ export const teamTools: StumpTool[] = [{
         const pendingRestore = `SELECT 1 FROM oa_operators o
           JOIN oa_invitation_cancellations c ON c.operator_id=o.id WHERE o.id=? AND o.status='invited'`
         const reissued = target.status === 'active' && await ctx.db.prepare(pendingRestore).bind(target.id).first()
-        if (target.status === 'invited' || reissued) {
+        // Somebody invited back who has signed in before holds no invitation to cancel: they are removed like anybody else.
+        const invitation = target.status === 'invited' && !await ctx.db.prepare("SELECT 1 FROM oa_operators WHERE id=? AND status='active'").bind(target.id).first()
+        if (invitation || reissued) {
           if (!ctx.admin.cancelInvitation) refuse('person_only', { action: 'cancel_invitation' })
           await ctx.admin.cancelInvitation(target)
           const removed = await readPerson(ctx.db, target.id)

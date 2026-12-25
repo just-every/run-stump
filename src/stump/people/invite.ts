@@ -101,7 +101,7 @@ export function baseInvite(env: StumpEnv, sender: Sender, notice?: { owner: bool
       if (existing && !ranOut && existing.status !== 'inactive' && (existing.status !== 'active' || await holdsAddress(env.DB, existing.id, email))) {
         if (previous?.refused) refuse('previous_invitation_refused')
         notice?.receive({ state: 'existing' })
-        return { id: existing.id, sent: false }
+        return { id: existing.id, sent: false, has: existing.status === 'active' ? 'sign_in' : 'link' }
       }
       const outcome = await sender.invite({ email, displayName, role: 'member', returnTo: '/app' })
       const invited = await operator(email)

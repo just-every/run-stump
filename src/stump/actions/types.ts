@@ -6,8 +6,8 @@ import type { RuleSource } from './refusals.ts'
 
 /** Base operator administration, bound to the door the call came through. */
 export interface TeamAdmin {
-  /** Sends Base's invitation for a new email, or for one whose invitation has run out, and answers the operator id and whether a mail went. */
-  invite(input: { email: string; displayName: string }): Promise<{ id: string; sent: boolean }>
+  /** Sends Base's invitation for a new email, or for one whose invitation has run out, and answers the operator id, whether a mail went, and what they already have where none was tried. */
+  invite(input: { email: string; displayName: string }): Promise<{ id: string; sent: boolean; has?: 'link' | 'sign_in' }>
   /** A restore holds native sign-in without removing the joined person. Null when this one is not held. */
   reinvite(member: StumpPerson): Promise<{ sent: boolean } | null>
   /** Only the signed-in person door can cancel a native invitation. */

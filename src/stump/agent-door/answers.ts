@@ -254,7 +254,7 @@ export const stumpAnswers = {
   reply_target_not_found: f => ({ message: `The reply this answers is gone.${because(f)}`, next: 'Mark the inbox item done; carry on with other replies.' }),
   not_connected: f => ({ message: `${text(f.seed)} is not connected to Stump.${because(f)}`, next: `Connect ${text(f.seed)} with stump.stack.connect, then resend.` }),
   previous_invitation_refused: { message: 'The last invitation mail to this person could not be sent, and nothing was sent now.',
-    next: 'Tell the person you work for: they cancel the invitation under Settings, Team, look at the mail settings and invite them again.' },
+    next: 'Tell the person you work for: they look at the mail settings, cancel the invitation under Settings, Team, and invite them again. Where Team lists no invitation there is nothing to cancel, and a new one can go out seven days after the one that failed.' },
   mail_unavailable: { message: 'Stump cannot send mail right now, so the invitation was not sent.',
     next: 'Resend later; if it keeps failing, tell the person who runs Stump that mail is not set up.' },
 } satisfies Record<string, AnswerEntry>

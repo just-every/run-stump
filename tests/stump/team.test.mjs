@@ -324,4 +324,11 @@ test('inviting again mails a new link once the first has run out, and says so wh
   assert.equal(await ends(), '2027-03-19T09:00:00.000Z')
   assert.equal(await app.signIn('late', email), 303)
   assert.equal((await app.json('late', '/app/api/me')).body.person.role, 'editor')
+  // Somebody who left and is asked back has signed in before: they need no link, and until they come the owner can change their mind.
+  const remove = async () => (await manage({ action: 'remove', person_id: first.result.id })).status
+  assert.equal(await remove(), 200)
+  now += 86_400_000
+  const back = await invite(), row = async () => (await manage({ action: 'list' })).body.result.items.find(person => person.email === email)
+  assert.deepEqual([back.result.invitation.sign_in, (await row()).sign_in, (await row()).invitation_ends, app.sentTo(email).length], ['/signin', '/signin', undefined, 2])
+  assert.deepEqual([await remove(), await row()], [200, undefined])
 })
