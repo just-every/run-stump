@@ -119,7 +119,9 @@ export function BufferImport() {
 function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map<string, Account>; onReleased(text: string): Promise<void> }) {
   const tools = [...new Set(items.map(item => item.options.source_post?.from ?? 'Buffer'))].join(' and ')
   // Only a queued post goes back on the schedule; a draft stays one.
-  const posts = items.filter(item => item.state === 'paused').length
+  const queued = items.filter(item => item.state === 'paused')
+  // A post whose time has passed stays here for a new time, so the button does not count it.
+  const past = queued.filter(item => item.scheduled_at && Date.parse(item.scheduled_at) <= Date.now()).length, posts = queued.length - past, drafts = items.length - queued.length
   const { busy, message, run } = useRun()
   const [cleared, setCleared] = useState(false)
   async function record(confirmed: boolean) {
@@ -150,9 +152,9 @@ function Waiting({ items, accounts, onReleased }: { items: Item[]; accounts: Map
       </span></li>
     })}</ul>
     <label className="st-field st-check st-spaced"><input type="checkbox" checked={cleared} onChange={event => setCleared(event.target.checked)} />I removed these posts from {tools}, drafts and posts waiting for approval included</label>
-    <p className="st-meta">Releasing puts queued posts back at their times. Drafts stay drafts, and you can schedule them after. Record removal to keep these posts waiting for release under your agent policy. Withdraw clearance before release to keep them on hold.</p>
+    <p className="st-meta">Release puts each post back at its time. {past ? `${plural(past, 'post')} whose time has passed ${past === 1 ? 'does' : 'do'} not go out: ${past === 1 ? 'it waits' : 'they wait'} for a new time. ` : ''}Drafts stay drafts, and you can schedule them after. Record removal only notes that they are gone from {tools}: nothing goes out, and your agent can ask you to release them.{items.some(item => item.hold?.clearance) ? ' Withdraw clearance takes that note back.' : ''}</p>
     <Outcome message={message} />
-    <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>{posts ? `Release ${plural(posts, 'post')}${posts < items.length ? `, keep ${plural(items.length - posts, 'draft')} as drafts` : ''}` : `Free ${plural(items.length, 'draft')} for editing`}</button>
+    <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy || !cleared} onClick={() => void release()}>{posts ? `Release ${plural(posts, 'post')}${drafts ? `, keep ${plural(drafts, 'draft')} as drafts` : ''}` : past ? `Free ${plural(items.length, 'post')} for new times` : `Free ${plural(items.length, 'draft')} for editing`}</button>
       <button className="st-button" type="button" disabled={busy || !cleared} onClick={() => void record(true)}>Record removal only</button>
       {items.some(item => item.hold?.clearance) ? <button className="st-button" type="button" disabled={busy} onClick={() => void record(false)}>Withdraw clearance</button> : null}
     </div>
