@@ -249,6 +249,7 @@ interface Connected { networkUserId: string; handle: string; displayName: string
 
 const bareName = (handle: string) => handle.trim().replace(/^@/, '').toLowerCase()
 const nameWords = (name: string) => name.normalize('NFKD').replace(/\p{M}/gu, '').toLowerCase().split(/[^\p{L}]+/u).filter(Boolean)
+const fullName = (name: string) => nameWords(name).join(' ')
 /** One name for the same person: a middle name, an accent or the ending of a profile's address may be there in only one of them. */
 function samePerson(one: string, other: string): boolean {
   const [short, long] = [nameWords(one), nameWords(other)].sort((a, b) => a.length - b.length) as [string[], string[]]
@@ -302,10 +303,18 @@ export async function completeConnection(ctx: ActionContext, input: CompleteInpu
   }
   // Connected as a new account, it is still the one an import holds under this name, or the one from before the app keys changed: its waiting posts go with it.
   // Two Pages or two people can share a name, and then neither is taken: the owner connects each from its own Reconnect link. Nobody said
-  // here which account they mean, so one that works is never taken, and a LinkedIn name has to be the same in full.
+  // here which account they mean, so one that works is never taken, and a LinkedIn name has to be the same in full, unless an import holds it.
   const underName: AccountRow[] = []
   if (!existing && !reconnecting) for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network=? AND state<>'connected' AND (network_user_id IS NOT NULL OR state='expired') AND owner_kind=? AND owner_person_id IS ?")
-    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if ((row.network === 'linkedin' ? nameWords(row.handle).join(' ') === nameWords(connected.handle).join(' ') : sameName(row, connected)) && await byName(ctx, row)) underName.push(row)
+    .bind(connection.network, ownerKind, ownerId).all<AccountRow>()).results) if ((row.network === 'linkedin' && row.network_user_id ? fullName(row.handle) === fullName(connected.handle) : sameName(row, connected)) && await byName(ctx, row)) underName.push(row)
+  if (!existing && !reconnecting && connection.network === 'linkedin') {
+    // After another app LinkedIn gives the same member another number. A second account for them would leave their posts on the first, which then could not come back.
+    for (const row of (await ctx.db.prepare("SELECT * FROM stump_accounts WHERE network='linkedin' AND state='connected' AND network_user_id IS NOT NULL AND owner_kind=? AND owner_person_id IS ?").bind(ownerKind, ownerId).all<AccountRow>()).results)
+      if (fullName(row.handle) === fullName(connected.handle) && await newKeys(ctx, row)) {
+        await connected.revoke()
+        refuse('conflict', { account_id: row.id, reason: `Stump already has ${row.handle} on LinkedIn, connected before the company changed its LinkedIn app. Reconnect that account in Accounts, and its posts stay with it. Somebody else of the same name connects after that.` })
+      }
+  }
   const kept = existing ?? reconnecting ?? (underName.length === 1 || !['facebook', 'linkedin'].includes(connection.network) ? underName[0] : undefined), now = ctx.now(), id = kept?.id ?? crypto.randomUUID()
   const sealed = await sealCredentials(ctx.env, id, connected.credentials as Credentials)
   const fields = [connected.handle, connected.displayName, connected.instance, sealed, connected.networkUserId, connected.bot ? 1 : 0, JSON.stringify(connected.botRules ?? []), connected.postLimit ?? null, connected.expiresAt,

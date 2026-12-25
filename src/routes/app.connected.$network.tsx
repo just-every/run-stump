@@ -8,7 +8,7 @@ import { networkWord } from '../stump/ui/kit.tsx'
 export const Route = createFileRoute('/app/connected/$network')({ component: Connected })
 
 interface Page { page_id: string; handle: string; name: string | null }
-interface Outcome { ok: boolean; account_id?: string; code?: string; message?: unknown; owner?: { name?: string }; handle?: string; expected?: string; connected_as?: string; may_name_handle?: boolean; pages?: Page[] }
+interface Outcome { ok: boolean; account_id?: string; code?: string; message?: unknown; reason?: unknown; owner?: { name?: string }; handle?: string; expected?: string; connected_as?: string; may_name_handle?: boolean; pages?: Page[] }
 interface Listed { items: Array<{ id: string; network: string; handle: string }>; connection?: { outcome: Outcome | null } }
 type Result = { ok: true; handle: string } | { ok: false; text: string } | { ok: null } | { ok: 'choose'; connection: string; pages: Page[] }
 
@@ -27,6 +27,7 @@ function reason(outcome: Outcome): string {
   if (outcome.code === 'different_account') return `You signed in as ${outcome.handle}, and this account is ${outcome.expected}. Nothing changed. ${outcome.connected_as ? 'Stump already has the account you signed in to.'
     : `Sign in to the network as ${outcome.expected} and reconnect again.${outcome.may_name_handle ? ' If it is the same account under a new name, enter that name in Accounts first.' : ` To post as ${outcome.handle} too, connect it in Accounts as an account of its own.`}`}`
   if (typeof outcome.message === 'string') return outcome.message
+  if (outcome.code === 'conflict' && typeof outcome.reason === 'string') return outcome.reason
   return WORDS[outcome.code ?? ''] ?? `Refused: ${(outcome.code ?? 'unknown').replace(/_/g, ' ')}.`
 }
 

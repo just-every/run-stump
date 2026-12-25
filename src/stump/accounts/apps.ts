@@ -53,10 +53,12 @@ export async function saveKeys(db: D1Database, env: StumpEnv, network: AppNetwor
   const clientId = keys.client_id.trim(), clientSecret = keys.client_secret.trim()
   // Both halves are sealed together; the masked Client ID is kept apart for display.
   const sealed = await seal(env, purpose(network), { client_id: clientId, client_secret: clientSecret })
+  // A new secret is still the same app: since when it is this one tells whether LinkedIn has numbered its members anew (accounts/connect.ts).
+  const sameApp = (await appKeys(db, env, network))?.clientId === clientId
   const mask = network === 'x' ? maskSecret(clientId) : maskLinkedInSecret(clientId)
   await db.prepare(`INSERT INTO stump_network_apps(network,client_id,client_secret,updated_by,updated_at) VALUES(?,?,?,?,?)
-    ON CONFLICT(network) DO UPDATE SET client_id=excluded.client_id,client_secret=excluded.client_secret,updated_by=excluded.updated_by,updated_at=excluded.updated_at,revision=revision+1`)
-    .bind(network, mask, sealed, personId, now).run()
+    ON CONFLICT(network) DO UPDATE SET client_id=excluded.client_id,client_secret=excluded.client_secret,updated_by=excluded.updated_by,updated_at=CASE WHEN ? THEN updated_at ELSE excluded.updated_at END,revision=revision+1`)
+    .bind(network, mask, sealed, personId, now, sameApp ? 1 : 0).run()
 }
 
 /** The company's X price table: its own values, or the defaults docs/networks.md records. */

@@ -489,6 +489,10 @@ test('a LinkedIn profile comes back only as the person it was, under an imported
   await keys('fourth-app')
   member = { sub: 'member-4', name: 'Ines Marsh Rowe' }
   const like = await add(); assert.notEqual(like, 'buf_ines')
+  // Of the same name in full, she is most likely the one already here: she is sent to Reconnect, and no second account takes her sign-in.
+  member = { sub: 'member-1-fourth', name: 'Ines Marsh' }
+  const twin = await connect({ action: 'complete', connection_id: (await connect({ action: 'start', network: 'linkedin', owner: 'me' })).result.connection_id, code: 'synthetic-code' })
+  assert.deepEqual([twin.code, twin.account_id], ['conflict', 'buf_ines']); assert.match(twin.reason, /Reconnect that account/)
   await own.db.prepare("UPDATE stump_accounts SET state='expired' WHERE id='buf_ines'").run()
   member = { sub: 'member-5', name: 'Ines Marsh Tallow' }
   assert.ok(![like, 'buf_ines'].includes(await add()))
