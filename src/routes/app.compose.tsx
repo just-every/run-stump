@@ -42,11 +42,11 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
     canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
   const account = accounts.find(entry => entry.id === item.account_id)
-  const parts = item.parts as string[] | null
+  const parts = item.parts as string[] | null, was = item.options as { buffer?: { due_at?: string | null }; source_post?: { due_at?: string | null } }
   return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     revisions: item.revisions.map(entry => entry.revision), review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
-    planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : null }
+    planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
 }
 
 const key = () => crypto.randomUUID()
@@ -126,7 +126,7 @@ function ComposePage() {
   const [postFrom, setPostFrom] = useState<string | null>(null)
   useEffect(() => { setPostFrom(null) }, [itemId])
   // When it goes out: a wall-clock time in the zone the person schedules in (zones.ts). A post that waits with a time
-  // still ahead opens on that time; any other opens on the next hour.
+  // still ahead, its own or the one it had in the tool it came from, opens on that time; any other opens on the next hour.
   const [zone, setZone] = useState(deviceZone)
   const [when, setWhen] = useState(() => nextHour(deviceZone()))
   const planned = Date.parse(data?.alone?.planned_at ?? '')
