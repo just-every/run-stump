@@ -31,7 +31,7 @@ These do not come across. The dry run names what the file shows; a picture's siz
 
 - **Channels this import does not set up**, such as LinkedIn pages, Facebook groups, Threads and TikTok. Their sent posts arrive as history. Their queued posts stay in Buffer or are [posted by hand from Stump](#posts-a-person-puts-up).
 - **Stories and reels** on Facebook and Instagram. Leave those in Buffer until they have gone out.
-- **Videos, documents, pictures over 1,900,000 bytes, and pictures on later parts of a thread.** The post stays held and says why. Attach a smaller copy, or discard it and write it again without.
+- **Videos, documents, pictures over 1,900,000 bytes, and pictures on later parts of a thread.** The post stays held and says why. Attach a smaller copy, or discard it and write it again without. A thread that had pictures on later parts has to be written again.
 - **First comments, quotes and reposts.**
 - **Comments people left.** After connecting, `stump.inbox.read` reads X mentions, the replies to a Bluesky post, and the comments on what Stump itself posts to Facebook and Instagram. Answer the others on their networks.
 - **Pictures of posts already sent.** The history keeps the text, link and results. The picture stays on the network.

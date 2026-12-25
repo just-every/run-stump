@@ -11,7 +11,7 @@ export interface PolicyRule { id: string; class: ClassId | '*'; do: Disposition;
 export interface PolicyDocument { schema: string; catalogue: string; rules: PolicyRule[]; reviewers?: string[]; spend?: { none: true } | { caps: unknown[] } }
 export interface AgentState { paired: boolean; paused: { business: boolean; local: boolean }; policy: { source: 'business' | 'local'; complete: boolean; unanswered: string[]; spend_caps: string | null } }
 export interface ActivityRow { sequence?: number; id: string; at: string; tool: string; agent: { name: string }; sponsor: { name: string }; decision: string; outcome: string; code: string | null; approval: { id: string } | null }
-export interface ApprovalItem { id: string; state: string; tool: string; expires_at: string; prepared_by: { agent: string | { name: string }; for: string | { name: string } } }
+export interface ApprovalItem { id: string; state: string; tool: string; expires_at: string; prepared_by: { agent: string | { name: string }; for: string | { name: string } }; classes: Array<{ class: string }>; summary: { target?: { name?: string }; text?: string } }
 export interface ReviewItem { id: string; state: string; tool: string; prepared_by: { agent: string | { name: string }; for: string | { name: string } } }
 
 async function doorResponse<T>(path: string, init?: RequestInit) {
@@ -94,7 +94,13 @@ export const classHelp = (cls: string) => isClass(cls) ? CLASS_EXAMPLES[cls] ?? 
 export const toolTitles = () => door<{ titles: Record<string, string> }>('/app/api/actions').then(answer => answer.titles)
 /** An action in its own title, the words Base's approval page shows; only a tool Stump no longer has reads as its name in words, as Base does. */
 export const actionName = (tool: string, titles: Record<string, string>) => titles[tool] ?? words(tool.replace(/^[^./]+[./]/, ''))
-export const principal = (value: string | { name: string }) => typeof value === 'string' ? value : value.name
+/** What tells one waiting request from the next: what it acts on and the first words it sends. A request about sensitive information keeps that on its page. */
+export function requestAbout({ classes, summary }: Pick<ApprovalItem, 'classes' | 'summary'>): string {
+  if (classes.some(item => item.class === 'sensitive')) return ''
+  const line = summary.text?.replace(/\s+/g, ' ').trim() ?? '', start = [...line].slice(0, 80).join('')
+  return [summary.target?.name, line && `“${start}${start === line ? '' : '…'}”`].filter(Boolean).join(': ')
+}
+export const principal =(value: string | { name: string }) => typeof value === 'string' ? value : value.name
 
 export function outcomeWords(row: Pick<ActivityRow, 'decision' | 'outcome' | 'code'>): string {
   if (row.code === 'approval_rejected') return 'Declined'

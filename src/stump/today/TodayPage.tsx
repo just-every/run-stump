@@ -6,7 +6,7 @@ import { networkName, type Account } from '../drafting/view.ts'
 import type { Handoff } from '../handoffs/ui/words.ts'
 import type { QueueResult } from '../inbox/triage.ts'
 import { CONTRIBUTORS, EDITORS, READERS, type Role } from '../people/roles.ts'
-import { actionName, approvals, principal, reviews, toolTitles } from '../agent-door/ui/policy.ts'
+import { actionName, approvals, principal, requestAbout, reviews, toolTitles } from '../agent-door/ui/policy.ts'
 import { me, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Chip, Empty, PanelTitle, Parts, useLoaded } from '../ui/kit.tsx'
@@ -40,7 +40,7 @@ async function loadWork() {
     reader ? runAction<Pick<QueueResult, 'items'>>('stump.inbox.triage', { action: 'list', view: 'active' }) : null,
     toolTitles(),
   ])
-  const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
+  const waiting: WaitingApproval[] = asks.items.map(item => ({ id: item.id, title: requestAbout(item) || actionName(item.tool, titles), agent: principal(item.prepared_by.agent), for: principal(item.prepared_by.for), expires_at: item.expires_at }))
   return {
     waiting, unanswered: (inbox?.items ?? []).filter(item => item.may_reply), olderApprovals: asks.next, olderReviews: marks.next, hasReviews: marks.items.length > 0,
     who, queue: queue.items, items: [...held.items, ...uncertain.items, ...failed.items, ...drafts.items, ...scheduled.items, ...paused.items],
@@ -102,14 +102,15 @@ function Nothing({ children }: { children: ReactNode }) {
  * Nothing at all for today: the family empty state in the column, with the next thing worth doing (an ink "Add a venue", or
  * "Write a post" once venues exist) and an outline for the other, each only for a person who may do it.
  */
-function Quiet({ role, venues, product }: { role: Role; venues: number; product: string | null }) {
+function Quiet({ role, venues, accounts, product }: { role: Role; venues: number; accounts: number; product: string | null }) {
   const venue = ['owner', 'admin', 'editor'].includes(role) ? <a className={venues ? 'st-button outline' : 'st-button primary'} href="/app/venues?add=1" key="venue">Add a venue</a> : null
   const post = CONTRIBUTORS.includes(role) ? <Link className={venues ? 'st-button primary' : 'st-button outline'} to="/app/compose" key="post">Write a post</Link> : null
   const brand = product ? <Link className="st-button outline" to="/app/settings/brand" key="brand">Review products</Link> : null
   const actions = (venues ? [post, venue, brand] : [venue, post, brand]).filter(Boolean)
   return <Empty title="Nothing due today" actions={actions.length ? <>{actions}</> : undefined}>
     {!actions.length ? 'Hand-offs and posts that need you show up here.' : venues ? 'Write your next post for the venues worth showing up in.'
-      : `${product ? `${product} is set up. ` : ''}Add the venues worth showing up in, then write your first post.`}
+      : accounts ? 'Write your next post, or add a venue worth showing up in.'
+      :`${product ? `${product} is set up. ` : ''}Add the venues worth showing up in, then write your first post.`}
   </Empty>
 }
 
@@ -166,7 +167,7 @@ export function TodayPage() {
       <p className="st-lead">{now === null ? ' ' : new Intl.DateTimeFormat(undefined, { weekday: 'long', month: 'long', day: 'numeric' }).format(new Date(now))}</p>
       {ready || work.error ? <><Failed error={notices.error} />{notices.data ? <NeedsYou list={notices.data} held={shown} onChange={() => { void work.refresh(); void notices.refresh() }} /> : null}</> : null}
       {ready || work.error ? <div className={counted ? 'st-today-grid' : 'st-today-grid solo'}>
-        {quiet && work.data ? <div className="st-today-main"><Quiet role={work.data.who.person.role as Role} venues={work.data.venues.size} product={[...work.data.products.values()][0] ?? null} /></div> : <div className="st-today-main">
+        {quiet && work.data ? <div className="st-today-main"><Quiet role={work.data.who.person.role as Role} venues={work.data.venues.size} accounts={work.data.accounts.size} product={[...work.data.products.values()][0] ?? null} /></div> : <div className="st-today-main">
           <section className="st-panel focus" aria-labelledby="today-due">
             <PanelTitle icon="clock" id="today-due">Due today</PanelTitle>
             <Failed error={work.error} />

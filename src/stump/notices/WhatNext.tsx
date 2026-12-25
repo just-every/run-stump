@@ -40,7 +40,7 @@ function Next({ itemId, may, onDone }: { itemId: string; may: boolean; onDone():
   }
   const settle = (decision: 'posted' | 'not_posted') => press({ action: 'resolve', decision, ...(decision === 'posted' && address.trim() ? { url: address.trim() } : {}) }, decision === 'posted' ? 'Part of it is confirmed.' : 'Recorded. Pick a new time to send it again.')
   return <div className="st-form" role="group" aria-label="What happened and what to press">
-    <p className="st-meta">{item.state === 'failed' ? `Not posted. ${network} did not take it.` : item.state === 'partly_posted' ? `Only the first part is out on ${network}.`
+    <p className="st-meta">{item.state === 'failed' ? `Recorded as not posted on ${network}.` : item.state === 'partly_posted' ? `Only the first part is out on ${network}.`
       : unsure ? `${unconfirmedWords(network, cut ? 'interrupted' : item.error?.code)} Stump does not send it again by itself.` : 'Held. It does not go out by itself.'}{why && !unsure ? ` ${why}` : ''}</p>
     {!may ? null : item.state === 'partly_posted' ? <div className="st-actions"><button className="st-button primary" type="button" disabled={busy} onClick={() => void press({ action: 'resume' })}>Post the rest</button></div>
       : unsure && item.network === 'bluesky' ? <div className="st-actions"><button className="st-button primary" type="button" disabled={busy} onClick={() => void settle('posted')}>Look for it on Bluesky</button></div>

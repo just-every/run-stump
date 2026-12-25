@@ -11,7 +11,7 @@ import { Outcome, PanelTitle, Saved, useLoaded, useRun, useSaved, when } from '.
 import { LastingYeses } from './LastingYeses.tsx'
 import {
   ANSWERS, actionName, agentOverview, agentState, answerOf, approvals, classHelp, className, clearAnswers, decisionName, lastingYeses, markReview, narrower, outcomeWords,
-  policyClasses, principal, readAnswers, reviews, saveAnswer, savePolicy, setPaused, toolTitles, turnImports, withAnswer,
+  policyClasses, principal, readAnswers, requestAbout, reviews, saveAnswer, savePolicy, setPaused, toolTitles, turnImports, withAnswer,
   type ApprovalItem, type Disposition, type ImportState, type PolicyDocument, type QueuePage, type ReviewItem,
 } from './policy.ts'
 
@@ -265,6 +265,7 @@ function Waiting({ approvals: asks, reviews: marks, titles, refresh }: { approva
     <ul className="st-list">
       {asks.items.map(item => <li className="st-row" key={item.id}>
         <div className="st-row-main"><div className="st-name">{actionName(item.tool, titles)}</div>
+          {requestAbout(item) ? <div className="st-meta">{requestAbout(item)}</div> : null}
           <div className="st-meta">{principal(item.prepared_by.agent)} for {principal(item.prepared_by.for)} · expires {when(item.expires_at)}</div></div>
         <a className="st-button small" href={`/agents/approvals/${encodeURIComponent(item.id)}`}>Open</a>
       </li>)}

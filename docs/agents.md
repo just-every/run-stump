@@ -211,6 +211,8 @@ An agent cannot put posts back on an X account without its Automated label: a pe
 
 ## Correct a wrong post
 
+Stump can take down a post it published from a company account. Steps 1 and 2 take it down; steps 3 and 4 put a corrected one in its place.
+
 1. Find its entry with `stump.ledger.search` `search`.
 2. Call `stump.ledger.correct` `mark_removed` with the `entry_id` and the reason. Where Stump published it from a company account this deletes the post at its network, so it counts as destructive and external and company policy decides it. Anywhere else nothing is deleted: have whoever posted it take it down before you record it. Read `state: removed` before you go on; the entry's `removal.network_delete` is there when Stump deleted it.
 3. Write the corrected post with `stump.drafts.write`, or save the correction you already wrote again with `stump.drafts.revise` `save`. The removed post no longer counts as a near-duplicate. One that is still up does.

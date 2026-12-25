@@ -31,7 +31,9 @@ const PROFILE_KEYS = ['name', 'other_names', 'description', 'audience', 'urls', 
 /** A word list as stored: trimmed, without blanks or repeats. */
 const wordList = (value: unknown) => [...new Set(((value as string[] | undefined) ?? []).map(word => word.trim()).filter(Boolean))]
 
-const claimFields = { product_id: id, text: { type: 'string', minLength: 1, maxLength: 500 }, kind: { enum: ['allowed', 'banned', 'comparative'] }, proof, owner_id: id, review_on: date, reason: long, competitor: short, source_url: url, source_date: date }
+const claimFields = { product_id: id, text: { type: 'string', minLength: 1, maxLength: 500 }, kind: { enum: ['allowed', 'banned', 'comparative'] }, proof: { ...proof, description: 'An allowed claim needs it' }, owner_id: id,
+  review_on: { ...date, description: 'The day to look at the claim again. An allowed or comparative claim needs it' }, reason: { ...long, description: 'A banned claim needs it' },
+  competitor: { ...short, description: 'A comparative claim needs it, with source_url and source_date' }, source_url: url, source_date: date }
 const voiceFields = { samples: { type: 'array', minItems: 1, maxItems: 50, items: { type: 'string', minLength: 1, maxLength: 5000 } }, do: words(20, 280), dont: words(20, 280) }
 
 const standard = (measure = 1) => [{ class: 'standard' as const, facts: { measure } }]

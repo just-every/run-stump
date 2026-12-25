@@ -15,6 +15,8 @@ export function PutBack({ row, onChange }: { row: NoticeEntry; onChange(): void 
   const { data, error, refresh } = useLoaded(load, only?.join())
   const { busy, message, run } = useRun()
   const back = data?.goes_back ?? [], stays = data?.left_out.filter(post => !['next_call', 'not_asked'].includes(post.reason)) ?? [], next = data?.left_out.filter(post => post.reason === 'next_call') ?? []
+  // Where Stump cannot read the account at all, the note above the list says it once for every post.
+  const everyOne = back.every(post => post.look_first)
   async function press() {
     // The press covers the posts on screen, for the sign-in they were read under: anything that changed since stays.
     const done = await run(() => runAction<PutBackResult>(TOOL, { action: 'put_back', account_id: row.subject_id, item_ids: back.map(post => post.item_id), expected_revision: data!.revision, idempotency_key: crypto.randomUUID() }),
@@ -29,7 +31,7 @@ export function PutBack({ row, onChange }: { row: NoticeEntry; onChange(): void 
     {back.length ? <>
       {data!.notes.map(note => <p className="st-meta" key={note}>{note}</p>)}
       <p className="st-meta">Goes out as it was approved:</p>
-      <ul className="st-list" aria-label="Goes back">{back.map(post => <li className="st-meta" key={post.item_id}>{when(post.scheduled_at)}: <a href={`/app/compose?item=${encodeURIComponent(post.item_id)}`}>“{post.words}”</a>{post.look_first ? '. Look for it there first' : ''}</li>)}</ul>
+      <ul className="st-list" aria-label="Goes back">{back.map(post => <li className="st-meta" key={post.item_id}>{when(post.scheduled_at)}: <a href={`/app/compose?item=${encodeURIComponent(post.item_id)}`}>“{post.words}”</a>{post.look_first && !everyOne ? '. Look for it there first' : ''}</li>)}</ul>
       <div className="st-actions st-spaced"><button className="st-button primary" type="button" disabled={busy} onClick={() => void press()}>Put {posts(back.length)} back</button></div>
     </> : null}
     {next.length ? <div className="st-actions st-spaced"><span className="st-meta">{next.length} more {next.length === 1 ? 'post' : 'posts'} to look at after these.</span>
