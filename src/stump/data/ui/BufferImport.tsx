@@ -60,7 +60,7 @@ export function BufferImport() {
   const [released, setReleased] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [offset, setOffset] = useState(0)
+  const [from, setOffset] = useState(0)
   const [file, setFile] = useState<string | null>(null)
   const run = async (work: () => Promise<void>) => { setBusy(true); setError(null); try { await work() } catch (cause) { setError(explain(cause)) } finally { setBusy(false) } }
   const { data, refresh } = useLoaded(async () => {
@@ -76,7 +76,7 @@ export function BufferImport() {
     return { waiting, accounts: new Map(accounts.items.map(account => [account.id, account])), applied }
   })
   // One confirmation takes at most this many posts.
-  const total = data?.waiting.length ?? 0, shown = data?.waiting.slice(offset, offset + RELEASE_AT_ONCE) ?? []
+  const total = data?.waiting.length ?? 0, offset = from < total ? from : 0, shown = data?.waiting.slice(offset, offset + RELEASE_AT_ONCE) ?? []
 
   async function review(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
