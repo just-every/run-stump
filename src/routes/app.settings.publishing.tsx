@@ -79,7 +79,7 @@ function PublishingPage() {
       {data?.accounts.length ? <section className="st-panel st-pub" aria-labelledby="pub-accounts">
         <PanelTitle icon="people" id="pub-accounts">Accounts</PanelTitle>
         <ul className="st-list">{data.accounts.map(account => <AccountRow key={account.id} account={account} slots={data.slots.find(item => item.account_id === account.id) ?? null}
-          scope={paused.find(item => item.account_id === account.id) ?? null} may={may} busy={busy} name={name}
+          scope={paused.find(item => item.account_id === account.id) ?? null} all={Boolean(all)} may={may} busy={busy} name={name}
           onPause={() => void run(() => runAction('stump.calendar.pause', { action: 'pause', scope: 'account', account_id: account.id, idempotency_key: key() }), () => `${shownHandle(account)} paused.`).then(refresh)}
           onResume={() => void resume('account', account.id)} onSaved={() => void refresh()} />)}</ul>
       </section> : null}
@@ -161,7 +161,7 @@ function zones(): string[] {
 }
 
 /** One account: its handle, then its network, whether it publishes and its queue slots; Pause on the right, and the row opens to set its slots. */
-function AccountRow({ account, slots, scope, may, busy: pausing, name, onPause, onResume, onSaved }: { account: Account; slots: Slots | null; scope: PauseState['paused'][number] | null; may: boolean; busy: boolean
+function AccountRow({ account, slots, scope, all, may, busy: pausing, name, onPause, onResume, onSaved }: { account: Account; slots: Slots | null; scope: PauseState['paused'][number] | null; all: boolean; may: boolean; busy: boolean
   name(id: string): string; onPause(): void; onResume(): void; onSaved(): void }) {
   const { busy, message, run } = useRun()
   const first = slots?.slots[0]
@@ -179,8 +179,8 @@ function AccountRow({ account, slots, scope, may, busy: pausing, name, onPause, 
   const connected = account.state === 'connected'
   const next = slots?.upcoming.find(slot => !slot.taken)
   const DAY_NAMES = Object.fromEntries(DAYS) as Record<string, string>
-  const slotWords = first ? `${first.days.length === 5 && !first.days.some(day => day === 'sat' || day === 'sun') ? 'weekdays' : first.days.map(day => DAY_NAMES[day]).join(', ')} ${first.times.join(', ')}${next ? `, next ${when(next.at)}` : ''}` : 'no queue slots yet'
-  const meta = [NAMES[account.network] ?? account.network, scope ? `paused by ${name(scope.person_id)}, ${when(scope.at)}` : connected ? 'publishing' : account.state.replace(/_/g, ' '), connected ? slotWords : null].filter(Boolean).join(' · ')
+  const slotWords = first ? `${first.days.length === 5 && !first.days.some(day => day === 'sat' || day === 'sun') ? 'weekdays' : first.days.map(day => DAY_NAMES[day]).join(', ')} ${first.times.join(', ')}${next ? `, next open slot ${when(next.at)}` : ''}` : 'no queue slots yet'
+  const meta = [NAMES[account.network] ?? account.network, scope ? `paused by ${name(scope.person_id)}, ${when(scope.at)}` : connected ? all ? 'paused with all publishing' : 'publishing' : account.state.replace(/_/g, ' '), connected ? slotWords : null].filter(Boolean).join(' · ')
   return <li className="st-row st-stack">
     <div className="st-pub-account">
       {connected && may ? <button className="st-row-toggle" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
