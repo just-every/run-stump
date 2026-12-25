@@ -328,6 +328,30 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.63 to v0.1.62
+
+v0.1.63 adds no migration, binding, secret or scheduled job, and starting either
+release changes no record. Both open the same store.
+
+1. Settle the requests that wait under Approvals to import or release posts, put
+   them back, take one down, read figures or the X inbox, set sign-off or the
+   link rules, or invite somebody. They say more on v0.1.63, so a yes on the
+   other release can end the request and change nothing. Ask for them again on
+   the release that serves. Every other request still counts.
+2. Pause publishing and let posts in progress settle.
+3. Serve v0.1.62 and look at the calendar and the accounts. Posts that went back
+   or were released on v0.1.63 keep their times and go out. v0.1.62 holds
+   the imported posts an agent released if the link tags were switched on or
+   off after that, on either release: schedule those again.
+4. An import that is half done goes on with the same plan.
+5. Resume publishing. Put the other held posts back 20 at a time.
+6. Before you press **Sign in** beside an X or LinkedIn account, look at the
+   network which profile is signed in. v0.1.62 takes whichever it finds, and that
+   one then holds the planned posts.
+
+An invitation whose link ran out sends no new mail on v0.1.62: cancel it first,
+then invite the person again.
+
 ## Go back from v0.1.62 to v0.1.61
 
 v0.1.62 adds no migration, binding, secret or scheduled job, and starting either

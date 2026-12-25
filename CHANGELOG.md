@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.1.63 — 2026-12-25
+
+After a sign-in ended you sign in again, and one yes puts back all the posts it held. Until now a yes covered 20 posts, so 60 planned posts asked you three times. One yes now covers up to 99, each at the time it had, and only those nobody has changed since they were approved. If one of them changes or its time passes before you say yes, that one stays out and the others still go back. Stump names every post that stays and why.
+
+Taking an account back works only as the account it was. If another X or LinkedIn profile is signed in at the network, Stump refuses it, says which one it found and changes nothing. Until now the other profile took over the account and its planned posts. If you change to another LinkedIn app, press Reconnect beside the account that holds your posts. Stump knows it by the name on the profile, and there is a field for a name that has changed since. An account that still works is never taken over because of its name. If you connect your own profile and an import already filed it under the company, or holds one with a similar name on LinkedIn, Stump names that account and asks for Sign in beside it. A colleague who may not sign in for the company reads that an owner or admin has to press it. Signing in to Mastodon as the wrong one of your accounts no longer ends the access of the other.
+
+Moving a queue from Buffer or another tool takes one press or one yes for up to 200 posts. Your agent asks you only for the posts it may release, and the request names the others: posts for an X account without the Automated label, which you release yourself under Settings, Import, posts that wait for sign-off, posts of a disconnected account, and posts that still lack something. With more than 200 waiting, the page there shows them all, 200 at a time. The button counts only posts that will go out. One whose time has passed waits for a new time.
+
+A large import now brings in the planned posts first, so you see them in the calendar right after your yes. What the old tool sent in the meantime is written down before anything else, so Stump does not send its own copy of it. Open an imported draft in Compose and it shows the day and time it had in the old tool. The request names the posts it leaves alone because somebody edited them here, with what the file has instead. Stump warns you when Buffer plans a post again that it already has. After the release, look into Buffer once more, and again before the next morning: a colleague with an old window open can plan one there a second time.
+
+Invite somebody again after the link in their invitation has run out, and Stump mails a new link. Until now no mail went out, and Stump still said it had. Settings, Team shows until when each link works. While it still works no second mail goes out, and Stump says so. Somebody you ask back who has signed in before needs no mail: tell them to sign in.
+
+Several pages now say plainly what is so. Each request that waits for you says what it is about: one to read figures names the posts, and one to take a post down says that your yes deletes it at the network. Today lists only posts that Stump will send. A post the network does not show yet can still appear hours later, so Stump tells you to look again the next day before you send it again. Before you ask for sign-off on an account, Stump says which planned posts it would hold. Settings, Publishing says beside each account when all publishing is paused, and calls the next free place in the queue an open slot.
+
+Link tags can be switched off again. Once your own domains are entered under Settings, Connections, links to them go out with a tracking tag that readers can see. The page now says so. Clear the field and links go out as you wrote them. Posts your agent released from an import go out either way. Until now they were held when the tags changed after the release, and those released before this update still are: look at the calendar after you change the tags. Stump also names the planned posts that the tags make too long to go out. The guide tells your agent to ask you before it switches them on.
+
+We played this move twice over five weeks, there and back, with 90 planned posts and stand-ins for Buffer, X, LinkedIn and Bluesky. No real Buffer account and no real network account was used. What the second round showed was mended and tested, but not played through a third time. Mastodon's own servers, Facebook and Instagram have still not been tried with a real account either. Look at your first post on each account yourself.
+
+Still open: a thread with pictures on its later parts has to be written again, and videos, documents and first comments do not come along. Drafts do not go back into Buffer with a file: hand them over as a list. Your sign-in to Stump ends after 30 days without a warning by mail.
+
+Make a backup before you update. There is no database migration and no setting changes. Requests that wait to import or release posts, put them back, take one down, read figures or the X inbox, set sign-off or the link tags, or invite somebody can end with the update, because they now say more: ask again. You can go back to v0.1.62 on the same data, and the same requests end again.
+
+Known money faults: none known. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Switch from Buffer](docs/switch-from-buffer.md), [After a sign-in ended](docs/agents.md#after-a-sign-in-ended), [Take over a Buffer queue](docs/agents.md#take-over-a-buffer-queue) and [the way back](docs/adapt-stump.md#go-back-from-v0163-to-v0162).
+
+Keep rer 0.2.282 and the frozen lock. No migration, binding, secret or scheduled job, and no change to the shared agent door. One call of release_import or record_clearance takes 200 posts now, where it took 500. Follow OPERATIONS.md and docs/adapt-stump.md. RELEASE.json has what to check and the whole way back. For supported recovery keep signed v0.1.62 with rer 0.2.282 isolated and read-only on retained stores through return.
+
 ## 0.1.62 — 2026-12-24
 
 Taking back a lasting yes now holds, also when an earlier approval finishes late. Until now, if you pressed Yes, to this and later ones on two requests of the same kind and took the second back while the first was still running, the first could allow that kind again, and the next post or reply went out without asking you. Now what you had approved still goes out once, and it leaves no lasting yes behind. A lasting yes you give after the take-back counts as before.
