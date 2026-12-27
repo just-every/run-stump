@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.70 — 2026-12-27
+
+Compose now waits for you to finish a comment, alternate or talking point before you change the product, save alt text or remove a picture. Previously those changes could erase the open note and leave the post locked. Save or cancel the note to return to the post. These notes are available on a single draft post with no account attached.
+
+**The note is read-only while it saves.** If you save “Wednesday at 4” and then learn the time is 6, wait for the save to finish. Reopen the talking points, change the time and save again. A comment stays on its revision. Adding an alternate or changing the talking points creates a new revision.
+
+If another editor saves first, compare the two revisions, even when the post reads the same. Choose **Continue on revision** only if your note still fits, then save it separately. If someone already replaced the same comment, you can keep yours as a new comment.
+
+**If you lose the reply, check before saving again.** Choose **Check latest revision** and read the saved notes and history. If your change is there, **Cancel** closes the form and keeps the saved work. If you cannot confirm what happened, keep a private copy and leave the save unresolved. Compose does not resend it automatically.
+
+Unsaved notes and post text live only in the current tab. Copy them privately and finish editing before leaving or reloading. You can still type in the post while the post saves. Move out of the field again to save the later words, then wait for **Saved** and check the revision.
+
+Counts still follow typing for X, Bluesky, Mastodon, LinkedIn, Facebook and Instagram. **After link tags** includes the saved tags. **Before link tags** means the count may change on save. Run Checks on the saved revision, especially after changing a link. Stump saves up to 25,000 characters per draft field even where the network allows more. Counts cannot guarantee acceptance.
+
+Check numbers against the original proof. Checks can match either the claim or its proof when the two disagree. Correct both together. Formal return reasons have a history only on a single draft post without an account. Save other reasons privately with the revision.
+
+Local browser checks used fictional drafts at desktop and phone widths, including interrupted saves, competing edits and a return to v0.1.69 on the same store. No hosted installation or live provider was tested. Nothing was sent.
+
+Before updating, finish pending work, close Compose, pause editing, reviews and publishing, drain jobs and back up. Keep rer 0.2.282 and the frozen dependencies. Update the Worker and its matching assets together, then reload every open tab. There is no migration or settings change.
+
+**Going back to v0.1.69** on the same store brings back the lost note and locked post after product or picture changes. It can also lose edits typed while a note is saving. Keep editing paused there and return to a fixed version before resuming.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [Compose notes](https://github.com/just-every/run-stump/blob/v0.1.70/docs/compose.md#leave-a-reason-for-the-next-editor), [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.70/docs/adapt-stump.md#go-back-from-v0170-to-v0169) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.70/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.69 — 2026-12-27
 
 You can keep typing in Compose while a save finishes. Before this release, words typed just after a save could vanish when the page caught up. On an X draft of 278 characters, adding one letter, moving out of the field and quickly adding another lost the second letter. Now it stays, and moving out of the field again saves it as the next revision.

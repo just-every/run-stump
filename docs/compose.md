@@ -16,6 +16,16 @@ An older draft may show that a revision came back without a reason. Earlier vers
 
 For example, yesterday’s wording might say “View on 3 June. Collect on 7 June.” If today’s points say 4 and 9 June, restoring yesterday’s words brings both old dates back into the text. Correct them before relying on that draft. Typing the same words by hand records no alternate choice. Older saves without a recorded choice or restore source stay that way.
 
+### Leave a reason for the next editor
+
+To explain why “west gate” needs correcting, choose **Add comment** while that revision is still current. Write “The west gate is closed. Use the east gate.” Choose **Save comment**, then correct the post and press Tab. The next editor can open **Comment history** and compare that revision with the corrected words. To explain the new wording instead, save the corrected post first and comment on its new revision.
+
+While you write or replace a comment, edit talking points or add an alternate, Compose locks the post text, product and pictures. Tab to **Save comment**, **Save as revision** or **Cancel** and press Enter. Focus returns to the post. You can then change the product or pictures. Cancel drops the open form and keeps saved work. Unsaved notes live only in this tab. Stay on the page if you need to finish one.
+
+When you switch back to the tab, Compose checks for changes. **Check latest revision** lets you do this at any time without sending your note. If another editor saved a new revision, compare both versions, even if the words look identical. Choose **Continue on revision** with the new number only if the note belongs there. Edit it as needed and save separately. If someone already replaced the same comment, you can keep yours as a new comment instead.
+
+If the save reply goes missing, check the saved notes before trying again. If the note is already there, choose **Cancel** to close the form. Copy anything you need to keep privately before reloading or leaving an unavailable draft.
+
 ### Keep your latest words
 
 On an open draft, **Unsaved** means the words are still in this tab. Press Tab or move out of the field to save. You can keep typing while a save finishes. If you leave the field several times during one save, Compose keeps the latest text you left there for the next save. Words you’re still typing wait for you to leave the field again. Wait for **Saved** and check the revision before closing the tab. Only saved work survives a restart.

@@ -9,6 +9,7 @@ import { useComposeText, type ComposeField } from '../stump/drafting/ComposeText
 import { DRAFT_TEXT_LIMIT, draftLength } from '../stump/drafting/text-limit.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
 import { RevisionHistory } from '../stump/drafting/RevisionHistory.tsx'
+import { NoteEditor, type OpenNote } from '../stump/drafting/DraftNotes.tsx'
 import type { EditorialInput } from '../stump/drafting/editorial.ts'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
@@ -160,6 +161,7 @@ function ComposePage() {
   useEffect(() => { const stored = storedZone(); if (stored) { pickZone(stored, false); setWhen(nextHour(stored)) } }, [])
   const [checksOpen, setChecksOpen] = useState(false)
   const [note, setNote] = useState<{ text: string; error: boolean } | null>(null)
+  const [editingNote, setEditingNote] = useState<OpenNote | null>(null)
   const preview = data?.preview ?? null
   const alone = data?.alone ?? null
   const manualReply = alone?.format === 'reply' && !alone.account_id && data?.venues.some(venue => venue.id === alone.venue_id && !venue.routes.includes('publish'))
@@ -171,9 +173,16 @@ function ComposePage() {
   const records = new Map<string, { text: string; revision: number }>(allVariants.map(v => [v.item_id, v.sent_text == null ? v : { ...v, text: v.sent_text }]))
   if (preview) records.set(preview.master.id, preview.master)
   const copy = useComposeText(records, refresh, run, error)
-  useBlocker({ disabled: !copy.editing && !newText, shouldBlockFn: leave })
-  const busy = running || copy.editing
-  const outcome = copy.editing ? null : note ?? message
+  useBlocker({ disabled: !copy.editing && !newText && !editingNote, shouldBlockFn: leave })
+  const busy = running || copy.editing || !!editingNote
+  const outcome = copy.editing || editingNote ? null : note ?? message
+  const canRevise = !!(alone?.state === 'draft' && data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id))
+  // Returning to a standalone draft can bring new comments even at the same revision.
+  useEffect(() => {
+    if (!alone?.editorial || running || copy.editing) return
+    window.addEventListener('focus', refresh)
+    return () => window.removeEventListener('focus', refresh)
+  }, [alone?.editorial, running, copy.editing, refresh])
   const savedHere = !!alone && outcome?.text === 'Saved'
   const master = preview ? copy.field(preview.master.id, 'master') : null
   const text = master?.text ?? newText
@@ -221,14 +230,26 @@ function ComposePage() {
       else if (items[0]) await navigate({ search: { item: items[0].id }, ignoreBlocker: true })
     })
   }
-  async function saveEditorial(draft: Variant, editorial: EditorialInput) {
+  async function saveEditorial(itemId: string, editorial: EditorialInput) {
+    const comment = editorial.comment !== undefined
+    const revision = comment ? editorial.revision : editorial.revision + 1
     const saved = await run(async () => {
-      const result = await runAction<{ revision: number }>('stump.drafts.revise', { action: 'save', item_id: draft.item_id,
-        editorial, expected_revision: draft.revision, idempotency_key: key() })
-      await refresh()
-      return result
-    }, result => editorial.comment ? `Comment saved on revision ${editorial.revision}.` : `Saved draft revision ${result.revision}.`)
-    return !!saved
+      try {
+        const result = await runAction<{ id: string; revision: number }>('stump.drafts.revise', { action: 'save', item_id: itemId,
+          editorial, expected_revision: editorial.revision, idempotency_key: key() })
+        // The returned item may already include another save. Report only the revision we wrote.
+        if (result?.id !== itemId || !Number.isInteger(result.revision) || result.revision < revision) throw new Error('Missing save confirmation')
+        return true
+      } catch (cause) {
+        if (!editingNote) throw cause
+        const uncertain = !(cause instanceof ActionError) || cause.status >= 500
+        const message = uncertain ? 'Save could not be confirmed. Check the saved notes below before trying again. Cancel keeps any saved work.'
+          : cause.code === 'revision_conflict' ? 'The draft or its comments changed. Check the saved version before trying again.' : explain(cause)
+        setEditingNote({ ...editingNote, failure: { message, uncertain } })
+        return false
+      } finally { await refresh() }
+    }, done => !done ? undefined : comment ? `Comment saved on revision ${revision}.` : `Saved draft revision ${revision}.`)
+    if (saved) setEditingNote(null)
   }
   async function restoreRevision(draft: Variant, revision: number) {
     await run(async () => {
@@ -242,10 +263,11 @@ function ComposePage() {
   async function aim(list: Variant[], change: { venue_id?: string; product_id?: string; clear?: Array<'venue' | 'product'> }) {
     await run(async () => {
       const changes: Array<AfterSave | undefined> = []
-      for (const variant of list) changes.push((await runAction<Saved>('stump.drafts.revise', { action: 'aim', item_id: variant.item_id, ...change, expected_revision: variant.revision, idempotency_key: key() })).after_save)
+      try {
+        for (const variant of list) changes.push((await runAction<Saved>('stump.drafts.revise', { action: 'aim', item_id: variant.item_id, ...change, expected_revision: variant.revision, idempotency_key: key() })).after_save)
+      } finally { await refresh() }
       return changes
     }, savedNote)
-    await refresh()
   }
   // An open draft nobody wants ends as cancelled, with its history kept; Compose then shows the list of drafts again.
   const discardable = variants.filter(variant => ['draft', 'ready', 'held'].includes(variant.state))
@@ -368,15 +390,16 @@ function ComposePage() {
     const check = data?.checks.find(entry => entry.item_id === variant.item_id && entry.revision === variant.revision)
     return <VariantCard domains={data?.domains ?? null} checked={check?.counts.length === 1 && !GONE[variant.state] ? check.counts[0] : undefined} key={variant.item_id} variant={variant} copy={copy.field(variant.item_id, GONE[variant.state] ? 'locked' : 'variant')} initiallyOpen={!!alone} claims={claimRanges(variant)}
       select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
-      onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
-      {({ open, onOpen, editingNotes, setEditingNotes }) => <>
+      editingNotes={!!editingNote} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
+      {({ open, onOpen, mediaBusy }) => <>
         {savedHere ? <span className="st-saved-mark" role="status"><Icon name="check" />Saved</span> : null}
         {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules && !busy} onDone={() => void refresh()} />}
+        {alone && editingNote ? <NoteEditor note={editingNote} draft={alone} editable={canRevise} saving={running} readError={error}
+          refresh={refresh} onChange={setEditingNote} onSave={input => void saveEditorial(editingNote.base.item_id, input)} /> : null}
         {alone && alone.state === 'draft' && (alone.editorial && alone.revisions.length > 0 || alone.revisions.length > 1) ? <RevisionHistory key={alone.revision} revisions={alone.revisions} editorial={alone.editorial}
           compare={(from, to) => runAction('stump.drafts.revise', { action: 'diff', item_id: alone.item_id, from, to })}
-          onEdit={input => saveEditorial(alone, input)} editing={editingNotes} onEditing={setEditingNotes}
-          disabled={busy} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
-            ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
+          onEdit={input => void saveEditorial(alone.item_id, input)} onStart={form => setEditingNote({ ...form, base: alone })}
+          disabled={busy || mediaBusy} onRestore={canRevise ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
         {alone?.format === 'reply' && variant.venue_id && !variant.account_id && data && EDITORS.includes(data.who.person.role as Role) && !GONE[variant.state]
           ? <AnswerControls key={variant.revision} itemId={variant.item_id} revision={variant.revision} editing={busy} refresh={refresh}
             passed={!!data.checks.find(check => check.item_id === variant.item_id)?.passed && !warningsFor(variant).length} /> : null}
@@ -544,8 +567,9 @@ function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
   </ul> : null
 }
 
-function VariantCard({ variant, initiallyOpen, claims, select, onSelected, copy, checked, domains, onMediaSaved, children }: {
-  children?(input: { open: boolean; onOpen(): void; editingNotes: boolean; setEditingNotes(value: boolean): void }): ReactNode
+function VariantCard({ variant, initiallyOpen, claims, select, onSelected, copy, checked, domains, editingNotes, onMediaSaved, children }: {
+  children?(input: { open: boolean; onOpen(): void; mediaBusy: boolean }): ReactNode
+  editingNotes: boolean
   variant: ComposeVariant; checked?: Count; domains: string[] | null; initiallyOpen: boolean; claims: Array<[number, number]>; copy: ComposeField
   select: { range: [number, number] | null; at: number } | null; onSelected(): void; onMediaSaved?: () => Promise<void>
 }) {
@@ -553,9 +577,25 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, copy,
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
   const [open, setOpen] = useState(initiallyOpen || flags.length > 0 || !!GONE[variant.state])
   const { text } = copy
-  const [editingNotes, setEditingNotes] = useState(false)
   const mediaEdit = useRun()
   const field = useRef<HTMLTextAreaElement>(null)
+  const resumeEditing = useRef(false)
+  useEffect(() => {
+    if (editingNotes) { resumeEditing.current = true; return }
+    if (!resumeEditing.current) return
+    // A closed narrow card hides the field. Focus it only after the card has reopened.
+    if (!open) { setOpen(true); return }
+    resumeEditing.current = false
+    field.current?.focus()
+  }, [editingNotes, open])
+  async function saveMedia(media_id: string, change: { action: 'set_alt'; alt: string } | { action: 'remove' }) {
+    if (!onMediaSaved || editingNotes || mediaEdit.busy) return
+    await mediaEdit.run(async () => {
+      try {
+        return await runAction<Saved>('stump.items.media', { ...change, media_id, idempotency_key: key() })
+      } finally { await onMediaSaved() }
+    }, done => savedNote([done.after_save]))
+  }
   const saved = checked ?? variant.count
   const meter = saved && knownNetwork(saved.network) ? measure(text, saved.network, domains,
     { text: variant.sent_text ?? variant.text, tagged_text: variant.tagged_text, count: saved }) : null
@@ -589,7 +629,7 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, copy,
       <label className="st-sr" htmlFor={`variant-${variant.item_id}`}>{variant.network ? `${networkName(variant.network)} text` : 'Post text'}</label>
       <div className="st-variant-field">
         <Marked text={text} network={saved && knownNetwork(saved.network) ? saved.network : null} limit={meter?.count.over && meter.tags !== 'after' ? meter.count.limit : null} claims={text === variant.text ? claims : []} />
-        <textarea ref={field} id={`variant-${variant.item_id}`} aria-describedby={`${countId} ${countId}-limit`} aria-invalid={copy.invalid} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => copy.change(event.target.value)} onBlur={GONE[variant.state] ? undefined : copy.blur} />
+        <textarea ref={field} id={`variant-${variant.item_id}`} aria-describedby={`${countId} ${countId}-limit${editingNotes ? ' note-status' : ''}`} aria-invalid={copy.invalid} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => copy.change(event.target.value)} onBlur={GONE[variant.state] ? undefined : copy.blur} />
       </div>
       <SaveLimit id={`${countId}-limit`} length={copy.length} show={variant.network === 'facebook' && !GONE[variant.state]} blank={!!copy.status && !text.trim()} />
       {copy.recovery}
@@ -600,22 +640,18 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, copy,
             event.preventDefault()
             const alt = String(new FormData(event.currentTarget).get('alt')).trim()
             if (!alt) return
-            const saved = await mediaEdit.run(() => runAction<Saved>('stump.items.media', { action: 'set_alt', media_id: image.id, alt, idempotency_key: key() }), done => savedNote([done.after_save]))
-            if (saved) await onMediaSaved()
+            await saveMedia(image.id, { action: 'set_alt', alt })
           }}>
-            <label className="st-field">Alt text for {image.name}<input name="alt" required maxLength={2000} /></label>
-            <button className="st-button outline" disabled={mediaEdit.busy}>Save alt text</button>
+            <label className="st-field">Alt text for {image.name}<input name="alt" required maxLength={2000} disabled={editingNotes || mediaEdit.busy} /></label>
+            <button className="st-button outline" disabled={editingNotes || mediaEdit.busy}>Save alt text</button>
           </form> : null}
-          {onMediaSaved && !GONE[variant.state] ? <button className="st-button outline" type="button" aria-label={`Remove ${image.name}`} disabled={mediaEdit.busy} onClick={async () => {
-            const saved = await mediaEdit.run(() => runAction<Saved>('stump.items.media', { action: 'remove', media_id: image.id, idempotency_key: key() }), done => savedNote([done.after_save]))
-            if (saved) await onMediaSaved()
-          }}>Remove</button> : null}
+          {onMediaSaved && !GONE[variant.state] ? <button className="st-button outline" type="button" aria-label={`Remove ${image.name}`}
+            disabled={editingNotes || mediaEdit.busy} onClick={() => void saveMedia(image.id, { action: 'remove' })}>Remove</button> : null}
         </li>)}
       </ul> : null}
-      {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
+      {mediaEdit.message && !editingNotes && !copy.status ? <Outcome message={mediaEdit.message} /> : null}
     </div>
-    {editingNotes ? <p className="st-meta">Save or cancel the note you’re working on to edit the copy.</p> : null}
-    {children?.({ open, onOpen: () => setOpen(true), editingNotes, setEditingNotes })}
+    {children?.({ open, onOpen: () => setOpen(true), mediaBusy: mediaEdit.busy })}
     <div className="st-variant-review">
       <HydrationUnit><ReviewLinks key={variant.revision} itemId={variant.item_id} revision={variant.revision} /></HydrationUnit>
     </div>

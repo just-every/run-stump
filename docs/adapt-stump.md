@@ -328,6 +328,47 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.70 to v0.1.69
+
+Both releases use the same store, settings and frozen dependencies with
+rer 0.2.282. No migration is needed. **Keep editing paused on v0.1.69.**
+Changing the product, saving alt text or removing a picture there can erase
+an open note and leave the post locked. Words typed into a note while it
+saves can also disappear when the earlier reply arrives.
+
+Before switching in either direction, follow [Operations](../OPERATIONS.md).
+
+1. Ask editors to copy unsaved notes and words privately. They live only in
+   the current tab. Finish edits before leaving. For post text, move out of
+   the field, wait for **Saved** and reread the revision. For a note, wait for
+   the save and check the saved entry. Comments keep the same revision.
+   Alternates and talking points make a new one.
+2. If a reply is missing, read the saved notes and revision history first.
+   On v0.1.70, use **Check latest revision**. If the note is there, **Cancel**
+   closes the form without removing it. If the draft changed, compare both
+   revisions before deciding whether the note still belongs. Leave an
+   uncertain write unresolved until you can check it. Never replay it.
+3. Close Compose. Pause editing, reviews and publishing by people and agents.
+   Suspend jobs, drain pending writes and reconcile the queue. Record accounts,
+   draft IDs, revisions and comment links. Back up before switching.
+4. For a local return, stop the app and use signed v0.1.69 with its own assets
+   on the same store. Do not rewind data. For a hosted installation, follow
+   [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery). Keep the
+   previous Worker isolated with its stores read-only until the fixed version
+   returns. Always pair each Worker with its matching page files.
+5. Reload every tab after each switch. Old tabs keep running the old code.
+   Return to v0.1.70 or a later fix before resuming. Compare the queue,
+   accounts and drafts with the recorded state. Reread the saved post,
+   comments, alternates and talking points. Run Checks on the saved revision
+   for the final counts and compare numbers with the original proof.
+
+To repeat the [Compose notes](compose.md#leave-a-reason-for-the-next-editor)
+journey, build v0.1.70 and stock v0.1.69
+(`f8ee4299b2d50218771906d045be334900ac42b8`) separately. From v0.1.70, run
+`node tests/stump/compose-return.mjs /path/to/built-0.1.69`. This separate
+check uses disposable storage and fictional drafts. It reads a correction
+and its replacement comment in both builds. Verify does not run this file.
+
 ## Go back from v0.1.69 to v0.1.68
 
 Both releases open the same store. No migration, new binding or scheduled job

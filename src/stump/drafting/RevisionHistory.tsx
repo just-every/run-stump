@@ -3,7 +3,7 @@ import { SelectField, useLoaded } from '../ui/kit.tsx'
 import type { Change } from './diff.ts'
 import type { EditorialInput, EditorialView } from './editorial.ts'
 import type { itemView } from './items.ts'
-import { CommentLabel, DraftNotes, optionName, RevisionLabel, ReviewReturn, TalkingPoints } from './DraftNotes.tsx'
+import { CommentLabel, DraftNotes, type NoteForm, optionName, RevisionLabel, ReviewReturn, TalkingPoints } from './DraftNotes.tsx'
 
 export type Revision = Awaited<ReturnType<typeof itemView>>['revisions'][number]
 interface ComparisonResult { changes: Change[]; before?: EditorialView['current']; after?: EditorialView['current'] }
@@ -11,14 +11,13 @@ interface HistoryProps {
   revisions: Revision[]
   editorial?: EditorialView
   disabled: boolean
-  editing: boolean
-  onEditing(active: boolean): void
+  onStart(form: NoteForm): void
   compare(from: number, to: number): Promise<ComparisonResult>
   onRestore?: (revision: number) => void
-  onEdit(input: EditorialInput): Promise<boolean>
+  onEdit(input: EditorialInput): void
 }
 
-export function RevisionHistory({ revisions, editorial, disabled, editing, onEditing, compare, onRestore, onEdit }: HistoryProps) {
+export function RevisionHistory({ revisions, editorial, disabled, onStart, compare, onRestore, onEdit }: HistoryProps) {
   const history = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(false)
   const current = revisions.at(-1)!
@@ -32,7 +31,7 @@ export function RevisionHistory({ revisions, editorial, disabled, editing, onEdi
   }
   return <>
     {editorial ? <DraftNotes notes={editorial} revisions={revisions} disabled={disabled} onEdit={onRestore ? onEdit : undefined}
-      onEditing={onEditing} compare={compareWithCurrent} /> : null}
+      onStart={onStart} compare={compareWithCurrent} /> : null}
     {revisions.length > 1 ? <div className="st-variant-review">
       <details ref={history} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary className="st-quiet-link">Revision history · {current.revision}</summary>
@@ -51,7 +50,7 @@ export function RevisionHistory({ revisions, editorial, disabled, editing, onEdi
             </SelectField>
           </div>
           <Comparison key={`${from.revision}-${to.revision}`} from={from} to={to} revisions={revisions} editorial={editorial} compare={compare}
-            current={current.revision} disabled={disabled || editing} onRestore={onRestore} compareWithCurrent={compareWithCurrent} />
+            current={current.revision} disabled={disabled} onRestore={onRestore} compareWithCurrent={compareWithCurrent} />
         </> : null}
       </details>
     </div> : null}
