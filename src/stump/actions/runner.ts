@@ -100,12 +100,13 @@ export async function resolveAction(tool: StumpTool, args: Args, ctx: ActionCont
 export async function runAsPerson(tool: StumpTool, input: Args, ctx: ActionContext): Promise<unknown> {
   const { idempotency_key: _key, expected_revision: expected, ...args } = input
   const action = await resolveAction(tool, args, ctx)
+  let checkedRevision
   if (expected !== undefined && action.revision) {
-    const current = await action.revision(args, ctx)
-    if (expected !== current) refuse('revision_conflict', { current_revision: current })
+    checkedRevision = await action.revision(args, ctx)
+    if (expected !== checkedRevision) refuse('revision_conflict', { current_revision: checkedRevision })
   }
   await action.classify(args, ctx)
-  return action.run(args, ctx)
+  return action.run(args, checkedRevision === undefined ? ctx : { ...ctx, checkedRevision })
 }
 
 const SHOWN = 1000

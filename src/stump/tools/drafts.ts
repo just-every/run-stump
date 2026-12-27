@@ -16,6 +16,7 @@ import { atRevision, changeRequests, draftEdits, draftHistory, editDraft, editor
 import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
+import { DRAFT_TEXT_LIMIT } from '../drafting/text-limit.ts'
 import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
 import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting/review-links.ts'
@@ -37,7 +38,7 @@ import { isRuleWarning } from '../venues/review-warnings.ts'
 // the draft check and previews (STUMP-DRAFT-001 to -010, STUMP-BRAND-004,
 // STUMP-TRUTH-002 to -004, STUMP-PITCH-001).
 const id = { type: 'string', minLength: 1, maxLength: 64 }
-const body = { type: 'string', minLength: 1, maxLength: 25_000 }
+const body = { type: 'string', minLength: 1, maxLength: DRAFT_TEXT_LIMIT }
 const parts = { type: 'array', minItems: 1, maxItems: 25, items: body }
 const url = { type: 'string', minLength: 1, maxLength: 2048 }
 const network = { type: 'string', minLength: 1, maxLength: 32 }
@@ -226,6 +227,8 @@ export const draftTools: StumpTool[] = [{
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
+        // A second writer can commit between the door's check and this read. The UPDATE guards this row's revision.
+        if (ctx.checkedRevision !== undefined && ctx.checkedRevision !== row.revision) refuse('revision_conflict', { current_revision: row.revision })
         mayWrite(ctx, row.person_id)
         if (args.editorial) {
           if (args.text !== undefined || args.parts !== undefined || args.draft_plan !== undefined)
@@ -425,9 +428,12 @@ export const draftTools: StumpTool[] = [{
       target: args => ({ kind: 'master', id: String(args.master_id) }),
       async revision(args, ctx) { return (await master(ctx, args.master_id)).revision },
       async run(args, ctx) {
+        // Read followers before the revision check so a stale save cannot adopt a competing master's new item revisions.
+        const rows = await variants(ctx, String(args.master_id))
         const current = await master(ctx, args.master_id), text = String(args.text)
+        if (ctx.checkedRevision !== undefined && ctx.checkedRevision !== current.revision) refuse('revision_conflict', { current_revision: current.revision })
         mayWrite(ctx, current.person_id)
-        const brand = await loadBrand(ctx.db), rows = await variants(ctx, current.id), statements: D1PreparedStatement[] = []
+        const brand = await loadBrand(ctx.db), statements: D1PreparedStatement[] = []
         statements.push(ctx.db.prepare('UPDATE stump_masters SET text=?,revision=revision+1,updated_at=? WHERE id=? AND revision=?').bind(text, ctx.now(), current.id, current.revision))
         // Variants nobody edited follow the master; edited ones keep their text and stay marked as differing (STUMP-DRAFT-010.4).
         const waiting = rows.filter(row => Number(row.differs_from_master) === 0 && !['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled'].includes(String(row.state)))
