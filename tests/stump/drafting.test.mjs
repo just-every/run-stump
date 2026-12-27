@@ -342,6 +342,49 @@ test('a venue that keeps self-promotion to its weekly thread holds an item outsi
   assert.equal(inside.state, 'draft')
   assert.equal(ok(await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: inside.id })).state, 'ready')
 
+  // A sheet row has an intended day and flair even before there is an account.
+  const paper = ok(await app.action('owner', 'stump.brand.manage', { action: 'product_create', name: 'Marble Folio' }))
+  const club = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', platform: 'bluesky', name: 'Print Club',
+    url: 'https://print.example', status: 'ready', how_to_post: { day: 'Tuesday', flair: 'Showcase' } }))
+  const read_at = new Date().toISOString().slice(0, 10), thread_url = 'https://print.example/weekly', source_url = 'https://print.example/rules'
+  ok(await app.action('owner', 'stump.venues.rules', { action: 'set', venue_id: club.id, rules: {
+    self_promotion: { value: 'thread', thread_url, source_url, read_at }, links: { value: 'banned', source_url, read_at },
+  } }))
+  ok(await app.action('owner', 'stump.venues.fit', { action: 'set_limit', venue_id: club.id, limit: { posts: 1, per: 'week' } }))
+  const { revision: venue_revision } = ok(await app.action('owner', 'stump.venues.manage', { action: 'get', venue_id: club.id }))
+  const draft_for = { product_id: paper.id, venue_id: club.id, draft_plan: { line: 2, ref: 'cover', time: '2030-06-04', thread_url, flair: 'Showcase', venue_revision, product_revision: paper.revision } }
+  const text = 'A marbled cover from our workshop.'
+  const preview = async (patch, words = text) => ok(await app.action('owner', 'stump.drafts.check', { action: 'count', text: words,
+    networks: ['bluesky'], draft_for: { ...draft_for, draft_plan: { ...draft_for.draft_plan, ...patch } } }))
+  assert.equal((await preview({ time: '2030-06-05' })).check.flags.find(flag => flag.rule === 'self_promotion').source_url, source_url)
+  assert.equal((await preview({ flair: '' })).check.flags.some(flag => flag.rule === 'flair' && flag.blocking), true)
+  assert.equal((await preview({}, text + ' https://paper.example')).check.flags.some(flag => flag.rule === 'links'), true)
+  assert.equal((await preview({})).plan.checked.passed, true)
+  const savedRows = async () => ok(await app.action('owner', 'stump.drafts.revise', { action: 'list', venue_id: club.id })).items
+  assert.equal((await savedRows()).length, 0)
+  const apply = () => app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', text, ...draft_for })
+  const saved = ok(await apply())
+  const postponed = ok(await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: saved.id, expected_revision: 1, text,
+    draft_plan: { ...draft_for.draft_plan, time: '2030-06-11', note: 'Cover stock delayed' } }))
+  assert.equal(postponed.options.draft_plan.checked.rules.links.read_at, read_at)
+  assert.match(postponed.history.at(-1).reason, /Moved from 2030-06-04/)
+  assert.equal((await apply()).body.code, 'revision_conflict')
+  assert.deepEqual((await savedRows()).map(row => [row.state, row.scheduled_at, row.revision, row.options.draft_plan.time]), [['draft', null, 2, '2030-06-11']])
+
+  // The editor gives the shared Tuesday to a later row. The original cannot take it too.
+  const maps = ok(await app.action('owner', 'stump.brand.manage', { action: 'product_create', name: 'Inlet Map' }))
+  const other = { ...draft_for.draft_plan, product_revision: maps.revision, time: '2030-06-11', ref: 'inlet', line: 3 }
+  const inlet = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', text: 'A pocket map of the inlet.',
+    venue_id: club.id, product_id: maps.id, draft_plan: other }))
+  const choose = (draft, preference, choose_for) => app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: draft.id,
+    expected_revision: draft.revision, text: draft.text, draft_plan: { ...preference, choose_for } })
+  const selected = ok(await choose(inlet, other, '2030-06-11'))
+  assert.match(selected.history.at(-1).reason, /ahead of Marble Folio/)
+  const delayed = { ...draft_for.draft_plan, time: '2030-06-11', note: 'Cover stock delayed' }
+  assert.equal((await choose(postponed, delayed, '2030-06-11')).body.code, 'revision_conflict')
+  assert.equal(ok(await choose(postponed, delayed, '2030-06-18')).options.draft_plan.chosen_for, '2030-06-18')
+  assert.deepEqual((await savedRows()).map(row => [row.state, row.scheduled_at]), [['draft', null], ['draft', null]])
+
   // A network's limit is counted on the text as it goes out: a link to the company's own site carries its UTM tags.
   ok(await app.action('owner', 'stump.links.manage', { action: 'set_rules', own_domains: ['brightwell.example'], mediums: { published: 'social', handoff: 'community' } }))
   const link = 'https://brightwell.example/rooms', words = 'Room booking for clinics. '.repeat(10).trim()

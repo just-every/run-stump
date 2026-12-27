@@ -4,6 +4,7 @@
 import { runAction } from '../ui/api.ts'
 import { openingWords } from '../today/sections.ts'
 import type { ItemRecord } from './records.ts'
+import { draftPlan } from './plan.ts'
 import { networkName, type Account } from './view.ts'
 
 /** A venue as the variant's venue picker reads it. */
@@ -17,13 +18,14 @@ export function venuesFor(venues: VenueChoice[], account: Pick<Account, 'network
     .sort((a, b) => Number(b.routes.includes('publish')) - Number(a.routes.includes('publish')) || a.name.localeCompare(b.name))
 }
 
-export interface DraftRow { key: string; name: string; meta: string; to: { master: string } | { item: string } }
+export interface DraftRow { key: string; name: string; meta: string; productId?: string; venueId?: string; to: { master: string } | { item: string } }
 
 /** A draft its check stops reads "Held", the word Today uses; one marked ready reads "Ready"; a plain draft says nothing (H16). */
 const held = (item: ItemRecord) => item.state === 'held' || (item.state === 'draft' && (item.flags as Array<{ blocking?: boolean }> | null ?? []).some(flag => flag.blocking))
 function stateWord(items: ItemRecord[]) {
   if (items.some(item => item.signoff_state === 'returned')) return 'Changes requested'
   if (items.some(item => item.signoff_state === 'pending')) return 'In review'
+  if (items.some(item => item.state === 'draft' && draftPlan(item.options) && held(item))) return 'Draft needs review'
   if (items.some(held)) return 'Held'
   if (items.every(item => item.signoff_state === 'approved')) return 'Signed off'
   return items.every(item => item.state === 'ready') ? 'Ready' : null
@@ -63,6 +65,9 @@ export async function openDrafts(now = Date.now()): Promise<DraftRow[]> {
     rows.set(key, { key, name: words, networks: network ? [network] : [], who: agent ? `${agent} for ${person}` : person, at: item.updated_at as string | null, items: [item],
       to: master ? { master } : { item: item.id } })
   }
-  return [...rows.values()].map(({ networks, who, at, items: group, ...row }) => ({ ...row,
-    meta: [networks.join(', '), who, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }))
+  return [...rows.values()].map(({ networks, who, at, items: group, ...row }) => {
+    const single = group.length === 1 ? group[0] : null, plan = draftPlan(single?.options)
+    return { ...row, productId: single?.product_id as string | undefined, venueId: single?.venue_id as string | undefined,
+      meta: [networks.join(', '), who, plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
+  })
 }

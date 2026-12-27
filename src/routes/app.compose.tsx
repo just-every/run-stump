@@ -20,24 +20,32 @@ import { ReviewControls } from '../stump/signoff/ReviewControls.tsx'
 import type { SignoffStatus } from '../stump/signoff/store.ts'
 import type { SourceRef } from '../stump/drafting/records.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
+import { DraftPlanner } from '../stump/calendar/DraftPlanner.tsx'
+import { canPlanPost, draftPlan } from '../stump/drafting/plan.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, wallText, zoneName } from '../stump/ui/zones.ts'
 
 // `master` opens a master post and its variants; `item` opens one draft that has no master; `fix` names the
 // variant whose claim to select, so "Fix claim" (here or on Today) lands on the words to change.
-type Search = { master?: string; item?: string; fix?: string }
+type Search = { master?: string; item?: string; fix?: string; plan?: string }
 export const Route = createFileRoute('/app/compose')({
   validateSearch: (search: Record<string, unknown>): Search => ({
     ...(typeof search.master === 'string' ? { master: search.master } : typeof search.item === 'string' ? { item: search.item } : {}),
     ...(typeof search.fix === 'string' ? { fix: search.fix } : {}),
+    ...(typeof search.plan === 'string' && search.plan ? { plan: search.plan } : {}),
   }),
-  component: ComposePage,
+  component: ComposeRoute,
 })
+
+function ComposeRoute() {
+  const { plan, item } = Route.useSearch()
+  return plan ? <HydrationUnit><DraftPlanner key={plan + item} initialVenue={plan} initialItem={item} /></HydrationUnit> : <ComposePage />
+}
 
 interface Saved { after_save?: AfterSave }
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
-async function draftAlone(itemId: string, accounts: Account[], canReview: boolean): Promise<Variant & { format: string; revisions: number[]; review_account_id: string | null; planned_at: string | null }> {
+async function draftAlone(itemId: string, accounts: Account[], canReview: boolean) {
   const [item, shown, review] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
     canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
@@ -46,7 +54,7 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     revisions: item.revisions.map(entry => entry.revision), review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
-    planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
+    draftPlan: draftPlan(item.options), planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
 }
 
 const key = () => crypto.randomUUID()
@@ -370,13 +378,15 @@ function ComposePage() {
   const drafts = !open && data?.drafts.length ? <section className="st-card st-compose-drafts" aria-labelledby="drafts-title">
     <h2 className="st-card-head" id="drafts-title"><Disc icon="doc" />Drafts</h2>
     <ul className="st-list">{data.drafts.map(draft => <li className="st-row" key={draft.key}>
-      <Link className="st-compose-draft" to="/app/compose" search={draft.to}><span className="st-name">{draft.name}</span><span className="st-meta">{draft.meta}</span></Link>
+      <Link className="st-compose-draft" to="/app/compose" search={draft.to}><span className="st-name">{draft.name}</span>
+        <span className="st-meta">{[products.find(p => p.id === draft.productId)?.name, data.venues.find(v => v.id === draft.venueId)?.name, draft.meta].filter(Boolean).join(' · ')}</span></Link>
     </li>)}</ul>
   </section> : null
 
   return <HydrationUnit>
     <section className="st-page st-drafting" aria-labelledby="compose-title">
       <h1 id="compose-title">{sent ? goneTitle(gone) : alone ? 'Edit post' : 'New post'}</h1>
+      {!open ? <p><Link className="st-button" to="/app/compose" search={{ plan: 'all' }}>Draft plan</Link>{' '}Preview a CSV or plan turns at a shared venue.</p> : null}
       {error ? <p className="st-error">{error}</p> : null}
       {alone ? <div className="st-compose">
         <section className="st-card" aria-labelledby="variants-title">
@@ -387,6 +397,14 @@ function ComposePage() {
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
           {alone.sources?.[0]?.release_id ? <ReleaseSource source={alone.sources[0]} changed={alone.source_changed} /> : null}
           {GONE[alone.state] ? null : aimForm([alone])}
+          {alone.state === 'draft' && canPlanPost(alone) ? <div className="st-panel">
+            {alone.draftPlan ? <>
+              <div className="st-name">{data?.venues.find(v => v.id === alone.venue_id)?.name} · Preferred {alone.draftPlan.time}</div>
+              {alone.draftPlan.note ? <p className="st-meta">{alone.draftPlan.note}</p> : null}
+              {alone.draftPlan.chosen_for ? <p className="st-note">Editing releases the draft turn. Check the plan before choosing again.</p> : null}
+            </> : null}
+            <Link className="st-quiet-link" to="/app/compose" search={{ plan: alone.venue_id ?? 'all', item: alone.item_id }}>{alone.draftPlan ? 'Review draft plan' : 'Plan this draft'}</Link>
+          </div> : null}
           <DraftLinks sources={alone.sources?.filter(source => !source.release_id) ?? []} />
           <div className="st-variants">{variantCards}</div>
         </section>

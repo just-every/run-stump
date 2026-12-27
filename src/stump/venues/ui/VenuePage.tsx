@@ -2,6 +2,8 @@ import { Link } from '@tanstack/react-router'
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { HydrationUnit } from '../../../base/hydration/unit'
 import { profile } from '../../profile.ts'
+import { draftPosts } from '../../calendar/draft-actions.ts'
+import { draftTurns, type PlanProduct, type TurnVenue } from '../../calendar/turns.ts'
 import { me, runAction } from '../../ui/api.ts'
 import { Disc, Outcome, Tip, monthYear, useLoaded, useRun, when, words, SelectField } from '../../ui/kit.tsx'
 import type { Team } from '../../ui/types.ts'
@@ -13,7 +15,7 @@ import { HandoffStart } from '../../handoffs/ui/HandoffStart.tsx'
 import type { RuleReviewView } from './RuleReview.tsx'
 import { RulesCard, threadWords } from './RulesCard.tsx'
 import { ProductFit } from './Fit.tsx'
-import type { Members, ProductOption, RouteAnswer, Venue, VenueItem } from './types.ts'
+import type { Members, RouteAnswer, Venue, VenueItem } from './types.ts'
 import { VenueForm } from './VenueForm.tsx'
 
 const key = () => crypto.randomUUID()
@@ -23,15 +25,15 @@ const PERIODS = ['day', 'week', 'month', 'quarter', 'year']
 export function VenuePage({ venueId }: { venueId: string }) {
   const { data, error, refresh } = useLoaded(async () => {
     const [who, got, routes, review, members, team, products] = await Promise.all([
-      me(), runAction<Venue & { items: VenueItem[] }>('stump.venues.manage', { action: 'get', venue_id: venueId }),
+      me(), runAction<Venue & TurnVenue & { items: VenueItem[] }>('stump.venues.manage', { action: 'get', venue_id: venueId }),
       runAction<RouteAnswer>('stump.venues.rules', { action: 'routes', venue_id: venueId }),
       runAction<RuleReviewView>('stump.venues.rules', { action: 'review', venue_id: venueId }),
       runAction<Members>('stump.venues.members', { action: 'list', venue_id: venueId }),
       runAction<Team>('stump.team.manage', { action: 'list' }),
-      runAction<{ items: ProductOption[] }>('stump.brand.manage', { action: 'product_list' }),
+      runAction<{ items: PlanProduct[] }>('stump.brand.manage', { action: 'product_list' }),
     ])
     const { items, ...venue } = got
-    return { who, venue: venue as Venue, items, routes, review, members, team, products: products.items }
+    return { who, venue, items, routes, review, members, team, products: products.items }
   })
   const [editing, setEditing] = useState(false)
   const editor = data ? ['owner', 'admin', 'editor'].includes(data.who.person.role) : false
@@ -58,7 +60,7 @@ export function VenuePage({ venueId }: { venueId: string }) {
             <RulesCard venue={venue} review={data.review} editor={editor} admin={['owner', 'admin'].includes(data.who.person.role)}
               names={new Map(data.team.items.map(person => [person.id, person.display_name]))} onSaved={changed} />
             {venue.why ? null : <WhyCard venue={venue} />}
-            <ProductsCard venue={venue} items={data.items} editor={editor} onChanged={changed} />
+            <ProductsCard venue={venue} products={data.products} items={data.items} editor={editor} onChanged={changed} />
           </div>
           <div className="st-aside">
             <RoutesCard venue={venue} routes={data.routes} editor={editor} onChanged={changed}
@@ -227,12 +229,25 @@ function howToWords(venue: Venue): string {
   ].filter(Boolean).join(' · ')
 }
 
+function DraftLink({ venue, products }: { venue: TurnVenue; products: PlanProduct[] }) {
+  // The venue's recent item list can be truncated and omits draft revision details.
+  const { data, error } = useLoaded(() => draftPosts(venue.id), `${venue.id}:${venue.revision}`)
+  const turns = data && draftTurns(venue, data, products), next = turns?.suggested[0]
+  return <p>
+    {next ? <strong>Next draft · {next.product} · {next.date.replace('T', ' ').replace('Z', '')} UTC </strong> : null}
+    {turns?.review.length ? <span>{turns.review.length} to review. </span> : null}
+    {error ? <span className="st-error">{error} </span> : null}
+    <Link to="/app/compose" search={{ plan: venue.id }}>Plan draft turns</Link>
+  </p>
+}
+
 /** Each product the venue serves, with its fit and how many items aim here, then those items with what holds them (STUMP-VENUE-001.6). */
-function ProductsCard({ venue, items, editor, onChanged }: { venue: Venue; items: VenueItem[]; editor: boolean; onChanged(): void }) {
+function ProductsCard({ venue, products, items, editor, onChanged }: { venue: Venue & TurnVenue; products: PlanProduct[]; items: VenueItem[]; editor: boolean; onChanged(): void }) {
   if (!venue.products.length && !items.length) return null
   const names = new Map(venue.products.map(product => [product.product_id, product.name ?? 'Product']))
   return <section className="st-card st-venue-products" aria-labelledby="products-title">
     <h2 className="st-panel-title" id="products-title"><Disc icon="chart" />{venue.products.length ? 'Products' : 'Items aimed here'}</h2>
+    <DraftLink venue={venue} products={products} />
     {venue.products.length ? <ul className="st-list">{venue.products.map(product => <li className="st-row" key={product.product_id}>
       <div className="st-row-main"><div className="st-name">{product.name ?? 'Product'}</div>
         <div className="st-meta">{product.items} {product.items === 1 ? 'item' : 'items'} here</div>

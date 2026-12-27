@@ -6,11 +6,12 @@ import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
 import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
+import { planFields, type PlanInput } from '../drafting/plan.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
-import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
+import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import type { ImageSummary } from '../drafting/media.ts'
@@ -150,7 +151,7 @@ export const draftTools: StumpTool[] = [{
   actions: {
     create: {
       // The person defaults to the one drafting (an agent's own person); a personal account's draft speaks for its owner.
-      roles: CONTRIBUTORS, properties: writeFields, required: ['format'],
+      roles: CONTRIBUTORS, properties: { ...writeFields, draft_plan: planFields }, required: ['format'],
       async classify(args, ctx) { await screen(ctx, args, 'create'); return draftingClasses(ctx, args.generate === true ? 1 : 0, 1) },
       summary: args => ({ target: { name: `Draft a ${String(args.format)}${args.generate === true ? ' through the AI provider' : ''}` } }),
       async run(args, ctx) {
@@ -218,7 +219,7 @@ export const draftTools: StumpTool[] = [{
       },
     },
     save: {
-      roles: CONTRIBUTORS, properties: { item_id: id, text: body, parts }, required: ['item_id'],
+      roles: CONTRIBUTORS, properties: { item_id: id, text: body, parts, draft_plan: planFields }, required: ['item_id'],
       classify: () => standard(),
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
@@ -226,13 +227,13 @@ export const draftTools: StumpTool[] = [{
         mayWrite(ctx, row.person_id)
         const next = nextText(args)
         const owner = row.master_id ? await master(ctx, row.master_id) : null
-        const saved = await saveItem(ctx, row, { ...next, ...(owner ? { differs_from_master: itemText(next) === owner.text ? 0 as const : 1 as const } : {}) }, 'edited')
+        const saved = await saveItem(ctx, row, { ...next, draft_plan: args.draft_plan as PlanInput | undefined, ...(owner ? { differs_from_master: itemText(next) === owner.text ? 0 as const : 1 as const } : {}) }, 'edited')
         return { ...saved.item, check: checkView(saved.check), ...told(saved.after_save) }
       },
     },
     aim: {
       // Where an open draft goes and what it is for: its venue and product change as a new revision, checked again against the venue's rules and the product's claims.
-      roles: CONTRIBUTORS, properties: { item_id: id, venue_id: id, product_id: id, clear: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: ['venue', 'product'] } } },
+      roles: CONTRIBUTORS, properties: { item_id: id, venue_id: id, product_id: id, draft_plan: planFields, clear: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: ['venue', 'product'] } } },
       required: ['item_id'],
       classify: () => standard(),
       target: itemTarget, revision: itemRevision,
@@ -249,7 +250,7 @@ export const draftTools: StumpTool[] = [{
         if (args.venue_id !== undefined && venue && (venue.archived === 1 || venue.status === 'excluded')) refuse('invalid_arguments', { field: 'venue_id', reason: venue.archived === 1 ? 'The venue is archived.' : 'The venue is excluded.' })
         if (args.product_id !== undefined && !await ctx.db.prepare('SELECT 1 FROM stump_products WHERE id=?').bind(String(args.product_id)).first()) refuse('not_found', { product_id: String(args.product_id) })
         const saved = await saveItem(ctx, row, { text: row.text as string | null, parts: parse<string[] | null>(row.parts, null),
-          aim: { venue_id: venueId, product_id: productId, routes: venue ? routesFor(venue).routes : [] } }, 'aimed')
+          draft_plan: args.draft_plan as PlanInput | undefined, aim: { venue_id: venueId, product_id: productId, routes: venue ? routesFor(venue).routes : [] } }, 'aimed')
         // A master post is for one product: its product follows the variants'.
         // A writer who may not change every variant leaves the master as it is.
         if (row.master_id && productId !== row.product_id && (EDITORS.includes(ctx.person.role)
@@ -465,12 +466,24 @@ export const draftTools: StumpTool[] = [{
       },
     },
     count: {
-      roles: EVERYONE, read: true, properties: { text: body, networks: { type: 'array', minItems: 1, maxItems: 8, items: { enum: [...COUNTED] } } }, required: ['text', 'networks'],
+      roles: EVERYONE, read: true, properties: { text: body, networks: { type: 'array', minItems: 1, maxItems: 8, items: { enum: [...COUNTED] } },
+        draft_for: { type: 'object', additionalProperties: false, required: ['venue_id', 'product_id', 'draft_plan'],
+          properties: { venue_id: id, product_id: id, campaign: writeFields.campaign, draft_plan: planFields } } }, required: ['text', 'networks'],
       classify: () => standard(0),
       // Each network's count keyed by network; the limit, unit and fit of each are in details (STUMP-DRAFT-001.1).
-      async run(args) {
-        const details = Object.fromEntries((args.networks as Network[]).map(item => [item, countText({ network: item }, String(args.text))]))
-        return plain({ counts: Object.fromEntries(Object.entries(details).map(([item, count]) => [item, count.count])), details })
+      async run(args, ctx) {
+        const networks = args.networks as Network[]
+        const details = Object.fromEntries(networks.map(item => [item, countText({ network: item }, String(args.text))]))
+        const counts = Object.fromEntries(Object.entries(details).map(([item, count]) => [item, count.count]))
+        if (!args.draft_for) return plain({ counts, details })
+        // Preview one written row through the same checks as create. Never execute the prepared writes.
+        if (networks.length !== 1) refuse('invalid_arguments', { field: 'networks', reason: 'Choose one network for this draft.' })
+        const target = args.draft_for as { product_id: string; venue_id: string; campaign?: string; draft_plan: PlanInput }
+        const { check, plan } = await prepareInsert(ctx, await loadBrand(ctx.db), {
+          id: crypto.randomUUID(), format: 'post', text: String(args.text), parts: null, person_id: ctx.person.id,
+          network: networks[0]!, account_id: null, master_id: null, ...target,
+        })
+        return plain({ counts, details, check: checkView(check), plan })
       },
     },
     back: {
