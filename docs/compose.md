@@ -4,22 +4,42 @@ Variants open for connected accounts ([Accounts](/docs/accounts)). A network wit
 
 ## Plan a week of drafts
 
-Open **Draft plan** in Compose or Calendar. From a venue, use **Plan draft turns**. A date here is the earliest day you want a draft to take a turn. It stays a draft. A choice only counts in this plan and reserves no publishing time.
+Open **Compose → Draft plan** or **Calendar → Draft plan**. From a venue, use **Plan draft turns**. The date is the earliest you want a draft to take a turn. Every item stays a draft. Choosing a turn reserves no publishing time.
 
-For a post you already saved without an account, open it in Compose and choose **Plan this draft**. To bring several in together, open **Add drafts from CSV**. Paste or choose a file with up to 100 rows. Use the product names from [Brand](/docs/brand) and the names in [Venues](/docs/venues).
+### Start with a local sheet
+
+1. Add each product in [Settings → Brand](/docs/brand). In [Venues](/docs/venues), add the shared venue once and select its products. Use those names in your sheet.
+2. For one turn a week across all products, open the venue and choose **Routes → Set a limit**. Set **Posts** to **1**, **Per** to **week**, then **Save limit**. Weeks start on Monday in UTC.
+3. In the plan, open **Add drafts from CSV**. Choose a file or paste up to 100 rows. To plan a single post you already saved without an account, open it in Compose and choose **Plan this draft**.
 
 ```csv
 ref,product,venue,network,time,text,flair,note
-blue-01,Blue Ink,Print Club,bluesky,2030-06-04 10:00,"Our proof, in blue.",Studio,Wait for the binding
-reed-01,Reed Fold,Print Club,bluesky,2030-06-04,Inside the folding workshop.,Studio,Use the square cover
+chart,Atlas Cards,Aster Hall,bluesky,2030-06-04 10:00,"Ink the harbor, then trace the footpath.",Matinee,Coastal set
+bed,Garden Trowel,Aster Hall,bluesky,2030-06-04 11:00,Turn the herb border before rain.,Matinee,Use the small blade
+frame,Loom Stand,Aster Hall,bluesky,2030-06-04 12:00,Lean the beech frame against the bench.,Matinee,Assembly corner
 ```
 
 Include `product`, `venue`, `network`, `time` and `text`. Use UTC dates as YYYY-MM-DD with an optional HH:mm. Networks are `bluesky`, `x`, `linkedin`, `mastodon`, `facebook` and `instagram`. A `link` goes into the counted text. A `thread_url` identifies the venue’s thread and stays out of the copy. You can also include `campaign`, `flair`, `note` and a unique `ref` for each contribution. Leave out accounts and media.
 
-1. **Preview rows** checks without saving. Look for wrong days, missing flair, links and length problems. Use **Edit line** to correct the sheet and preview again. If a product, venue or draft changes in the meantime, review the new preview before saving.
-2. Save the new drafts that passed. Repeating the original row keeps the saved revision, even after an edit. A changed row with the same `ref` is a conflict. Open the saved draft to revise it. Without a reference, a changed row can be a new contribution. A row whose draft was discarded or is no longer a draft can preview as new, but saving it is refused. To bring it back, use a new `ref` and change its note, date or text.
-3. Read **Next draft** at the venue. The earliest eligible draft starts. When drafts compete for a turn, products rotate in name order after the last choice. Products without an eligible draft wait. With one shared turn a week, choosing Reed Fold first moves Blue Ink’s suggestion to 11 June. Weeks start on Monday. Use **Choose instead** to change the order or **Release turn** to undo a choice. Reopening shows the first unresolved turn. A date passing never advances the rotation on its own.
-4. When a launch slips, **Edit plan**, change the preferred date and leave a note. **Save and recheck** releases any choice on that draft. **Last venue check and decisions** shows the previous decisions and the rules on the last check. Compare changed rules, check written instructions and templates yourself, and recheck drafts marked **Review** before choosing again.
+Choose the network whose text limits apply, matching the venue’s platform when listed above. No connection is needed. **Preview rows** checks the sheet without saving and shows how the passing rows would fit. Use **Edit line** for wrong days, missing flair, links or length problems. Preview again and save the new drafts that passed.
+
+### Choose a turn
+
+**Next draft** is the first eligible suggestion. The earliest draft starts. When products compete, they rotate in name order after the last choice, skipping products without an eligible draft. In the example, use **Choose instead** to give Garden Trowel 4 June. Loom Stand comes next on 11 June, then Atlas Cards on 18 June. Filter by the week you want to change to see which later suggestions could move into it.
+
+Use **Release turn** to undo a choice. To move a draft, **Edit plan**, change its preferred date and leave a note for the next editor. Write notes before choosing because **Save and recheck** releases that draft’s choice. Other choices stay in place. A date passing never advances the rotation.
+
+### Pick up an interrupted week
+
+Keep the original file, including its references. The preview and unsaved sheet edits disappear when you leave. Reopen **Draft plan**, choose the file again and preview, even if the previous save stopped partway through. Changing the row order is fine.
+
+- **Kept** shows the current saved revision beside the sheet. Check the wording, preferred date and editor’s note. Another editor’s changes survive. Open the saved draft to revise it.
+- **New** rows can be saved together. **Repeat** points to another copy in this sheet. If only one passing copy has a `ref`, Stump keeps that reference. Without a `ref`, changing the original details can create a new draft.
+- **Needs edits** marks a problem in the sheet. If a product or venue was renamed, use the current name shown on the matching draft and preview again.
+- **Conflict** leaves the line out of the save and the rotation forecast. If two new references describe the same contribution, pick one. If a reference has different details, compare the saved draft before editing. **Discard draft** in Compose is final for that item. Omit the old row. For a distinct contribution, use a fresh `ref` and change the note, date or text.
+- **Needs review** means the draft takes no turn. Use **Review in draft plan** to restore a missing product or venue, or compare **Last venue check and decisions** with the current rules. Check written instructions and templates yourself. Correct the draft, **Save and recheck**, then choose again.
+
+If someone changes the plan while you work, read the refreshed preview before saving more. Hand over the chosen turns, the next suggestion and anything still awaiting review. The next editor can use **Reload plan** to read the saved notes and decisions.
 
 ## One post, six networks
 

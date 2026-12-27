@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.66 — 2026-12-27
+
+If saving a draft sheet stops halfway, open **Compose, Draft plan** again and preview the same file. The drafts already saved show as Kept, with their current words, date and note. Save the ones still marked New. The order of the rows no longer matters.
+
+A row whose draft was discarded now shows as a Conflict. In v0.1.65 it looked new and took a turn in the forecast, so the dates of other drafts could be wrong, and then saving it was refused. The same applies to a row whose draft was marked ready or scheduled. Leave the old row out. For a separate draft, use a new reference and change the note, date or text.
+
+Two new references for the same row are both held back until you keep one. A saved row with a different reference is a conflict too. The good rows around them still save.
+
+If someone changes the plan while your sheet is saving, or an answer gets lost, Stump checks the sheet again and shows what is saved now.
+
+**Next draft** now names the product that really has the next turn. Filter by week to see which later drafts could move into it. When a venue's rules change, its drafts show the old and new rules side by side and take no turn until you check them again.
+
+A turn is still only a plan. It reserves no time, schedules nothing and sends nothing. You check a venue's written instructions and templates yourself.
+
+We ran this in a local copy with invented people, products and venues. No real account or network was used.
+
+Back up before updating. There is no database migration or change to settings. You can go back to v0.1.65 on the same data and every draft, choice and note stays. Do not trust the sheet preview there: a discarded row looks new again and shifts the suggested dates. Use the saved plan instead.
+
+There are no known money faults. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Pick up an interrupted week](docs/compose.md#pick-up-an-interrupted-week) and [the way back](docs/adapt-stump.md#go-back-from-v0166-to-v0165). Keep rer 0.2.282 and the frozen lock. Follow OPERATIONS.md for backup and hosted recovery.
+
 ## 0.1.65 — 2026-12-27
 
 Several products often share one venue, and the venue takes only so many posts. **Compose, Draft plan** now shows whose draft goes next. Paste a sheet of up to 100 rows, or plan a post you already saved without an account. The preview checks each row's day, flair, links and length against the venue's rules and saves nothing. Then save the rows that pass. Calendar and each venue link to the plan.

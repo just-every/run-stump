@@ -328,6 +328,29 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.66 to v0.1.65
+
+Both releases open the same store. No migration, new binding or scheduled job
+is required. Back up before changing versions. Follow [Operations](../OPERATIONS.md)
+and its [hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+
+1. Pause publishing, finish or stop any sheet being saved, suspend jobs and let
+   pending writes finish. Close open Compose pages. Record each planned draft's
+   ID, revision, preferred date, chosen turn and note, and which drafts were
+   discarded.
+2. For local rollback, stop the app and return to the retained v0.1.65 source
+   with rer 0.2.282 and the frozen lock. Keep the same data and settings. For
+   hosted recovery, keep the previous Worker isolated and its stores read-only
+   until the current version returns.
+3. Every draft, choice, date and note stays. Read turns from the saved plan.
+4. **Do not trust the sheet preview on v0.1.65.** A row whose draft was
+   discarded, made ready or scheduled can look new there and take a turn in the
+   forecast, which moves the suggested dates of other drafts. Saving that row
+   is still refused. Leave such rows out, or wait until you return.
+5. On return, compare the IDs and revisions and preview the original sheet
+   again. Changes made to a plan on v0.1.65 are kept. Do not import the sheet
+   under new references.
+
 ## Go back from v0.1.65 to v0.1.64
 
 Both releases open the same store. No migration, new binding or scheduled job

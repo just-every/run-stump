@@ -382,8 +382,24 @@ test('a venue that keeps self-promotion to its weekly thread holds an item outsi
   assert.match(selected.history.at(-1).reason, /ahead of Marble Folio/)
   const delayed = { ...draft_for.draft_plan, time: '2030-06-11', note: 'Cover stock delayed' }
   assert.equal((await choose(postponed, delayed, '2030-06-11')).body.code, 'revision_conflict')
-  assert.equal(ok(await choose(postponed, delayed, '2030-06-18')).options.draft_plan.chosen_for, '2030-06-18')
+  const cover = ok(await choose(postponed, delayed, '2030-06-18'))
+  assert.equal(cover.options.draft_plan.chosen_for, '2030-06-18')
   assert.deepEqual((await savedRows()).map(row => [row.state, row.scheduled_at]), [['draft', null], ['draft', null]])
+
+  // The original sheet still identifies the moved cover after it is discarded.
+  // Neither its ref nor its original details can be reused on their own.
+  ok(await app.action('owner', 'stump.drafts.revise', { action: 'discard', item_id: cover.id, expected_revision: cover.revision }))
+  const remaining = await savedRows()
+  assert.equal(remaining.find(row => row.id === cover.id).state, 'cancelled')
+  for (const patch of [{}, { ref: 'second-print' }, { note: 'Different binding' }]) {
+    const { check } = await preview(patch)
+    assert.equal(check.passed, false)
+    assert.ok(check.flags.some(flag => flag.blocking && flag.code === 'sheet_conflict'))
+  }
+  assert.equal((await apply()).body.code, 'revision_conflict')
+  assert.equal((await preview({ ref: 'second-print', note: 'Different binding' })).check.flags.some(flag => flag.blocking), false)
+  assert.deepEqual(await savedRows(), remaining)
+  assert.equal(remaining.find(row => row.id === selected.id).options.draft_plan.chosen_for, selected.options.draft_plan.chosen_for)
 
   // A network's limit is counted on the text as it goes out: a link to the company's own site carries its UTM tags.
   ok(await app.action('owner', 'stump.links.manage', { action: 'set_rules', own_domains: ['brightwell.example'], mediums: { published: 'social', handoff: 'community' } }))

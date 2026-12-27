@@ -50,6 +50,11 @@ function readRow(cells: Record<string, string>, line: number, data: PlanData): S
   }
 }
 
+function repeat(entry: SheetRow, line: number) {
+  entry.status = 'repeat'
+  entry.reason = `Same as line ${line}.`
+}
+
 export async function previewSheet(csv: string, data: PlanData, check: CheckRow): Promise<SheetRow[]> {
   // Textareas normalise newlines. A multiline field pasted back from a file is the same row.
   const table = parseCsv(csv.replace(/\r\n?/g, '\n'), 100), header = table.header.map(key => fold(key).replaceAll(' ', '_'))
@@ -80,7 +85,10 @@ export async function previewSheet(csv: string, data: PlanData, check: CheckRow)
       }
       rows.push({ line, label, draft, status: 'new' })
     } catch (error) {
-      rows.push({ line, label, status: 'invalid', reason: (error as Error).message })
+      // A renamed product or venue can make the old sheet unreadable. The
+      // reference still leads to the saved draft if the columns line up.
+      const item = cells.length === header.length && values.ref ? references.get(values.ref) : undefined
+      rows.push({ line, label, status: 'invalid', reason: (error as Error).message, item })
     }
   }
 
@@ -88,19 +96,25 @@ export async function previewSheet(csv: string, data: PlanData, check: CheckRow)
     if (!entry.draft) continue
     const ref = entry.draft.draft_plan.ref, row = contents.get(entry.line)!
     const other = ref ? references.get(ref) : undefined
-    if (ref && refs.get(ref)!.size > 1) {
-      entry.status = 'conflict'
-      entry.reason = `Different rows use “${ref}”. Resolve them before saving either.`
-    } else if (other && draftPlan(other.options)?.source?.row !== row) {
+    const saved = existing.get(row)
+    // Check each distinct reference before treating equal content as a repeat.
+    // An old reference can be unavailable while the next line is safe to save.
+    const identity = saved?.id ?? JSON.stringify([row, ref])
+    if (other && other !== saved) {
       entry.status = 'conflict'
       entry.reason = 'This reference has different wording or details. Review the saved draft.'
       entry.item = other
-    } else if (seen.has(row)) {
-      entry.status = 'repeat'
-      entry.reason = `Same as line ${seen.get(row)}.`
+    } else if (saved && ref && !other) {
+      entry.status = 'conflict'
+      entry.reason = 'These details already belong to a saved draft. A different ref alone cannot create another draft or rename the original.'
+      entry.item = saved
+    } else if (!saved && ref && refs.get(ref)!.size > 1) {
+      entry.status = 'conflict'
+      entry.reason = `Different rows use “${ref}”. Resolve them before saving either.`
+    } else if (seen.has(identity)) {
+      repeat(entry, seen.get(identity)!)
     } else {
-      seen.set(row, entry.line)
-      const saved = existing.get(row)
+      seen.set(identity, entry.line)
       if (saved) {
         entry.status = 'existing'
         entry.item = saved
@@ -116,8 +130,35 @@ export async function previewSheet(csv: string, data: PlanData, check: CheckRow)
     entry.flags = result.flags
     entry.count = result.counts[0]
     entry.plan = plan
-    if (result.flags.some(flag => flag.blocking)) entry.status = 'invalid'
+    const conflict = result.flags.find(flag => flag.code === 'sheet_conflict')
+    if (conflict) {
+      entry.status = 'conflict'
+      entry.reason = String(conflict.reason)
+      entry.flags = result.flags.filter(flag => flag !== conflict)
+    } else if (result.flags.some(flag => flag.blocking)) entry.status = 'invalid'
   }))
+  // Two new refs for the same contribution cannot both be stored. Never let
+  // the order of the file decide which reference survives the next import.
+  const candidates = new Map<string, SheetRow[]>()
+  for (const entry of waiting) if (entry.status === 'new') {
+    const row = contents.get(entry.line)!
+    const group = candidates.get(row) ?? []
+    group.push(entry)
+    candidates.set(row, group)
+  }
+  for (const group of candidates.values()) if (group.length > 1) {
+    // If only one copy names the contribution, keep its reference.
+    const named = group.filter(entry => entry.draft?.draft_plan.ref)
+    if (named.length === 1) {
+      for (const entry of group) if (entry !== named[0]) repeat(entry, named[0]!.line)
+      continue
+    }
+    const lines = group.map(entry => entry.line).join(', ')
+    for (const entry of group) {
+      entry.status = 'conflict'
+      entry.reason = `Lines ${lines} have the same details under different references. Keep one line or change the note, date or text for a separate draft.`
+    }
+  }
   return rows
 }
 
@@ -136,4 +177,13 @@ export async function saveSheet(rows: SheetRow[], save: (row: SheetDraft) => Pro
     catch (error) { result.push({ ...row, status: 'conflict', reason: `${explain(error)} Preview again to reconcile this line.` }) }
   }
   return result
+}
+
+/** Don't pair a previous revision or choice with a newer rotation. A concurrent
+ * edit or a write whose reply was lost needs a fresh, read-only preview. */
+export async function reconcileSheet(csv: string, before: PlanData, rows: SheetRow[], current: PlanData, check: CheckRow) {
+  const saved = rows.flatMap(row => row.status === 'saved' && row.item ? [row.item] : [])
+  const expected = { ...before, drafts: before.drafts.concat(saved) }
+  const changed = planVersion(expected) !== planVersion(current)
+  return { changed, data: current, rows: changed ? await previewSheet(csv, current, check) : rows }
 }

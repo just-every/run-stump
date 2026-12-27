@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "0a474c3b75414353db0e69e3c26f7b2459674077098b2db0f7e86d954c54d6c7",
+      "sha256": "210a41acd8fffd83371a13d4b7a2465462e2856c72ab5a46455759a840cf87aa",
       "executable": false
     },
     "CLAUDE.md": {
@@ -445,11 +445,11 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "04739ab89ad509207512fe0901f9601b2b9c594a4659382fe9b06dce8acd5dda",
+      "sha256": "d96164340aff8aff84fc0ea6a85c0b26b718af2c94ff47a4f09594fe7ee6835f",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "b4320b2de94009c52f51b1c5e5bce514ecc50ea38a7e8a991886b3e126cd62b4",
+      "sha256": "9cd0a454db5f370ac2b327c70f11174a8b8be67f17c0100dd21f3f70405d457d",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -465,7 +465,7 @@
       "executable": false
     },
     "docs/compose.md": {
-      "sha256": "be9edeb00c1f8df1e465d014f14fb5a1987311084065000789ffa25ebc09732e",
+      "sha256": "4f402074efe617afb4ffb985316921e88d3411d03f504b8a3764144a416c1a2d",
       "executable": false
     },
     "docs/contract.md": {
@@ -577,7 +577,7 @@
       "executable": false
     },
     "docs/venues.md": {
-      "sha256": "64384e418205f5aa8c65f05ddfd3d259ed82e2ab96a1c80eda93f00c9d98649e",
+      "sha256": "598ee0ff905e194cd70cecc774938718daa0d708889a9152869b2c1e801ea92f",
       "executable": false
     },
     "edition.json": {
@@ -1049,7 +1049,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "abbc0bd2e1cc9bfd145d6069d6ca142a0f6f6cf1dd282bfeb98097136aec21b6",
+      "sha256": "59844354685a4f3eb10a2e6b38c3539dffda6142248fc22217933819416eb790",
       "executable": false
     },
     "packaging.json": {
@@ -1193,7 +1193,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "d8cec502599d0a81377166978f182e1097722f7a5a442af353b5b96fb3d42c91",
+      "sha256": "0fc7c237982458fd1dadcc9fc578fb9bcbf3e1e3534be9267bd97739dc95e662",
       "executable": false
     },
     "rer-project.json": {
@@ -1413,7 +1413,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "af92395a8deb62c5a07ab6aae084e23d4526dce1b1b7c94e45fdd5cb250dc621",
+      "sha256": "511b31b19207a99518e888d01506670b28838d207f04c1abd318d8ac1d73b93c",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4485,15 +4485,15 @@
       "executable": false
     },
     "src/stump/calendar/draft-sheet.ts": {
-      "sha256": "368138905a5638341a08aecc5866cf5b1ca0775cedcd8a4812312e919bcd683d",
+      "sha256": "e6adf09cb75e8fbe6d5cc2d8958940edfb93dc270f8a017179b391503cd14f12",
       "executable": false
     },
     "src/stump/calendar/DraftPlanner.tsx": {
-      "sha256": "3e2607b281adc22d446708e52916679dd02cbd8de469b38d27f277bafd778ce1",
+      "sha256": "f137d4d146d0737dfcff19097c63eca0377b0246e0eb4582bbbd749da486e532",
       "executable": false
     },
     "src/stump/calendar/DraftSheet.tsx": {
-      "sha256": "d8b73cc891074950a07c63b10ed63fe650f4eb083ce6a5fc479f47a80b0789d7",
+      "sha256": "2e2fea864b30ab52d982f37650ae3a414c8c2e1fc42d973bf183cb7981650daf",
       "executable": false
     },
     "src/stump/calendar/range.ts": {
@@ -4501,7 +4501,7 @@
       "executable": false
     },
     "src/stump/calendar/turns.ts": {
-      "sha256": "98ccaed8617878bd75198a6ce1ecbd4689802395ecd40f765db5a88e71a531af",
+      "sha256": "df4dba946f44d5a401e818fd68f436f2df51d7f711c4871f159130bed970e647",
       "executable": false
     },
     "src/stump/campaigns/store.ts": {
@@ -4665,7 +4665,7 @@
       "executable": false
     },
     "src/stump/drafting/plan-store.ts": {
-      "sha256": "fca83f0b74fee264daec320bf7a4cfc4374a05eb070852dd72e2805c0c6cd67c",
+      "sha256": "3cd79260b675f930801f840df508c7873688e5406b0cefb1cfb4c087bc0e330d",
       "executable": false
     },
     "src/stump/drafting/plan.ts": {
@@ -5933,7 +5933,7 @@
       "executable": false
     },
     "src/stump/tools/drafts.ts": {
-      "sha256": "64984b137cbebbdd11dda89db27c2952c168bc74a4c5a2f185e35c4bd078b9a9",
+      "sha256": "dce981c43ef39c7fc50d66e0728df7bec12d2e29644a22e6b6a96bd8b7f2929b",
       "executable": false
     },
     "src/stump/tools/engagement.ts": {
@@ -6377,7 +6377,7 @@
       "executable": false
     },
     "tests/stump/drafting.test.mjs": {
-      "sha256": "f16e57225fc60b1bfe520e9fae9e2b0a363490c0ec40ad4e5d7a4b55d9499470",
+      "sha256": "a952447a9b541ce1e09e8ef377c47d2a782b3ab5c969b2995bc8d1ae4a3d7583",
       "executable": false
     },
     "tests/stump/engagement-edge.mjs": {
