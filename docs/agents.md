@@ -300,6 +300,13 @@ Before release the owner can choose **Withdraw clearance**. An authorized editor
 ## Plan from last year
 
 Call `stump.ledger.search` with `{"action":"search","account_id":"A","from":"2026-01-01","to":"2026-01-31","rank_by":"impressions","limit":10}`. `ranked` gives each post's number, who read it and when, `imported` names the tool the post came from, and `unmeasured` counts the posts with no such number, which are not poor results.
+
+For imported posts, compare `ranked` values. The figures in `results` describe
+the original post, even after a correction. Stump ranks on those figures only
+when the network ID and URL match the first version, including missing fields.
+Two X links that identify the same status with the same ID count as a match.
+Changing the campaign alone keeps the ranking.
+
 To run a good one again, write it with `stump.drafts.write`. If it is held as a near-duplicate, schedule it as it is at a time further from the earlier one than the window, reword it, or have an editor agree a shorter window with `stump.drafts.check` `set_duplicate_window`. A shorter window covers every post of the company, so company policy decides it as it decides Resume publishing. A longer one is everyday work.
 
 The window is counted between the two posts, so a post that comes round every week in the same words needs a window of 6 days. Give each its own time; one a day or two from another is still held.
@@ -377,6 +384,14 @@ Check `state: open`, `checked_revision`, `step.target`, `step.account_handle`,
 this reply or infer delivery from approval. On edits, changed terms, lost eligibility
 or withdrawal, stop and inspect again. A later decision does not transfer to an
 existing reservation. Reconcile that hand-off before preparing another.
+
+For a Reddit reply, supply the poster's full comment permalink as `url` to
+`stump.handoffs.check_link` with `action=record` and the original `handoff_id`.
+The assigned submission or target comment returns `link_not_on_venue`.
+A retry for the same reply on that brief returns its existing `ledger_id`.
+On `link_conflict`, reconcile the original receipt and the poster's evidence
+before recording anything else. Do not publish again. A person-confirmed link
+does not establish the author, text or direct parent through Reddit.
 
 ## Publish and follow up
 

@@ -79,6 +79,10 @@ export async function record(args: Args, ctx: ActionContext) {
   }
   const thread = row!.thread_url ? parseLink(row!.thread_url) : null
   if (!onDestination(venue, link, thread)) {
+    if (thread && methodFor(venue, thread).network === 'reddit') {
+      refuse('link_not_on_venue', { handoff_id: row!.id, venue_id: venue.id, venue: venue.name, url: link.href, network: 'reddit',
+        reason: `Paste the permalink to your own reply in the assigned thread on ${venue.name}. The submission and the comment you answered do not count.` })
+    }
     refuse('link_not_on_venue', { handoff_id: row!.id, venue_id: venue.id, venue: venue.name, url: link.href,
       reason: thread ? `Paste the post in the hand-off's destination on ${venue.name}.` : notOnVenueReason(venue, link) })
   }
@@ -136,7 +140,7 @@ export async function record(args: Args, ctx: ActionContext) {
     text: row!.draft_text, route: 'handoff', source: venue.platform ?? venue.name,
     ...await campaignLinkTags(ctx.db, 'handoff', row!.id, row!.campaign), content: shortContent(row!.id),
   })
-  const entries = await recordHandedOff(ctx.db, {
+  const { statements: entries, prior } = await recordHandedOff(ctx.db, {
     handoff_id: row!.id, item_id: row!.item_id, venue_id: venue.id, network: checked.network, network_id: checked.network_id, url: postedUrl,
     person_id: row!.person_id, agent: preparer ?? recorder, text, disclosure_line: row!.disclosure_line,
     claims: preparedItem ? JSON.parse(preparedItem.claims_used) as string[] : (JSON.parse(row!.facts) as Array<{ claim_id: string }>).map(fact => fact.claim_id),
@@ -160,11 +164,14 @@ export async function record(args: Args, ctx: ActionContext) {
     const current = await readHandoff(ctx.db, row!.id)
     if (current) {
       named(ctx, current)
-      if (repeated(current, link) && ownWords === null) return answer(current, { repeated: true })
+      if (repeated(current, link) && (ownWords === null || (checked.network === 'reddit' && current.own_words === ownWords))) {
+        return answer(current, { repeated: true })
+      }
     }
-    if (checked.network_id && await ctx.db.prepare("SELECT 1 FROM stump_ledger WHERE route='handed_off' AND network=? AND network_id=?")
-      .bind(checked.network, checked.network_id).first()) {
-      refuse('link_conflict', { handoff_id: row!.id, reason: 'This publication already has a hand-off receipt.' })
+    if ((checked.network_id || checked.network === 'reddit') && await prior.first()) {
+      refuse('link_conflict', { handoff_id: row!.id, reason: checked.network === 'reddit'
+        ? 'Another hand-off already records this reply. Check which reply belongs to this brief.'
+        : 'This publication already has a hand-off receipt.' })
     }
     refuse('revision_conflict', { handoff_id: row!.id })
   }

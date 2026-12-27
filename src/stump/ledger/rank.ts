@@ -3,6 +3,7 @@
 // X and LinkedIn snapshots. The newest reading that holds the number is used.
 // A post nobody measured is counted apart, never ranked as zero.
 import type { ActionContext, Args } from '../actions/types.ts'
+import { xPostId } from '../lib/imports/hootsuite.ts'
 import { EDITORS } from '../people/roles.ts'
 import type { LedgerEntry } from './entry.ts'
 import { MAX_PAGE, pageOf, select, WHEN } from './query.ts'
@@ -28,10 +29,24 @@ const readsCollected = (ctx: ActionContext) => EDITORS.includes(ctx.person.role)
 /** One page of the matching posts that have the result, highest first, with how many were ranked and how many have no such number. */
 export async function rankedPage(args: Args, ctx: ActionContext) {
   const metric = args.rank_by as Metric, selection = select(args, ctx), collected = readsCollected(ctx)
-  // A reading belongs to the post it was taken from: a correction to another post's id leaves it behind.
-  const picked = `WITH posts AS (SELECT id,network_id,posted_at,${WHEN} AS at,results FROM stump_ledger ${selection.where}),
+  // The first correction saves the imported address. Until then the entry itself holds it.
+  const posts = `WITH posts AS (SELECT id,network,network_id,url,posted_at,${WHEN} AS at,results,id||':'||updated_at AS revision,
+    CASE WHEN results IS NOT NULL THEN (SELECT v.fields FROM stump_ledger_versions v
+      WHERE v.entry_id=stump_ledger.id AND v.kind='snapshot' ORDER BY v.at,v.rowid LIMIT 1) END AS original
+    FROM stump_ledger ${selection.where})`
+  // Hootsuite supplies an i/web link when its file has no URL. Use the importer's
+  // own parser for changed X links. Bind each match to the revision checked here.
+  const changed = await ctx.db.prepare(`${posts}
+    SELECT revision,network_id,url,original->>'$.url' AS previous FROM posts
+    WHERE network='x' AND original->>'$.network_id'=network_id AND original->>'$.url'<>url`)
+    .bind(...selection.args).all<{ revision: string; network_id: string; url: string; previous: string }>()
+  const aliases = changed.results.filter(row => xPostId(row.previous) === row.network_id && xPostId(row.url) === row.network_id)
+  const picked = `${posts},
     readings AS (
-      SELECT id,at,results->'$.values' AS metrics,results->>'$.source' AS source,results->>'$.read_at' AS read_at FROM posts WHERE results IS NOT NULL
+      SELECT id,at,results->'$.values' AS metrics,results->>'$.source' AS source,results->>'$.read_at' AS read_at FROM posts
+      -- IS compares missing IDs and URLs too, since a report can omit either.
+      WHERE results IS NOT NULL AND (original IS NULL OR
+        (original->>'$.network_id' IS network_id AND (original->>'$.url' IS url OR revision IN (SELECT value FROM json_each(?)))))
       ${collected ? "UNION ALL SELECT p.id,p.at,e.metrics,'stump',e.read_at FROM posts p JOIN stump_post_engagement e ON e.entry_id=p.id AND e.network_id=p.network_id AND e.posted_at=p.posted_at WHERE e.metrics IS NOT NULL" : ''}
       UNION ALL SELECT p.id,p.at,json_object('likes',f.likes,'reposts',f.reposts,'replies',f.replies),'stump',f.read_at
         FROM posts p JOIN stump_ledger_performance f ON f.entry_id=p.id AND f.network_id=p.network_id AND f.posted_at=p.posted_at),
@@ -40,7 +55,7 @@ export async function rankedPage(args: Args, ctx: ActionContext) {
       FROM readings r JOIN json_each(r.metrics) m JOIN json_each(?) n ON n.value=m.key
       -- Buffer writes 0 where the network reported nothing, so its 0 is unknown.
       WHERE m.type IN ('integer','real') AND NOT (r.source='buffer' AND m.value=0)) WHERE choice=1)`
-  const values = [...selection.args, JSON.stringify(METRICS[metric])]
+  const values = [...selection.args, JSON.stringify(aliases.map(row => row.revision)), JSON.stringify(METRICS[metric])]
   const limit = typeof args.limit === 'number' ? args.limit : MAX_PAGE, offset = typeof args.offset === 'number' ? args.offset : 0
   const [rows, counts] = await ctx.db.batch([
     ctx.db.prepare(`${picked} SELECT id,value,recorded_as,source,read_at FROM picked ORDER BY value DESC,at DESC,id LIMIT ? OFFSET ?`).bind(...values, limit, offset),

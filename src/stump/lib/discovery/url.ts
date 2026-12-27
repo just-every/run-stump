@@ -76,6 +76,12 @@ export function canonicalUrl(url: string): string {
   return `https://${host}${port}${path}${query}`
 }
 
+/** The parts of a Reddit permalink that identify a submission or a comment, independent of its title. */
+export function redditPost(url: URL) {
+  const match = /^\/r\/(\w+)\/comments\/([a-z0-9]+)(?:\/[^/]+(?:\/([a-z0-9]+))?)?\/?$/.exec(url.pathname.toLowerCase())
+  return match && { subreddit: match[1]!, submission: match[2]!, comment: match[3] }
+}
+
 /** True for reddit.com, its subdomains, redd.it and its subdomains. */
 export function isRedditHost(hostname: string): boolean {
   const h = hostname.toLowerCase().replace(/\.$/, '')

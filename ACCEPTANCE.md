@@ -145,7 +145,7 @@ Core · published · **partial** · From new · Rules D-5
 1. A pasted Bluesky link moves the hand-off to posted, and the ledger shows the URL, person, venue, time and posted text.
 2. A link to another domain or subreddit is refused, naming the venue.
 3. A Mastodon or X link whose author is not the person's recorded handle is refused.
-4. A Reddit link with no supplier is recorded as confirmed by the person, and no request reaches reddit.com.
+4. A Reddit link with no supplier is recorded as confirmed by the person, and no request reaches reddit.com. For a reply, the permalink names a distinct comment under the assigned submission in the same subreddit. Only one hand-off can claim that reply.
 5. A LinkedIn link is recorded the same way, and no request reaches linkedin.com.
 6. A members-only Slack link is recorded as confirmed by the person, and the ledger says so.
 7. Replying to the notice with the link gives the same result as pasting it.
@@ -208,8 +208,9 @@ Core · published · **partial** · From new
 3. A venue's history lists its posts newest first, removals marked.
 4. A person's history lists their posts across networks and venues.
 5. A filtered CSV export holds exactly the rows on screen with every field.
+6. An API search ranked by a result uses imported figures only while the network ID and URL match the original post. Two recognized X links to the same status count as a match. Corrections preserve those figures in history. A result without a reading counts as unmeasured.
 
-**Evidence.** `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; held-out acceptance A15
+**Evidence.** `tests/stump/ledger-stack.test.mjs` "the ledger is searched with combined filters, corrected into versions, marked removed and exported as the rows on screen"; `tests/stump/hootsuite-history.test.mjs` covers imported rankings after corrections; held-out acceptance A15
 **Gap.** The 50,000-entry search time (point 1) is not measured.
 
 #### STUMP-LEDGER-003 — Post results from each network

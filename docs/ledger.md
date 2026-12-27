@@ -27,6 +27,15 @@ Search every entry by text or by its assigned `utm_content`, and filter by netwo
 
 An imported entry names the tool it came from in `imported`. Through MCP and the action API, `rank_by` puts the best posts of an account and period first. It takes `impressions`, `reach`, `engagements`, `engagement_rate`, `reactions`, `comments`, `reposts`, `quotes`, `saves`, `link_clicks` or `video_views`. Networks name the same result differently, so `reactions` includes likes, `comments` includes replies and `reposts` includes shares. Each post uses its newest reading, imported or Stump's own, and says which name, source and date it has. A post without that number is counted in `unmeasured`, never ranked as zero. Results collected with `stump.engagement.read` count only for whom that tool shows them; for anyone else `left_out` says so.
 
+A report from another tool describes the post at the address in the file.
+If you correct an entry to point to another post, Stump keeps the imported
+figures in the ledger but leaves them out of rankings. With no other reading,
+the post goes into `unmeasured`. Check the first version for the original
+network ID and URL. Restoring both restores the ranking. On X, a generated
+link and a profile link count as the same address when both identify the same
+X status and the ID is unchanged. Other URLs must match exactly. Changing the
+campaign alone keeps the figures in use.
+
 ## Reports
 
 Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. To restore the records that these figures come from, use the installation archive.

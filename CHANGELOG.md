@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.1.64 — 2026-12-27
+
+When a brief asks you to reply on Reddit, paste the link to your own comment. Stump now leaves the brief open if you paste the link to the submission or the comment you answered. Two briefs can point to the same conversation, but each needs its own reply. Paste the same reply again on the original brief and you get the same ledger entry, even when the link uses another Reddit address or a different title.
+
+Stump compares the subreddit, submission and comment IDs without contacting Reddit. The person confirms the link. Stump cannot independently check the author, text or which comment the reply answered. Earlier receipts stay as recorded. Check any questionable entries with the poster before counting them. Do not post again to resolve a discrepancy.
+
+Suppose a report gives one post 900 impressions. If you correct the ledger entry to point to another post, those 900 impressions stay in history. They no longer put the other post at the top of a ranking. Restoring the original network ID and URL brings the figures back into the ranking. Replacing a generated X link with a profile link to the same status keeps the figures, as does changing the campaign.
+
+Back up before updating. There is no database migration or change to settings. You can go back to v0.1.63 on the same data, but that version can accept the original comment, count a reply twice or rank a corrected entry on another post’s figures.
+
+There are no known money faults. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Record the link](docs/handoffs.md#record-the-link) and [the way back](docs/adapt-stump.md#go-back-from-v0164-to-v0163). Keep rer 0.2.282 and the frozen lock. Follow OPERATIONS.md for backup and hosted recovery.
+
 ## 0.1.63 — 2026-12-25
 
 After a sign-in ended you sign in again, and one yes puts back all the posts it held. Until now a yes covered 20 posts, so 60 planned posts asked you three times. One yes now covers up to 99, each at the time it had, and only those nobody has changed since they were approved. If one of them changes or its time passes before you say yes, that one stays out and the others still go back. Stump names every post that stays and why.

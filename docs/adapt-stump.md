@@ -328,6 +328,27 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.64 to v0.1.63
+
+Both releases open the same store. No migration, new binding or scheduled job
+is required. Back up before changing versions. Follow [Operations](../OPERATIONS.md)
+and its [hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+
+1. Pause publishing, stop new work, suspend jobs and let pending writes finish.
+   Record open hand-offs, their targets and the receipt IDs in the ledger.
+2. For local rollback, stop the app and return to the retained v0.1.63 source
+   with rer 0.2.282 and the frozen lock. Keep the same data and settings. For
+   hosted recovery, keep the previous Worker isolated and its stores read-only
+   until the current version returns.
+3. Compare each saved link and receipt ID with the ledger. The old version can
+   accept the comment being answered or credit one reply to two briefs. Defer
+   new Reddit receipts until you return to v0.1.64. Never replay a post or
+   discard evidence to change the counts. On v0.1.63, a corrected ledger entry
+   can also rank on another post's imported figures. Compare the original URL
+   and network ID with the current ones before using an older ranking.
+4. On return, verify the same records, the posting queue and current permissions
+   before resuming authorized work. Neither release rewrites earlier receipts.
+
 ## Go back from v0.1.63 to v0.1.62
 
 v0.1.63 adds no migration, binding, secret or scheduled job, and starting either

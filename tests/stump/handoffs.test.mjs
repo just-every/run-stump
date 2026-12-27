@@ -220,6 +220,33 @@ test('a member gets a brief and a draft for a venue that keeps posting for its m
   ok(await app.action('owner', 'stump.ledger.correct', { action: 'mark_removed', entry_id: entry.id, reason: 'Moderator removed it' }))
   assert.equal((await record('maya', { ...receipt, own_words: 'A new account of the words.' })).body.code, 'conflict')
   assert.equal((await ledger(entry.id)).state, 'removed')
+
+  // Two briefs can answer one comment. Each needs its own reply, even if the link changes shape.
+  const beforeReplies = seen.length
+  const home = 'https://www.reddit.com/r/synthetic_replies/'
+  const place = await venue({ kind: 'subreddit', name: 'r/synthetic_replies', url: home, platform: 'reddit' },
+    { posting: sourced('members_only'), ai_text: sourced('allowed') }, [[maya, 'maya_bw']])
+  const submission = home + 'comments/abc123/c4/', target = submission + 'c1/'
+  const alias = id => `https://old.reddit.com/r/SYNTHETIC_REPLIES/comments/ABC123/different_title/${id}?context=3`
+  const briefFor = async (day, thread_url) => ok(await prepare('owner', { venue_id: place.id, person_id: maya.id,
+    due_at: new Date(week(1) + day * DAY).toISOString(), ...(thread_url ? { format: 'reply', thread_url } : { format: 'post' }) }))
+  const first = await briefFor(1, target), second = await briefFor(2, target)
+  const save = (brief, url) => record('maya', { handoff_id: brief.id, url })
+  for (const url of [target, alias('C1'), submission]) assert.equal((await save(first, url)).body.code, 'link_not_on_venue')
+  // The title of the original submission happens to match the reply id.
+  const original = ok(await save(await briefFor(3), submission))
+  const reply = ok(await save(first, submission + 'c4/?context=1#answer'))
+  const again = ok(await save(first, alias('C4')))
+  assert.deepEqual([reply.confirmation, again.repeated, again.ledger_id], ['person', true, reply.ledger_id])
+  assert.equal((await save(second, alias('C4'))).body.code, 'link_conflict')
+  const words = { handoff_id: second.id, url: submission + 'c5/', own_words: 'I found the date on the back of the label.' }
+  const pair = (await Promise.all([record('maya', words), record('maya', words)])).map(ok)
+  assert.equal(pair.filter(result => result.repeated).length, 1)
+  assert.equal(pair[0].ledger_id, pair[1].ledger_id)
+  const saved = ok(await app.action('owner', 'stump.ledger.search', { action: 'search', venue_id: place.id, route: 'handed_off' }))
+  assert.deepEqual(saved.items.map(row => row.id).sort(), [original.ledger_id, reply.ledger_id, pair[0].ledger_id].sort())
+  assert.deepEqual((await ledger(pair[0].ledger_id)).versions.map(version => version.text), [words.own_words])
+  assert.equal(seen.length, beforeReplies)
 })
 
 test('a hand-off never waits in silence: a hold runs its lapse at its review date, a rule change holds it, and removing a person moves it on', async () => {

@@ -90,11 +90,11 @@ export function say(error: unknown): string {
   if (!(error instanceof ActionError)) return explain(error)
   const f = error.fields as Record<string, unknown>
   const words: Record<string, string> = {
-    link_not_on_venue: `That link is not on ${String(f.venue ?? 'this venue')}.`,
+    link_not_on_venue: f.network === 'reddit' ? explain(error) : `That link is not on ${String(f.venue ?? 'this venue')}.`,
     author_mismatch: `That post is by ${String(f.author ?? 'someone else')}, not ${String(f.handle ?? 'you')}.`,
     post_not_found: String(f.reason ?? `${String(f.network ?? 'The network')} has no post at that link.`),
     link_check_failed: String(f.reason ?? 'The link could not be checked. Try again.'),
-    link_conflict: `This hand-off already has a link: ${String(f.recorded_url)}.`,
+    link_conflict: f.recorded_url ? `This hand-off already has a link: ${String(f.recorded_url)}.` : explain(error),
     own_words_required: 'Paste the words you posted.',
     attestation_required: 'Confirm the words are your own.',
     disclosure_required: f.field === 'draft_text' ? `Keep the disclosure: "${String(f.disclosure_line ?? '')}"` : String(f.reason ?? 'Say how you are connected in the post.'),

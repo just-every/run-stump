@@ -6,6 +6,7 @@
 // and data write their entries through recordEntry; the posting path annotates a
 // posted entry in Vane through annotatePosted.
 import { usdFromMicros } from '../lib/x/index.ts'
+import { redditPost } from '../lib/discovery/url.ts'
 import { currentVersion, holdsCurrent, type Correctable, type HandoffProof, type LedgerRow, type LedgerVersion } from './entry.ts'
 import { publishedLinks } from '../links/evidence.ts'
 import { readRules } from '../links/rules.ts'
@@ -134,23 +135,43 @@ export interface HandedOffEntry {
   proof: HandoffProof & { prepared: NonNullable<HandoffProof['prepared']>; link: NonNullable<HandoffProof['link']> }
 }
 
+/** Match old and new person-confirmed Reddit comments by permalink, without claiming a network read.
+ * Ignore the host alias, title, query and fragment. Keep the GLOB fixed (D1 allows 50 bytes)
+ * and require both segments after the submission so a title alone never counts as a comment. */
+function priorReceipt(entry: HandedOffEntry) {
+  const post = entry.network === 'reddit' && entry.network_id === null ? redditPost(new URL(entry.url)) : null
+  if (post?.comment) {
+    const suffix = `/${post.comment}`
+    return {
+      sql: `SELECT 1 FROM (
+        SELECT lower(rtrim(substr(url, 1, min(instr(url || '?', '?'), instr(url || '#', '#')) - 1), '/')) AS permalink
+        FROM stump_ledger WHERE route='handed_off' AND network='reddit' AND handoff_id IS NOT ?
+      ) WHERE permalink GLOB '*://*/r/*/comments/*/*/*' AND instr(permalink, ?) > 0 AND substr(permalink, -?) = ?`,
+      values: [entry.handoff_id, `/r/${post.subreddit}/comments/${post.submission}/`, suffix.length, suffix],
+    }
+  }
+  return { sql: "SELECT 1 FROM stump_ledger WHERE route='handed_off' AND network=? AND network_id=?", values: [entry.network, entry.network_id] }
+}
+
 /** A hand-off receipt and its evidence commit with the guarded move of the hand-off. */
-export async function recordHandedOff(db: D1Database, entry: HandedOffEntry, id: string, now: number): Promise<D1PreparedStatement[]> {
+export async function recordHandedOff(db: D1Database, entry: HandedOffEntry, id: string, now: number) {
   const { prepared, link, text } = entry.proof
-  return [
+  const prior = priorReceipt(entry)
+  const statements = [
     db.prepare(`INSERT INTO stump_ledger(id,item_id,handoff_id,url,network,network_id,venue_id,person_id,agent,by_label,text,disclosure_line,claims,product_id,campaign,
       route,state,confirmation,revision,posted_at,created_at,updated_at) SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,'handed_off','posted',?,?,?,?,?
       WHERE EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND state=? AND revision=?)
-        AND NOT EXISTS (SELECT 1 FROM stump_ledger WHERE route='handed_off' AND network=? AND network_id=?)`)
+        AND NOT EXISTS (${prior.sql})`)
       .bind(id, entry.item_id, entry.handoff_id, entry.url, entry.network, entry.network_id, entry.venue_id, entry.person_id,
         entry.agent ? JSON.stringify(entry.agent) : null, await byLabel(db, entry.person_id, entry.agent), entry.text, entry.disclosure_line, JSON.stringify(entry.claims),
-        entry.product_id, entry.campaign, entry.confirmation, prepared.item_revision, entry.posted_at, now, now, entry.handoff_id, entry.handoff_state, prepared.handoff_revision, entry.network, entry.network_id),
+        entry.product_id, entry.campaign, entry.confirmation, prepared.item_revision, entry.posted_at, now, now, entry.handoff_id, entry.handoff_state, prepared.handoff_revision, ...prior.values),
     db.prepare(`INSERT INTO stump_ledger_versions(id,entry_id,text,note,fields,person_id,agent_id,at,kind)
       SELECT ?,?,?,?,?,?,?,?,'snapshot' WHERE changes()=1`)
       .bind(crypto.randomUUID(), id, entry.text, 'As recorded', JSON.stringify({ handoff_prepared: prepared, handoff_link: link, handoff_text: text,
         text: entry.text, url: entry.url, network_id: entry.network_id, campaign: entry.campaign, product_id: entry.product_id,
         disclosure_line: entry.disclosure_line, state: 'posted' }), link.person_id, link.agent?.id ?? null, now),
   ]
+  return { statements, prior: db.prepare(prior.sql).bind(...prior.values) }
 }
 
 /** Append a correction and retain the state it supersedes, guarded against another writer changing the receipt. */

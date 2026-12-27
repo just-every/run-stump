@@ -29,7 +29,7 @@ function columns(cells: string[]) {
   }
 }
 
-function statusId(link: string): string | undefined {
+export function xPostId(link: string): string | undefined {
   try {
     const url = new URL(link)
     if (url.protocol !== 'https:' || url.username || url.password || url.port) return
@@ -96,7 +96,7 @@ export function parseHootsuiteCsv(input: string, maxRows: number) {
     if (cells.length !== table.cells.length) reasons.push('The row has a different number of columns than the header.')
     const network = get(fields.network)
     if (network ? !/^(?:x|twitter|x \(twitter\)|twitter \(x\))$/iu.test(network) : !url && !xMetrics) reasons.push('This report row could not be identified as X.')
-    if (url && statusId(url) !== id) reasons.push('Post URL must link to the same X post as Post ID.')
+    if (url && xPostId(url) !== id) reasons.push('Post URL must link to the same X post as Post ID.')
     if (!/^[1-9]\d{0,19}$/u.test(id)) reasons.push('Post ID must be the original numeric X post ID.')
     if (at === null) reasons.push('Date must be a valid publication date.')
     const results: Record<string, number> = {}

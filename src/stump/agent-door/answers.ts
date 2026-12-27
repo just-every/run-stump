@@ -194,12 +194,16 @@ export const stumpAnswers = {
   person_cannot_act: f => ({ message: `${because(f).trim() || `Person ${text(f.person_id)} does not post.`}`, next: 'Hand it to an editor or owner.' }),
   delivery_reserved: f => ({ message: `${subject(f, 'This post')} is already reserved by hand-off ${text(f.handoff_id)}.`,
     next: 'Work through that hand-off (stump.handoffs.manage), or cancel it before delivering another way.' }),
-  link_not_on_venue: f => ({ message: `The link ${text(f.url ?? f.thread_url ?? '')} is not on ${text(f.venue ?? f.venue_id ?? 'the venue')}.${because(f)}`,
-    next: 'Send the link to the post or thread on that venue itself.' }),
+  link_not_on_venue: f => f.network === 'reddit'
+    ? { message: text(f.reason), next: 'Check the reply link with the person who posted it. Do not post again.' }
+    : { message: `The link ${text(f.url ?? f.thread_url ?? '')} is not on ${text(f.venue ?? f.venue_id ?? 'the venue')}.${because(f)}`,
+      next: 'Send the link to the post or thread on that venue itself.' },
   link_check_failed: f => ({ message: `Stump could not check the link${f.network ? ` on ${text(f.network)}` : ''}.${because(f)}`,
     next: 'Check again later; if it keeps failing, give the person the link to confirm by hand.' }),
-  link_conflict: f => ({ message: `${f.handoff_id ? `Hand-off ${text(f.handoff_id)}` : 'This hand-off'} already has a different posted link${f.recorded_url ? ` (${text(f.recorded_url)})` : ''}.${because(f)}`,
-    next: 'Confirm with the person who posted which link is the post; the recorded link stays until a person corrects it.' }),
+  link_conflict: f => f.recorded_url
+    ? { message: `${f.handoff_id ? `Hand-off ${text(f.handoff_id)}` : 'This hand-off'} already has a different posted link (${text(f.recorded_url)}).${because(f)}`,
+      next: 'Confirm with the person who posted which link is the post; the recorded link stays until a person corrects it.' }
+    : { message: text(f.reason ?? 'This publication already has a hand-off receipt.'), next: 'Confirm which post belongs to this hand-off with the person who posted it.' },
   post_not_found: f => ({ message: `No ${text(f.network)} post was found at ${text(f.url)}.${because(f)}`, next: f.entry_id ? 'Ask the owner to open the address. If the post is gone, record it with stump.ledger.correct mark_removed. Do not post it again unasked.'
     : 'Check the link and resend with the exact post\'s address.' }),
   author_mismatch: f => ({ message: `The post at that link was written by ${text(f.author)}${f.handle ? `, not the hand-off's poster ${text(f.handle)}` : ''}.`,

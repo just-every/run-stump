@@ -58,7 +58,11 @@ Each person works their own queue, ordered by due date. A poster sees only their
 
 Paste the link to the post. Stump checks that it belongs to the venue (for a Discord server, that the message link's server is the venue's server; see [Venues](/docs/venues)), and where the network offers an official way to confirm the post and its author, uses it. Reddit, LinkedIn, Facebook, Instagram, Google and members-only links are recorded as confirmed by the person, and Stump makes no request to their pages.
 
-A confirmed link marks the hand-off posted and writes the [ledger](/docs/ledger) entry with the posted text. A link to another venue or another author is refused, with the reason.
+For a Reddit reply, copy the full link from **your reply**. If you answered a comment, its link and the link to the submission both leave the brief open. For example, if the brief points to `/r/sewing/comments/abc/pattern/c1/`, the link for your reply might end in `/pattern/c2/`. Stump compares the subreddit, submission and comment IDs. It cannot tell who wrote the reply or whether it directly answers that comment.
+
+Pasting the same reply link again on this brief returns the same [ledger](/docs/ledger) entry. Another brief needs a different reply. If a link is already recorded, check which brief it belongs to before you do anything else. There is no need to post again to settle the record.
+
+A confirmed link marks the hand-off posted. The ledger keeps the posted text when Stump can read it or the poster supplies it. Otherwise the text stays unknown. Stump refuses a different venue or a mismatch with an author it can check.
 
 ## Prepare a Show HN
 

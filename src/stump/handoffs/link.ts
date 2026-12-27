@@ -4,6 +4,7 @@
 // members-only and other pages are confirmed by the person, with no request.
 import { refuse } from '../actions/refusals.ts'
 import type { StumpEnv } from '../env.ts'
+import { redditPost } from '../lib/discovery/url.ts'
 import { hnItemId } from '../lib/discovery/hn.ts'
 import { extractLinks } from '../lib/discovery/text.ts'
 import { resolveHandle } from '../lib/bluesky/index.ts'
@@ -66,7 +67,6 @@ export function notOnVenueReason(venue: Pick<VenueRow, 'url' | 'kind' | 'details
   return `That link is not on ${venue.name}.`
 }
 
-const redditPost = (url: URL) => /^\/r\/[\w]+\/comments\/([a-z0-9]+)(?:\/[^/]+(?:\/([a-z0-9]+))?)?\/?$/i.exec(url.pathname)
 const discordChannel = (url: URL) => hostOf(url) === 'discord.com' ? /^\/channels\/(\d{5,25})\/(\d{5,25})/.exec(url.pathname)?.[2] : undefined
 const slackChannel = (url: URL) => /^\/archives\/([A-Z0-9]+)(?:\/|$)/i.exec(url.pathname)?.[1]
 const xStatus = (url: URL) => hostOf(url) === 'x.com' && !url.port ? /^\/(i\/web|[\w]+)\/status(?:es)?\/(\d+)\/?$/.exec(url.pathname) : null
@@ -83,8 +83,10 @@ export function onDestination(venue: VenueRow, link: URL, thread: URL | null): b
   const home = new URL(venue.url!)
   const { network } = methodFor(venue, link)
   if (network === 'reddit') {
-    const expected = redditPost(thread ?? home)?.[1], posted = redditPost(link)
-    return !!posted && (!expected || (posted[1]?.toLowerCase() === expected.toLowerCase() && !!posted[2]))
+    const expected = redditPost(thread ?? home), posted = redditPost(link)
+    if (!expected) return !thread && !!posted
+    return !!posted?.comment && posted.subreddit === expected.subreddit && posted.submission === expected.submission
+      && posted.comment !== expected.comment
   }
   if (network === 'discord') {
     const expected = discordChannel(thread ?? home)
@@ -105,9 +107,9 @@ export function sameLink(a: string, b: string): boolean {
     if (host === 'news.ycombinator.com') return hnItemId(url) ? `hn:${hnItemId(url)}` : url.href
     const status = xStatus(url)
     if (status) return `x:${status[2]}`
-    if (host === 'reddit.com') {
-      const post = redditPost(url), subreddit = /^\/r\/([\w]+)\//i.exec(url.pathname)?.[1]
-      if (post) return `reddit:${subreddit}:${post[1]}:${post[2] ?? ''}`.toLowerCase()
+    if (host === 'reddit.com' || host.endsWith('.reddit.com')) {
+      const post = redditPost(url)
+      if (post) return `reddit:${post.subreddit}:${post.submission}:${post.comment ?? ''}`
     }
     for (const name of [...url.searchParams.keys()]) {
       if (/^utm_|^(fbclid|gclid|ref_src)$/i.test(name)) url.searchParams.delete(name)
