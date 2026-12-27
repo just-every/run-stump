@@ -1,5 +1,5 @@
 import { useRef, useState, type FormEvent } from 'react'
-import type { EditorialInput, EditorialView } from './editorial.ts'
+import type { ChangeRequest, EditorialInput, EditorialView } from './editorial.ts'
 import type { Revision } from './RevisionHistory.tsx'
 
 const copy = { whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' } as const
@@ -43,6 +43,13 @@ export function CommentLabel({ entry, comments }: { entry: Comment; comments: Co
     {entry.supersedes ? ` · Replaces comment ${number(comments, entry.supersedes)}` : null}</div>
 }
 
+export function ReviewReturn({ request }: { request: ChangeRequest }) {
+  return <div style={copy} role="group" aria-label={`Formal change request for revision ${request.revision}`}>
+    <div className="st-meta"><strong>Changes requested</strong> · Revision {request.revision} · {savedAt(request.at)}</div>
+    {request.reason ?? 'The reason for this earlier return is no longer available.'}
+  </div>
+}
+
 interface NotesProps {
   notes: EditorialView
   revisions: Revision[]
@@ -61,6 +68,7 @@ export function DraftNotes({ notes, revisions, disabled, onEdit, onEditing, comp
   const here = comments.filter(entry => entry.status === 'current')
   const past = comments.filter(entry => entry.status !== 'current')
   const earlier = past.filter(entry => entry.status === 'earlier').length
+  const returns = notes.change_requests.filter(request => request.revision < revision)
   function open(next: Form | null, id?: string) {
     setForm(next)
     setReplacing(id)
@@ -121,6 +129,14 @@ export function DraftNotes({ notes, revisions, disabled, onEdit, onEditing, comp
       {form !== 'alternate' ? alternateEditor : null}
     </details>
     {form === 'alternate' ? alternateEditor : null}
+    {returns.length ? <details className="st-variant-review">
+      <summary className="st-quiet-link">Earlier change requests · {returns.length}</summary>
+      <p className="st-note">Each request applies only to the revision the reviewer read. Revision {revision} has its own review status.</p>
+      <ol className="st-list">{returns.map(request => <li key={request.id} style={{ marginBlock: 12 }}>
+        <ReviewReturn request={request} />
+        <button type="button" className="st-button quiet" style={{ whiteSpace: 'normal' }} onClick={() => compare(request.revision)}>Compare returned revision {request.revision}</button>
+      </li>)}</ol>
+    </details> : null}
     <div className="st-variant-review">
       <div className="st-name">Comments on revision {revision} · {here.length}</div>
       <ul className="st-list">{here.map(comment)}</ul>

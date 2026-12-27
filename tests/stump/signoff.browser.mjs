@@ -31,6 +31,7 @@ test('the owner sets an account path and a contributor submits a draft for sign-
   await early.getByRole('button', { name: 'Bluesky · no account yet' }).click()
   await early.getByRole('button', { name: 'Save draft' }).click()
   await expect(early.getByRole('textbox', { name: 'Bluesky text' })).toHaveValue('Recurring bookings shipped this week.')
+  const otherDraft = new URL(early.url()).searchParams.get('item')
   await expect(early.getByText('Connect an account to post it.')).toBeVisible()
 
   // A claim is edited in place and retired from Settings › Brand.
@@ -72,6 +73,7 @@ test('the owner sets an account path and a contributor submits a draft for sign-
   await expect(path.getByRole('status')).toHaveText('Sign-off path saved.')
 
   const compose = await pageFor(writer, mobile), reviewer = await pageFor(editor, mobile)
+  await returnedInvitation(app, settings, reviewer, otherDraft)
   const text = 'The print workshop meets in the courtyard.'
   await compose.goto(`${app.origin}/app/compose`)
   await compose.getByRole('button', { name: /signoff_studio/ }).click()
@@ -96,3 +98,67 @@ test('the owner sets an account path and a contributor submits a draft for sign-
   await settings.getByRole('button', { name: 'Schedule all' }).click()
   await expect(settings.getByText('Scheduled.', { exact: true })).toBeVisible()
 })
+
+// A standalone invitation stays a draft through two returns and a third submission.
+async function returnedInvitation(app, author, reviewer, otherDraft) {
+  const words = [
+    'Leaf Studio open day. No clueless beginners.',
+    'Leaf Studio open day. Keep silly questions to yourself.',
+    'Leaf Studio open day. Beginners and questions welcome.',
+  ]
+  const reasons = ['“Clueless beginners” insults new visitors.', 'Calling questions “silly” is dismissive.']
+  const note = '“Silly questions” also sounds sarcastic in a heading.'
+  const draft = await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', network: 'x', text: words[0] })
+  const item_id = draft.body.result.id
+  const revise = async args => {
+    const response = await app.action('owner', 'stump.drafts.revise', { item_id, ...args })
+    assert.equal(response.status, 200, response.body.code)
+    return response.body.result
+  }
+  async function press(page, name, action) {
+    const done = page.waitForResponse(r => r.url().endsWith('/stump.drafts.revise') && r.request().postDataJSON().action === action)
+    await page.getByRole('button', { name, exact: true }).click()
+    return (await (await done).json()).result
+  }
+  const url = `${app.origin}/app/compose?item=${item_id}`
+  for (const [index, text] of words.entries()) {
+    await author.goto(url)
+    await author.getByLabel('Post from').selectOption({ index: 1 })
+    const submitted = await press(author, 'Submit for review', 'submit')
+    if (index === reasons.length) break
+    await reviewer.goto(url)
+    await expect(reviewer.locator('textarea[id^="variant-"]')).toHaveValue(text)
+    if (index === 1) await revise({ action: 'save', editorial: { revision: submitted.revision, comment: note } })
+    await reviewer.getByRole('button', { name: 'Request changes' }).click()
+    await reviewer.getByLabel('Changes requested').fill(reasons[index])
+    const returned = await press(reviewer, 'Return to author', 'request_changes')
+    await revise({ action: 'save', expected_revision: returned.revision, text: words[index + 1] })
+  }
+  await reviewer.goto(`${app.origin}/app/compose`)
+  await reviewer.getByRole('link', { name: /Leaf Studio/ }).click()
+  await expect(reviewer.locator('textarea[id^="variant-"]')).toHaveValue(words[2])
+  const history = reviewer.locator('details').filter({ hasText: reasons[0] })
+  await history.locator('summary').click()
+  for (const [i, reason] of reasons.entries()) await expect(history.getByRole('listitem').nth(i)).toContainText(reason)
+  await history.getByRole('button').first().click()
+  await reviewer.getByLabel('Later revision').selectOption('2')
+  const comparison = reviewer.locator('.st-revision-texts')
+  for (const [i, reason] of reasons.entries()) {
+    await expect(comparison.locator(':scope > [role=group]').nth(i)).toHaveText(words[i])
+    await expect(comparison.getByText(reason)).toBeVisible()
+  }
+  await expect(comparison.getByText(note)).toBeVisible()
+  const reopened = await revise({ action: 'get' })
+  assert.equal(reopened.state, 'draft')
+  assert.equal(reopened.revision, words.length)
+  assert.equal((await revise({ action: 'review' })).state, 'pending')
+  const pair = await revise({ action: 'diff', from: 1, to: 2 })
+  assert.equal(reopened.draft_summary.change_requests, reasons.length)
+  assert.equal(reopened.draft_summary.comments, reopened.editorial.comments.length)
+  assert.deepEqual(reopened.editorial.change_requests.map(r => [r.revision, r.reason]), [[1, reasons[0]], [2, reasons[1]]])
+  assert.deepEqual(reopened.editorial.current.change_requests, [])
+  assert.deepEqual([pair.before, pair.after].map(side => side.change_requests[0].reason), reasons)
+  assert.deepEqual(pair.before.comments, [])
+  assert.deepEqual(pair.after.comments.map(c => c.text), [note])
+  assert.deepEqual((await revise({ action: 'get', item_id: otherDraft })).editorial.change_requests, [])
+}

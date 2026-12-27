@@ -1,6 +1,7 @@
 import { readAccount } from '../accounts/store.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
+import { keepReturnReason } from '../drafting/editorial.ts'
 import { CONTRIBUTORS, type Role } from '../people/roles.ts'
 import { listPeople } from '../people/store.ts'
 import { readItem, type FullItemRow } from '../publish/items.ts'
@@ -155,6 +156,7 @@ export async function submitReview(ctx: ActionContext, args: Args) {
       WHERE stump_item_signoff.path_id<>excluded.path_id OR stump_item_signoff.account_id<>excluded.account_id OR stump_item_signoff.revision<>excluded.revision`)
       .bind(item.id, accountId, path.id, item.revision, id, ...itemGuard(item), accountId, path.id),
     reviewHistory(ctx, item, `submitted revision ${item.revision} for sign-off`),
+    ...await keepReturnReason(ctx.db, { ...item }),
   ])
   if (changed!.meta.changes) ctx.emit('item.submitted', `stump://items/${item.id}`, { account_id: accountId, revision: item.revision })
   const status = await reviewStatus(ctx, args)

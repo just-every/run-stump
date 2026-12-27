@@ -15,7 +15,7 @@ import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
 import { afterSave } from './after-save.ts'
-import { draftEdits, editorialView, type DraftEdits } from './editorial.ts'
+import { changeRequests, draftEdits, draftHistory, editorialView, type DraftEdits } from './editorial.ts'
 import { changeWindow, repeats, takeDown } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
 import { itemRecord, parse, type Row } from './records.ts'
@@ -242,7 +242,7 @@ export async function saveComment(ctx: ActionContext, row: Row, notes: DraftEdit
 export async function itemView(db: D1Database, id: string) {
   const [items, history, media, revisions, reviews] = await db.batch([
     db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(id),
-    db.prepare('SELECT from_state,to_state,person_id,agent_id,reason,at FROM stump_item_history WHERE item_id=? ORDER BY at,id').bind(id),
+    draftHistory(db, id),
     db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
     db.prepare('SELECT revision,saved_by,agent_id,at FROM stump_item_revisions WHERE item_id=? ORDER BY revision').bind(id),
     reviewEvents(db, id),
@@ -250,14 +250,20 @@ export async function itemView(db: D1Database, id: string) {
   const row = (items!.results as Row[])[0]
   if (!row) refuse('not_found', { item_id: id })
   const notes = draftEdits(row)
+  const events = history!.results as Row[]
+  // A local submit and return can share the same timestamp. Keep their
+  // recorded order in both the draft timeline and the general history.
+  const localDraft = notes && row.state === 'draft'
+  if (localDraft) events.sort((a, b) => Number(a.sequence) - Number(b.sequence))
+  const requests = localDraft ? changeRequests(notes, events) : []
   const edits = new Map(notes?.edits.map(edit => [edit.revision, edit]))
   return {
-    ...itemRecord(row),
-    ...(notes ? { editorial: editorialView(notes, Number(row.revision), row.state === 'draft') } : {}),
+    ...itemRecord({ ...row, return_count: requests.length }),
+    ...(notes ? { editorial: editorialView(notes, Number(row.revision), row.state === 'draft', requests) } : {}),
     ...(row.network === 'bluesky' && row.format === 'thread' && typeof row.account_id === 'string'
       ? { posted_parts: await threadPartsView(db, id, row.account_id) } : {}),
     history: [
-      ...(history!.results as Row[]).map(entry => ({ from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id, reason: entry.reason, at: new Date(Number(entry.at)).toISOString() })),
+      ...events.map(entry => ({ from: entry.from_state, to: entry.to_state, person_id: entry.person_id, agent_id: entry.agent_id, reason: entry.reason, at: new Date(Number(entry.at)).toISOString() })),
       ...reviewEventViews(reviews!.results as Parameters<typeof reviewEventViews>[0]),
     ].sort((left, right) => left.at.localeCompare(right.at)),
     media: media!.results as ImageSummary[],
