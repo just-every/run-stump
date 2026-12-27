@@ -328,6 +328,41 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.71 to v0.1.70
+
+Both releases use the same store, settings and frozen dependencies with
+rer 0.2.282. No migration is needed. v0.1.71 adds the product to each idea's
+heading and accessible name. **v0.1.70 leaves it out,** so two ideas with the
+same title read the same when someone moves between headings or cards.
+
+On either version, read the whole card before editing, moving, dropping or
+creating a draft from an idea. Ideas with the same title and product still
+share a heading. Compare the owner, campaign, tags, notes, links and pictures.
+An agent reads the record with `stump.ideas.manage` `get` and acts on its
+`idea_id`. If the details do not settle it, ask its owner.
+Never guess.
+
+Before switching in either direction, follow [Operations](../OPERATIONS.md).
+
+1. Ask editors to finish open work in Ideas and Compose. Unsaved words live
+   only in the current tab. Copy them privately, save, then reread the saved
+   idea, or the post and its revision. The
+   [Compose guidance for v0.1.70](#go-back-from-v0170-to-v0169) still applies.
+2. If a reply is missing, read the saved record and its history first. Leave
+   an uncertain write unresolved until you can check it. Never replay it.
+3. Close Ideas and Compose. Pause editing, reviews and publishing by people
+   and agents. Suspend jobs, drain pending writes and reconcile the queue.
+   Record accounts, idea IDs and revisions, draft IDs, revisions and comment
+   links. Back up before switching.
+4. For a local return, stop the app and use signed v0.1.70 with its own assets
+   on the same store. Do not rewind data. For a hosted installation, follow
+   [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery). Keep the
+   previous Worker isolated with its stores read-only until the fixed version
+   returns. Always pair each Worker with its matching page files.
+5. Reload every tab after each switch. Old tabs keep running the old code.
+   Compare the queue, accounts, ideas and drafts with the recorded state
+   before resuming.
+
 ## Go back from v0.1.70 to v0.1.69
 
 Both releases use the same store, settings and frozen dependencies with

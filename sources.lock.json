@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "05dcf3c31188714ca01d0a6e85436f124fa15d227ce5b0e01579a6fdb34d678b",
+      "sha256": "f129cbdb796771454ea4af97232263c51c209cf1d4fb992c8886ccad736dba6d",
       "executable": false
     },
     "CLAUDE.md": {
@@ -445,7 +445,7 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "5de42898a700f549624b066ee9bbdf602bc8419ea5d180d1cc1463307fa51f1f",
+      "sha256": "8e48c2bc21d8864c8d8391ca22ce6334095344bb516c0bd2ec34ecd4011957f6",
       "executable": false
     },
     "docs/agents.md": {
@@ -1049,7 +1049,7 @@
       "executable": false
     },
     "package.json": {
-      "sha256": "2c6db0e256af79a9ff4a2c935d6fa8b7c33eacaf7b7695adeca6bf46b25310cd",
+      "sha256": "be03ad902e5e5e60b468a4c909747021fc895bc1526f830cc7558f45ab70dd8f",
       "executable": false
     },
     "packaging.json": {
@@ -1193,7 +1193,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "829cd021bc399a0754f7ef7ced807dfdd940e744d06e4001410e84d4d6283588",
+      "sha256": "ade3b7f384b1e33f297ceed2672a8c620847910f1c5e405c89bd1d289ab57fbf",
       "executable": false
     },
     "rer-project.json": {
@@ -1413,7 +1413,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "a29d44e5731a310bd88e01ac4937089192ee68db7c62bd11445de63e42686f85",
+      "sha256": "8c9ac7e54b1f664d0eb85a01d88f89c8f7d41fbbae590d9b05f5901e564656e0",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4229,7 +4229,7 @@
       "executable": false
     },
     "src/routes/app.ideas.tsx": {
-      "sha256": "7752189e0657300715c39d92f50510b4c715014519d1ac9332407a9431193249",
+      "sha256": "1b1dc11f6c3c0b7cba573430e68d63175def17ccd5939841c0d697ef6a3adb70",
       "executable": false
     },
     "src/routes/app.import.tsx": {

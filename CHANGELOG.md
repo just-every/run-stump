@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.71 — 2026-12-27
+
+Ideas with the same title now show their product in the heading. Suppose you have two ideas called “Autumn paper guide”, one for Juniper Text and one for Cedar Board. Their headings now read “Autumn paper guide · Juniper Text” and “Autumn paper guide · Cedar Board”, on both the Board and the List. Before this release both headings said only “Autumn paper guide”, and in our trial an AI reader first chose the wrong paper.
+
+**The card’s accessible name matches its heading,** so assistive technology that moves by heading or by article gets the product too. An idea without a product shows its title alone. If the product and the title are the same words, they appear once. The owner and campaign stay on the line below.
+
+**Two ideas with the same title and the same product still look alike in the headings.** Read the whole card before you edit, move, drop or create a draft from an idea. Compare its owner, campaign, tags, notes, links and pictures. If you still cannot tell which one you need, ask its owner. Do not guess. The buttons have the same names on every card, so check which card you are in first.
+
+Nothing about your saved ideas, filters, drafts or agent tools has changed.
+
+Compose works as it did in v0.1.70. Finish or cancel an open comment, alternate or talking point before you change the product or pictures. Unsaved notes and post text live only in the current tab, so copy them privately and wait for **Saved** before you leave. If you lose the reply to a save, check the saved notes and history before saving again. Run Checks on the saved revision for the final counts, especially after changing a link, and compare every number with its original proof.
+
+We compared the old and new headings in a local browser at desktop and phone widths with invented ideas, including long names, missing products and cards in a different order. We read the names the browser gives to assistive technology. We did not listen to a live screen reader, and we did not test a hosted installation, a connected account or a network. Nothing was sent.
+
+Before updating, finish pending work, close Ideas and Compose, pause editing, reviews and publishing, drain jobs and back up. Keep rer 0.2.282 and the frozen dependencies. Update the Worker and its matching assets together, then reload every open tab, because an old tab keeps the old headings. There is no migration or settings change.
+
+**Going back to v0.1.70** on the same store keeps your ideas and drafts and brings back headings without the product. Read the full card there before acting on an idea.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.71/docs/adapt-stump.md#go-back-from-v0171-to-v0170), [Compose notes](https://github.com/just-every/run-stump/blob/v0.1.71/docs/compose.md#leave-a-reason-for-the-next-editor) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.71/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.70 — 2026-12-27
 
 Compose now waits for you to finish a comment, alternate or talking point before you change the product, save alt text or remove a picture. Previously those changes could erase the open note and leave the post locked. Save or cancel the note to return to the post. These notes are available on a single draft post with no account attached.
