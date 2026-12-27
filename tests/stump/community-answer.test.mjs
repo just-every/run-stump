@@ -43,7 +43,9 @@ test('an editor reviews an exact community answer outside the promotion thread',
     ['open', 'handoff_draft', 1, answer, question, true])
   assert.deepEqual([handed.facts, handed.link], [[], null])
   const audit = (await app.json('owner', '/agents/api/audit')).body.rows
-  assert.ok(audit.find(row => row.id === result.result._meta['com.runeditrun/decision'].id).classes.some(entry => entry.class === 'gated'))
+  assert.deepEqual(audit.find(row => row.id === result.result._meta['com.runeditrun/decision'].id).classes, [{ class: 'standard', facts: { measure: 1 } }])
+  assert.equal(handed.delivery.step, 'Post the checked reply by hand')
+  assert.equal(handed.delivery.source_url, rule().source_url)
   const get = () => act('handoffs.manage', { action: 'get', handoff_id: handed.id })
   assert.equal((await get()).checked_revision, 1)
   await act('drafts.check', decide(await inspect(draft.id), 'withdrawn', 'The member asked for another review.'))
@@ -117,11 +119,18 @@ test('promotion, existing holds and changed context fail closed', async t => {
   assert.deepEqual([full.state, full.hold.rule, full.checked_revision], ['held', 'shared_limit', null])
 })
 
+// A company can require a yes for internal work too. heldPolicy only asks for review of standard work.
+const approvePreparation = () => ({ ...heldPolicy(), rules: [
+  { id: 'prepare', class: 'standard', do: 'approval', approver: ['sponsor'], wait: 'PT1H' },
+  { id: 'reserved', class: 'gated', do: 'blocked' },
+  { id: 'all', class: '*', do: 'autonomous' },
+] })
+
 test('review leaves hand-off approval in force and Business Stop closes pending work without replay', async t => {
   const { app, act, agent, adopt, sync, settings, write, review, delivery, inspect, decide } = await studio(t)
   const draft = await write(answer)
   const args = delivery(draft, await review(draft))
-  await adopt(heldPolicy(), { revision: 2 })
+  await adopt(approvePreparation(), { revision: 2 })
   async function pending(args) {
     const response = await agent('handoffs.prepare', args)
     const { id } = response.result._meta['com.runeditrun/approval']
@@ -177,7 +186,7 @@ test('approval executes one reviewed reply and later checks follow the current h
   const { app, act, agent, adopt, write, review, delivery, set } = await studio(t)
   const draft = await write(answer)
   const args = { ...delivery(draft, await review(draft)), idempotency_key: crypto.randomUUID() }
-  await adopt(heldPolicy(), { revision: 2 })
+  await adopt(approvePreparation(), { revision: 2 })
   const pending = await agent('handoffs.prepare', args)
   const path = '/agents/api/approvals/' + pending.result._meta['com.runeditrun/approval'].id
   const { revision, summary_sha256 } = (await app.json('owner', path)).body.approval

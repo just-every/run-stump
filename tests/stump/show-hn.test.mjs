@@ -97,7 +97,7 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal(askForText.body.field, 'generate')
   assert.equal(seen.length, 0)
 
-  const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }], spend: { none: true } }
+  const policy = { schema: 'rer-agent-policy/1', catalogue: 'rer-agent-classes/1', rules: [{ id: 'all', class: '*', do: 'autonomous' }, { id: 'human', class: 'gated', do: 'blocked' }], spend: { none: true } }
   assert.equal((await app.json('owner', '/agents/api/policy', { document: policy }, 'PUT')).status, 200)
   const { token } = (await app.json('owner', '/app/api/agent-credentials', { name: 'Launch helper' })).body
   const prepared = await app.mcp(token, launch, request)
@@ -110,7 +110,11 @@ test('a Show HN brief holds signup links and gives the named maker one manual fi
   assert.equal(brief.item_id, null)
   assert.deepEqual(brief.show_hn, { title: null, demo_url: demo, destination: 'try' })
   assert.deepEqual(brief.facts.map(fact => [fact.claim_id, fact.text, fact.proof.url]), [[claim.id, claim.text, 'https://timetable.example/docs/import']])
-  assert.ok(prepared.result._meta['com.runeditrun/decision'].classes.some(item => item.class === 'gated' && item.facts.step === 'a maker posts'))
+  assert.deepEqual(prepared.result._meta['com.runeditrun/decision'].classes.map(item => item.class), ['standard'])
+  assert.match(brief.step.requirement.reason, /maker writes and submits/)
+  assert.equal(brief.step.requirement.source_url, RULES)
+  assert.equal(brief.step.target, HN + '/submit')
+  assert.equal(seen.length, 0)
 
   assert.equal((await record(brief.id, itemUrl(50001), 'owner')).body.code, 'forbidden')
   assert.equal((await record(brief.id, `${HN}/user?id=50001`)).body.code, 'post_not_found')

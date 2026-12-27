@@ -37,7 +37,7 @@ const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
   description: 'For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
-  scope: 'stump:handoffs', classes: ['standard', 'gated', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-005'],
+  scope: 'stump:handoffs', classes: ['standard', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-002', 'STUMP-SURFACE-003', 'STUMP-SURFACE-005'],
   actions: {
     prepare: strict({
       roles: CONTRIBUTORS,
@@ -48,10 +48,11 @@ export const handoffTools: StumpTool[] = [{
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
       async classify(args, ctx, completed) {
-        // Repeating a finished call reads the hand-off it made; that hand-off is what holds the draft now.
+        // Base keeps the original decision for a completed write, even a legacy gated one.
+        // A saved item never requests generation. Recheck access before returning its receipt.
         const made = completed && !args.answer_review_id && args.item_id
           ? await ctx.db.prepare('SELECT person_id FROM stump_handoffs WHERE item_id=? AND person_id=? AND venue_id=?').bind(args.item_id, args.person_id, args.venue_id).first<{ person_id: string }>() : null
-        if (completed && made && (ctx.person.role !== 'contributor' || made.person_id === ctx.person.id)) return [...completed]
+        if (completed && made && (ctx.person.role !== 'contributor' || made.person_id === ctx.person.id)) return standard()
         if (!completed || !args.answer_review_id) return classes(args, ctx)
         // A completed approval reserved its own variant. Only its receipt can
         // be read, while this exact reviewed hand-off remains actionable.
@@ -62,7 +63,7 @@ export const handoffTools: StumpTool[] = [{
         if (!handoff.checked_revision || !handoff.step.may_post || ctx.person.role === 'contributor' && handoff.person_id !== ctx.person.id) {
           refuse('variant_unavailable', { handoff_id: found.id, reason: 'Read the current hand-off and its holds.' })
         }
-        return [...completed]
+        return standard()
       },
       // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
       async summary(args, ctx) {

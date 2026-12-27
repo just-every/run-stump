@@ -82,7 +82,7 @@ test('a member gets a brief and a draft for a venue that keeps posting for its m
   const bluesky = await venue({ kind: 'forum', name: 'Synthetic builders on Bluesky', url: 'https://bsky.app/profile/synthetic-builders.bsky.social', platform: 'bluesky' }, { posting: sourced('members_only'), ai_text: sourced('allowed') }, [[maya, 'maya.synthetic.bsky.social']])
   const prepare = (who, args) => app.action(who, 'stump.handoffs.prepare', { action: 'prepare', product_id: product.id, lapse: 'expire', ...args })
 
-  // The agent prepares Maya's draft in her voice, with the facts, her disclosure and the venue's rules; the class is gated with "a member posts".
+  // The agent prepares Maya's draft in her voice, with the facts, her disclosure and the venue's rules; only generation reaches the AI provider.
   const drafted = await app.mcp(token, 'stump.handoffs.prepare', { action: 'prepare', venue_id: subreddit.id, person_id: maya.id, product_id: product.id, thread_url: thread, due_at: new Date(week(1) + 3 * DAY).toISOString(), lapse: 'expire', generate: true, campaign: 'launch' })
   const handoff = drafted.result.structuredContent
   assert.equal(handoff.state, 'open'); assert.equal(handoff.route, 'handoff_draft')
@@ -91,7 +91,10 @@ test('a member gets a brief and a draft for a venue that keeps posting for its m
   assert.ok(handoff.draft_text.startsWith(handoff.disclosure_line), handoff.draft_text)
   assert.match(handoff.draft_text, /brightwell\.example\/changelog\/3-2\?[^ ]*utm_medium=community/)
   assert.deepEqual(handoff.facts.map(fact => fact.claim_id), [claim.id])
-  assert.ok(drafted.result._meta['com.runeditrun/decision'].classes.some(item => item.class === 'gated' && item.facts.step === 'a member posts' && item.facts.provider === 'r/synthetic1'))
+  assert.deepEqual(drafted.result._meta['com.runeditrun/decision'].classes.map(({ class: kind, facts }) => [kind, facts]),
+    [['external', { measure: 1, provider: new URL(AI).hostname, counterparty: 'known' }]])
+  assert.match(handoff.delivery.step, /by hand/)
+  assert.equal(handoff.delivery.source_url, sourced().source_url)
 
   // Where AI text is banned, asking for a draft gets the brief: no AI call, talking points and facts, and someone not yet a member joins first.
   const asked = seen.length

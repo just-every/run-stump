@@ -2709,6 +2709,7 @@ Agent surface · target · **done** · From new · Cites BASE-AGENT-006, BASE-AG
 **Acceptance.**
 1. Creating a venue, editing a rule, drafting without an AI call, saving a revision, running the checks and correcting a ledger entry each compute standard with item counts.
 2. A found post's text or an argument claiming another class changes none of those facts.
+3. Preparing a hand-off, editing its draft and preparing a Show HN kit compute standard with measure one when the work stays inside Stump. Reading the queue, a hand-off or stored comments computes standard with measure zero. A request that uses an AI provider computes external with that provider.
 
 **Evidence.** `agent-surface.json` journey steps venue-create, venue-rules, draft, save, check, ledger-corrections; held-out acceptance A06
 **Gap.** None.
@@ -2750,19 +2751,19 @@ Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE
 
 Agent surface · target · **partial** · From new · Cites BASE-AGENT-006, BASE-AGENT-007, BASE-AGENT-008 · Rules D-3
 
-**Requirement.** Each step a venue or a provider keeps for a person computes gated with the venue or provider and the step, and is planned for the person it belongs to. The existing Stump tools, record links, classes, policy, Pause and authority limits also apply to Outbox. Gated means the actual venue or provider reserves a specific permitted act. The job shows the step and source. The agent prepares, checks and finishes through the existing tools. The poster owns all personal attestations. An agent recording one identifies the poster and the recorder separately.
+**Requirement.** Each step a venue or a provider keeps for a person computes gated with the venue or provider and the step, and is planned for the person it belongs to. The existing Stump tools, record links, classes, policy, Pause and authority limits also apply to Outbox. Gated means the actual venue or provider reserves a specific permitted act. The job shows the step and source. Recording those instructions inside Stump computes standard. The agent prepares, checks and finishes through the existing tools. The poster owns all personal attestations. An agent recording one identifies the poster and the recorder separately.
 
 **Acceptance.**
-1. An item for a venue whose rules keep posting for members computes gated with the venue and the step "a member posts", and appears among hand-offs for the named member.
+1. Under a policy allowing standard work and blocking gated steps, an editor’s agent can prepare a hand-off for a named member. The member sees the posting step, venue and rule source. Posting stays with the member. A join application still computes gated with the venue and step and stays blocked.
 2. Connecting an X, LinkedIn or Threads account computes gated with the consent step and returns the consent URL for the account's own person.
-3. Product Hunt scheduling and a Show HN compute gated with the maker step.
+3. Product Hunt scheduling and submission by a Show HN maker are reserved steps. Preparing the internal Show HN kit computes standard and shows the maker who must write and submit. Stump refuses software submission or comments on Hacker News under every policy.
 4. An AI-drafted X reply computes gated with X's prior-approval step until the company records X's approval; after that it carries only its other classes.
 5. A network answer that newly asks for a person, such as an expired consent, adds gated to the call and names the step.
-6. An Instagram Story reminder, a G2 review reply, and the hand-off for an X reply to an account that has not engaged each compute gated with the person's step and appear among that person's hand-offs.
+6. Posting an Instagram Story from a reminder, answering a G2 review and replying on X to an account that has not engaged remain gated steps for the person. The internal hand-off names the step for that person and grants no posting authority.
 7. Publishing to TikTok, YouTube, Pinterest or Google Business Profile before the company's app passes that provider's review computes gated with the review step. So does publishing to Instagram or Facebook through a person without a role on the company's app; Meta asks for no review of a person with one.
 
-**Evidence.** `agent-surface.json` journey steps handoff, inbox-ai-reply; `src/stump/tools/accounts.ts`; held-out acceptance A07, A16
-**Gap.** Launches (point 3), the person's steps in point 6 and app reviews (point 7) are not built. The consent step on connecting (point 2) and a network newly asking for a person (point 5) are built and not proven.
+**Evidence.** `agent-surface.json` journey steps handoff, show-hn, venue-apply, inbox-ai-reply; `tests/stump/saved-handoff.test.mjs`, `tests/stump/show-hn.test.mjs`; `src/stump/tools/accounts.ts`; held-out acceptance A07, A16
+**Gap.** Product Hunt scheduling (point 3), the person's steps in point 6 and app reviews (point 7) are not built. The consent step on connecting (point 2) and a network newly asking for a person (point 5) are built and not proven.
 
 #### STUMP-SURFACE-006 — Commitments and outside accounts
 

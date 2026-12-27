@@ -12,7 +12,7 @@ The brief opens next. Editors and admins hand off to anyone on the team; a contr
 
 Stump defaults to letting a hand-off expire. Your installation can set a different default for the venue form and the Listening shortcut. You can still choose another action on the venue form.
 
-An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing a hand-off is a step a person completes, so it follows your company's policy for that kind of action, and an approver sees "Hand <person> a post on <venue>", the product it is for, and whether the brief carries talking points, an AI draft or a draft written by the preparer.
+An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing or editing the brief, preparing a Show HN kit and reading the queue are internal work. They follow your company’s **standard** policy. Asking the AI provider to write a draft uses **external** policy. The named member still joins and posts in person. A policy that blocks **gated** actions still blocks the agent from making a join application.
 
 ## Your own page or profile
 

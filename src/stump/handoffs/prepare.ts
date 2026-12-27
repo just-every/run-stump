@@ -158,10 +158,10 @@ const draftArgs = (args: Args, format: DeliveryFormat, thread: string | null): A
   ...(args.generate === true ? { generate: true } : { text: args.text }), ...(args.campaign !== undefined ? { campaign: args.campaign } : {}), ...(args.recommends !== undefined ? { recommends: args.recommends } : {}),
 })
 
-/** A hand-off is a step the venue keeps for a person: gated, with the venue and "a member posts" (STUMP-SURFACE-005.1); an AI draft adds the provider. */
+/** Preparing the job leaves the member's step to them. Only an actual provider draft leaves Stump. */
 export async function classes(args: Args, ctx: ActionContext) {
   const planned = await plan(ctx, args)
-  return [{ class: 'gated' as const, facts: { measure: 1, provider: planned.venue.name, step: args.format !== undefined || args.item_id !== undefined || isHackerNews(planned.venue.url) ? planned.step.step : 'a member posts' } }, ...await draftingClasses(ctx, args.generate === true && planned.route === 'handoff_draft' ? 1 : 0, 1)]
+  return draftingClasses(ctx, args.generate === true && planned.writes ? 1 : 0, 1)
 }
 
 /** Writes the hand-off: the draft item through the drafting module where the route takes one, then the brief. */

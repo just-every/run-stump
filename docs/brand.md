@@ -8,6 +8,8 @@ A name is recognised whatever its capitals, so "orbit" names Orbit. When the nam
 
 ## Claims
 
+**Keep each measurement together.** One run sorted 20 folders in 10 minutes. A second run sorted 30 folders in 12 minutes. If you put both runs in one proof note, “30 folders in 10 minutes” can match even though neither run showed that. Save a separate claim and proof note for each run. Check the count and time together against the original record. Check the units too, including the unit of time. A match can miss a change from 11 hours to 11 minutes. Compare each claim with its original record before asking anyone to review tone.
+
 - **Allowed claims**, each with its proof (a URL, a document, a number or a date), an owner and a review date. A claim past its review date reads as stale until its owner renews it.
 - **Banned claims**, each with the reason.
 - **Comparative claims** against a named competitor, each with a dated source.

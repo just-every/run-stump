@@ -126,6 +126,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets`. An item's `link_card` is the card that goes out with it: the text needs no second copy of that link |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history), `collect_many` (posts: up to 25 of entry_id with account_id) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
+| `stump.launches.kit` | `show_hn` (venue_id, person_id, product_id, due_at, demo_url, destination) prepares facts for the maker. `comments` (handoff_id) reads stored comments |
 | `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse, optional item_id and answer_review_id) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
 | `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason; cancels its draft too), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
@@ -409,7 +410,7 @@ Respect all other holds, sign-offs, policy approvals and Stop.
 {"name":"stump.handoffs.manage","arguments":{"action":"get","handoff_id":"H","idempotency_key":"cleanup-status-1"}}
 ```
 
-Wait for any gated approval. Read the resulting hand-off by its own ID H.
+Wait for any approval required for standard work. Read the resulting hand-off by its own ID H.
 Check `state: open`, `checked_revision`, `step.target`, `step.account_handle`,
 `step.may_post` and the exact draft. Only the member posts by hand. Never schedule
 this reply or infer delivery from approval. On edits, changed terms, lost eligibility
