@@ -328,6 +328,28 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Check the Compose note fix and return to stock v0.1.69
+
+Keep the stock v0.1.69 build (`f8ee4299b2d50218771906d045be334900ac42b8`)
+separate from the build with the [note fix](compose.md#leave-a-reason-for-the-next-editor).
+Both report 0.1.69. Keep rer 0.2.282 and the frozen dependencies. From the
+fixed checkout, run `node tests/stump/compose-return.mjs /path/to/built-0.1.69`
+with both builds ready. The journey uses fictional posts on disposable
+storage, including a correction and a replacement comment read in both builds.
+
+Before switching builds, finish or copy unsaved work privately, wait for
+saves to finish and close every Compose tab. Record the draft IDs and
+revisions, pause editing and back up. Follow [Operations](../OPERATIONS.md)
+and its [hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+To undo locally, stop the app and use the stock build with its matching
+page files on the same store. No migration or settings change is needed.
+
+Stock v0.1.69 can lose an open note and lock the post when someone changes
+the product, saves alt text or removes a picture. Keep editing paused there.
+Return to the fixed build, reload the tabs and compare the saved words,
+revision numbers and comment links before resuming. Check any uncertain
+save against the stored notes before trying again.
+
 ## Go back from v0.1.69 to v0.1.68
 
 Both releases open the same store. No migration, new binding or scheduled job
