@@ -8,7 +8,8 @@ import { countText, nearDuplicates, type Network, type TextCount } from '../lib/
 import type { StumpPerson } from '../people/store.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { venueNetwork } from '../venues/network.ts'
-import { holdFor, type VenueHold } from '../venues/rules.ts'
+import { holdFor, planHold, planWarnings, type VenueHold } from '../venues/rules.ts'
+import { draftPlan } from './plan.ts'
 import { isLocalNetwork, localFlags } from './local-networks.ts'
 import type { AnswerReview } from './answer.ts'
 import { CHANGE_WINDOW, type DuplicateMatch } from './duplicates.ts'
@@ -84,10 +85,10 @@ export const venueDisclosureLine = (venue: Pick<VenueRow, 'rules'> | null) => {
 
 /** The venue rule holding this draft where it is aimed, read the way the venue register reads its items. */
 function venueHold(venue: VenueRow, draft: Draft, reviewedAnswer: boolean): CheckResult['venue_hold'] {
-  const hold = holdFor(venue, {
-    id: draft.id ?? '', state: 'draft', format: draft.format, account_id: draft.account_id, text: draft.text, parts: draft.parts?.length ? JSON.stringify(draft.parts) : null,
-    reply_to: draft.reply_to ? JSON.stringify(draft.reply_to) : null, options: JSON.stringify(draft.options ?? {}), routes: '[]', flags: '[]', hold: null,
-  }, null, reviewedAnswer)
+  const item = { account_id: draft.account_id, text: draft.text, parts: draft.parts?.length ? JSON.stringify(draft.parts) : null,
+    reply_to: draft.reply_to ? JSON.stringify(draft.reply_to) : null, options: JSON.stringify(draft.options ?? {}) }
+  const plan = !draft.account_id && draft.format === 'post' && draftPlan(draft.options)
+  const hold = plan ? planHold(venue, item, plan) : holdFor(venue, item, null, reviewedAnswer)
   return hold ? { ...hold, venue_id: venue.id, venue_name: venue.name } : null
 }
 
@@ -269,6 +270,7 @@ export async function checkDraft(db: D1Database, brand: Brand, draft: Draft, per
   if (held) flags.push({ code: 'venue_rule', blocking: true, venue_id: held.venue_id, rule: held.rule, reason: held.reason, source_url: held.source_url,
     ...(held.where ? { where: held.where } : {}), ...(held.thread_url ? { thread_url: held.thread_url } : {}), ...(held.unrecorded ? { unrecorded: true } : {}) })
 
+  if (venue && !draft.account_id && draft.format === 'post' && draftPlan(draft.options)) flags.push(...planWarnings(venue))
   if (venue) flags.push(...await ruleWarnings(db, venue, now))
 
   // Vote requests where the venue's platform bans them (STUMP-TRUTH-003.5).

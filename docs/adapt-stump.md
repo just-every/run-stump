@@ -328,6 +328,34 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.65 to v0.1.64
+
+Both releases open the same store. No migration, new binding or scheduled job
+is required. Back up before changing versions. Follow [Operations](../OPERATIONS.md)
+and its [hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+
+1. Pause publishing, stop new work, suspend jobs and let pending writes finish.
+   Close open Compose pages. Record each planned draft's ID, revision, preferred
+   date, chosen turn and note from **Compose, Draft plan**.
+2. For local rollback, stop the app and return to the retained v0.1.64 source
+   with rer 0.2.282 and the frozen lock. Keep the same data and settings. For
+   hosted recovery, keep the previous Worker isolated and its stores read-only
+   until the current version returns.
+3. v0.1.64 has no **Draft plan** page. It keeps every plan inside its draft and
+   still lists the draft in Compose. Nothing was scheduled by a plan, so no
+   publishing time changes.
+4. **Do not edit planned drafts on v0.1.64.** An edit keeps the old plan but not
+   its check, so an earlier choice stops counting on return. Do not change the
+   rules of a venue that has planned drafts: v0.1.64 can put a draft for a
+   promotion thread on hold. Do not enter a planned row by hand either, because
+   that version saves a second draft.
+5. On return, compare the IDs and revisions. If nothing was edited, the choices,
+   dates and notes are the same. For a draft marked **Review**, use **Edit plan**,
+   then **Save and recheck**, and choose its turn again. A draft that was put on
+   hold is missing from the plan. Open it in Compose and save it once, then
+   recheck it in the plan. Discard a copy only after comparing it with the
+   planned draft. Do not import the sheet again under new references.
+
 ## Go back from v0.1.64 to v0.1.63
 
 Both releases open the same store. No migration, new binding or scheduled job

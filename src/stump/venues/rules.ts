@@ -2,6 +2,8 @@
 // each rule's value, sourced or not; a rule with no source reads as unsourced
 // (STUMP-VENUE-002.5). Every act on a venue reads the rules at the moment it runs.
 import { answerReview } from '../drafting/answer.ts'
+import { draftPlan, type DraftPlan } from '../drafting/plan.ts'
+import { extractUrls } from '../lib/text/index.ts'
 import { refuse } from '../actions/refusals.ts'
 import { normalizeVenueUrl } from '../lib/imports/index.ts'
 import { heldForImport, moveItem, type ItemState, type Mover } from '../items/state.ts'
@@ -132,7 +134,7 @@ export const generatedTextBanned = (venue: VenueRow) => !routesFor(venue).routes
 
 export interface ItemAtVenue { id: string; state: ItemState; format: string; account_id: string | null; text: string | null; parts: string | null; reply_to: string | null; options: string; routes: string; flags: string; hold: string | null }
 /** A hold in words; `where` and `thread_url` name the promotion thread, so a screen links the words and never prints the address. */
-export interface VenueHold { rule: NonNullable<RouteReason['rule']>; reason: string; source_url: string | null; where?: string; thread_url?: string; time_specific?: true; unrecorded?: true }
+export interface VenueHold { rule: NonNullable<RouteReason['rule']> | 'flair'; reason: string; source_url: string | null; where?: string; thread_url?: string; time_specific?: true; unrecorded?: true }
 
 export const threadOf = (venue: VenueRow, item: Pick<ItemAtVenue, 'reply_to' | 'options'>) => {
   const reply = item.reply_to ? (JSON.parse(item.reply_to) as { url?: string }).url : undefined
@@ -158,13 +160,22 @@ export function inThread(threadUrl: string, itemUrl: string): boolean {
 }
 const WEEKDAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday']
 
-export function threadDay(venue: VenueRow): number | null {
-  const howTo = JSON.parse(venue.how_to_post) as Record<string, unknown>, rule = rulesOf(venue).self_promotion
-  if (!rule || !['thread', 'day'].includes(String(rule.value))) return null
-  const written = [howTo.day, howTo.thread, rule.detail].filter(value => typeof value === 'string').join(' ').toLowerCase()
+function oneWeekday(...fields: unknown[]): number | null {
+  const written = fields.filter(value => typeof value === 'string').join(' ').toLowerCase()
   const days = WEEKDAYS.map((day, index) => new RegExp(String.raw`\b${day}s?\b|\b${day.slice(0, 3)}\b`).test(written) ? index : null)
     .filter(day => day !== null)
   return days.length === 1 ? days[0]! : null
+}
+
+export function threadDay(venue: VenueRow): number | null {
+  const howTo = JSON.parse(venue.how_to_post) as Record<string, unknown>, rule = rulesOf(venue).self_promotion
+  if (!rule || !['thread', 'day'].includes(String(rule.value))) return null
+  return oneWeekday(howTo.day, howTo.thread, rule.detail)
+}
+
+/** A venue may name a day under How to post without a separate promotion rule. */
+export function planWeekday(venue: VenueRow) {
+  return said(rulesOf(venue).self_promotion, 'day', 'thread') ? threadDay(venue) : oneWeekday(JSON.parse(venue.how_to_post).day)
 }
 
 const textOf = (item: Pick<ItemAtVenue, 'text' | 'parts'>) => [item.text ?? '', ...(item.parts ? JSON.parse(item.parts) as string[] : [])].join('\n')
@@ -210,6 +221,42 @@ export function holdFor(venue: VenueRow, item: ItemAtVenue | Pick<ItemAtVenue, '
   return null
 }
 
+/** A draft date and thread describe a proposed contribution. They confer no posting route. */
+export function planHold(venue: VenueRow, item: Pick<ItemAtVenue, 'account_id' | 'text' | 'parts' | 'reply_to' | 'options'>, plan: DraftPlan): VenueHold | null {
+  const at = Date.parse(plan.chosen_for ?? plan.time)
+  const held = holdFor(venue, { ...item, options: JSON.stringify({ thread_url: plan.thread_url }) }, at)
+  if (held) return held
+  const rules = rulesOf(venue), promo = rules.self_promotion, instructions = JSON.parse(venue.how_to_post)
+  if (venue.status === 'hold') return { rule: 'status', reason: `${venue.name} is on hold.`, source_url: null }
+  if (said(rules.links, 'banned') && extractUrls(textOf(item)).length)
+    return { rule: 'links', reason: `${venue.name} does not allow links.`, source_url: rules.links!.source_url }
+  if (promo?.value === 'thread' && !promo.thread_url)
+    return { rule: 'self_promotion', source_url: promo.source_url, reason: `Record the address of ${venue.name}’s promotion thread before checking the target.` }
+  const weekday = planWeekday(venue)
+  if (weekday === null ? instructions.day : new Date(at).getUTCDay() !== weekday)
+    return { rule: 'self_promotion', source_url: promo?.value === 'thread' ? promo.source_url : null,
+      reason: weekday === null ? `Check ${venue.name}’s How to post instructions and record a single weekday.`
+        : `${venue.name} requires ${WEEKDAYS[weekday]!.replace(/^./, letter => letter.toUpperCase())} (UTC) under ${promo?.value === 'thread' ? 'its promotion thread rule' : 'How to post'}.` }
+  if (typeof instructions.flair === 'string' && instructions.flair.trim() && plan.flair !== instructions.flair.trim())
+    return { rule: 'flair', source_url: null, reason: `${venue.name} requires the “${instructions.flair.trim()}” flair under How to post.` }
+  return null
+}
+
+/** Unsourced rules still apply by value. Free-form instructions need an editor's judgment. */
+export function planWarnings(venue: VenueRow) {
+  const rules = rulesOf(venue), instructions = JSON.parse(venue.how_to_post)
+  const flag = (rule: string, reason: string) => ({ code: 'venue_rule', blocking: false, venue_id: venue.id, rule, reason })
+  const warnings = []
+  for (const key of ['self_promotion', 'links'] as const) {
+    const rule = rules[key], name = key === 'links' ? 'link' : 'promotion'
+    if (!rule) warnings.push(flag(key, `No ${name} rule recorded for ${venue.name}. Check the venue guidance.`))
+    else if (!rule.sourced) warnings.push(flag(key, `${venue.name}’s ${name} rule is unsourced. Confirm its source and read date.`))
+  }
+  if (instructions.text || instructions.template)
+    warnings.push(flag('how_to_post', 'Check the written instructions and any template by hand under How to post.'))
+  return warnings
+}
+
 const OPEN: readonly ItemState[] = ['draft', 'ready', 'scheduled', 'held', 'paused', 'failed']
 
 /**
@@ -225,14 +272,16 @@ export async function refreshItems(db: D1Database, venue: VenueRow, mover: Mover
   for (const item of items) {
     const review = item.reviewed && item.format === 'reply'
       ? await answerReview(db, venue, { ...item }, mover.now()) : null
-    const before = JSON.parse(item.routes) as string[], hold = holdFor(venue, item, item.scheduled_at, review?.status === 'noncommercial')
+    const plan = item.state === 'draft' && item.format === 'post' && !item.account_id && draftPlan(JSON.parse(item.options))
+    const before = JSON.parse(item.routes) as string[], hold = plan ? planHold(venue, item, plan) : holdFor(venue, item, item.scheduled_at, review?.status === 'noncommercial')
     const flags = (JSON.parse(item.flags) as Array<{ code: string; venue_id?: string }>).filter(flag => !(flag.code === 'venue_rule' && flag.venue_id === venue.id))
-    if (hold && !hold.time_specific) flags.push({ code: 'venue_rule', venue_id: venue.id, blocking: true, ...hold } as never)
+    if (hold && (plan || !hold.time_specific)) flags.push({ code: 'venue_rule', venue_id: venue.id, blocking: true, ...hold } as never)
+    if (plan) flags.push(...planWarnings(venue))
     const prior = item.hold === null ? null : JSON.parse(item.hold) as { venue_id?: string; rule?: string }
     const heldByRule = prior?.venue_id === venue.id && prior.rule !== 'shared_limit'
     const changed = before.join(',') !== routes.join(',')
     const set = { routes: JSON.stringify(routes), flags: JSON.stringify(flags) }
-    if (hold && item.state !== 'held' && !heldForImport(item)) {
+    if (hold && !plan && item.state !== 'held' && !heldForImport(item)) {
       statements.push(...moveItem(mover, item, 'held', `${venue.name}: ${hold.reason}`, { ...set, hold: JSON.stringify({ owner_id: mover.person?.id ?? null, reason: hold.reason, rule: hold.rule, source_url: hold.source_url, venue_id: venue.id, next_attempt_at: null }) }))
     } else if (!hold && heldByRule) {
       statements.push(...moveItem(mover, item, 'draft', `${venue.name}: the rule that held it no longer applies`, { ...set, hold: null }))

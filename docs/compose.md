@@ -2,6 +2,25 @@ Write a post once and Stump opens a variant for each account you pick, side by s
 
 Variants open for connected accounts ([Accounts](/docs/accounts)). A network with no account connected yet still takes a draft: pick it under **Accounts** ("Bluesky · no account yet") and **Save draft**. The draft is checked and reviewed like any other, and once its account is connected you choose it under **Post from** and schedule.
 
+## Plan a week of drafts
+
+Open **Draft plan** in Compose or Calendar. From a venue, use **Plan draft turns**. A date here is the earliest day you want a draft to take a turn. It stays a draft. A choice only counts in this plan and reserves no publishing time.
+
+For a post you already saved without an account, open it in Compose and choose **Plan this draft**. To bring several in together, open **Add drafts from CSV**. Paste or choose a file with up to 100 rows. Use the product names from [Brand](/docs/brand) and the names in [Venues](/docs/venues).
+
+```csv
+ref,product,venue,network,time,text,flair,note
+blue-01,Blue Ink,Print Club,bluesky,2030-06-04 10:00,"Our proof, in blue.",Studio,Wait for the binding
+reed-01,Reed Fold,Print Club,bluesky,2030-06-04,Inside the folding workshop.,Studio,Use the square cover
+```
+
+Include `product`, `venue`, `network`, `time` and `text`. Use UTC dates as YYYY-MM-DD with an optional HH:mm. Networks are `bluesky`, `x`, `linkedin`, `mastodon`, `facebook` and `instagram`. A `link` goes into the counted text. A `thread_url` identifies the venue’s thread and stays out of the copy. You can also include `campaign`, `flair`, `note` and a unique `ref` for each contribution. Leave out accounts and media.
+
+1. **Preview rows** checks without saving. Look for wrong days, missing flair, links and length problems. Use **Edit line** to correct the sheet and preview again. If a product, venue or draft changes in the meantime, review the new preview before saving.
+2. Save the new drafts that passed. Repeating the original row keeps the saved revision, even after an edit. A changed row with the same `ref` is a conflict. Open the saved draft to revise it. Without a reference, a changed row can be a new contribution. A row whose draft was discarded or is no longer a draft can preview as new, but saving it is refused. To bring it back, use a new `ref` and change its note, date or text.
+3. Read **Next draft** at the venue. The earliest eligible draft starts. When drafts compete for a turn, products rotate in name order after the last choice. Products without an eligible draft wait. With one shared turn a week, choosing Reed Fold first moves Blue Ink’s suggestion to 11 June. Weeks start on Monday. Use **Choose instead** to change the order or **Release turn** to undo a choice. Reopening shows the first unresolved turn. A date passing never advances the rotation on its own.
+4. When a launch slips, **Edit plan**, change the preferred date and leave a note. **Save and recheck** releases any choice on that draft. **Last venue check and decisions** shows the previous decisions and the rules on the last check. Compare changed rules, check written instructions and templates yourself, and recheck drafts marked **Review** before choosing again.
+
 ## One post, six networks
 
 1. Write the master post.

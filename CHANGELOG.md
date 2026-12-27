@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.1.65 — 2026-12-27
+
+Several products often share one venue, and the venue takes only so many posts. **Compose, Draft plan** now shows whose draft goes next. Paste a sheet of up to 100 rows, or plan a post you already saved without an account. The preview checks each row's day, flair, links and length against the venue's rules and saves nothing. Then save the rows that pass. Calendar and each venue link to the plan.
+
+Products take turns in name order. Choose another draft first, release a choice, or move a launch and leave a note for the next editor. Every choice and move stays in the draft's history. When a venue's rules change, its drafts wait for review and earlier choices stop counting until you check them again.
+
+Import the same sheet twice and you still have one draft per row, with your later edits. A changed row with the same reference shows as a conflict. A row whose draft you discarded or moved on from draft can show as new, but saving it is refused. To bring it back, give the row a new reference and change its note, date or text.
+
+A turn is a plan only. It reserves no time, schedules nothing and sends nothing. Stump reads a venue's flair and day, but you check its written instructions and templates yourself. The plan takes text posts without an account, and dates are in UTC. Pictures and accounts stay out of the sheet, and it does not schedule posts in bulk.
+
+We ran this in a local copy with invented people, products and venues. No real account or network was used.
+
+Back up before updating. There is no database migration or change to settings. You can go back to v0.1.64 on the same data and the plans stay, but that version has no Draft plan page. Do not edit planned drafts or their venues' rules there: an edit makes you check the draft again, and a rule change can put a draft on hold.
+
+There are no known money faults. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Plan a week of drafts](docs/compose.md#plan-a-week-of-drafts) and [the way back](docs/adapt-stump.md#go-back-from-v0165-to-v0164). Keep rer 0.2.282 and the frozen lock. Follow OPERATIONS.md for backup and hosted recovery.
+
 ## 0.1.64 — 2026-12-27
 
 When a brief asks you to reply on Reddit, paste the link to your own comment. Stump now leaves the brief open if you paste the link to the submission or the comment you answered. Two briefs can point to the same conversation, but each needs its own reply. Paste the same reply again on the original brief and you get the same ledger entry, even when the link uses another Reddit address or a different title.

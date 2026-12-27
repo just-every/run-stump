@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties, type FormEvent } from 'react'
+import { Link } from '@tanstack/react-router'
 import { ActionError, runAction } from '../ui/api.ts'
 import { Icon } from '../ui/icons.tsx'
 import { Outcome, Parts, SelectField, useLoaded, useRun } from '../ui/kit.tsx'
@@ -88,6 +89,7 @@ export function CalendarPage({ date, view, onNavigate }: Props) {
   const [filters, setFilters] = useState<Partial<Record<Filter, string>>>({})
   return <section className="st-page st-calendar" aria-labelledby="calendar-title">
     <h1 id="calendar-title">Content calendar</h1>
+    <p><Link className="st-button" to="/app/compose" search={{ plan: 'all' }}>Draft plan</Link>{' '}Review a sheet or choose a venue’s next draft.</p>
     <div className="st-calendar-controls">
       <div className="st-actions" role="group" aria-label="Calendar view">
         {(Object.keys(VIEWS) as CalendarView[]).map(mode => <button key={mode} type="button" className="st-button"

@@ -8,10 +8,10 @@ The primary journey: turn a release or relevant conversation into an eligible po
 
 | Tier | Done | Partial | Missing | Total |
 | --- | ---: | ---: | ---: | ---: |
-| Core | 24 | 62 | 58 | 144 |
+| Core | 24 | 64 | 56 | 144 |
 | Agent surface | 5 | 19 | 4 | 28 |
 | Later | 0 | 0 | 9 | 9 |
-| Full target | 29 | 81 | 71 | 181 |
+| Full target | 29 | 83 | 69 | 181 |
 
 Judged from the code and tests at commit `c20e770a8a50b33a0c22fb54480c16ff38763ce4` (1 November 2026). Field proof register: 28 rows; 0 passed, 0 failed, 28 not run.
 
@@ -1113,7 +1113,7 @@ Core · target · **partial** · From new · Rules D-3
 4. A passing item records the rules it was checked against and their read dates.
 
 **Evidence.** `tests/stump/drafting.test.mjs` "a venue that keeps self-promotion to its weekly thread holds an item outside it, naming the rule, and lets one in the thread be marked ready"; `src/stump/venues/rules.ts`
-**Gap.** A link where the venue bans links is held, naming the rule (point 2), built and not proven. Flair, the thread's day and recording a pass (points 1, 3 and 4) are not built.
+**Gap.** Planned drafts are checked for flair, day, thread and links, and record the rules and read dates. A flair or day under How to post has no source address. Templates and required introductions are checked by a person.
 
 #### STUMP-DRAFT-007 — Alternates and talking points
 
@@ -1162,7 +1162,7 @@ Core · target · **done** · From new
 
 #### STUMP-PLAN-004 — Rotation across products
 
-Core · target · **missing** · From new · Rules D-3
+Core · target · **partial** · From new · Rules D-3
 
 **Requirement.** Where several products share a venue, Stump rotates which product's item goes next under the venue's shared limit, so no community sees a burst of launches. The rotation and its next turn are visible, and an editor can reorder it.
 
@@ -1171,8 +1171,8 @@ Core · target · **missing** · From new · Rules D-3
 2. The venue shows whose turn is next.
 3. Reordering the rotation changes the next turn and is recorded.
 
-**Evidence.** None.
-**Gap.** Not built: no product rotation.
+**Evidence.** `tests/stump/drafting.test.mjs`, the same test as STUMP-DRAFT-005; `src/stump/calendar/turns.ts`
+**Gap.** Turns order drafts only. Posting one a week from the rotation (point 1) is not built.
 
 #### STUMP-PLAN-005 — Pacing as data
 
@@ -1191,7 +1191,7 @@ Core · target · **partial** · From new · Register R-28
 
 #### STUMP-PLAN-006 — Bulk scheduling from CSV
 
-Core · target · **missing** · From new · Cites BASE-INPUT-001
+Core · target · **partial** · From new · Cites BASE-INPUT-001
 
 **Requirement.** An editor uploads a CSV of items (account, time, text, link, media URL, campaign) or a Hootsuite bulk-composer file. A dry run reports each row's result; an apply creates the scheduled items once, each through the same checks as scheduling by hand.
 
@@ -1201,8 +1201,8 @@ Core · target · **missing** · From new · Cites BASE-INPUT-001
 3. Apply creates the accepted rows once; applying the file again changes nothing.
 4. A Hootsuite bulk-composer file schedules the same items as the CSV fixture.
 
-**Evidence.** None.
-**Gap.** Not built: no bulk scheduling from CSV.
+**Evidence.** `tests/stump/drafting.test.mjs`, the same test as STUMP-DRAFT-005; `src/stump/calendar/draft-sheet.ts`
+**Gap.** Drafts only, without accounts or media. Scheduling from a sheet and Hootsuite bulk-composer files (point 4) are not built.
 
 #### STUMP-PLAN-007 — Pause publishing
 

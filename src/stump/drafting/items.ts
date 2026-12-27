@@ -18,6 +18,8 @@ import { afterSave } from './after-save.ts'
 import { changeWindow, repeats, takeDown } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
 import { itemRecord, parse, type Row } from './records.ts'
+import { draftPlan, type PlanInput } from './plan.ts'
+import { planChange, planFor } from './plan-store.ts'
 import { reviewEvents, reviewEventViews } from './review-links.ts'
 
 // Compare with the version saved on each draft, so an edit catches even a draft generated during a poll.
@@ -98,31 +100,39 @@ export const heldBecause = (check: CheckResult) => check.duplicates.length ? 'ne
 
 export interface NewItem extends Draft {
   id: string; sources?: unknown[]; ai?: unknown; recipient?: unknown; subject?: string | null; campaign?: string | null; differs_from_master?: 0 | 1
+  draft_plan?: PlanInput
 }
 
 /** Statements that insert one new item at revision 1 with its check, and the check itself. */
-export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewItem): Promise<{ statements: D1PreparedStatement[]; check: CheckResult; state: ItemState }> {
+export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewItem) {
   const person = await readPerson(ctx.db, item.person_id), now = ctx.now()
   const agent = ctx.agent ? JSON.stringify({ id: ctx.agent.id, name: ctx.agent.name }) : null
   const utm_content = newContent()
-  const check = await checkDraft(ctx.db, brand, { ...item, agent, utm_content }, person, now)
+  const venue = item.venue_id ? await readVenue(ctx.db, item.venue_id) : null
+  const planning = item.draft_plan ? await planFor(ctx.db, brand, item, venue, 1, now, item.draft_plan) : null
+  const options = planning?.options ?? item.options ?? {}
+  const check = await checkDraft(ctx.db, brand, { ...item, agent, utm_content, options }, person, now)
+  if (planning) planning.plan.checked.passed = !check.venue_hold
   const state = nextState('draft', check, false)
   // An item at a venue carries the routes its rules allow from its first revision (STUMP-VENUE-002.1, .4).
-  const venue = item.venue_id ? await readVenue(ctx.db, item.venue_id) : null
   const routes = venue ? routesFor(venue).routes : []
+  // Only a sheet row needs a conditional insert. Its revision and history depend
+  // on the preceding statement, so a stale or repeated row leaves no trace.
+  const values = (fields: string, guard = 'changes()=1') => planning ? `SELECT ${fields} WHERE ${guard}` : `VALUES(${fields})`
   return {
-    check, state,
+    check, state, plan: planning?.plan,
     statements: [
       ctx.db.prepare(`INSERT INTO stump_items(id,utm_content,format,network,account_id,venue_id,person_id,product_id,master_id,state,revision,text,parts,flags,claims_used,sources,ai,
-        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+        hold,recipient,subject,reply_to,differs_from_master,campaign,options,agent,routes,created_by,created_at,updated_at)
+        ${values('?,?,?,?,?,?,?,?,?,?,1,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?', planning?.guard)}`)
         .bind(item.id, utm_content, item.format, item.network, item.account_id, item.venue_id, item.person_id, item.product_id, item.master_id, state, item.parts?.length ? null : item.text,
           item.parts?.length ? JSON.stringify(item.parts) : null, JSON.stringify(check.flags), JSON.stringify(check.claims_used), JSON.stringify(item.sources ?? []),
           item.ai ? JSON.stringify(item.ai) : null, holdOf(check, item.person_id), item.recipient ? JSON.stringify(item.recipient) : null, item.subject ?? null,
-          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(item.options ?? {}), agent, JSON.stringify(routes), ctx.person.id, now, now),
-      ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) VALUES(?,1,?,?,?,?,?)')
+          item.reply_to ? JSON.stringify(item.reply_to) : null, item.differs_from_master ?? 0, item.campaign ?? null, JSON.stringify(options), agent, JSON.stringify(routes), ctx.person.id, now, now, ...(planning?.values ?? [])),
+      ctx.db.prepare(`INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) ${values('?,1,?,?,?,?,?')}`)
         .bind(item.id, item.parts?.length ? null : item.text, item.parts?.length ? JSON.stringify(item.parts) : null, ctx.person.id, ctx.agent?.id ?? null, now),
-      ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) VALUES(?,?,NULL,?,?,?,?,?)")
-        .bind(crypto.randomUUID(), item.id, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : 'drafted', now),
+      ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) ${values('?,?,NULL,?,?,?,?,?')}`)
+        .bind(crypto.randomUUID(), item.id, state, ctx.person.id, ctx.agent?.id ?? null, planning ? planChange(planning.plan) : state === 'held' ? heldBecause(check) : 'drafted', now),
     ],
   }
 }
@@ -130,8 +140,19 @@ export async function prepareInsert(ctx: ActionContext, brand: Brand, item: NewI
 /** Inserts items and their dependent records in one batch. */
 export async function insertItems(ctx: ActionContext, items: NewItem[], before: D1PreparedStatement[] = [], after: D1PreparedStatement[] = []) {
   const brand = await loadBrand(ctx.db), statements: D1PreparedStatement[] = [...before], checks: CheckResult[] = []
-  for (const item of items) { const prepared = await prepareInsert(ctx, brand, item); statements.push(...prepared.statements); checks.push(prepared.check) }
-  await commitEffect(ctx, [...statements, ...after])
+  const planned: number[] = []
+  for (const item of items) {
+    const prepared = await prepareInsert(ctx, brand, item)
+    if (prepared.plan) {
+      if (prepared.check.flags.some(flag => flag.blocking)) refuse('checks_failed', { flags: prepared.check.flags })
+      planned.push(statements.length)
+    }
+    statements.push(...prepared.statements)
+    checks.push(prepared.check)
+  }
+  const written = await commitEffect(ctx, [...statements, ...after])
+  if (planned.some(index => !written[index]!.meta.changes))
+    refuse('revision_conflict', { reason: 'This row was already saved or its product or venue changed. Preview the sheet again.' })
   for (const item of items) ctx.emit('item.drafted', `stump://items/${item.id}`)
   return checks
 }
@@ -139,6 +160,7 @@ export async function insertItems(ctx: ActionContext, items: NewItem[], before: 
 /** What a save writes: the text, and, when the item is aimed again, its venue, product and the routes the venue allows. */
 export interface SaveNext {
   text: string | null; parts: string[] | null; differs_from_master?: 0 | 1
+  draft_plan?: PlanInput
   aim?: { venue_id: string | null; product_id: string | null; routes: string[] }
 }
 
@@ -154,24 +176,35 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const routes = next.aim ? JSON.stringify(next.aim.routes) : row.routes ?? '[]'
   const draft: Draft = draftOf(aimed, next)
   const person = await readPerson(ctx.db, draft.person_id), now = ctx.now()
+  const revision = Number(row.revision) + 1, before = draftPlan(draft.options)
+  if (next.draft_plan && (current !== 'draft' || next.draft_plan.choose_for && (draft.text !== row.text || next.aim)))
+    refuse('invalid_arguments', { field: 'draft_plan', reason: 'Save the draft before choosing a turn.' })
+  const planning = current === 'draft' && (before || next.draft_plan)
+    ? await planFor(ctx.db, brand, draft, await readVenue(ctx.db, draft.venue_id), revision, now, next.draft_plan) : null
+  if (planning) draft.options = planning.options
   const check = await checkDraft(ctx.db, brand, draft, person, now)
+  if (planning && !planning.unassigned) planning.plan.checked.passed = !check.venue_hold
+  if (planning?.plan.chosen_for && check.flags.some(flag => flag.blocking)) refuse('checks_failed', { flags: check.flags })
   // Keep a queued import's hold through a rewrite. Clearance only covers the earlier revision.
   const importing = current === 'paused' && heldForImport(row)
   const importHold = importing ? JSON.parse(String(row.hold)) : null
   if (importHold) delete importHold.clearance
-  const state = importing ? current : nextState(current, check, true)
+  const state = importing || planning ? current : nextState(current, check, true)
   if (state !== current && !TRANSITIONS[current].includes(state)) refuse('not_editable', { item_id: row.id, state: current })
-  const revision = Number(row.revision) + 1
   const text = next.parts?.length ? null : next.text, parts = next.parts?.length ? JSON.stringify(next.parts) : null
   const unscheduled = state !== current && ['scheduled', 'paused'].includes(current)
   const statements = [
     ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
-      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=? WHERE id=? AND revision=? AND state=? AND account_id IS ?`)
-      .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? JSON.stringify(importHold) : holdOf(check, draft.person_id),
-        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now, row.id, row.revision, current, row.account_id ?? null),
+      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?${planning ? ',options=?' : ''}
+      WHERE id=? AND revision=? AND state=? AND account_id IS ?${planning?.guard ? ' AND ' + planning.guard : ''}`)
+      .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? JSON.stringify(importHold) : planning ? null : holdOf(check, draft.person_id),
+        next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now,
+        ...(planning ? [JSON.stringify(planning.options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(planning?.values ?? [])),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
-    ...(state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
+    ...(planning ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
+      SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`).bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, planChange(planning.plan, before, planning.unassigned), now)]
+    : state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
       SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_item_revisions WHERE item_id=? AND revision=? AND at=?)`)
       .bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : reason, now, row.id, revision, now)] : []),
   ]
