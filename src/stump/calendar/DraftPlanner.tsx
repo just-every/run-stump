@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { draftPlan, planTime, preference, type DraftPlan, type PlanInput, type PlanItem } from '../drafting/plan.ts'
 import { networkName } from '../drafting/view.ts'
+import { SavedDraft } from '../handoffs/ui/SavedDraft.tsx'
 import { Chip, Parts, SelectField, useLoaded } from '../ui/kit.tsx'
 import type { Rule } from '../venues/model.ts'
 import { periodOf } from '../venues/period.ts'
@@ -172,6 +173,7 @@ function DraftRow(props: RowProps & { item: PlanItem; turn?: Turn; reason?: stri
       {plan ? <Evidence actions={actions} item={item} plan={plan} outdated={plan.checked.revision !== item.revision ||
         plan.checked.venue_revision !== venue.revision || plan.checked.product_revision !== product?.revision} /> : null}
       {!next && first && alternative ? <p className="st-note">Choosing this draft for {dateLabel(alternative)} replaces the suggestion for {turnName(first)}.</p> : null}
+      {data.team ? <SavedDraft draft={item} venue={venue} team={data.team} person={data.person} busy={busy || !!editing} /> : null}
       {editing === item.id ? <EditPlan {...props} /> :
         <div className="st-actions" style={{ marginTop: 12 }}>
           {alternative ? <button type="button" className={next ? 'st-button primary' : 'st-button'} disabled={busy || !!editing}

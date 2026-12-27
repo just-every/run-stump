@@ -35,6 +35,8 @@ export function QueuePage() {
             <div className="st-ho-main">
               <div className="st-ho-name">{rowTitle(item)}</div>
               <div className="st-ho-meta">{shortWhen(item)} · {item.person_name ?? 'Someone who left'}</div>
+              {item.item_id ? <div className="st-ho-meta" style={{ overflowWrap: 'anywhere' }}>Draft {item.item_id}
+                {item.item_revision ? ` · Revision ${item.item_revision}` : ''}{item.withdrawal ? ' · Withdrawn' : ''}</div> : null}
             </div>
             <Chip tone={STATE[item.state]!.tone} tick={STATE[item.state]!.tick}>{STATE[item.state]!.tick ? null : <span className="st-dot" aria-hidden="true" style={item.state === 'open' ? undefined : { background: 'currentColor' }} />}{STATE[item.state]!.label}</Chip>
           </Link>

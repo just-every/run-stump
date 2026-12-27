@@ -86,8 +86,11 @@ function itemOptions(row: Row): { options: Row; draft_summary?: { alternates?: n
     comments: notes?.comments.length ?? 0, ...(typeof row.return_count === 'number' ? { change_requests: row.return_count } : {}) } }
 }
 
+export interface DraftHandoff { id: string; state: string; prepared_revision: number | null; item_revision: number | null }
+
 export const itemRecord = (row: Row) => ({
   id: String(row.id), utm_content: itemContent(String(row.id), row.utm_content), format: row.format, network: row.network ?? null, account_id: row.account_id ?? null, venue_id: row.venue_id ?? null,
+  ...(row.handoff ? { handoff: JSON.parse(String(row.handoff)) as DraftHandoff } : {}),
   person_id: row.person_id, product_id: row.product_id ?? null, master_id: row.master_id ?? null, state: row.state, revision: Number(row.revision),
   ...(typeof row.signoff_state === 'string' ? { signoff_state: row.signoff_state } : {}),
   text: row.text ?? null, parts: parse(row.parts, null), flags: parse<Flag[]>(row.flags, []), routes: parse(row.routes, []),

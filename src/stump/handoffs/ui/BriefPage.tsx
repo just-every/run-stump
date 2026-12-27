@@ -57,7 +57,7 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
     <section className="st-page st-handoffs" aria-labelledby="brief-title">
       <Link className="st-back" to="/app/handoffs">← Hand-offs</Link>
       {error ? <p className="st-error" role="alert">{error}</p> : null}
-      {handoff ? <>
+      {handoff && !error ? <>
         <header className="st-ho-head">
           <h1 id="brief-title">{briefTitle(handoff)}</h1>
           <p className="st-ho-sub">
@@ -65,6 +65,10 @@ export function BriefPage({ handoffId }: { handoffId: string }) {
             {/* Posted says itself once, in the line before it: the notice under it carries the link, with no second "Posted". */}
             {handoff.state !== 'open' && handoff.state !== 'posted' ? <Chip tone={STATE[handoff.state]!.tone} tick={STATE[handoff.state]!.tick}>{STATE[handoff.state]!.label}</Chip> : null}
           </p>
+          {handoff.item_id ? <div className="st-meta" style={{ overflowWrap: 'anywhere' }}>
+            Draft {handoff.item_id}{handoff.item_revision ? ` · Revision ${handoff.item_revision}` : ''}
+            {data.who.person.role !== 'poster' ? <> · <Link to="/app/compose" search={{ item: handoff.item_id }}>Open in Compose</Link></> : null}
+          </div> : null}
         </header>
         {['open', 'join_first', 'held'].includes(handoff.state) ? <PostingStep handoff={handoff} /> : null}
         <Notice handoff={handoff} mine={mine} onChanged={refresh} />
@@ -216,8 +220,8 @@ function draftedBy(handoff: Handoff, viewer: string): string {
   if (drafted.in_voice) return `In ${(handoff.person_name ?? '').split(/\s+/)[0] || 'their'}'s voice`
   const yours = drafted.by.person_id === viewer, person = yours ? 'you' : drafted.by.name ?? 'someone who left'
   const who = handoff.agent ? yours ? `your agent, ${handoff.agent.name}` : `${handoff.agent.name} for ${person}` : person
-  // A reviewed reply already existed when the preparer handed it off.
-  if (handoff.history.some(entry => entry.action === 'prepared' && entry.detail.answer_review_id)) {
+  // A saved draft already existed when the preparer handed it off.
+  if (handoff.history.some(entry => entry.action === 'prepared' && (entry.detail.item_revision || entry.detail.answer_review_id))) {
     return `Hand-off prepared by ${who}`
   }
   return drafted.ai ? `AI draft, prepared by ${who}` : `Written by ${who}`
@@ -235,7 +239,7 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
     ? runAction<LedgerEntry>('stump.ledger.search', { action: 'get', entry_id: handoff.ledger_id })
     : Promise.resolve(null), handoff.ledger_id ?? '')
   const canAmend = mine && recorded.data?.state === 'posted' && ['unknown', 'person'].includes(recorded.data.handoff_proof?.text.source ?? '')
-  const open = handoff.state === 'open', working = ['open', 'join_first', 'held'].includes(handoff.state) && (mine || editor)
+  const open = handoff.state === 'open' && !handoff.withdrawal, working = ['open', 'join_first', 'held'].includes(handoff.state) && (mine || editor)
   const field = useRef<HTMLTextAreaElement>(null)
   const dirty = draft !== (handoff.draft_text ?? '')
   const mayPost = mine && working && handoff.step.may_post
@@ -252,7 +256,7 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
     if (saved) {
       setDraft(saved.draft_text ?? '')
       onRead(saved)
-    }
+    } else onChanged()
   }
   async function checkedText() {
     const latest = await runAction<HandoffDetail>('stump.handoffs.manage', { action: 'get', handoff_id: handoff.id })
@@ -313,11 +317,15 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
     if (done) { setSkipping(false); onChanged() }
   }
 
-  const copyButton = handoff.show_hn ? null : handoff.draft_text === null
+  const copyButton = handoff.show_hn || handoff.withdrawal ? null : handoff.draft_text === null
     ? <button className="st-button primary st-ho-copy" type="button" onClick={() => void copy(own)} disabled={!mayPost || !own.trim()}>Copy your words</button>
     : <button className="st-button primary st-ho-copy" type="button" onClick={() => void copyChecked()} disabled={!checked}>Copy checked text</button>
   return <section className={open && mine && working ? 'st-ho-card st-ho-barred' : 'st-ho-card'} aria-labelledby="draft-title">
-    {handoff.draft_text !== null ? <>
+    {handoff.withdrawal ? <>
+      <h2 className="st-panel-title" id="draft-title"><Disc icon="pause" />Draft withdrawn</h2>
+      {handoff.hold?.reason !== handoff.withdrawal ? <p>{handoff.withdrawal}</p> : null}
+      {working ? <p>Skip this hand-off with a reason. The newer draft stays in Compose.</p> : null}
+    </> : handoff.draft_text !== null ? <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />Draft</h2>
       <p className="st-ho-voice">{draftedBy(handoff, viewer)}</p>
       {/* Only the person who posts it (or an editor) works on the draft; once posted, skipped or expired it reads as the text it is. */}
@@ -356,7 +364,7 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
           </li>)}
         </ol>
       </> : null}
-      {mine ? <div className="st-ho-buttons">
+      {mine && !handoff.withdrawal ? <div className="st-ho-buttons">
         {copyButton}
         {handoff.draft_text !== null ? <button className="st-button" type="button" onClick={() => void selectChecked()} disabled={!checked}>Select checked text</button> : null}
         {canOpenTarget && handoff.step.target ? <a className="st-button outline" href={handoff.step.target} target="_blank" rel="noreferrer noopener">

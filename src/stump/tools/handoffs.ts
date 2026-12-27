@@ -1,7 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/types.ts'
 import { CONTRIBUTORS, EVERYONE } from '../people/roles.ts'
-import { classes, plan, prepare } from '../handoffs/prepare.ts'
+import { classes, plan, prepare, savedItem } from '../handoffs/prepare.ts'
 import { linkClasses, record } from '../handoffs/posted.ts'
 import { edit, get, hold, queue, release, skip } from '../handoffs/manage.ts'
 import { handoffOrRefuse } from '../handoffs/model.ts'
@@ -36,36 +36,39 @@ const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
-  description: 'For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
+  description: 'Use item_id and expected_revision from the saved draft for this person, venue and product. Text or generation starts a separate draft. Internal preparation leaves posting to the member. For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
   scope: 'stump:handoffs', classes: ['standard', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-002', 'STUMP-SURFACE-003', 'STUMP-SURFACE-005'],
   actions: {
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'A draft already written for this person, venue and product. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
+        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'Pass its revision as expected_revision. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
         due_at: { ...when, description: 'When it lapses if it is not posted. For a post that belongs at 18:00 give a later time, such as the end of that day, and tell the person the hour.' }, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
+      async revision(args, ctx) { return (await savedItem(args, ctx))?.revision ?? null },
       async classify(args, ctx, completed) {
-        // Base keeps the original decision for a completed write, even a legacy gated one.
-        // A saved item never requests generation. Recheck access before returning its receipt.
-        const made = completed && !args.answer_review_id && args.item_id
-          ? await ctx.db.prepare('SELECT person_id FROM stump_handoffs WHERE item_id=? AND person_id=? AND venue_id=?').bind(args.item_id, args.person_id, args.venue_id).first<{ person_id: string }>() : null
-        if (completed && made && (ctx.person.role !== 'contributor' || made.person_id === ctx.person.id)) return standard()
-        if (!completed || !args.answer_review_id) return classes(args, ctx)
-        // A completed approval reserved its own variant. Only its receipt can
-        // be read, while this exact reviewed hand-off remains actionable.
-        const found = await ctx.db.prepare('SELECT id FROM stump_handoffs WHERE item_id=? AND answer_review_id=?')
-          .bind(args.item_id, args.answer_review_id).first<{ id: string }>()
-        if (!found) refuse('variant_unavailable')
-        const handoff = await one(ctx, found.id)
-        if (!handoff.checked_revision || !handoff.step.may_post || ctx.person.role === 'contributor' && handoff.person_id !== ctx.person.id) {
-          refuse('variant_unavailable', { handoff_id: found.id, reason: 'Read the current hand-off and its holds.' })
+        if (!completed || !args.item_id) return classes(args, ctx)
+        // A completed write replays the original response, including any copy
+        // and file details. Never return it for a superseded or ambiguous job.
+        if (ctx.person.role === 'contributor' && args.person_id !== ctx.person.id) refuse('forbidden')
+        const made = await ctx.db.prepare(`SELECT h.id FROM stump_handoffs h
+          JOIN stump_handoff_history p ON p.handoff_id=h.id AND p.action='prepared'
+          WHERE (h.item_id=?1 OR json_extract(p.detail,'$.source_item_id')=?1)
+            AND h.person_id=?2 AND h.venue_id=?3 AND h.product_id=?4 AND h.answer_review_id IS ?5
+            AND h.due_at=?6 AND h.lapse=?7 LIMIT 2`)
+          .bind(args.item_id, args.person_id, args.venue_id, args.product_id, args.answer_review_id ?? null, Date.parse(String(args.due_at)), args.lapse)
+          .all<{ id: string }>()
+        if (made.results.length !== 1) refuse('variant_unavailable', { reason: 'Read the current hand-off queue before retrying.' })
+        const handoff = await one(ctx, made.results[0]!.id)
+        if (handoff.revision !== 1 || handoff.item_id && (!handoff.checked_revision || !handoff.step.may_post)) {
+          refuse('variant_unavailable', { handoff_id: handoff.id, reason: 'Read the current hand-off and its holds.' })
         }
+        // Base still evaluates the original decision, including legacy gated facts.
         return standard()
       },
-      // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
+      // Show the member, venue and exact revision alongside the words and files.
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
         const carries = planned.d8 && planned.item ? `Talking points only, not the draft or its pictures: ${planned.person.display_name} is not recorded as a founder or employee (Settings → Team)`
@@ -84,7 +87,7 @@ export const handoffTools: StumpTool[] = [{
           ...pictures.map(picture => picture.alt ? `Picture ${picture.name}, described as "${picture.alt}"` : `Picture ${picture.name}, without a description`),
           ...(campaign ? [`Campaign ${String(campaign)}`] : []),
           ...(planned.review ? [`Reviewed noncommercial reply · ${planned.review.decision!.reviewer}`, planned.review.context.text] : []),
-          ...(planned.item ? [`Variant revision ${planned.item.revision}`] : [])] }
+          ...(planned.item ? [`Draft ${planned.item.id} · Revision ${planned.item.revision}`] : [])] }
       },
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),
       async run(args, ctx) {
@@ -108,7 +111,7 @@ export const handoffTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.handoffs.manage', title: 'Work the hand-off queue',
-  description: 'Read the queue (your own hand-offs first) and one hand-off; edit its draft; skip it with a reason, which also cancels its draft; hold it until a review date; release a hold.',
+  description: 'Read the queue (your own hand-offs first) and one hand-off; edit its draft; skip it with a reason, keeping any newer Compose revision; hold it until a review date; release a hold.',
   scope: 'stump:handoffs', classes: ['standard'], clauses: ['STUMP-HANDOFF-001', 'STUMP-HANDOFF-003'],
   actions: {
     queue: strict({ roles: EVERYONE, read: true, classify: () => standard(0), run: (_args, ctx) => queue(ctx) }),

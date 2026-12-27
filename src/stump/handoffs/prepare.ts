@@ -30,6 +30,21 @@ import { handoffId } from './link-content.ts'
 
 export const TOOL = 'stump.handoffs.prepare'
 
+// The door strips expected_revision before classification. Keep its first read
+// through summary and execution, including a call that had to wait for admission.
+// A later approval has fresh arguments and the door checks its saved evidence.
+const selected = new WeakMap<Args, number>()
+
+export async function savedItem(args: Args, ctx: ActionContext) {
+  if (typeof args.item_id !== 'string') return null
+  const item = await readItem(ctx.db, args.item_id)
+  if (!item || ctx.person.role === 'contributor' && item.person_id !== ctx.person.id) refuse('not_found', { item_id: args.item_id })
+  const expected = selected.get(args)
+  if (expected !== undefined && item.revision !== expected) refuse('revision_conflict', { item_id: item.id, current_revision: item.revision })
+  selected.set(args, item.revision)
+  return item
+}
+
 export interface Plan {
   review: AnswerReview | null; venue: VenueRow; person: StumpPerson; product: Brand['products'][number]; brand: Brand; due: number
   route: 'handoff_draft' | 'handoff_brief'; d8: boolean; writes: boolean
@@ -61,8 +76,7 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
 
   const due = Date.parse(String(args.due_at))
   if (!Number.isFinite(due) || due <= ctx.now()) refuse('invalid_arguments', { field: 'due_at', reason: 'Give a time in the future.' })
-  const item = typeof args.item_id === 'string' ? await readItem(ctx.db, args.item_id) : null
-  if (args.item_id !== undefined && !item) refuse('not_found', { item_id: args.item_id })
+  const item = await savedItem(args, ctx)
   if (item) {
     const differs = [
       ...(item.venue_id === venue.id ? [] : [['venue_id', item.venue_id]]), ...(item.person_id === person.id ? [] : [['person_id', item.person_id]]), ...(item.product_id === product.id ? [] : [['product_id', item.product_id]]),
@@ -181,6 +195,9 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
     used = checked.claims_used
     flags = checked.flags
   } else if (planned.writes) {
+    // A rule or connection changing between classification and execution must
+    // never turn a standard, facts-only request into an outside call.
+    if (ctx.agent && args.generate === true && !ctx.decided?.some(entry => entry.class === 'external')) refuse('approval_evidence_changed')
     const entry = await prepareItem(ctx, draftArgs(args, planned.format, thread))
     newItem = await prepareInsert(ctx, brand, entry)
     if (newItem.check.flags.some(flag => flag.code === 'disclosure_missing' || flag.code === 'disclosure_below_cut')) {
@@ -211,7 +228,8 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
   const detail = {
     ...(review ? { answer_review_id: review.decision!.id } : {}),
     route, lapse: args.lapse, due_at: new Date(due).toISOString(), item_id: itemId,
-    ...(item && itemId === null ? { source_item_id: item.id } : {}),
+    ...(item && itemId ? { item_revision: item.revision } : {}),
+    ...(item && itemId === null ? { source_item_id: item.id, source_item_revision: item.revision } : {}),
     delivery: { ...step, format: planned.format, target_url: thread ?? (hn ? HN_SUBMIT : venue.url), requested_account_id: planned.accountId },
     ...(hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } : {}),
     ...(eligibility.join_first ? { join_first: true } : {}), ...(d8 ? { d8: true } : {}),

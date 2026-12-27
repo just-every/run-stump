@@ -8,7 +8,7 @@ import { CHANGE_WINDOW, type DuplicateMatch } from '../drafting/duplicates.ts'
 import { usage } from '../venues/limits.ts'
 import { type SharedLimit, type VenueRow } from '../venues/model.ts'
 import { holdFor, routesFor } from '../venues/rules.ts'
-import type { HandoffRow, Hold } from './model.ts'
+import { revisionFor, withdrawn, type HandoffRow, type Hold } from './model.ts'
 
 export interface RuleHold extends Pick<Hold, 'next_open_at' | 'matches' | 'window_days' | 'change_window'> { rule: string; reason: string; source_url: string | null }
 
@@ -77,6 +77,13 @@ export const ruleHoldJson = (hold: RuleHold, now: number) => JSON.stringify({ ki
 // reservation or a later review cannot silently reopen a held hand-off.
 export async function currentRuleHold(db: D1Database, venue: VenueRow, row: HandoffRow, now: number, demoUrl?: string) {
   const hold = ruleHold(venue, row, demoUrl)
+  if (row.item_id && !row.answer_review_id && !hold) {
+    const revision = await revisionFor(db, row.id)
+    if (revision !== null) {
+      const reason = withdrawn(revision, await db.prepare('SELECT revision FROM stump_items WHERE id=?').bind(row.item_id).first<number>('revision'))
+      if (reason) return { rule: 'draft_revision', reason, source_url: null }
+    }
+  }
   if (!row.answer_review_id || !row.item_id || !row.draft_text || row.route !== 'handoff_draft') return hold
   const item = await db.prepare('SELECT * FROM stump_items WHERE id=?').bind(row.item_id).first()
   const review = item && await answerReview(db, venue, item, now)

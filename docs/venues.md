@@ -68,6 +68,8 @@ From the rules, Stump works out how a post may reach the venue:
 - **Hand off with a brief**, with the facts and no generated text, where the venue bans AI-written text.
 - **Pitch** to the editor or host, for newsletters, podcasts, publications and journalists. The venue list and the venue's page both show it, and the editor or host decides what runs. You send the pitch from your own mail; an agent can draft it with `stump.drafts.write` (`format: "pitch"`, with a subject) to a journalist, publication or podcast record. The app has no screen for writing a pitch yet. Where members post at the venue too, its hand-off routes stay open beside Pitch.
 
+At a member venue, choose **Hand off** in **Routes**. Under **Saved draft**, match the member, product, revision and draft ID to [Compose](/docs/compose). Check the words and attachments. An existing hand-off opens from the same item. **New draft or brief** starts separate work, even if you paste identical words.
+
 Text found in a thread or an imported file never changes a rule or a route.
 
 ## Bring your list

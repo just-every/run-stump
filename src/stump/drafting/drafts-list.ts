@@ -2,6 +2,7 @@
 // among them, and the venues a new post's variant can be aimed at. Read only
 // through the person door's existing actions.
 import { runAction } from '../ui/api.ts'
+import type { Team } from '../ui/types.ts'
 import { openingWords } from '../today/sections.ts'
 import { localPost, type ItemRecord } from './records.ts'
 import { draftPlan } from './plan.ts'
@@ -69,19 +70,26 @@ function distinguish(opening: string, item: ItemRecord, peers: ItemRecord[]) {
   return opening + (from > opening.length ? ' …' : '') + text.slice(from, from + 100) + (from + 100 < text.length ? '…' : '')
 }
 
+/** Use the complete venue, even when the list of recent items is truncated. */
+export async function draftItems(state: string, venueId?: string) {
+  const drafts: ItemRecord[] = []
+  for (;;) {
+    const page = await runAction<{ items: ItemRecord[]; total: number }>('stump.drafts.revise',
+      { action: 'list', state, offset: drafts.length, ...(venueId ? { venue_id: venueId } : {}) })
+    drafts.push(...page.items)
+    if (!page.items.length || drafts.length >= page.total) return drafts
+  }
+}
+
 /**
  * Drafts not yet scheduled, newest first: one row per master post (its variants together), else per item, each saying who wrote
- * it ("Release agent for Dana Reyes"), where it goes and, when it is not a plain draft, its state. A hand-off's own draft lives in
- * its brief, so it is left out.
+ * it ("Release agent for Dana Reyes"), where it goes and, when it is not a plain draft, its state. A draft started in a
+ * hand-off lives in its brief. A saved Compose draft stays here with its hand-off.
  */
-export async function openDrafts(now = Date.now()): Promise<DraftRow[]> {
-  const list = (state: string) => runAction<{ items: ItemRecord[] }>('stump.drafts.revise', { action: 'list', state })
-  const [draft, ready, held, queue, team] = await Promise.all([list('draft'), list('ready'), list('held'),
-    runAction<{ items: Array<{ item_id: string | null }> }>('stump.handoffs.manage', { action: 'queue' }),
-    runAction<{ items: Array<{ id: string; display_name: string }> }>('stump.team.manage', { action: 'list' })])
-  const handedOff = new Set(queue.items.flatMap(handoff => handoff.item_id ? [handoff.item_id] : []))
+export async function openDrafts(people: Promise<Team>, now = Date.now()): Promise<DraftRow[]> {
+  const [draft, ready, held, team] = await Promise.all([draftItems('draft'), draftItems('ready'), draftItems('held'), people])
   const names = new Map(team.items.map(person => [person.id, person.display_name]))
-  const items = [...draft.items, ...ready.items, ...held.items].filter(item => !handedOff.has(item.id))
+  const items = [...draft, ...ready, ...held].filter(item => !item.handoff || item.handoff.prepared_revision !== null)
     .sort((a, b) => Date.parse(String(b.updated_at)) - Date.parse(String(a.updated_at)))
   return draftRows(items, names, now)
 }
@@ -113,7 +121,8 @@ export function draftRows(items: ItemRecord[], names: ReadonlyMap<string, string
     if (local && peers && peers.length > 1) row.name = distinguish(row.name, local, peers)
     const returns = group.reduce((total, item) => total + (item.draft_summary?.change_requests ?? 0), 0)
     const feedback = local ? editorialSummary(local) : returns ? `${returns} change request${returns === 1 ? '' : 's'}` : null
+    const handed = single?.handoff ? !single.handoff.item_revision || single.handoff.item_revision === single.revision ? 'Handed off' : 'Hand-off withdrawn' : null
     return { ...row, productId: single?.product_id as string | undefined, venueId: single?.venue_id as string | undefined,
-      meta: [networks.join(', '), who, feedback, plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
+      meta: [networks.join(', '), who, feedback, handed, plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
   })
 }

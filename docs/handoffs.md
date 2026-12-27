@@ -2,7 +2,11 @@ Where a venue keeps posting for its members, Stump hands the post to the named m
 
 ## Start a hand-off
 
-Open the venue under **Venues**. Where its rules keep posting for its members, its **Routes** card has **Hand off**. Choose:
+For an existing post, use **Hand off saved draft** in [Compose](/docs/compose) or **Draft plan**. You can also open **Venues**, choose the venue and use **Routes → Hand off → Saved draft**. Match the draft ID and revision even when two posts have identical text. Check the member and handle, product, words and pictures. Choose a due date and lapse action, then hand off that revision. The member sees it in **Hand-offs**. Stump sends no notification and schedules nothing.
+
+If the reply never arrives, reopen that draft. **Open hand-off** takes you to the existing job. Check **Hand-offs → Everyone** and the member’s queue before trying again. Pasting text creates a new, separate revision 1. Earlier copies keep their IDs and history. Check them for previous delivery before skipping any duplicate with a reason.
+
+To start fresh, use **New draft or brief**. If no saved draft is available, the new form opens directly. Choose the following.
 
 - **Who posts**: a member of the venue (anyone else gets the venue's join steps first). An invited teammate can receive a hand-off once they have accepted their invitation by signing in; until then the hand-off is refused with that reason.
 - **Product**, the **due** date, and what happens **if it is not posted by then**: let it expire, hand it to the next member, or move it to the venue's next opening.
@@ -12,7 +16,7 @@ The brief opens next. Editors and admins hand off to anyone on the team; a contr
 
 Stump defaults to letting a hand-off expire. Your installation can set a different default for the venue form and the Listening shortcut. You can still choose another action on the venue form.
 
-An agent starts one with `stump.handoffs.prepare` (`venue_id`, `person_id`, `product_id`, `due_at`, `lapse`, and optionally `thread_url`, `text` or `generate`). Preparing or editing the brief, preparing a Show HN kit and reading the queue are internal work. They follow your company’s **standard** policy. Asking the AI provider to write a draft uses **external** policy. The named member still joins and posts in person. A policy that blocks **gated** actions still blocks the agent from making a join application.
+An agent uses `stump.handoffs.prepare` with the saved `item_id`, its `expected_revision`, matching `venue_id`, `person_id` and `product_id`, a future `due_at` and a `lapse` action. A new hand-off can take a thread and new text instead. Preparing or editing the brief, preparing a Show HN kit and reading the queue are internal work. They follow your company’s **standard** policy. Asking the AI provider to write a draft uses **external** policy. The named member still joins and posts in person. A policy that blocks **gated** actions still blocks the agent from making a join application.
 
 ## Your own page or profile
 
@@ -23,13 +27,13 @@ A post for one of the company's own pages is a hand-off where Stump cannot publi
 - a **Google Business Profile**, always, because Google grants that access company by company.
 
 1. Record the place under **Venues** as your **own channel**, with its own address, such as `https://www.facebook.com/yourcompany`, `https://www.instagram.com/yourcompany/`, `https://www.linkedin.com/company/yourcompany/` or the profile's Google Maps link. It needs no posting rule. Add the person who manages it as a member, with the name of the page they post as. Without that the brief shows its join steps first.
-2. Ask your agent to write the draft for that venue, that person and the product, and to attach its picture. The **Hand off** form in the app takes text only. The check says what Facebook, Instagram or Google would refuse, with the limit and what to change.
+2. Ask your agent to write the draft for that venue, that person and the product, and to attach its picture. Reopen the saved draft to check the pictures and their alt text. The check says what Facebook, Instagram or Google would refuse, with the limit and what to change.
 3. The agent hands it off. A draft the network would refuse is not handed off, and the answer says why. The brief carries the text, the picture, the tagged link and the place.
 4. The person finds it under **Hand-offs**, posts it and records the link they get from **Share**. The post then counts as posted, confirmed by that person. Its likes and comments stay unknown.
 
 The person must have signed in to Stump, and the owner must have recorded them as an employee or founder under **Settings → Team**. Anyone else gets talking points in place of the draft and picture.
 
-The agent does this with `stump.venues.manage` `create` (`kind: "own_channel"`, `status: "ready"`, `url`), `stump.venues.members` `add` (`person_id`, `handle`), `stump.drafts.write` `create` with the same `venue_id`, `person_id` and `product_id` as the hand-off, `stump.items.media` for the picture and its alt text, and `stump.handoffs.prepare` with that `item_id`. A company without a product on record names one after itself with `stump.brand.manage` `product_create`. `due_at` is when the hand-off lapses: give the end of the day it belongs to, and tell the person the hour, because Stump sends no reminder.
+The agent does this with `stump.venues.manage` `create` (`kind: "own_channel"`, `status: "ready"`, `url`), `stump.venues.members` `add` (`person_id`, `handle`), `stump.drafts.write` `create` with the same `venue_id`, `person_id` and `product_id` as the hand-off, `stump.items.media` for the picture and its alt text, and `stump.handoffs.prepare` with that `item_id` and its latest `expected_revision`. A company without a product on record names one after itself with `stump.brand.manage` `product_create`. `due_at` is when the hand-off lapses: give the end of the day it belongs to, and tell the person the hour, because Stump sends no reminder.
 
 ## What a brief holds
 
@@ -41,6 +45,12 @@ The agent does this with `stump.venues.manage` `create` (`kind: "own_channel"`, 
 - The product's link with its [tags](/docs/links), and **Copy link**: `utm_content` is the hand-off's short id, so signups from the post join to its ledger entry. A venue that bans links gets none, and a company with no own domain set under **Settings › Connections › Link tags** has no link to tag.
 
 Someone outside the company, such as an investor or a friend, who recommends a product gets talking points and facts only, and says the words are their own before the post is recorded.
+
+## When a saved draft changes
+
+Use only the checked revision in the current brief. An edit in that brief saves a new draft revision and runs the checks again. A later save in Compose or Draft plan withdraws the earlier copy and attachments. Stump can stop further downloads. It cannot recall a copy already on a device. Discard that copy. If a post already went out, reconcile its link before doing more work.
+
+For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. A previous approval covers only the work it showed.
 
 ## When a hand-off is held
 

@@ -41,7 +41,7 @@ export async function workshop(t, options) {
   await act('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: member.id, handle: 'jules_builds', joined_on: '2025-01-01' })
   const write = (text = words, changes = {}) => act('stump.drafts.write', { action: 'create', format: 'post', network: 'bluesky', ...target, text, ...changes })
   const save = (draft, text = words) => act(revise, { action: 'save', item_id: draft.id, expected_revision: draft.revision, text })
-  const request = draft => ({ action: 'prepare', ...target, item_id: draft.id, lapse: 'expire',
+  const request = draft => ({ action: 'prepare', ...target, item_id: draft.id, expected_revision: draft.revision, lapse: 'expire',
     due_at: new Date(Date.now() + 3 * 86400000).toISOString(), idempotency_key: crypto.randomUUID() })
   const adopt = async document => assert.equal((await app.json('owner', '/agents/api/policy', { document }, 'PUT')).status, 200)
   await adopt(policy)

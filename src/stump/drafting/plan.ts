@@ -40,7 +40,7 @@ export function canPlanPost(item: { format: unknown; network: unknown; master_id
   return item.format === 'post' && !item.master_id && !item.account_id && typeof item.network === 'string' && Object.hasOwn(NETWORK_LIMITS, item.network)
 }
 
-export type PlanItem = Pick<ItemRecord, 'id' | 'text' | 'revision' | 'network' | 'product_id' | 'venue_id' | 'flags' | 'options' | 'state' | 'campaign' | 'created_at'>
+export type PlanItem = Pick<ItemRecord, 'id' | 'text' | 'revision' | 'network' | 'product_id' | 'venue_id' | 'flags' | 'options' | 'state' | 'campaign' | 'created_at' | 'handoff'> & Partial<Pick<ItemRecord, 'person_id'>>
 
 export const planFields = {
   type: 'object', additionalProperties: false, required: ['time', 'venue_revision', 'product_revision'],
