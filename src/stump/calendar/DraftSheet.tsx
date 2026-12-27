@@ -1,11 +1,11 @@
 import { useMemo, useRef, useState } from 'react'
-import { draftPlan, type PlanItem } from '../drafting/plan.ts'
+import { draftPlan, type PlanItem, type Preference } from '../drafting/plan.ts'
 import type { Flag } from '../drafting/records.ts'
 import { flagLine, networkName } from '../drafting/view.ts'
 import type { Rule } from '../venues/model.ts'
 import { Chip } from '../ui/kit.tsx'
 import { planError, type DraftActions } from './draft-actions.ts'
-import { planVersion, previewSheet, saveSheet, sheetHeader, type PlanData, type SheetRow } from './draft-sheet.ts'
+import { planVersion, previewSheet, reconcileSheet, saveSheet, sheetHeader, type PlanData, type SheetRow } from './draft-sheet.ts'
 import { draftTurns } from './turns.ts'
 
 const labels = { new: 'New', existing: 'Kept', saved: 'Saved', repeat: 'Repeat', invalid: 'Needs edits', conflict: 'Conflict' }
@@ -27,12 +27,22 @@ function previewTurns(rows: SheetRow[], data: PlanData) {
     if (status !== 'new' || !draft || !plan) continue
     proposals.push({ ...draft, id: String(line), state: 'draft', revision: 1, created_at: null, options: { draft_plan: plan }, flags: flags ?? [], campaign: draft.campaign ?? null })
   }
-  const dates = new Map<string, { date: string; reason?: string }>()
+  const dates = new Map<string, { date?: string; label?: string; reason?: string }>()
+  const drafts = data.drafts.concat(proposals)
   for (const venue of data.venues) {
-    const turns = draftTurns(venue, data.drafts.concat(proposals), data.products)
-    for (const entry of [...turns.chosen, ...turns.suggested, ...turns.review]) dates.set(entry.item.id, entry)
+    const turns = draftTurns(venue, drafts, data.products)
+    for (const { item, date } of turns.chosen) dates.set(item.id, { date, label: 'Chosen' })
+    turns.suggested.forEach(({ item, date }, i) => dates.set(item.id, { date, label: i ? 'Suggested' : 'Next draft' }))
+    for (const { item, reason } of turns.review) dates.set(item.id, { reason })
+  }
+  for (const { item } of rows) {
+    if (item && !dates.has(item.id)) dates.set(item.id, { reason: 'This draft needs a current product and venue before it can take a turn.' })
   }
   return dates
+}
+
+function details(plan: Preference) {
+  return [plan.time, plan.flair && `Flair · ${plan.flair}`, plan.note].filter(Boolean).join(' · ')
 }
 
 function SheetResults({ rows, data, selectLine }: { rows: SheetRow[]; data: PlanData; selectLine(line: number): void }) {
@@ -45,30 +55,36 @@ function SheetResults({ rows, data, selectLine }: { rows: SheetRow[]; data: Plan
   })
   return <>
     <p role="status"><strong>{rows.length} {rows.length === 1 ? 'row' : 'rows'}</strong> · {counts.join(' · ')}</p>
+    {rows.some(row => row.status === 'new') ? <p className="st-meta">Turn dates show how new drafts would fit. Saving them leaves the choice to you.</p> : null}
     {problems.length ? <label className="st-meta"><input type="checkbox" checked={problemsOnly}
       onChange={event => setProblemsOnly(event.target.checked)} /> Only rows needing attention ({problems.length})</label> : null}
     <ol className="st-list" aria-label="Sheet results" style={{ maxHeight: '55vh', overflow: 'auto' }}>
       {(problemsOnly && problems.length ? problems : rows).map(row => {
-        const saved = draftPlan(row.item?.options)
-        const compare = row.item && (row.status === 'conflict' || row.status === 'existing')
-        const turn = dates.get(row.item?.id ?? String(row.line)), time = saved?.time ?? row.draft?.draft_plan.time
+        const { item, draft } = row
+        const saved = draftPlan(item?.options), compare = item && row.status !== 'saved'
+        const turn = dates.get(item?.id ?? String(row.line)), time = saved?.time ?? draft?.draft_plan.time
+        const venue = item && data.venues.find(v => v.id === item.venue_id)
+        const product = item && data.products.find(p => p.id === item.product_id)
         return <li className="st-row" key={row.line}>
           <div className="st-row-main">
             <div className="st-name">Line {row.line} · {row.label}</div>
-            {row.draft ? <>
-              <div className="st-meta">{compare ? 'Sheet · ' : ''}{networkName(row.draft.network)} · {row.draft.draft_plan.time}{row.count ? ` · ${row.count.count} / ${row.count.limit}` : ''}</div>
-              <div className="st-campaign-preview">{row.draft.text}</div>
-              {compare && saved ? <>
-                <div className="st-meta">Saved revision {row.item!.revision} · Preferred {saved.time}{saved.note ? ` · ${saved.note}` : ''}</div>
-                <div className="st-campaign-preview">{String(row.item!.text)}</div>
-              </> : null}
-              {turn?.reason ? <p className="st-error">{turn.reason} Recheck the saved draft in the plan.</p>
-                : saved?.chosen_for ? <p className="st-note">Chosen · {saved.chosen_for}</p>
-                : turn && time !== turn.date ? <p className="st-note">Shared limit · Suggested {turn.date}. Preferred {time}.</p> : null}
+            {draft ? <>
+              <div className="st-meta">{compare ? 'Sheet · ' : ''}{networkName(draft.network)} · {details(draft.draft_plan)}{row.count ? ` · ${row.count.count} / ${row.count.limit}` : ''}</div>
+              <div className="st-campaign-preview">{draft.text}</div>
             </> : null}
+            {compare && saved ? <>
+              <div className="st-meta">Saved revision {item.revision} · {saved.source?.ref ?? 'No ref'} · {product?.name ?? 'No product'} · {venue?.name ?? 'No venue'} · Preferred {details(saved)}</div>
+              <div className="st-campaign-preview">{String(item.text)}</div>
+            </> : null}
+            {turn?.reason ? <>
+              <p className="st-error">{turn.reason}{saved?.chosen_for ? ` The previous choice for ${saved.chosen_for} no longer counts.` : ''}</p>
+              {item?.flags.filter(flag => flag.blocking).map((flag, i) => <div key={i} className="st-error">{flagLine(flag)}</div>)}
+            </> : turn ? <p className="st-note">{turn.label} · {turn.date}{time !== turn.date ? ' · Later under the shared limit' : ''}</p> : null}
             {row.reason ? <div className="st-meta">{row.reason}</div> : null}
             {row.flags?.map((flag, index) => <PlanFlag key={index} flag={flag} rules={row.plan?.checked.rules} />)}
-            {row.item ? <a className="st-quiet-link" href={`/app/compose?item=${encodeURIComponent(row.item.id)}`}>Open saved draft</a> : null}
+            {item ? turn?.reason
+              ? <a className="st-quiet-link" href={`/app/compose?plan=${encodeURIComponent(venue?.id ?? 'all')}&item=${encodeURIComponent(item.id)}`}>Review in draft plan</a>
+              : <a className="st-quiet-link" href={`/app/compose?item=${encodeURIComponent(item.id)}`}>Open saved draft</a> : null}
           </div>
           <div className="st-actions">
             {row.status === 'invalid' || row.status === 'conflict' ? <button className="st-button small" type="button" onClick={() => selectLine(row.line)}>Edit line {row.line}</button> : null}
@@ -147,23 +163,29 @@ export function DraftSheet({ actions, onLoad, current, locked, working, showPlan
         setBusy(`Saving draft ${++completed} of ${accepted}…`)
         return actions.create(draft)
       }, planError)
-      setReview({ data, rows })
+      setReview(null)
       const saved = rows.filter(row => row.status === 'saved').length
-      setMessage(`${saved} of ${accepted} new drafts saved. Nothing scheduled.${saved < accepted ? ' Review the conflicts and preview again.' : ''}`)
+      const receipt = `${saved} of ${accepted} saves confirmed. Nothing scheduled.`
+      setMessage(`${receipt} Preview the sheet again to check what was saved.`)
+      setBusy('Checking the saved plan…')
       const fresh = await actions.load()
-      setReview({ data: fresh, rows })
       onLoad(fresh)
+      const result = await reconcileSheet(csv, data, rows, fresh, actions.check)
+      setReview(result)
+      setMessage(receipt + (result.changed ? ' The plan changed during saving. This refreshed preview shows what is saved now. Only new rows still need saving.'
+        : saved < accepted ? ' Review the conflicts and preview again.' : ''))
     } catch (cause) { setError(planError(cause)) }
     finally { setBusy(''); working(false) }
   }
   return <section className="st-card" aria-labelledby="draft-sheet-title">
     <h2 className="st-card-head" id="draft-sheet-title">Draft sheet</h2>
-    <p>Use a CSV with <strong>product, venue, network, time, text</strong>. Match the names in Brand and Venues. Use YYYY-MM-DD and an optional HH:mm in UTC.</p>
+    <p>Use a CSV with <strong>product, venue, network, time, text</strong>. Match the names in Brand and Venues. The network sets the text limit without connecting an account. Use YYYY-MM-DD and an optional HH:mm in UTC.</p>
+    <p className="st-note">Returning after a break? Preview the original sheet again. Keep the same ref for each contribution. Saved edits and choices stay in the plan.</p>
     <details>
       <summary className="st-quiet-link">Column names and example</summary>
       <p className="st-meta">Use one unique ref per contribution to catch changes on a repeat visit. A link goes in the text. The thread address, flair and note stay with the plan. Leave out accounts and media.</p>
       <p className="st-meta">Choose bluesky, x, linkedin, mastodon, facebook or instagram. Put double quotes around text with commas or line breaks.</p>
-      <code style={{ overflowWrap: 'anywhere' }}>{sheetHeader}<br />print-4,Folio,Press Club,Bluesky,2030-06-04 10:00,"Our proof, in blue.",,June,https://press.example/showcase,Studio,Awaiting cover</code>
+      <code style={{ overflowWrap: 'anywhere' }}>{sheetHeader}<br />chart,Atlas Cards,Aster Hall,bluesky,2030-06-04 10:00,"Ink the harbor, then trace the footpath.",,,,Matinee,Coastal set</code>
     </details>
     <label className="st-file" style={{ margin: '16px 0' }}>
       <input className="st-sr" type="file" accept=".csv,text/csv" disabled={!!busy} onChange={event => {

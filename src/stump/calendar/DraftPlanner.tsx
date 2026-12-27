@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { draftPlan, planTime, preference, type DraftPlan, type PlanInput, type PlanItem } from '../drafting/plan.ts'
 import { networkName } from '../drafting/view.ts'
 import { Chip, Parts, SelectField, useLoaded } from '../ui/kit.tsx'
+import type { Rule } from '../venues/model.ts'
 import { periodOf } from '../venues/period.ts'
 import { draftActions, planError, type DraftActions } from './draft-actions.ts'
 import type { PlanData, PlanVenue } from './draft-sheet.ts'
@@ -15,6 +16,7 @@ function dateLabel(date: string) {
 
 const valueLabel = (value: unknown) => typeof value === 'string' ? value.replaceAll('_', ' ')
   : Object.entries(value ?? {}).map(([key, fact]) => `${key.replaceAll('_', ' ')} · ${String(fact)}`).join(', ')
+const ruleLabel = (rule: Rule) => [valueLabel(rule.value), rule.detail].filter(Boolean).join(' · ')
 const limitLabel = (limit: PlanVenue['shared_limit']) => limit ? `${limit.posts} per ${limit.per}` : 'No shared limit recorded'
 
 function Changes({ checked, venue }: { checked: DraftPlan['checked']; venue: PlanVenue }) {
@@ -25,8 +27,7 @@ function Changes({ checked, venue }: { checked: DraftPlan['checked']; venue: Pla
       const was = checked.rules[key]
       if (JSON.stringify(was ?? null) === JSON.stringify(rule)) return null
       return <div key={key}>
-        <strong>{key.replaceAll('_', ' ')}</strong> · {was ? valueLabel(was.value) : 'Not recorded'} → {rule ? valueLabel(rule.value) : 'Removed'}
-        {rule?.detail ? ` · ${rule.detail}` : null}
+        <strong>{key.replaceAll('_', ' ')}</strong> · {was ? ruleLabel(was) : 'Not recorded'} → {rule ? ruleLabel(rule) : 'Removed'}
         {rule?.thread_url ? <> · <a href={rule.thread_url}>Current thread</a></> : null}
         {rule?.source_url ? <> · <a href={rule.source_url}>Current source</a></> : null}
         {rule?.read_at ? ` · Read ${rule.read_at}` : null}
@@ -43,8 +44,8 @@ function Changes({ checked, venue }: { checked: DraftPlan['checked']; venue: Pla
 function RuleList({ rules, instructions }: { rules: DraftPlan['checked']['rules'] | PlanVenue['rules']; instructions: Record<string, unknown> }) {
   return <ul className="st-list">
     {Object.entries(rules).map(([name, rule]) => rule ? <li key={name} className="st-meta">
-      <strong>{name.replaceAll('_', ' ')}</strong> · {valueLabel(rule.value)}
-      {rule.detail ? ` · ${rule.detail}` : ''}{rule.thread_url ? <> · <a href={rule.thread_url}>Thread</a></> : null}
+      <strong>{name.replaceAll('_', ' ')}</strong> · {ruleLabel(rule)}
+      {rule.thread_url ? <> · <a href={rule.thread_url}>Thread</a></> : null}
       {rule.source_url ? <> · <a href={rule.source_url}>Source</a></> : ' · No source'}
       {rule.read_at ? ` · Read ${rule.read_at}` : ' · Read date unknown'}
     </li> : null)}
@@ -111,7 +112,7 @@ function EditPlan({ item, venue, data, update, busy, edit, productId }: RowProps
       <label className="st-field">Thread URL<input name="thread" type="url" maxLength={2048} defaultValue={(plan ?? original).thread_url} /></label>
     </div>
     <label className="st-field">Note for the next editor<input name="note" maxLength={1000} defaultValue={plan?.note} /></label>
-    {plan?.chosen_for ? <p className="st-note">Saving releases the turn on {dateLabel(plan.chosen_for)}. Choose it again after the check.</p> : null}
+    {plan?.chosen_for ? <p className="st-note">Saving clears the previous choice for {dateLabel(plan.chosen_for)}. Choose again after the check.</p> : null}
     {error ? <p role="alert" className="st-error">{error}</p> : null}
     <div className="st-actions" style={{ marginTop: 12 }}>
       <button className="st-button primary" type="submit" disabled={busy || !product}>Save and recheck</button>
@@ -163,9 +164,9 @@ function DraftRow(props: RowProps & { item: PlanItem; turn?: Turn; reason?: stri
         plan?.source?.ref, plan?.source ? `Sheet line ${plan.source.line}` : null, plan?.flair ? `Flair · ${plan.flair}` : null,
         plan?.thread_url ? <a href={plan.thread_url}>Target thread</a> : null]} />
       {plan?.note ? <p className="st-name"><strong>Editor’s note</strong> · {plan.note}</p> : null}
-      {plan?.ahead_of ? <div className="st-meta">Chosen ahead of {plan.ahead_of}.</div> : null}
-      {turn && turn.date !== turn.plan.time ? <div className="st-meta">Preferred {dateLabel(turn.plan.time)} · Later turn under the shared limit</div> : null}
-      {reason ? <p className="st-error">{reason}{plan?.chosen_for ? ' The old choice no longer takes a turn.' : ''} Edit the plan to recheck it.</p> : null}
+      {plan?.ahead_of && !reason ? <div className="st-meta">Chosen ahead of {plan.ahead_of}.</div> : null}
+      {turn && turn.date !== turn.plan.time ? <div className="st-meta">Preferred {dateLabel(turn.plan.time)}{reason ? '' : ' · Later turn under the shared limit'}</div> : null}
+      {reason ? <p className="st-error">{reason}{plan?.chosen_for ? ` The previous choice for ${dateLabel(plan.chosen_for)} no longer counts.` : ''} Edit the plan to recheck it.</p> : null}
       {reason && plan ? <Changes checked={plan.checked} venue={venue} /> : null}
       {item.flags.map((flag, i) => <PlanFlag key={i} flag={flag} rules={venue.rules} />)}
       {plan ? <Evidence actions={actions} item={item} plan={plan} outdated={plan.checked.revision !== item.revision ||
@@ -189,7 +190,16 @@ function VenuePlan(props: RowProps & { week: string; showAll(): void }) {
   const { chosen, suggested, review, alternatives, previous, rotation, nextProduct } = draftTurns(venue, items, data.products)
   const unplanned = items.filter(item => item.product_id && !draftPlan(item.options)), limit = venue.shared_limit, next = suggested[0]
   const range = props.week ? periodOf(Date.parse(props.week), 'week') : null
-  const visible = (turn: Turn) => !range || (Date.parse(turn.date) >= range.start && Date.parse(turn.date) < range.end)
+  const inWeek = (date: string) => !range || (Date.parse(date) >= range.start && Date.parse(date) < range.end)
+  const visible = (turn: Turn) => inWeek(turn.date)
+  // A later suggestion can take this week's turn. Show the choice in the
+  // week it would change, without counting that draft twice.
+  const offer = (turn: Turn) => {
+    const date = alternatives.get(turn.item.id)
+    return date && inWeek(date) ? date : undefined
+  }
+  const options = suggested.filter(turn => visible(turn) || offer(turn))
+  const extra = options.filter(turn => !visible(turn)).length
   const count = [...chosen, ...suggested, ...review].filter(visible).length
   return <section className="st-card" aria-label={`${venue.name} draft turns`}>
     <div className="st-panel-head">
@@ -197,22 +207,24 @@ function VenuePlan(props: RowProps & { week: string; showAll(): void }) {
       <a className="st-quiet-link" href={`/app/venues/${encodeURIComponent(venue.id)}`}>Venue rules</a>
     </div>
     <p className="st-meta">{limitLabel(limit)}{limit ? ' shared across products' : ''} · {chosen.length} chosen · {suggested.length} suggested · {review.length} to review · {unplanned.length} without dates</p>
+    {!limit && rotation.length > 1 ? <p className="st-note">For one shared turn a week, open Venue rules → Routes → Set a limit.</p> : null}
     <div className="st-status">
       <div>
-        <strong>{next ? `Next draft · ${next.product} · ${dateLabel(next.date)}` : 'No draft waiting for a turn'}</strong>
+        <strong>{next ? `Next draft · ${nextProduct} · ${dateLabel(next.date)}` : 'No draft waiting for a turn'}</strong>
         {next ? <div className="st-name">{String(next.item.text).slice(0, 160)}</div> : null}
         {rotation.length > 1 ? <p className="st-note">Rotation · {rotation.join(' → ')}</p> : null}
-        {previous ? <p className="st-note">After {previous.product} on {dateLabel(previous.date)}, {nextProduct} has the next turn if eligible.</p>
+        {previous ? <p className="st-note">Previous choice · {turnName(previous)} · {dateLabel(previous.date)}</p>
           : next ? <p className="st-note">The earliest eligible draft starts the rotation. Ties follow the order of entry.</p> : null}
-        {next && nextProduct !== next.product ? <p className="st-note">{next.product} has the first available date under this plan.</p> : null}
-        {alternatives.size > 1 ? <p className="st-note">Use “Choose instead” to give this turn to another draft.</p> : null}
+        {review.length ? <p className="st-note">Drafts awaiting review take no turns. Recheck them before choosing again.</p> : null}
+        {options.some(turn => turn !== next && offer(turn)) ? <p className="st-note">Use “Choose instead” to give this turn to another draft.</p> : null}
       </div>
       {next && !visible(next) ? <button className="st-button" type="button" onClick={props.showAll}>Show all dates</button> : null}
     </div>
-    {range ? <p className="st-meta">{count} {count === 1 ? 'draft' : 'drafts'} for the week of {dateLabel(new Date(range.start).toISOString().slice(0, 10))}</p> : null}
+    {range ? <p className="st-meta">{count} {count === 1 ? 'draft' : 'drafts'} for the week of {dateLabel(new Date(range.start).toISOString().slice(0, 10))}
+      {extra ? ` · ${extra} more can move here` : ''}</p> : null}
     <ul className="st-list">
       {chosen.filter(visible).map(turn => <DraftRow key={turn.item.id} {...props} item={turn.item} turn={turn} />)}
-      {suggested.filter(visible).map(turn => <DraftRow key={turn.item.id} {...props} item={turn.item} turn={turn} alternative={alternatives.get(turn.item.id)} first={next} />)}
+      {options.map(turn => <DraftRow key={turn.item.id} {...props} item={turn.item} turn={turn} alternative={offer(turn)} first={next} />)}
       {review.filter(visible).map(turn => <DraftRow key={turn.item.id} {...props} item={turn.item} turn={turn} reason={turn.reason} />)}
       {!range ? unplanned.map(item => <DraftRow key={item.id} {...props} item={item} />) : null}
     </ul>

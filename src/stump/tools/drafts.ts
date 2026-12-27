@@ -7,6 +7,7 @@ import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
 import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
 import { planFields, type PlanInput } from '../drafting/plan.ts'
+import { sheetRowTaken } from '../drafting/plan-store.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
@@ -483,6 +484,11 @@ export const draftTools: StumpTool[] = [{
           id: crypto.randomUUID(), format: 'post', text: String(args.text), parts: null, person_id: ctx.person.id,
           network: networks[0]!, account_id: null, master_id: null, ...target,
         })
+        if (plan?.source && await sheetRowTaken(ctx.db, plan.source)) {
+          check.passed = false
+          check.flags.push({ code: 'sheet_conflict', blocking: true,
+            reason: 'This reference or original row was already saved. Discarded drafts stay discarded. Leave it out, or for a separate draft use a new ref and change the note, date or text.' })
+        }
         return plain({ counts, details, check: checkView(check), plan })
       },
     },

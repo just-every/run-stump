@@ -10,6 +10,16 @@ import { itemRecord, type Row } from './records.ts'
 const invalid = (reason: string) => refuse('invalid_arguments', { field: 'draft_plan', reason })
 const stale = () => refuse('revision_conflict', { reason: 'The draft plan changed. Review the current dates and rules before saving.' })
 
+// Discarded drafts keep their sheet history. Preview and the conditional
+// insert must look for the same original contribution, even after later edits.
+const priorRow = `SELECT 1 FROM stump_items WHERE json_extract(options,'$.draft_plan.source.row')=?
+  OR json_extract(options,'$.draft_plan.source.ref')=?`
+const rowValues = (source: NonNullable<DraftPlan['source']>) => [source.row, source.ref ?? null]
+
+export async function sheetRowTaken(db: D1Database, source: NonNullable<DraftPlan['source']>) {
+  return !!await db.prepare(priorRow).bind(...rowValues(source)).first()
+}
+
 /** Only facts read here, never a pass supplied by a sheet, go on the revision. */
 export async function planFor(db: D1Database, brand: Brand, draft: Draft, venue: VenueRow | null, revision: number, now: number, input?: PlanInput) {
   const old = draftPlan(draft.options)
@@ -50,9 +60,8 @@ export async function planFor(db: D1Database, brand: Brand, draft: Draft, venue:
   const values: unknown[] = [venue.id, venue.revision, product.id, product.revision]
   if (revision === 1 && source) {
     // The duplicate check is part of the INSERT, including when two tabs apply together.
-    guards.push(`NOT EXISTS(SELECT 1 FROM stump_items WHERE json_extract(options,'$.draft_plan.source.row')=?
-      OR json_extract(options,'$.draft_plan.source.ref')=?)`)
-    values.push(source.row, ref ?? null)
+    guards.push(`NOT EXISTS(${priorRow})`)
+    values.push(...rowValues(source))
   }
   if (input?.choose_for) {
     if (!old || old.chosen_for || JSON.stringify(preference(old)) !== JSON.stringify(fields)) return invalid('Save any changes before choosing a turn.')

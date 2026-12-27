@@ -95,6 +95,7 @@ export function draftTurns(venue: TurnVenue, items: PlanItem[], products: PlanPr
     pending.splice(pending.indexOf(next), 1)
   }
   const rotation = order.map(id => profiles.get(id)!.name)
-  const nextProduct = previous ? rotation[(order.indexOf(String(previous.item.product_id)) + 1) % order.length] : suggested[0]?.product
+  // The next name in the rotation may have no eligible draft for this turn.
+  const nextProduct = suggested[0]?.product
   return { chosen, suggested, review: review.sort(compare), alternatives, previous, nextProduct, rotation }
 }

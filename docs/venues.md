@@ -32,6 +32,10 @@ The factors start at equal weight. Editors can use **Fit weights** on the regist
 
 The person API and MCP expose the same ranking under `products[].ranking` on `stump.venues.manage` list and get. `stump.venues.fit` exposes `weights`, `set_weights`, `set_override` and `clear_override`.
 
+## Shared draft turns
+
+Open **Routes → Set a limit** (or **Change limit**) on the venue. Set **Posts** and **Per**, then **Save limit**. One post per week gives all products together one turn each Monday–Sunday in UTC. In **Products**, **Plan draft turns** opens the [draft sheet and rotation](/docs/compose#plan-a-week-of-drafts). A chosen draft takes a turn only in the plan.
+
 ## Rules, each with its source
 
 Every rule is a field with the URL it came from and the date it was read:
