@@ -76,7 +76,7 @@ export function localPost(row: Row) {
 
 // Keep local working notes out of the options returned with every listing,
 // preview and completed item. Get reads the full history for the open draft.
-function itemOptions(row: Row) {
+function itemOptions(row: Row): { options: Row; draft_summary?: { alternates?: number; comments?: number; change_requests?: number } } {
   const stored = parse<Record<string, unknown>>(row.options, {})
   if (!stored?.draft_edits && !row.return_count) return { options: stored }
   const { draft_edits, ...options } = stored ?? {}

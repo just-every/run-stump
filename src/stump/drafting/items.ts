@@ -15,10 +15,10 @@ import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
 import { afterSave } from './after-save.ts'
-import { changeRequests, draftEdits, draftHistory, editorialView, type DraftEdits } from './editorial.ts'
+import { changeRequests, draftEdits, draftHistory, editorialView, type ChangeRequest, type DraftEdits } from './editorial.ts'
 import { changeWindow, repeats, takeDown } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
-import { itemRecord, parse, type Row } from './records.ts'
+import { itemRecord, parse, type ItemRecord, type Row } from './records.ts'
 import { draftPlan, type PlanInput } from './plan.ts'
 import { planChange, planFor } from './plan-store.ts'
 import { reviewEvents, reviewEventViews } from './review-links.ts'
@@ -76,6 +76,18 @@ export async function storeCheck(ctx: Pick<ActionContext, 'db' | 'now'>, row: Ro
 /** Contributors write their own items; editors and above write anyone's. */
 export function canWriteItem(ctx: Pick<ActionContext, 'person'>, personId: unknown) {
   return ['owner', 'admin', 'editor'].includes(ctx.person.role) || ctx.person.role === 'contributor' && personId === ctx.person.id
+}
+
+// Reading a post alone does not grant access to its private return reasons.
+export function canReadLinkedReturns(ctx: Pick<ActionContext, 'person'>, row: Row) {
+  return row.state === 'draft' && !!row.account_id && canWriteItem(ctx, row.person_id)
+}
+
+/** Lists give the writer a count, never a reason or the stored notes. */
+export function draftRecord(ctx: Pick<ActionContext, 'person'>, row: Row): ItemRecord {
+  const item = itemRecord(row)
+  return row.return_count && canReadLinkedReturns(ctx, row)
+    ? { ...item, draft_summary: { change_requests: Number(row.return_count) } } : item
 }
 
 export function mayWrite(ctx: Pick<ActionContext, 'person'>, personId: unknown) {
@@ -226,7 +238,7 @@ export async function saveItem(ctx: ActionContext, row: Row, next: SaveNext, rea
     refuse('revision_conflict', { current_revision: now?.revision ?? null })
   }
   ctx.emit('item.saved', `stump://items/${String(row.id)}`, { revision: saved.revision })
-  return { item: await itemView(ctx.db, String(row.id)), check: saved.check, after_save: saved.after_save }
+  return { item: await itemView(ctx, String(row.id)), check: saved.check, after_save: saved.after_save }
 }
 
 /** Annotating saved words leaves the revision, checks and any draft turn alone. */
@@ -235,11 +247,12 @@ export async function saveComment(ctx: ActionContext, row: Row, notes: DraftEdit
     WHERE id=? AND state='draft' AND account_id IS NULL AND master_id IS NULL AND revision=? AND options=?`)
     .bind(JSON.stringify(notes), ctx.now(), row.id, row.revision, row.options).run()
   if (!updated.meta.changes) refuse('revision_conflict', { reason: 'The draft or its comments changed. Open it again before commenting.' })
-  return itemView(ctx.db, String(row.id))
+  return itemView(ctx, String(row.id))
 }
 
 /** An item with its history and media, as get answers it. */
-export async function itemView(db: D1Database, id: string) {
+export async function itemView(ctx: Pick<ActionContext, 'db' | 'person'>, id: string) {
+  const { db } = ctx
   const [items, history, media, revisions, reviews] = await db.batch([
     db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(id),
     draftHistory(db, id),
@@ -251,14 +264,21 @@ export async function itemView(db: D1Database, id: string) {
   if (!row) refuse('not_found', { item_id: id })
   const notes = draftEdits(row)
   const events = history!.results as Row[]
-  // A local submit and return can share the same timestamp. Keep their
+  // A submit and return can share the same timestamp. Keep their
   // recorded order in both the draft timeline and the general history.
-  const localDraft = notes && row.state === 'draft'
-  if (localDraft) events.sort((a, b) => Number(a.sequence) - Number(b.sequence))
-  const requests = localDraft ? changeRequests(notes, events) : []
+  const linked = canReadLinkedReturns(ctx, row)
+  const showReturns = linked || (notes && row.state === 'draft')
+  if (showReturns) events.sort((a, b) => Number(a.sequence) - Number(b.sequence))
+  const requests = showReturns ? changeRequests(row, events) : []
+  const byRevision = new Map<number, ChangeRequest[]>()
+  if (linked) for (const request of requests) {
+    const group = byRevision.get(request.revision) ?? []
+    group.push(request)
+    byRevision.set(request.revision, group)
+  }
   const edits = new Map(notes?.edits.map(edit => [edit.revision, edit]))
   return {
-    ...itemRecord({ ...row, return_count: requests.length }),
+    ...draftRecord(ctx, { ...row, return_count: requests.length }),
     ...(notes ? { editorial: editorialView(notes, Number(row.revision), row.state === 'draft', requests) } : {}),
     ...(row.network === 'bluesky' && row.format === 'thread' && typeof row.account_id === 'string'
       ? { posted_parts: await threadPartsView(db, id, row.account_id) } : {}),
@@ -267,7 +287,9 @@ export async function itemView(db: D1Database, id: string) {
       ...reviewEventViews(reviews!.results as Parameters<typeof reviewEventViews>[0]),
     ].sort((left, right) => left.at.localeCompare(right.at)),
     media: media!.results as ImageSummary[],
-    revisions: (revisions!.results as Row[]).map(entry => ({ ...edits.get(Number(entry.revision)), revision: Number(entry.revision), saved_by: entry.saved_by, agent_id: entry.agent_id, at: new Date(Number(entry.at)).toISOString() })),
+    revisions: (revisions!.results as Row[]).map(entry => ({ ...edits.get(Number(entry.revision)), revision: Number(entry.revision),
+      ...(linked ? { change_requests: byRevision.get(Number(entry.revision)) ?? [] } : {}),
+      saved_by: entry.saved_by, agent_id: entry.agent_id, at: new Date(Number(entry.at)).toISOString() })),
   }
 }
 

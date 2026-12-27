@@ -1,5 +1,5 @@
-// Local notes on a standalone, unsent post. Keep the original import and the
-// plan intact. A choice names an immutable option, never a match on the copy.
+// Formal returns belong to draft revisions. Local notes and choices belong
+// only to standalone posts. Keep the original import and the plan intact.
 import { refuse } from '../actions/refusals.ts'
 import { localPost, parse, type Row } from './records.ts'
 
@@ -67,9 +67,14 @@ const returnedDraft = `h.from_state='draft' AND h.to_state='draft' AND ${returne
   AND h.reason='returned revision '||${returnedRevision}||' for changes'`
 export const RETURN_COUNT = `(SELECT COUNT(*) FROM stump_item_history h WHERE h.item_id=i.id AND ${returnedDraft}) AS return_count`
 
-const liveReturn = `SELECT h.id,r.comment FROM stump_item_signoff r JOIN stump_item_history h
-  ON h.item_id=r.item_id AND ${returnedRevision}=r.revision
-  WHERE r.item_id=? AND r.comment IS NOT NULL AND ${returnedDraft} ORDER BY h.rowid DESC LIMIT 1`
+// A change of state can leave the revision unchanged. Find the last return
+// first, then check it happened in draft, so a ready post's comment cannot
+// be attributed to an older draft return with that same revision number.
+const liveReturn = `SELECT id,comment FROM (
+  SELECT h.id,h.from_state,h.to_state,r.comment FROM stump_item_signoff r JOIN stump_item_history h
+    ON h.item_id=r.item_id AND h.reason='returned revision '||r.revision||' for changes'
+  WHERE r.item_id=? AND r.comment IS NOT NULL ORDER BY h.rowid DESC LIMIT 1
+) WHERE from_state='draft' AND to_state='draft'`
 
 export function draftHistory(db: D1Database, id: string, returnsOnly = false) {
   const fields = returnsOnly ? returnedRevision : `h.rowid AS sequence,h.from_state,h.to_state,h.person_id,h.agent_id,h.reason,
@@ -81,28 +86,32 @@ export function draftHistory(db: D1Database, id: string, returnsOnly = false) {
 
 // Bind the reason to the return event, even if revisions share text or a
 // timestamp. An older return with no surviving reason stays explicit.
-export function changeRequests(notes: DraftEdits, history: Row[]): ChangeRequest[] {
+export function changeRequests(row: Row, history: Row[]): ChangeRequest[] {
+  const reasons = parse<{ draft_edits?: DraftEdits }>(row.options, {})?.draft_edits?.return_reasons
   const requests: ChangeRequest[] = []
   for (const event of history) {
     if (!event.returned_revision) continue
     const id = String(event.id)
     requests.push({ id, revision: Number(event.returned_revision), at: new Date(Number(event.at)).toISOString(),
-      reason: notes.return_reasons?.[id] ?? (event.comment as string | null) })
+      reason: reasons?.[id] ?? (event.comment as string | null) })
   }
   return requests
 }
 
-// Read the outgoing reason before the review row is replaced. Save it in
-// the same batch only if the submission history insert succeeded. Append to
-// the stored notes so a concurrent comment survives too.
-export async function keepReturnReason(db: D1Database, row: Row) {
-  const notes = row.state === 'draft' && draftEdits(row)
+// A linked draft saves the reason in the return batch itself. At submission,
+// also keep a surviving comment from an older writer before replacing it.
+// Only append if the preceding history insert succeeded, never replacing
+// existing reasons, inline notes or other options.
+type ReturnReason = { id: string; comment: string }
+export async function keepReturnReason(db: D1Database, row: Row, event?: ReturnReason) {
+  if (row.state !== 'draft') return []
+  const notes = row.account_id ? { alternates: [], edits: [], comments: [] } : draftEdits(row)
   if (!notes) return []
-  const previous = await db.prepare(liveReturn).bind(row.id).first<{ id: string; comment: string }>()
-  if (!previous) return []
+  const returned = event ?? await db.prepare(liveReturn).bind(row.id).first<ReturnReason>()
+  if (!returned) return []
   return [db.prepare(`UPDATE stump_items SET options=json_insert(options,
     '$.draft_edits',json(?),'$.draft_edits.return_reasons',json('{}'),?,?)
-    WHERE id=? AND changes()=1`).bind(JSON.stringify(notes), `$.draft_edits.return_reasons."${previous.id}"`, previous.comment, row.id)]
+    WHERE id=? AND changes()=1`).bind(JSON.stringify(notes), `$.draft_edits.return_reasons."${returned.id}"`, returned.comment, row.id)]
 }
 
 /** Only a recorded decision can attribute words to an alternate. An ordinary

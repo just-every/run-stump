@@ -111,7 +111,9 @@ export function draftRows(items: ItemRecord[], names: ReadonlyMap<string, string
     const peers = openings.get(row.name)
     const local = single && peers?.includes(single) ? single : null
     if (local && peers && peers.length > 1) row.name = distinguish(row.name, local, peers)
+    const returns = group.reduce((total, item) => total + (item.draft_summary?.change_requests ?? 0), 0)
+    const feedback = local ? editorialSummary(local) : returns ? `${returns} change request${returns === 1 ? '' : 's'}` : null
     return { ...row, productId: single?.product_id as string | undefined, venueId: single?.venue_id as string | undefined,
-      meta: [networks.join(', '), who, local && editorialSummary(local), plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
+      meta: [networks.join(', '), who, feedback, plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
   })
 }

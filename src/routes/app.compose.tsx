@@ -30,7 +30,7 @@ import { canPlanPost, draftPlan } from '../stump/drafting/plan.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, wallText, zoneName } from '../stump/ui/zones.ts'
 
-// `master` opens a master post and its variants; `item` opens one draft that has no master; `fix` names the
+// `master` opens a master post and its variants. `item` opens one draft, including a single variant. `fix` names the
 // variant whose claim to select, so "Fix claim" (here or on Today) lands on the words to change.
 type Search = { master?: string; item?: string; fix?: string; plan?: string }
 export const Route = createFileRoute('/app/compose')({
@@ -53,7 +53,7 @@ interface DraftCheck extends Check { item_id: string; revision: number; counts: 
 interface ComposeVariant extends Variant { tagged_text?: string }
 const knownNetwork = (network: string): network is Network => Object.hasOwn(NETWORK_LIMITS, network)
 
-/** One draft with no master post, read as a variant so it edits and checks the same way. */
+/** One draft with its own revision history, read as a variant so it edits and checks the same way. */
 async function draftAlone(itemId: string, accounts: Account[], canReview: boolean) {
   const [item, shown, review] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
     runAction<{ items: Array<{ count: Count | null; text: string }>; sent_text: string | null; tagged_text: string }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
@@ -176,7 +176,8 @@ function ComposePage() {
   useBlocker({ disabled: !copy.editing && !newText && !editingNote, shouldBlockFn: leave })
   const busy = running || copy.editing || !!editingNote
   const outcome = copy.editing || editingNote ? null : note ?? message
-  const canRevise = !!(alone?.state === 'draft' && data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id))
+  const canReviseDraft = (draft: Variant) => draft.state === 'draft' && !!data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === draft.person_id)
+  const canRevise = !!alone && canReviseDraft(alone)
   // Returning to a standalone draft can bring new comments even at the same revision.
   useEffect(() => {
     if (!alone?.editorial || running || copy.editing) return
@@ -396,7 +397,9 @@ function ComposePage() {
         {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules && !busy} onDone={() => void refresh()} />}
         {alone && editingNote ? <NoteEditor note={editingNote} draft={alone} editable={canRevise} saving={running} readError={error}
           refresh={refresh} onChange={setEditingNote} onSave={input => void saveEditorial(editingNote.base.item_id, input)} /> : null}
-        {alone && alone.state === 'draft' && (alone.editorial && alone.revisions.length > 0 || alone.revisions.length > 1) ? <RevisionHistory key={alone.revision} revisions={alone.revisions} editorial={alone.editorial}
+        {preview && canReviseDraft(variant)
+          ? <Link className="st-quiet-link" to="/app/compose" search={{ item: variant.item_id }}>View revision history for {variant.handle ?? networkName(variant.network)}</Link> : null}
+        {alone && alone.state === 'draft' && alone.revisions.length > 0 ? <RevisionHistory key={alone.revision} revisions={alone.revisions} editorial={alone.editorial}
           compare={(from, to) => runAction('stump.drafts.revise', { action: 'diff', item_id: alone.item_id, from, to })}
           onEdit={input => void saveEditorial(alone.item_id, input)} onStart={form => setEditingNote({ ...form, base: alone })}
           disabled={busy || mediaBusy} onRestore={canRevise ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
