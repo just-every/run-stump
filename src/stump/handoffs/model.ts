@@ -90,9 +90,12 @@ export function boundRevision(history: HistoryRow[]): number | null {
   return last ? (JSON.parse(last.detail) as { item_revision?: number }).item_revision ?? null : null
 }
 
-export async function revisionFor(db: D1Database, id: string) {
-  return db.prepare(`SELECT json_extract(detail,'$.item_revision') AS revision FROM stump_handoff_history
-    WHERE handoff_id=? AND action IN ('prepared','edited') ORDER BY at DESC,rowid DESC LIMIT 1`).bind(id).first<number>('revision')
+/** The same binding for queries that read a hand-off as h without its full history. */
+export const BOUND_REVISION = `(SELECT json_extract(e.detail,'$.item_revision') FROM stump_handoff_history e
+  WHERE e.handoff_id=h.id AND e.action IN ('prepared','edited') ORDER BY e.at DESC,e.rowid DESC LIMIT 1)`
+
+export function revisionFor(db: D1Database, id: string) {
+  return db.prepare(`SELECT ${BOUND_REVISION} AS revision FROM stump_handoffs h WHERE h.id=?`).bind(id).first<number>('revision')
 }
 
 export function withdrawn(revision: number | null, current: number | null) {

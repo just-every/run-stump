@@ -34,6 +34,9 @@ export interface ActionContext {
   /** While an agent's call runs: the classes the company policy decided it on. Records may have changed since; absent for people. */
   readonly decided?: readonly ClassAndFacts[]
   readonly operationId: string
+  /** Only for rechecking a completed hand-off mutation before the door returns its receipt. */
+  completedHandoff?(): Promise<{ id: string; revision: number; item_id: string | null; checked_revision: number | null;
+    current_item_revision: number | null; may_post: number | null } | null>
   /** The expected revision already checked on a person's request, for actions that re-read before writing. */
   readonly checkedRevision?: number | null
   /** During the native run only. Appends the live bearer predicate to trusted SQL. */

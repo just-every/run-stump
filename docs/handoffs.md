@@ -2,7 +2,7 @@ Where a venue keeps posting for its members, Stump hands the post to the named m
 
 ## Start a hand-off
 
-For an existing post, use **Hand off saved draft** in [Compose](/docs/compose) or **Draft plan**. You can also open **Venues**, choose the venue and use **Routes → Hand off → Saved draft**. Match the draft ID and revision even when two posts have identical text. Check the member and handle, product, words and pictures. Choose a due date and lapse action, then hand off that revision. The member sees it in **Hand-offs**. Stump sends no notification and schedules nothing.
+For an existing post, use **Hand off saved draft** in [Compose](/docs/compose) or **Draft plan**. You can also open **Venues**, choose the venue and use **Routes → Hand off → Saved drafts**. Match the draft ID and revision even when two posts have identical text. Check the member and handle, product, words and pictures. Choose a due date and lapse action, then hand off that revision. The member sees it in **Hand-offs**. Stump sends no notification and schedules nothing.
 
 If the reply never arrives, reopen that draft. **Open hand-off** takes you to the existing job. Check **Hand-offs → Everyone** and the member’s queue before trying again. Pasting text creates a new, separate revision 1. Earlier copies keep their IDs and history. Check them for previous delivery before skipping any duplicate with a reason.
 
@@ -50,7 +50,7 @@ Someone outside the company, such as an investor or a friend, who recommends a p
 
 Use only the checked revision in the current brief. An edit in that brief saves a new draft revision and runs the checks again. A later save in Compose or Draft plan withdraws the earlier copy and attachments. Stump can stop further downloads. It cannot recall a copy already on a device. Discard that copy. If a post already went out, reconcile its link before doing more work.
 
-For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. A previous approval covers only the work it showed.
+For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. A previous approval covers only the work it showed. If an agent’s retry reports `variant_unavailable`, open the current hand-off to check what changed.
 
 ## When a hand-off is held
 

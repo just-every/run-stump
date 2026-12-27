@@ -36,6 +36,9 @@ export const TOOL = 'stump.handoffs.prepare'
 const selected = new WeakMap<Args, number>()
 
 export async function savedItem(args: Args, ctx: ActionContext) {
+  // Check the intended person before looking up a revision, including at
+  // the door's expected_revision check. A contributor prepares only for self.
+  if (!['owner', 'admin', 'editor'].includes(ctx.person.role) && args.person_id !== ctx.person.id) refuse('forbidden', { action: 'prepare', role: ctx.person.role, person_id: String(args.person_id) })
   if (typeof args.item_id !== 'string') return null
   const item = await readItem(ctx.db, args.item_id)
   if (!item || ctx.person.role === 'contributor' && item.person_id !== ctx.person.id) refuse('not_found', { item_id: args.item_id })
@@ -68,15 +71,13 @@ async function poster(ctx: ActionContext, id: unknown): Promise<StumpPerson> {
  * and facts instead, and its history says why (D-3, D-8).
  */
 export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
-  // Editors prepare for anyone; a contributor (or their agent) only for themselves.
-  if (!['owner', 'admin', 'editor'].includes(ctx.person.role) && args.person_id !== ctx.person.id) refuse('forbidden', { action: 'prepare', role: ctx.person.role, person_id: String(args.person_id) })
+  const item = await savedItem(args, ctx)
   const venue = await venueOrRefuse(ctx.db, args.venue_id), person = await poster(ctx, args.person_id)
   const brand = await loadBrand(ctx.db), product = brand.products.find(entry => entry.id === args.product_id)
   if (!product) refuse('not_found', { product_id: String(args.product_id) })
 
   const due = Date.parse(String(args.due_at))
   if (!Number.isFinite(due) || due <= ctx.now()) refuse('invalid_arguments', { field: 'due_at', reason: 'Give a time in the future.' })
-  const item = await savedItem(args, ctx)
   if (item) {
     const differs = [
       ...(item.venue_id === venue.id ? [] : [['venue_id', item.venue_id]]), ...(item.person_id === person.id ? [] : [['person_id', item.person_id]]), ...(item.product_id === product.id ? [] : [['product_id', item.product_id]]),

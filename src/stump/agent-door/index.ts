@@ -64,6 +64,17 @@ async function agentContext(env: StumpEnv, toolContext: ToolContext): Promise<Ac
   return {
     db: env.DB, env, person, agent, consent: toolContext.consent ?? null, scopes: toolContext.scopes, door: toolContext.door === 'embedded' ? 'embedded' : 'mcp', approvers: toolContext.approvers,
     standing: toolContext.standing ?? null,
+    // The door checks the agent, tool, exact request digest and original policy facts.
+    // Read only the original job and version markers, including an approved result.
+    // Never identify a completed job by its words, due time or a later reservation.
+    completedHandoff: () => env.DB.prepare(`WITH prior AS (
+      SELECT COALESCE(a.result,c.outcome) AS answer FROM agent_door_calls c
+      LEFT JOIN agent_door_approvals a ON a.id=json_extract(c.outcome,'$.approval.id')
+      WHERE c.agent=? AND c.key=?)
+      SELECT json_extract(answer,'$.result.id') AS id,json_extract(answer,'$.result.revision') AS revision,
+        json_extract(answer,'$.result.item_id') AS item_id,json_extract(answer,'$.result.checked_revision') AS checked_revision,
+        json_extract(answer,'$.result.current_item_revision') AS current_item_revision,json_extract(answer,'$.result.step.may_post') AS may_post
+      FROM prior WHERE json_extract(answer,'$.outcome')='done'`).bind(agent.id, toolContext.idempotencyKey).first(),
     bearerWrite: (sql, ...values) => prepareBearerWrite(toolContext, sql, ...values),
     approvalBatch: toolContext.approvalBatch, confirmRead: toolContext.confirmRead,
     operationId: toolContext.operationId, now: toolContext.now, emit: toolContext.emit,

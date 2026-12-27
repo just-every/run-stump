@@ -8,7 +8,7 @@ import { CHANGE_WINDOW, type DuplicateMatch } from '../drafting/duplicates.ts'
 import { usage } from '../venues/limits.ts'
 import { type SharedLimit, type VenueRow } from '../venues/model.ts'
 import { holdFor, routesFor } from '../venues/rules.ts'
-import { revisionFor, withdrawn, type HandoffRow, type Hold } from './model.ts'
+import { BOUND_REVISION, withdrawn, type HandoffRow, type Hold } from './model.ts'
 
 export interface RuleHold extends Pick<Hold, 'next_open_at' | 'matches' | 'window_days' | 'change_window'> { rule: string; reason: string; source_url: string | null }
 
@@ -29,11 +29,17 @@ export function duplicateHold(flags: ReadonlyArray<{ code: string; blocking?: un
     window_days: Number(flag.window_days), change_window: CHANGE_WINDOW }
 }
 
-/** The near-duplicate hold the hand-off's draft item carries now, from the flags its last check stored. */
-export async function draftDuplicateHold(db: D1Database, itemId: string | null): Promise<RuleHold | null> {
-  if (!itemId) return null
-  const row = await db.prepare('SELECT flags FROM stump_items WHERE id=?').bind(itemId).first<{ flags: string }>()
-  return row ? duplicateHold(JSON.parse(row.flags) as Array<{ code: string }>) : null
+/** Read the bound revision and the live item's revision and flags in one snapshot.
+ * A later draft's duplicate check cannot release a withdrawn hand-off. */
+export async function draftHold(db: D1Database, row: HandoffRow): Promise<RuleHold | null> {
+  if (!row.item_id) return null
+  const item = await db.prepare(`SELECT ${BOUND_REVISION} AS bound,i.revision,i.flags FROM stump_handoffs h
+    LEFT JOIN stump_items i ON i.id=h.item_id WHERE h.id=?`).bind(row.id)
+    .first<{ bound: number | null; revision: number | null; flags: string | null }>()
+  if (!item) return null
+  const reason = withdrawn(item.bound, item.revision)
+  if (reason) return { rule: 'draft_revision', reason, source_url: null }
+  return item.flags ? duplicateHold(JSON.parse(item.flags) as Array<{ code: string }>) : null
 }
 
 /** The venue rule that forbids this hand-off now, if any. */
@@ -77,13 +83,6 @@ export const ruleHoldJson = (hold: RuleHold, now: number) => JSON.stringify({ ki
 // reservation or a later review cannot silently reopen a held hand-off.
 export async function currentRuleHold(db: D1Database, venue: VenueRow, row: HandoffRow, now: number, demoUrl?: string) {
   const hold = ruleHold(venue, row, demoUrl)
-  if (row.item_id && !row.answer_review_id && !hold) {
-    const revision = await revisionFor(db, row.id)
-    if (revision !== null) {
-      const reason = withdrawn(revision, await db.prepare('SELECT revision FROM stump_items WHERE id=?').bind(row.item_id).first<number>('revision'))
-      if (reason) return { rule: 'draft_revision', reason, source_url: null }
-    }
-  }
   if (!row.answer_review_id || !row.item_id || !row.draft_text || row.route !== 'handoff_draft') return hold
   const item = await db.prepare('SELECT * FROM stump_items WHERE id=?').bind(row.item_id).first()
   const review = item && await answerReview(db, venue, item, now)

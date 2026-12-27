@@ -292,7 +292,7 @@ function ComposePage() {
     }, savedNote)
   }
   // An open draft nobody wants ends as cancelled, with its history kept; Compose then shows the list of drafts again.
-  const discardable = variants.filter(variant => ['draft', 'ready', 'held'].includes(variant.state))
+  const discardable = alone?.handoff ? [] : variants.filter(variant => ['draft', 'ready', 'held'].includes(variant.state))
   async function discard() {
     const done = await run(async () => { for (const variant of discardable) await runAction('stump.drafts.revise', { action: 'discard', item_id: variant.item_id, expected_revision: variant.revision, idempotency_key: key() }); return true }, () => 'Discarded')
     if (done) await navigate({ search: {} })
@@ -529,8 +529,8 @@ function ComposePage() {
           {!preview && data?.noProvider && hasSource && !text.trim() ? <p className="st-meta st-compose-noai">{['owner', 'admin'].includes(data.who.person.role)
             ? <>No AI provider yet. <Link to="/app/settings/connections">Set one in Settings › Connections</Link> to draft from a source.</>
             : <>No AI provider yet. An owner or admin sets one in Settings › Connections to draft from a source.</>}</p> : null}
-          {!preview && data?.canReview && handoffVenues.length ? <label className="st-field st-check">
-            <input type="checkbox" checked={forMember} disabled={busy} onChange={event => setForMember(event.target.checked)} />Draft for a member
+          {!preview && data?.canReview && handoffVenues.length ? <label className="st-field st-check" style={{ minHeight: 44 }}>
+            <input type="checkbox" style={{ width: 18, height: 18, margin: 0 }} checked={forMember} disabled={busy} onChange={event => setForMember(event.target.checked)} />Draft for a member
           </label> : null}
           {forMember ? <>
             <div className="st-form st-compose-aim">

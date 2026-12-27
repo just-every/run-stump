@@ -16,12 +16,12 @@ export const rules = 'https://woodworkers.synthetic.example/rules'
 
 export async function workshop(t, options) {
   const requests = []
-  const app = await stump({ ...options, edge(request) { requests.push(request.url); return null } })
+  const app = await stump({ ...options, edge(request) { requests.push(new URL(request.url).hostname); return null } })
   t.after(() => app.stop())
   await app.owner()
   const act = async (tool, args, who = 'manager') => {
     const response = await app.action(who, tool, args)
-    assert.equal(response.status, 200, JSON.stringify(response.body))
+    assert.equal(response.status, 200, tool + ' ' + args.action + ' ' + response.body?.code)
     return response.body.result
   }
   async function invite(label, role, display_name) {
@@ -50,6 +50,7 @@ export async function workshop(t, options) {
   requests.length = 0
   async function internalOnly() {
     assert.deepEqual(requests, [])
+    assert.equal(await app.db.prepare('SELECT COUNT(*) AS n FROM stump_notices').first('n'), 0)
     assert.equal((await act('stump.ledger.search', { action: 'search' })).total, 0)
     const list = await act(revise, { action: 'list' })
     assert.ok(list.items.every(item => item.state === 'draft' && !item.scheduled_at && !item.account_id))

@@ -9,7 +9,7 @@ import { readPerson } from '../people/store.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { disclosureFor, factsFor, nextOpening, outsideVoice, talkingPoints } from './brief.ts'
-import { currentRuleHold, draftDuplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
+import { currentRuleHold, draftHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { ACTIVE, move, revisionFor, type Actor, type HandoffRow, type HandoffState, type Hold } from './model.ts'
 
 const DAY = 86_400_000
@@ -48,7 +48,7 @@ async function nextMember(actor: Actor, venue: VenueRow, row: HandoffRow, leavin
 async function placed(actor: Actor, venue: VenueRow, row: HandoffRow, draft: string | null, personId: string, due: number) {
   // A draft it keeps still nearly repeating a queued or posted one stays held until rewritten (STUMP-TRUTH-004).
   const hold = (row.answer_review_id && draft !== null ? await currentRuleHold(actor.db, venue, { ...row, due_at: due }, actor.now())
-    : ruleHold(venue, { draft_text: draft, thread_url: row.thread_url })) ?? (draft === null ? null : await draftDuplicateHold(actor.db, row.item_id))
+    : ruleHold(venue, { draft_text: draft, thread_url: row.thread_url })) ?? (draft === null ? null : await draftHold(actor.db, row))
     ?? await limitHold(actor.db, venue, due, row.id)
   const eligibility = await handoffEligibility(actor.db, venue, personId, actor.now())
   const state: HandoffState = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'

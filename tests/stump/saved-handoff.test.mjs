@@ -62,6 +62,8 @@ test('the manager’s agent prepares one current saved draft and cannot perform 
   assert.equal((await act(manage, get, 'member')).draft_text, words)
   assert.equal((await app.action('other', manage, get)).body.code, 'not_found')
   assert.equal((await act(manage, { action: 'queue' }, 'other')).total, 0)
+  assert.equal((await app.action('other', revise, { action: 'get', item_id: chosen.id })).body.code, 'not_found')
+  assert.equal((await act(revise, { action: 'list', venue_id: venue.id }, 'other')).total, 0)
   const after = await act(revise, { action: 'get', item_id: chosen.id })
   assert.deepEqual([after.history, after.revisions], [before.history, before.revisions])
   assert.deepEqual((await act(revise, { action: 'list', venue_id: venue.id })).items.map(item => item.id).sort(), [chosen.id, twin.id].sort())
@@ -72,6 +74,11 @@ test('the manager’s agent prepares one current saved draft and cannot perform 
   assert.equal((await act('stump.venues.members', { action: 'list', venue_id: venue.id })).applications.length, 0)
   assert.equal((await agent('stump.handoffs.check_link', { action: 'record', handoff_id: handed.id, url: venue.url + 'post' })).error.code, 'forbidden')
   assert.deepEqual((await app.json('owner', '/agents/api/approvals')).body.approvals, [])
+  await act('stump.team.manage', { action: 'set_role', person_id: manager.id, role: 'contributor' }, 'owner')
+  assert.equal((await agent(prepare, request(twin))).error.code, 'forbidden')
+  assert.equal((await agent(prepare, { ...request(twin), person_id: manager.id })).error.code, 'not_found')
+  assert.equal((await agent(prepare, args)).error.code, 'forbidden')
+  assert.equal((await act(manage, { action: 'queue' }, 'member')).total, 1)
   await internalOnly()
 })
 
@@ -92,6 +99,10 @@ test('a saved revision cannot be substituted before preparation, during approval
   await adopt({ ...policy, rules: [...policy.rules,
     { id: 'internal', class: 'standard', do: 'approval', approver: ['role:owner'], wait: 'PT1H' }] })
   const held = await agent(prepare, current)
+  const { expected_revision, ...unpinned } = request(second)
+  const earlier = await agent(prepare, unpinned)
+  const earlierPath = '/agents/api/approvals/' + earlier.result._meta['com.runeditrun/approval'].id
+  const pending = (await app.json('owner', earlierPath)).body.approval
   const path = '/agents/api/approvals/' + held.result._meta['com.runeditrun/approval'].id
   const { revision, summary_sha256, summary } = (await app.json('owner', path)).body.approval
   assert.ok(JSON.stringify(summary).includes(product.name))
@@ -101,6 +112,9 @@ test('a saved revision cannot be substituted before preparation, during approval
   const decision = (await app.json('owner', path + '/approve', { revision, summary_sha256 })).body.approval
   assert.equal(decision.state, 'refused')
   assert.equal(decision.code, 'revision_conflict')
+  // Older callers may omit expected_revision. The displayed ID and revision are still part of approval evidence.
+  const refused = (await app.json('owner', earlierPath + '/approve', { revision: pending.revision, summary_sha256: pending.summary_sha256 })).body.approval
+  assert.deepEqual([refused.state, refused.code], ['refused', 'approval_evidence_changed'])
   assert.equal((await act(manage, { action: 'queue' })).total, 0)
   await adopt(policy)
   const args = request(third)
@@ -134,6 +148,68 @@ test('a saved revision cannot be substituted before preparation, during approval
   await internalOnly()
 })
 
+test('a person’s hold keeps its reason and release cannot restore a withdrawn hand-off', async t => {
+  const { act, agent, request, write, save, internalOnly } = await workshop(t)
+  const first = await write()
+  const job = await act(prepare, request(first))
+  const reason = 'Check the photograph with the workshop.'
+  const held = await act(manage, { action: 'hold', handoff_id: job.id, expected_revision: job.revision,
+    reason, review_at: new Date(Date.now() + 86400000).toISOString() }, 'member')
+  await save(first)
+  const read = () => act(manage, { action: 'get', handoff_id: job.id }, 'member')
+  assert.equal((await read()).hold.reason, reason)
+  const args = { action: 'release', handoff_id: job.id, expected_revision: held.revision, idempotency_key: crypto.randomUUID() }
+  const released = (await agent(manage, args)).result.structuredContent
+  assert.deepEqual([released.state, released.hold?.rule, released.draft_text, released.step.may_post], ['held', 'draft_revision', null, false])
+  assert.equal(released.history.find(row => row.action === 'held').detail.reason, reason)
+  assert.equal((await agent(manage, args)).result.structuredContent.revision, released.revision)
+  assert.equal((await read()).history.filter(row => row.action === 'released').length, 1)
+  await internalOnly()
+})
+
+test('the same standalone draft keeps the original return, comment and copies without extending sign-off', async t => {
+  const { app, act, agent, write, save, request, internalOnly } = await workshop(t)
+  // A fictional expired import supplies a review path only. No credentials or queue.
+  const file = { format: 'buffer-api-v1', updates: {}, profiles: [
+    { id: 'toys_example', service: 'twitter', service_username: 'toys_example', timezone: 'UTC' },
+  ] }
+  const { plan_id } = await act('stump.data.import', { action: 'import_plan', source: 'buffer',
+    file: { name: 'review.json', text: JSON.stringify(file) } }, 'owner')
+  assert.equal((await act('stump.data.import', { action: 'import_apply', plan_id }, 'owner')).done, true)
+  const { items: [channel] } = await act('stump.drafts.preview', { action: 'targets' })
+  assert.equal(channel.state, 'expired')
+  const owner = (await app.json('owner', '/app/api/me')).body.person
+  await act('stump.team.signoff', { action: 'set', account_id: channel.id, steps: [{ person_ids: [owner.id], mode: 'one' }] }, 'owner')
+  const original = await write('I work at Synthetic Woodworks. We make toys.', { network: 'x' })
+  const reviseHere = (args, who) => act(revise, { item_id: original.id, account_id: channel.id, ...args }, who)
+  const submit = revision => reviseHere({ action: 'submit', revision })
+  const decide = (review, args) => reviseHere({ revision: review.revision, review_id: review.review_id, step: 1, ...args }, 'owner')
+  const reason = 'Name the material used in these toys.'
+  const note = 'Use the workshop photo for this member.'
+  const round = await submit(1)
+  await act(revise, { action: 'save', item_id: original.id, expected_revision: 1, editorial: { revision: 1, comment: note } })
+  assert.equal((await decide(round, { action: 'request_changes', comment: reason })).state, 'returned')
+  const chosen = await save(original)
+  assert.equal((await decide(await submit(2), { action: 'sign_off' })).state, 'approved')
+  const get = () => act(revise, { action: 'get', item_id: original.id })
+  const before = await get()
+  const job = (await agent(prepare, request(chosen))).result.structuredContent
+  assert.deepEqual([job.item_id, job.checked_revision], [original.id, 2])
+  const after = await get()
+  assert.deepEqual([after.history, after.revisions, after.editorial], [before.history, before.revisions, before.editorial])
+  assert.equal((await reviseHere({ action: 'review' })).state, 'approved')
+  const edit = await act(manage, { action: 'edit', handoff_id: job.id, expected_revision: job.revision, draft_text: words + ' Made by hand.' }, 'member')
+  assert.deepEqual([edit.item_id, edit.checked_revision], [original.id, 3])
+  assert.equal((await reviseHere({ action: 'review' })).state, 'unsubmitted')
+  const pair = await act(revise, { action: 'diff', item_id: original.id, from: 1, to: 2 })
+  assert.equal(pair.changes.filter(c => c.op !== 'insert').map(c => c.text).join(''), original.text)
+  assert.equal(pair.changes.filter(c => c.op !== 'delete').map(c => c.text).join(''), chosen.text)
+  assert.deepEqual(pair.before.change_requests.map(entry => [entry.revision, entry.reason]), [[1, reason]])
+  assert.deepEqual(pair.before.comments.map(entry => [entry.revision, entry.text]), [[1, note]])
+  assert.deepEqual(pair.after.change_requests, [])
+  await internalOnly()
+})
+
 test('competing edits advance the saved item and the hand-off together exactly once', async t => {
   const { app, act, write, request, internalOnly } = await workshop(t)
   const draft = await write()
@@ -149,6 +225,30 @@ test('competing edits advance the saved item and the hand-off together exactly o
   assert.deepEqual(updated.history.map(entry => entry.action), ['prepared', 'edited'])
   assert.deepEqual(saved.revisions.map(entry => entry.revision), [1, 2])
   assert.equal(updated.history[1].person_id, saved.revisions[1].saved_by)
+  await internalOnly()
+})
+
+test('an edit retry never returns withdrawn copy or attachment metadata', async t => {
+  const { act, agent, write, request, internalOnly } = await workshop(t)
+  const draft = await write()
+  const file = { name: 'drill.png', type: 'image/png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+l9yQAAAAASUVORK5CYII=' }
+  await act('stump.items.media', { action: 'attach', item_id: draft.id, file, alt: 'Workshop drill' })
+  const saved = await act(revise, { action: 'get', item_id: draft.id })
+  const job = await act(prepare, request(saved))
+  const edit = { action: 'edit', handoff_id: job.id, expected_revision: job.revision,
+    draft_text: words + ' Painted by hand.', idempotency_key: crypto.randomUUID() }
+  const receipt = (await agent(manage, edit)).result.structuredContent
+  assert.equal(receipt.checked_revision, 3)
+  assert.equal(receipt.media[0].name, file.name)
+  assert.equal((await agent(manage, edit)).result.structuredContent.checked_revision, 3)
+  await act('stump.items.media', { action: 'remove', media_id: receipt.media[0].id })
+  const retry = await agent(manage, edit)
+  assert.equal(retry.error?.code, 'variant_unavailable')
+  assert.equal(retry.result._meta['com.runeditrun/receipt'], undefined)
+  assert.ok(!JSON.stringify(retry.result).includes(file.name))
+  const current = await act(manage, { action: 'get', handoff_id: job.id }, 'member')
+  assert.deepEqual([current.checked_revision, current.draft_text, current.media], [null, null, []])
+  assert.equal((await act(revise, { action: 'get', item_id: draft.id })).revision, 4)
   await internalOnly()
 })
 

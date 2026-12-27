@@ -34,6 +34,26 @@ const LAPSED: Record<Lapse, string> = { expire: 'it expires', reassign: 'the nex
 /** Everyone who may post by hand works a hand-off; a viewer only reads. */
 const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
+// Completed writes can carry checked copy, target and attachment metadata.
+// The current sponsor must still be able to work this exact revision. A
+// fresh get can explain a withdrawal without returning the obsolete pack.
+async function checkReceipt(args: Args, ctx: ActionContext) {
+  const prior = await ctx.completedHandoff?.()
+  if (!prior?.id || args.handoff_id && args.handoff_id !== prior.id) refuse('variant_unavailable', { reason: 'Check the current hand-off queue before retrying.' })
+  const job = await one(ctx, prior.id)
+  if (job.person_id !== ctx.person.id && !['owner', 'admin', 'editor'].includes(ctx.person.role)) refuse('forbidden')
+  if (job.revision !== prior.revision || job.item_id !== prior.item_id || job.checked_revision !== prior.checked_revision
+    || prior.current_item_revision !== null && job.current_item_revision !== prior.current_item_revision
+    || Boolean(prior.may_post) !== job.step.may_post) {
+    refuse('variant_unavailable', { handoff_id: job.id, reason: 'Read the current hand-off and its holds.' })
+  }
+}
+
+const mutation: StumpAction['classify'] = async (args, ctx, completed) => {
+  if (completed) await checkReceipt(args, ctx)
+  return standard()
+}
+
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
   description: 'Use item_id and expected_revision from the saved draft for this person, venue and product. Text or generation starts a separate draft. Internal preparation leaves posting to the member. For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
@@ -49,22 +69,8 @@ export const handoffTools: StumpTool[] = [{
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
       async revision(args, ctx) { return (await savedItem(args, ctx))?.revision ?? null },
       async classify(args, ctx, completed) {
-        if (!completed || !args.item_id) return classes(args, ctx)
-        // A completed write replays the original response, including any copy
-        // and file details. Never return it for a superseded or ambiguous job.
-        if (ctx.person.role === 'contributor' && args.person_id !== ctx.person.id) refuse('forbidden')
-        const made = await ctx.db.prepare(`SELECT h.id FROM stump_handoffs h
-          JOIN stump_handoff_history p ON p.handoff_id=h.id AND p.action='prepared'
-          WHERE (h.item_id=?1 OR json_extract(p.detail,'$.source_item_id')=?1)
-            AND h.person_id=?2 AND h.venue_id=?3 AND h.product_id=?4 AND h.answer_review_id IS ?5
-            AND h.due_at=?6 AND h.lapse=?7 LIMIT 2`)
-          .bind(args.item_id, args.person_id, args.venue_id, args.product_id, args.answer_review_id ?? null, Date.parse(String(args.due_at)), args.lapse)
-          .all<{ id: string }>()
-        if (made.results.length !== 1) refuse('variant_unavailable', { reason: 'Read the current hand-off queue before retrying.' })
-        const handoff = await one(ctx, made.results[0]!.id)
-        if (handoff.revision !== 1 || handoff.item_id && (!handoff.checked_revision || !handoff.step.may_post)) {
-          refuse('variant_unavailable', { handoff_id: handoff.id, reason: 'Read the current hand-off and its holds.' })
-        }
+        if (!completed) return classes(args, ctx)
+        await checkReceipt(args, ctx)
         // Base still evaluates the original decision, including legacy gated facts.
         return standard()
       },
@@ -116,9 +122,9 @@ export const handoffTools: StumpTool[] = [{
   actions: {
     queue: strict({ roles: EVERYONE, read: true, classify: () => standard(0), run: (_args, ctx) => queue(ctx) }),
     get: strict({ roles: EVERYONE, read: true, properties: { handoff_id: handoffId }, required: ['handoff_id'], classify: () => standard(0), target, run: get }),
-    edit: strict({ roles: WORKERS, properties: { handoff_id: handoffId, draft_text: { type: 'string', minLength: 1, maxLength: 25_000 } }, required: ['handoff_id', 'draft_text'], classify: () => standard(), target, revision, run: edit }),
-    skip: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason }, required: ['handoff_id', 'reason'], classify: () => standard(), target, revision, run: skip }),
-    hold: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason, review_at: when }, required: ['handoff_id', 'reason', 'review_at'], classify: () => standard(), target, revision, run: hold }),
-    release: strict({ roles: WORKERS, properties: { handoff_id: handoffId }, required: ['handoff_id'], classify: () => standard(), target, revision, run: release }),
+    edit: strict({ roles: WORKERS, properties: { handoff_id: handoffId, draft_text: { type: 'string', minLength: 1, maxLength: 25_000 } }, required: ['handoff_id', 'draft_text'], classify: mutation, target, revision, run: edit }),
+    skip: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason }, required: ['handoff_id', 'reason'], classify: mutation, target, revision, run: skip }),
+    hold: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason, review_at: when }, required: ['handoff_id', 'reason', 'review_at'], classify: mutation, target, revision, run: hold }),
+    release: strict({ roles: WORKERS, properties: { handoff_id: handoffId }, required: ['handoff_id'], classify: mutation, target, revision, run: release }),
   },
 }]

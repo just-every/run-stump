@@ -356,7 +356,8 @@ change nor a rollback can recall a file already copied to a device.
 completed jobs. An old pending approval whose evidence changed is refused.
 Prepare a fresh request for a reviewed revision. A completed retry still
 uses its original classes under the current policy, so a prior gated
-receipt can now be blocked. Read the job directly. A previously blocked
+receipt can now be blocked. A changed job or withdrawn attachment can
+also make the saved response unavailable. Read the job directly. A previously blocked
 call has no completed receipt and may now execute. Never drain retries
 blindly. Check the queue and the saved ID first. A request without
 `expected_revision` can use whichever revision is current when called.

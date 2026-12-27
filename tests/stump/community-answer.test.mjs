@@ -119,7 +119,7 @@ test('promotion, existing holds and changed context fail closed', async t => {
   assert.deepEqual([full.state, full.hold.rule, full.checked_revision], ['held', 'shared_limit', null])
 })
 
-// A company can require a yes for internal work too. heldPolicy only asks for review of standard work.
+// Ask specifically for approval of internal preparation. The member's step stays blocked.
 const approvePreparation = () => ({ ...heldPolicy(), rules: [
   { id: 'prepare', class: 'standard', do: 'approval', approver: ['sponsor'], wait: 'PT1H' },
   { id: 'reserved', class: 'gated', do: 'blocked' },

@@ -63,7 +63,6 @@ function candidate({ venue, me }: Props, item: ItemRecord) {
 function DraftChoice(props: Props & { onClose(): void }) {
   const { venue, team, products, onClose } = props
   const [newDraft, setNewDraft] = useState(false)
-  const navigate = useNavigate()
   const { data, error, refresh } = useLoaded(async () => {
     const lists = await Promise.all(['draft', 'ready', 'held'].map(state => draftItems(state, venue.id)))
     return lists.flat().filter(item => candidate(props, item) && (!item.handoff || item.handoff.prepared_revision))
@@ -71,17 +70,23 @@ function DraftChoice(props: Props & { onClose(): void }) {
   if (newDraft || data?.length === 0) return <NewForm {...props} />
   return <div style={{ marginTop: 12 }}>
     {error ? <p className="st-error" role="alert">{error} <button type="button" onClick={() => void refresh()}>Reload drafts</button></p>
-      : data ? <SelectField label="Saved draft" defaultValue="" onChange={event => {
-        const item = data.find(draft => draft.id === event.target.value)
-        if (item) void navigate({ to: '/app/venues/$venueId', params: { venueId: venue.id }, search: { item: item.id, revision: item.revision } })
-      }}>
-        <option value="" disabled>Choose a draft to review</option>
-        {data.map(item => <option key={item.id} value={item.id}>
-          {team.items.find(p => p.id === item.person_id)?.display_name} · {products.find(p => p.id === item.product_id)?.name} · Revision {item.revision} · {item.id}
-          {item.handoff ? ' · Handed off' : ''} · {String(item.text).slice(0, 60)}
-        </option>)}
-      </SelectField> : <p role="status">Loading saved drafts…</p>}
-    <div className="st-actions">
+      : data ? <>
+        <h3 className="st-venue-sub">Saved drafts</h3>
+        <ul className="st-list" aria-label="Saved drafts" style={{ maxHeight: '24rem', overflowY: 'auto' }}>
+          {data.map(item => <li key={item.id} className="st-row">
+            <div className="st-row-main">
+              <div className="st-name">{team.items.find(p => p.id === item.person_id)?.display_name ?? 'Former teammate'} · {products.find(p => p.id === item.product_id)?.name}</div>
+              <div className="st-meta">{String(item.text).slice(0, 80)}</div>
+              <div className="st-meta">Draft {item.id}</div>
+              <Link className="st-quiet-link" to="/app/venues/$venueId" params={{ venueId: venue.id }} search={{ item: item.id, revision: item.revision }}>
+                Review revision {item.revision}
+              </Link>
+              {item.handoff ? <span className="st-meta"> · {item.handoff.item_revision === item.revision ? 'Handed off' : 'Hand-off withdrawn'}</span> : null}
+            </div>
+          </li>)}
+        </ul>
+      </> : <p role="status">Loading saved drafts…</p>}
+    <div className="st-actions" style={{ marginTop: 12 }}>
       <button type="button" className="st-button pill" onClick={() => setNewDraft(true)}>New draft or brief</button>
       <button type="button" className="st-button pill" onClick={onClose}>Cancel</button>
     </div>
@@ -125,6 +130,7 @@ function SavedForm(props: Props & { selection: { id: string; revision: number } 
   }
   if (item.handoff) return <>
     <p role="status">This draft already has a hand-off.</p>
+    {!current ? <p className="st-error" role="alert">You selected revision {selection.revision}. The current draft is revision {item.revision}.</p> : null}
     <SavedDraft draft={item} venue={venue} person={me} team={team} busy={busy} />
   </>
   return <>
@@ -192,7 +198,7 @@ function NewForm({ venue, routes, members, team, me, products, showHn, onClose }
     {draftable ? <>
       <p className="st-note">Pasting words creates a separate draft at revision 1. To keep a draft’s history, choose the saved draft.</p>
       <label className="st-field" style={{ marginTop: 12 }}>Draft (optional)<textarea name="text" rows={3} maxLength={25_000} placeholder="Leave empty for a brief with talking points" /></label>
-      <label className="st-field st-check"><input name="generate" type="checkbox" />Or draft it with your AI provider</label>
+      <label className="st-field st-check"><input name="generate" type="checkbox" style={{ width: 18, height: 18, margin: 0 }} />Or draft it with your AI provider</label>
     </> : showHn ? <p className="st-note">The maker gets the demo link and facts, then writes and submits the post on Hacker News.</p>
       : <p className="st-note">{venue.name} bans AI-written text: the member gets talking points and facts, and writes their own words.</p>}
     <Outcome message={message} />

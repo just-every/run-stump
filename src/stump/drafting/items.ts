@@ -8,6 +8,7 @@ import { commitEffect, guardedWrite } from '../actions/commit.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
+import { BOUND_REVISION } from '../handoffs/model.ts'
 import { newContent } from '../links/content.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { readPerson } from '../people/store.ts'
@@ -259,8 +260,7 @@ export function handoffForDraft(ctx: Pick<ActionContext, 'scopes'>) {
   if (ctx.scopes && !ctx.scopes.includes('stump:handoffs')) return 'NULL AS handoff'
   return `(SELECT json_object('id',h.id,'state',h.state,
     'prepared_revision',json_extract(p.detail,'$.item_revision'),
-    'item_revision',(SELECT json_extract(e.detail,'$.item_revision') FROM stump_handoff_history e
-      WHERE e.handoff_id=h.id AND e.action IN ('prepared','edited') ORDER BY e.at DESC,e.rowid DESC LIMIT 1))
+    'item_revision',${BOUND_REVISION})
     FROM stump_handoffs h LEFT JOIN stump_handoff_history p ON p.handoff_id=h.id AND p.action='prepared'
     WHERE h.item_id=i.id AND h.person_id=i.person_id AND h.state IN ('open','join_first','held','posted')
     ORDER BY h.created_at DESC,h.id DESC LIMIT 1) AS handoff`
