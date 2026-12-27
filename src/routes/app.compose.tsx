@@ -11,7 +11,7 @@ import type { EditorialInput } from '../stump/drafting/editorial.ts'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
-import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
+import { countText, extractUrls, NETWORK_LIMITS, type Network, type UrlMatch } from '../stump/lib/text/index.ts'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
 import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { itemView } from '../stump/drafting/items.ts'
@@ -186,13 +186,15 @@ function ComposePage() {
     ...accounts.filter(account => chosen.includes(account.id)).map(account => ({ network: account.network, limit: NETWORK_LIMITS[account.network as Network] }))]
     .filter(target => target.network in NETWORK_LIMITS && Number.isInteger(target.limit) && target.limit > 0)
     .reduce<{ network: string; limit: number } | null>((best, target) => !best || target.limit > best.limit ? target : best, null)
-  const masterCount = largest ? countText({ network: largest.network as Network, limit: largest.limit }, text).count : graphemes(text)
 
   const products = data?.products ?? []
   const productId = product || (products.length === 1 ? products[0]!.id : '')
   const release = data?.releases.find(entry => entry.id === releaseId)
   const hasSource = !!(release || source.trim())
   const unconnected = DRAFT_NETWORKS.filter(network => !accounts.some(account => account.network === network))
+  // Before the first save, drafts without accounts have no variant cards to show their individual limits.
+  const draftCounts = open ? [] : unconnected.filter(network => later.includes(network)).map(network => countText({ network }, text))
+  const masterCount = largest ? countText({ network: largest.network as Network, limit: largest.limit }, text).count : draftCounts.length ? null : graphemes(text)
   async function start() {
     const generate = !text.trim() && hasSource
     const venues = picked.filter(id => aimed[id]).map(id => ({ account_id: id, venue_id: aimed[id]! }))
@@ -433,12 +435,15 @@ function ComposePage() {
           <h2 className="st-card-head" id="one-post"><Disc icon="pencil" />One post</h2>
           <label className="st-sr" htmlFor="master-text">Post text</label>
           <div className="st-master">
-            <textarea id="master-text" className="st-textarea large" value={text} rows={4} placeholder="Write the post once. Each account gets its own variant."
+            <textarea id="master-text" aria-describedby={draftCounts.length ? 'draft-counts' : 'master-count'} className="st-textarea large" value={text} rows={4} placeholder="Write the post once. Each account gets its own variant."
               onChange={event => setText(event.target.value)} onBlur={() => void saveMaster()} />
-            <div className="st-chars">
+            {masterCount !== null ? <div id="master-count" className="st-chars">
               {masterCount.toLocaleString()}{largest ? ` / ${largest.limit.toLocaleString()}` : ''}
-            </div>
+            </div> : null}
           </div>
+          {draftCounts.length ? <div id="draft-counts" className="st-chips st-compose-follow" role="status">
+            {draftCounts.map(count => <span key={count.network} className="st-meta">{networkName(count.network)} <CountLabel count={count} /></span>)}
+          </div> : null}
           {/* Once a variant is edited, the master is not every account's text: say which text each account posts and Checks reads. */}
           {preview && followWords(variants) ? <p className="st-meta st-compose-follow" role="status">{followWords(variants)}</p> : null}
           {preview ? <>
@@ -530,6 +535,15 @@ function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
   </ul> : null
 }
 
+function CountLabel({ count, id, unsaved }: { count: Count; id?: string; unsaved?: boolean }) {
+  const excess = count.count - count.limit
+  return <span id={id} className={count.over ? 'st-chars over' : 'st-chars'} aria-live={id ? 'polite' : undefined} aria-atomic="true">
+    {count.count.toLocaleString()} / {count.limit.toLocaleString()}
+    {unsaved ? <> <br />Unsaved</> : null}
+    {excess > 0 ? ` · ${excess.toLocaleString()} over` : count.over ? <> <br />{count.network === 'bluesky' ? 'Over byte limit' : 'Over after formatting'}</> : null}
+  </span>
+}
+
 function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave, onMediaSaved, children }: { children?(input: { open: boolean; onOpen(): void; dirty: boolean; editingNotes: boolean; setEditingNotes(value: boolean): void }): ReactNode; variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void; onMediaSaved?: () => Promise<void> }) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
@@ -539,7 +553,13 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
   const [editingNotes, setEditingNotes] = useState(false)
   const mediaEdit = useRun()
   const field = useRef<HTMLTextAreaElement>(null)
-  const over = variant.count ? variant.count.count > variant.count.limit : false
+  // Keep the saved preview until the copy changes. Only the count and its marks follow an unsaved edit.
+  const saved = variant.count
+  const edit = text !== (variant.sent_text ?? variant.text) && saved && Object.hasOwn(NETWORK_LIMITS, saved.network)
+    ? countText({ network: saved.network as Network, limit: saved.limit }, text) : null
+  const count = edit ?? saved
+  const flagged = edit ? edit.over || flags.some(flag => flag.code !== 'over_limit') : flags.length > 0
+  const countId = `variant-count-${variant.item_id}`
   // "Fix claim": open the card, put the cursor in its text and select the claim, so typing replaces it.
   useEffect(() => {
     if (!select) return
@@ -554,20 +574,20 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
     })
     return () => cancelAnimationFrame(frame)
   }, [select?.at])
-  return <article className={flags.length ? 'st-variant flagged' : 'st-variant'} aria-label={variant.network ? `${networkName(variant.network)} variant` : 'Post'}>
-    <button className="st-variant-head" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <article className={flagged ? 'st-variant flagged' : 'st-variant'} aria-label={variant.network ? `${networkName(variant.network)} variant` : 'Post'}>
+    <button className="st-variant-head st-chips" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
       <strong>{variant.network ? networkName(variant.network) : 'Post'}</strong>
       {variant.source_changed ? <span className="st-pill held">Source changed</span> : null}
       {variant.differs_from_master ? <span className="st-pill">Edited</span> : null}
       {GONE[variant.state] ? <span className="st-pill">{GONE[variant.state]}</span> : variant.state === 'paused' ? <span className="st-pill held">Paused</span> : null}
-      {variant.count ? <span className={over ? 'st-chars over' : 'st-chars'}>{variant.count.count.toLocaleString()} / {variant.count.limit.toLocaleString()}</span> : null}
+      {count ? <CountLabel id={countId} count={count} unsaved={!!edit} /> : null}
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     <div className={open ? 'st-variant-body open' : 'st-variant-body'}>
       <label className="st-sr" htmlFor={`variant-${variant.item_id}`}>{variant.network ? `${networkName(variant.network)} text` : 'Post text'}</label>
       <div className="st-variant-field">
-        <Marked text={text} network={variant.network} limit={over ? variant.count!.limit : null} claims={text === variant.text ? claims : []} />
-        <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
+        <Marked text={text} network={count?.network ?? null} limit={count?.over ? count.limit : null} claims={text === variant.text ? claims : []} />
+        <textarea ref={field} id={`variant-${variant.item_id}`} aria-describedby={count ? countId : undefined} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
       {variant.media?.length ? <ul className="st-list st-draft-resources" aria-label="Images">
         {variant.media.map(image => <li key={image.id}>
@@ -599,23 +619,26 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
 }
 
 /** Where a text first runs past its network's limit, counted the network's way (links at their own weight). */
-function overAt(text: string, network: string, limit: number): number {
-  const ends = [...new Intl.Segmenter().segment(text)].map(part => part.index + part.segment.length)
+function overAt(text: string, network: string, limit: number, links: UrlMatch[]): number {
+  const target = { network: network as Network, limit }
+  // A partial URL can weigh more than the whole link. Only probe complete links where the formatter gives them a fixed weight.
+  const weighted = links.filter(link => countText(target, link.url).url_count)
+  const ends = Array.from(new Intl.Segmenter().segment(text), part => part.index + part.segment.length)
   let low = 0, high = ends.length
   while (low < high) {
     const mid = Math.ceil((low + high) / 2)
-    if (countText({ network: network as Network, limit }, text.slice(0, ends[mid - 1])).count <= limit) low = mid
+    const at = ends[mid - 1]!
+    const end = weighted.find(link => at > link.start && at < link.end)?.end ?? at
+    if (countText(target, text.slice(0, end)).fits) low = mid
     else high = mid - 1
   }
-  const cut = low ? ends[low - 1]! : 0
-  // A link counts whole, so one that runs over is marked from its start.
-  return extractUrls(text).find(link => cut > link.start && cut < link.end)?.start ?? cut
+  return low ? ends[low - 1]! : 0
 }
 
 /** The variant's text drawn under its field: links in emerald text, and the part past the limit and each claim that differs from its proof on the danger tint. */
 function Marked({ text, network, limit, claims }: { text: string; network: string | null; limit: number | null; claims: Array<[number, number]> }) {
-  const cut = limit !== null && network ? overAt(text, network, limit) : text.length
   const links = extractUrls(text)
+  const cut = limit !== null && network ? overAt(text, network, limit, links) : text.length
   const stops = [...new Set([0, cut, text.length, ...links.flatMap(link => [link.start, link.end]), ...claims.flat()])].filter(at => at <= text.length).sort((a, b) => a - b)
   const parts = stops.slice(0, -1).map((start, index) => ({ start, end: stops[index + 1]! })).filter(part => part.end > part.start)
   return <div className="st-variant-marks" aria-hidden="true">{parts.map(part => {

@@ -4213,7 +4213,7 @@
       "executable": false
     },
     "src/routes/app.compose.tsx": {
-      "sha256": "0f8d89ec3d1aa971ca064ab3caecd90b69faaaf7b9c63bf46467198eddb60c27",
+      "sha256": "de92679a98b731c0c4fefe21b368948a7627e0b52b7a2046a9ed52b398950fbd",
       "executable": false
     },
     "src/routes/app.connected.$network.tsx": {
