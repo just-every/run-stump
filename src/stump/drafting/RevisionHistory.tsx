@@ -3,10 +3,11 @@ import { SelectField, useLoaded } from '../ui/kit.tsx'
 import type { Change } from './diff.ts'
 import type { EditorialInput, EditorialView } from './editorial.ts'
 import type { itemView } from './items.ts'
-import { CommentLabel, DraftNotes, type NoteForm, optionName, RevisionLabel, ReviewReturn, TalkingPoints } from './DraftNotes.tsx'
+import { CommentLabel, DraftNotes, type NoteForm, optionName, ReturnHistory, RevisionLabel, ReviewReturn, TalkingPoints } from './DraftNotes.tsx'
 
 export type Revision = Awaited<ReturnType<typeof itemView>>['revisions'][number]
-interface ComparisonResult { changes: Change[]; before?: EditorialView['current']; after?: EditorialView['current'] }
+type Side = EditorialView['current'] | Pick<EditorialView['current'], 'revision' | 'change_requests'>
+interface ComparisonResult { changes: Change[]; before?: Side; after?: Side }
 interface HistoryProps {
   revisions: Revision[]
   editorial?: EditorialView
@@ -31,7 +32,11 @@ export function RevisionHistory({ revisions, editorial, disabled, onStart, compa
   }
   return <>
     {editorial ? <DraftNotes notes={editorial} revisions={revisions} disabled={disabled} onEdit={onRestore ? onEdit : undefined}
-      onStart={onStart} compare={compareWithCurrent} /> : null}
+      onStart={onStart} compare={compareWithCurrent} />
+      : current.change_requests ? <>
+        <RevisionLabel entry={current} revisions={revisions} />
+        <ReturnHistory requests={revisions.flatMap(entry => entry.change_requests ?? [])} revision={current.revision} compare={compareWithCurrent} />
+      </> : null}
     {revisions.length > 1 ? <div className="st-variant-review">
       <details ref={history} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
         <summary className="st-quiet-link">Revision history · {current.revision}</summary>
@@ -77,7 +82,7 @@ function Comparison({ from, to, current, disabled, revisions, editorial, compare
       {contexts.some(context => context?.change_requests.length) ? pair.map((entry, side) => <div key={entry.revision}>
         {contexts[side]?.change_requests.map(request => <ReviewReturn key={request.id} request={request} />)}
       </div>) : null}
-      {data.before && data.after && (data.before.points_revision || data.after.points_revision) ? [data.before, data.after].map(context =>
+      {data.before && data.after && 'points_revision' in data.before && 'points_revision' in data.after && (data.before.points_revision || data.after.points_revision) ? [data.before, data.after].map(context =>
         <TalkingPoints key={context.revision} context={context} revisions={revisions} />) : null}
       {editorial?.comments.length ? pair.map(entry => <div key={entry.revision}>
         {editorial.comments.filter(c => c.revision === entry.revision).map(c =>
@@ -92,7 +97,8 @@ function Comparison({ from, to, current, disabled, revisions, editorial, compare
     </button> : onRestore ? <>
       <p className="st-meta">{same ? '' : `The words from revision ${from.revision} will replace the current text. `}
         {editorial ? <>{from.choice ? `The new revision will use ${optionName(editorial, from.choice.id)}. ` : 'The new revision will have no alternate selected. '}
-          Current talking points and alternates stay. Change requests and comments stay on their original revisions.</> : null}</p>
+          Current talking points and alternates stay. Change requests and comments stay on their original revisions.</>
+          : from.change_requests?.length ? 'Change requests stay on their original revisions.' : null}</p>
       <button className="st-button outline" type="button" disabled={disabled} onClick={() => onRestore(from.revision)}>
         Restore revision {from.revision} as {current + 1}
       </button>

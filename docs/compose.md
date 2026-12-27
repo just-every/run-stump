@@ -4,7 +4,11 @@ Variants open for connected accounts ([Accounts](/docs/accounts)). A network wit
 
 ## Hand over an unsent draft
 
-Open **Compose** with no post selected. Under **Drafts**, look for the post’s opening words, revision and number of alternates. The change request and comment counts cover all revisions. Open the saved post and keep its address to return to the same draft. These editing notes are available on a single draft post with no account attached. To start one, pick a network marked **no account yet**, write the text and choose **Save draft**.
+Open **Compose** with no post selected. Under **Drafts**, look for the post’s opening words. Change request counts cover all revisions and, for a master post, all its variants. Open the saved post and keep its address to return to the same draft.
+
+For a draft linked to a channel, anyone who can edit it can read its formal returns. For a master post, choose **View revision history** for the account you want, then follow step 3. Each variant keeps its own reasons. The **Change requests** list includes returns on the current revision.
+
+Alternates, talking points and inline comments are available on a single draft post with no account attached. To start one, pick a network marked **no account yet**, write the text and choose **Save draft**. Its list entry includes the revision, alternate count and comments across revisions.
 
 1. **Read the decision.** Below the text, check the revision and save time in UTC. If someone chose an alternate, you’ll see its number, label and the revision when they chose it. Open **Alternates** to read each option to the end. Two options can start alike or even have the same label. **Add alternate** saves a new revision with the current wording. **Choose option** saves that option’s exact words as the next revision.
 2. **Check the facts.** Keep dates and other instructions in **Talking points**. Changing the points makes a revision without changing the draft text. If the dates change, edit the words too. Move out of the text field to save and check the new revision before leaving.

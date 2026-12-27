@@ -328,6 +328,44 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.73 to v0.1.72
+
+Both releases use the same store, settings and frozen dependencies with
+rer 0.2.282. No migration is needed. v0.1.73 keeps each formal return reason
+on a channel-linked draft with the revision the reviewer read. **On v0.1.72,
+keep linked drafts read-only.**
+
+| On v0.1.72 | What it means |
+| --- | --- |
+| Compose and `stump.drafts.revise` show no earlier reasons on a linked draft. | They are still in the store, under `options.draft_edits.return_reasons`. Leave that field alone. |
+| A reason is written there, then the draft is edited and submitted again. | That reason is lost. v0.1.73 cannot bring it back. |
+| Someone edits a picture on a linked draft, or schedules or publishes the post. | The reply to that authorized request can contain the saved reasons. Keep it out of shared logs and messages. |
+
+Before switching in either direction, follow [Operations](../OPERATIONS.md).
+
+1. Ask editors to finish open work in Compose, wait for **Saved** and reread
+   the draft and its revision. If a reply is missing, read the saved draft,
+   its history and its review first. Never replay an uncertain write.
+2. Pause all editing, reviews, scheduling and publishing, by people and
+   agents. Suspend jobs, drain pending writes and reconcile the queue.
+3. Copy every return reason privately with its item ID, account and revision.
+   For a master post, do this for each variant. Record accounts, draft IDs,
+   revisions, current reviews and comment links. Back up, and keep the copies
+   with the private backup.
+4. For a local return, stop the app and use signed v0.1.72 with its own assets
+   on the same store. Do not rewind data. For a hosted installation, follow
+   [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery). Keep the
+   previous Worker isolated with its stores read-only until the fixed version
+   returns. Always pair each Worker with its matching page files.
+5. Return to v0.1.73 before editing, review or posting resumes. Reload every
+   tab after each switch. Compare the drafts, revisions, reasons and queue
+   with your record.
+
+After the return, a reason marked unavailable stays that way. Do not fill it
+in from a comment, the wording or memory. Use your private copy to brief the
+author. If the latest reason survived, v0.1.73 saves it when the draft is
+submitted again. The current revision still needs its own sign-off.
+
 ## Go back from v0.1.72 to v0.1.71
 
 Both releases use the same store, settings and frozen dependencies with

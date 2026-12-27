@@ -13,7 +13,7 @@ import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
 import { atRevision, changeRequests, draftEdits, draftHistory, editDraft, editorialFields, editorialView, restoredEdits, RETURN_COUNT, type EditorialInput } from '../drafting/editorial.ts'
-import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
+import { canReadLinkedReturns, canWriteItem, checkRow, checkSaved, draftRecord, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import { DRAFT_TEXT_LIMIT } from '../drafting/text-limit.ts'
@@ -160,7 +160,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         await screen(ctx, args, 'create')
         const made = await createItem(ctx, args)
-        return { ...await itemView(ctx.db, made.id), check: checkView(made.check) }
+        return { ...await itemView(ctx, made.id), check: checkView(made.check) }
       },
     },
     from_source: {
@@ -172,7 +172,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         await screen(ctx, args, 'from_source')
         const made = await draftFromSource(ctx, args)
-        const items = await Promise.all(made.ids.map(itemId => itemView(ctx.db, itemId)))
+        const items = await Promise.all(made.ids.map(itemId => itemView(ctx, itemId)))
         return { items, total: items.length, source: made.source }
       },
     },
@@ -186,7 +186,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         await screen(ctx, { ...args, person_id: args.person_id ?? ctx.person.id }, 'master')
         const made = await createMaster(ctx, args)
-        const items = await Promise.all(made.ids.map(itemId => itemView(ctx.db, itemId)))
+        const items = await Promise.all(made.ids.map(itemId => itemView(ctx, itemId)))
         return { master: await master(ctx, made.master_id), variants: items }
       },
     },
@@ -200,7 +200,7 @@ export const draftTools: StumpTool[] = [{
       roles: EVERYONE, read: true, properties: { item_id: id }, required: ['item_id'],
       classify: () => standard(),
       target: itemTarget,
-      async run(args, ctx) { await readItem(ctx, args.item_id); return itemView(ctx.db, String(args.item_id)) },
+      async run(args, ctx) { await readItem(ctx, args.item_id); return itemView(ctx, String(args.item_id)) },
     },
     list: {
       roles: EVERYONE, read: true, properties: { offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, venue_id: id, product_id: id, master_id: id, q: { type: 'string', minLength: 1, maxLength: 200 }, state: { type: 'string', minLength: 1, maxLength: 32 } },
@@ -218,7 +218,7 @@ export const draftTools: StumpTool[] = [{
           FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
           WHERE review.item_id=i.id AND review.revision=i.revision) AS signoff_state
           FROM stump_items i${where} ORDER BY updated_at DESC,id LIMIT 200 OFFSET ?`).bind(...values, args.offset ?? 0), ctx.db.prepare(`SELECT COUNT(*) AS n FROM stump_items${where}`).bind(...values)])
-        return { items: (rows!.results as Row[]).map(itemRecord), total: Number((total!.results as Row[])[0]?.n ?? 0) }
+        return { items: (rows!.results as Row[]).map(row => draftRecord(ctx, row)), total: Number((total!.results as Row[])[0]?.n ?? 0) }
       },
     },
     save: {
@@ -280,9 +280,13 @@ export const draftTools: StumpTool[] = [{
         const [from, to] = await Promise.all([readRevision(ctx.db, String(args.item_id), Number(args.from)), readRevision(ctx.db, String(args.item_id), Number(args.to))])
         const diff = { item_id: args.item_id, from: args.from, to: args.to, changes: wordDiff(itemText(from), itemText(to)) }
         const notes = draftEdits(row)
-        if (!notes) return diff
-        if (row.state !== 'draft') return { ...diff, before: atRevision(notes, Number(args.from)), after: atRevision(notes, Number(args.to)) }
-        const requests = changeRequests(notes, (await draftHistory(ctx.db, String(row.id), true).all()).results)
+        if (!notes && !canReadLinkedReturns(ctx, row)) return diff
+        if (notes && row.state !== 'draft') return { ...diff, before: atRevision(notes, Number(args.from)), after: atRevision(notes, Number(args.to)) }
+        const requests = changeRequests(row, (await draftHistory(ctx.db, String(row.id), true).all()).results)
+        if (!notes) {
+          const side = (revision: number) => ({ revision, change_requests: requests.filter(request => request.revision === revision) })
+          return { ...diff, before: side(Number(args.from)), after: side(Number(args.to)) }
+        }
         const { comments } = editorialView(notes, Number(row.revision), true, requests)
         const side = (n: number) => ({ ...atRevision(notes, n, requests), comments: comments.filter(c => c.revision === n) })
         return { ...diff, before: side(Number(args.from)), after: side(Number(args.to)) }
@@ -334,7 +338,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
-        if (row.state === 'ready') return itemView(ctx.db, String(row.id))
+        if (row.state === 'ready') return itemView(ctx, String(row.id))
         // A held item names what holds it: the venue rule with its source, or the near-duplicate match.
         if (row.state === 'held') refuse('held', heldFields(row.id, parse<Record<string, unknown> | null>(row.hold, null)))
         if (row.state !== 'draft') refuse('invalid_state', { item_id: row.id, state: row.state })
@@ -349,7 +353,7 @@ export const draftTools: StumpTool[] = [{
             ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,'draft','held',?,?,?,? WHERE changes()=1")
               .bind(crypto.randomUUID(), row.id, ctx.person.id, ctx.agent?.id ?? null, heldBecause(check), now),
           ])
-          if (check.duplicates.length) return itemView(ctx.db, String(row.id))
+          if (check.duplicates.length) return itemView(ctx, String(row.id))
           refuse('held', heldFields(row.id, JSON.parse(hold!) as Record<string, unknown>))
         }
         // Every blocking flag is named: an avoided word, a missing alt text, a claim, a limit (STUMP-BRAND-001.3, -004, STUMP-PUBLISH-002.5).
@@ -369,7 +373,7 @@ export const draftTools: StumpTool[] = [{
         ])
         if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await readItem(ctx, row.id)).revision })
         ctx.emit('item.ready', `stump://items/${String(row.id)}`, { revision: Number(row.revision) })
-        return itemView(ctx.db, String(row.id))
+        return itemView(ctx, String(row.id))
       },
     },
     discard: {
@@ -399,7 +403,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
-        if (row.state === 'cancelled') return itemView(ctx.db, String(row.id))
+        if (row.state === 'cancelled') return itemView(ctx, String(row.id))
         const guard = row.state === 'partly_posted' ? await queueGuard(ctx) : null
         const rest = await remainder(ctx, row, args)
         // An imported post nobody released is not on the schedule yet, and a save keeps its hold: it is dropped from where it waits.
@@ -419,7 +423,7 @@ export const draftTools: StumpTool[] = [{
         ])
         if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await readItem(ctx, row.id)).revision })
         ctx.emit('item.discarded', `stump://items/${String(row.id)}`, { revision: Number(row.revision) })
-        return itemView(ctx.db, String(row.id))
+        return itemView(ctx, String(row.id))
       },
     },
     save_master: {
@@ -450,7 +454,7 @@ export const draftTools: StumpTool[] = [{
         }
         const [update] = await commitEffect(ctx, statements)
         if (!update!.meta.changes) refuse('revision_conflict', { current_revision: (await master(ctx, current.id)).revision })
-        return { master: await master(ctx, current.id), variants: await Promise.all(rows.map(row => itemView(ctx.db, String(row.id)))), followed: following.map(row => row.id),
+        return { master: await master(ctx, current.id), variants: await Promise.all(rows.map(row => itemView(ctx, String(row.id)))), followed: following.map(row => row.id),
           ...(afterSaves.length ? { after_save: afterSaves } : {}) }
       },
     },

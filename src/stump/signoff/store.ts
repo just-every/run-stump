@@ -125,10 +125,10 @@ export async function reviewStatus(ctx: ActionContext, args: Args): Promise<Sign
   }
 }
 
-const reviewHistory = (ctx: ActionContext, item: FullItemRow, reason: string) =>
+const reviewHistory = (ctx: ActionContext, item: FullItemRow, reason: string, id = crypto.randomUUID()) =>
   ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
     SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`)
-    .bind(crypto.randomUUID(), item.id, item.state, item.state, ctx.person.id, ctx.agent?.id ?? null, reason, ctx.now())
+    .bind(id, item.id, item.state, item.state, ctx.person.id, ctx.agent?.id ?? null, reason, ctx.now())
 
 const currentItem = 'EXISTS(SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ?)'
 const currentPath = 'EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=? AND id=?)'
@@ -181,13 +181,15 @@ export async function decideReview(ctx: ActionContext, args: Args) {
   if (comment === '') refuse('invalid_arguments', { field: 'comment' })
   if (!comment && await preparedByAgent(ctx, item)) refuse('self_escalation', { item_id: item.id, reason: 'An agent cannot sign off its own revision.' })
   const advanced = !comment && (step.mode === 'one' || remaining.length === 1)
+  const eventId = crypto.randomUUID()
   const [changed] = await ctx.db.batch([
     ctx.db.prepare(`UPDATE stump_item_signoff SET next_step=?,signed_by=?,comment=?
       WHERE item_id=? AND id=? AND next_step=? AND signed_by=? AND comment IS NULL AND ${currentItem} AND ${currentPath}
       AND EXISTS(SELECT 1 FROM stump_people WHERE id=? AND status='active' AND role=?)`)
       .bind(review.next_step + Number(advanced), JSON.stringify(advanced ? [] : [...signed, ctx.person.id]), comment,
         item.id, review.id, review.next_step, review.signed_by, ...itemGuard(item), accountId, path.id, ctx.person.id, ctx.person.role),
-    reviewHistory(ctx, item, comment ? `returned revision ${item.revision} for changes` : `signed off revision ${item.revision}, step ${review.next_step}`),
+    reviewHistory(ctx, item, comment ? `returned revision ${item.revision} for changes` : `signed off revision ${item.revision}, step ${review.next_step}`, eventId),
+    ...(comment && item.account_id ? await keepReturnReason(ctx.db, { ...item }, { id: eventId, comment }) : []),
   ])
   if (!changed!.meta.changes) refuse('conflict', { reason: 'The review changed. Reload and try again.' })
   ctx.emit(comment ? 'item.returned' : 'item.signed_off', `stump://items/${item.id}`, { account_id: accountId, revision: item.revision, step: review.next_step })

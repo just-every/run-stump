@@ -50,6 +50,19 @@ export function ReviewReturn({ request }: { request: ChangeRequest }) {
   </div>
 }
 
+export function ReturnHistory({ requests, revision, compare }: { requests: ChangeRequest[]; revision: number; compare(revision: number): void }) {
+  if (!requests.length) return null
+  const earlier = requests.every(request => request.revision < revision)
+  return <details className="st-variant-review">
+    <summary className="st-quiet-link">{earlier ? 'Earlier change requests' : 'Change requests'} · {requests.length}</summary>
+    <p className="st-note">Each request applies only to the revision the reviewer read. Revision {revision} has its own review status.</p>
+    <ol className="st-list">{requests.map(request => <li key={request.id} style={{ marginBlock: 12 }}>
+      <ReviewReturn request={request} />
+      {request.revision < revision ? <button type="button" className="st-button quiet" style={{ whiteSpace: 'normal' }} onClick={() => compare(request.revision)}>Compare returned revision {request.revision}</button> : null}
+    </li>)}</ol>
+  </details>
+}
+
 export interface NoteForm {
   kind: 'alternate' | 'points' | 'comment'
   replacing?: { id: string; number: number }
@@ -176,14 +189,7 @@ export function DraftNotes({ notes, revisions, disabled, onEdit, onStart, compar
       </li>)}</ul>
       {editor('alternate', 'Add alternate')}
     </details>
-    {returns.length ? <details className="st-variant-review">
-      <summary className="st-quiet-link">Earlier change requests · {returns.length}</summary>
-      <p className="st-note">Each request applies only to the revision the reviewer read. Revision {revision} has its own review status.</p>
-      <ol className="st-list">{returns.map(request => <li key={request.id} style={{ marginBlock: 12 }}>
-        <ReviewReturn request={request} />
-        <button type="button" className="st-button quiet" style={{ whiteSpace: 'normal' }} onClick={() => compare(request.revision)}>Compare returned revision {request.revision}</button>
-      </li>)}</ol>
-    </details> : null}
+    <ReturnHistory requests={returns} revision={revision} compare={compare} />
     <div className="st-variant-review">
       <div className="st-name">Comments on revision {revision} · {here.length}</div>
       <ul className="st-list">{here.map(comment)}</ul>

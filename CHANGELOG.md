@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.73 — 2026-12-27
+
+When a reviewer returns a draft that is linked to a channel, the reason now stays with the revision they read. Before this release, sending the corrected draft for review again removed it. Suppose revision 1 came back because the west door is closed, and revision 2 because the opening moved to Sunday. With revision 3 waiting for review, the author and another editor can now reopen both reasons, each under the words it was about.
+
+**To read them,** open the draft from **Compose, Drafts** and choose **Earlier change requests**. For a post with variants, choose **View revision history** for the account first. Each variant keeps its own reasons. **Compare returned revision** shows those words beside the current draft. To follow two rounds, pick both returned revisions under **Revision history**.
+
+**An old reason is not a decision on the current words.** The latest revision has its own review and still needs its own sign-off. The draft stays with its author. Who may review, sign off, schedule or post has not changed.
+
+The contributor who owns the draft can read its earlier reasons, and so can editors, admins and the owner. Other people do not see them in the draft, its comparisons or the list. As before, any contributor can read the reason on the current review until the draft changes. Replies to picture edits and scheduling no longer carry the saved reasons of a linked draft.
+
+**A reason that an earlier release removed cannot be recovered.** Stump then says it is no longer available and does not guess. If the latest reason was still there when you updated, Stump keeps it when the draft goes for review again.
+
+**Some reasons still have no history.** That covers posts that are held or marked ready, and threads without an account. Save those reasons privately with the revision number before you send the post for review again. If you let an import replace a draft, its saved reasons go too. Inline comments, alternates and talking points still work only on a single draft post without an account, and stay separate from formal reasons.
+
+The [guide to the claim check](https://github.com/just-every/run-stump/blob/v0.1.73/docs/brand.md#numbers-against-their-proof) wrongly said that a matching number was as good as its proof. If a saved claim says 10 minutes and its proof note says 12, both numbers match, even though the note supports only 12. The guide now says so and explains how to check the original source. If you cannot tell which number is right, leave it out. The check itself has not changed.
+
+We tested author and editor views with invented drafts on standalone posts, linked posts and variants, in a local browser at phone and desktop widths. We also opened the same data in v0.1.72 and came back. We did not test a hosted installation, a connected account or a network. Nothing was posted.
+
+Before updating, copy any current return reasons privately with their revisions. Finish pending work, close Compose, pause editing, reviews and publishing, drain jobs and back up. Keep rer 0.2.282 and the frozen dependencies. Update the Worker and its matching assets together, then reload every open tab. There is no migration or settings change.
+
+**Going back to v0.1.72** keeps your drafts and saved reasons in the store but hides the reasons on linked drafts. Keep those drafts read-only there. Sending one for review can remove a reason written in v0.1.72, and the reply to a picture edit or a scheduling request can contain the saved reasons.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.73/docs/adapt-stump.md#go-back-from-v0173-to-v0172), [Sign-off before posting](https://github.com/just-every/run-stump/blob/v0.1.73/docs/team.md#sign-off-before-posting), [Hand over an unsent draft](https://github.com/just-every/run-stump/blob/v0.1.73/docs/compose.md#hand-over-an-unsent-draft) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.73/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.72 — 2026-12-27
 
 When you switch campaign in Ideas, the last campaign’s cards no longer stay on screen while the new ones load. Suppose “Paper week” says fold once and “Paper week return” says fold twice. In v0.1.71 you could choose “Paper week return” and still see “Fold once” until the answer arrived. Only the campaign name on the card showed that it was old. If the request failed, the old card stayed. The same happened with the other filters and when you changed page, on both the Board and the List.

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { chromium, expect } from '@playwright/test'
+import { checkChannelHistory } from './draft-returns.mjs'
 import { stump } from './instance.mjs'
 
 test('the owner sets an account path and a contributor submits a draft for sign-off from Compose', async t => {
@@ -97,6 +98,7 @@ test('the owner sets an account path and a contributor submits a draft for sign-
   await expect(settings.getByText('Revision 1 signed off.')).toBeVisible()
   await settings.getByRole('button', { name: 'Schedule all' }).click()
   await expect(settings.getByText('Scheduled.', { exact: true })).toBeVisible()
+  await checkChannelHistory(t, browser)
 })
 
 // A standalone invitation stays a draft through two returns and a third submission.

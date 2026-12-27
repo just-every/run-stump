@@ -17,9 +17,13 @@ A role change applies from the person's next request.
 
 A post can wait for a yes before it is scheduled. In **Settings › Accounts**, the owner sets the steps for a company account under **Post sign-off**: who looks at it, named people or a role, and whether one of them or all of them must agree. An account with no steps needs no sign-off. A personal account has none: only its own person posts there.
 
-A reviewer can return a post with a reason, shown as **Changes requested**. On a single draft post with no account attached, Stump keeps each reason with the revision the reviewer read, even after you change the draft and send it for review again. Read them in [Compose](/docs/compose) under **Earlier change requests**. They explain past decisions. The current revision still needs its own review.
+A reviewer can return a draft to its author with **Request changes**. Stump keeps each reason with the revision the reviewer read, even after another edit and submission. The draft stays with its author. Check the current revision’s sign-off separately. Reading an earlier decision gives nobody permission to sign off or post.
 
-For any other post, including threads, posts with an account, and posts that are held or marked ready, Stump keeps no history of these reasons. The reason disappears from view when the post changes, and sending it for review again removes it. Before you change such a post, save the reason privately with the revision number. Comments in Compose are separate notes and do not replace this.
+For a draft linked to a channel, the contributor who owns it and the team’s editors, admins and owner can reopen the reasons in [Compose](/docs/compose). If the post has variants, choose **View revision history** for the account you want. Open **Earlier change requests**, then **Compare returned revision**. To see two rounds together, choose the two returned revisions. Each reason appears under the words it concerned, even if the wording was identical.
+
+A single draft post without an account also keeps its returns. Its inline comments are separate. Returns made while a post is held or marked ready, or on a thread without an account, have no draft history. Keep a private copy of those reasons before resubmitting.
+
+If you switch back to version 0.1.72, keep linked drafts read-only. Compose in that version shows only the current review. Resubmitting can erase a reason entered in 0.1.72, and editing an image can return private reasons in the response to the editor. Reopen the draft on the current version before resuming edits and reviews. If only the record of a return survived, Stump marks the reason unavailable.
 
 Posts that already stand on the schedule when you set or change the steps have no such sign-off. Stump holds each at its time, until it is signed off and scheduled again. Let them go out first, or take them back to draft and send them for sign-off. The page and an agent's request say so before you agree.
 

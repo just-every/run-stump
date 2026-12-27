@@ -155,7 +155,9 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 
 Use `stump.drafts.revise` with `list` and `state` set to `draft`, then `get` the exact `item_id`. A standalone draft post without an account has `editorial.alternates`, `editorial.current` and `editorial.comments`. Read each alternate’s full text. Identify it by its ID within that draft, even when labels and words repeat.
 
-The list counts formal returns across all revisions in `draft_summary.change_requests` when present. Read `editorial.change_requests` on the open draft. Each entry gives the returned `revision`, UTC time `at` and `reason`, oldest first. A `null` reason means only the return record survives. Use `diff` with the two revision numbers to read the reasons in `before.change_requests` and `after.change_requests`. Each side lists its own inline `comments` separately. Earlier requests stay on their original revisions after a restore. Use `review` for the current state.
+The list counts formal returns across all revisions in `draft_summary.change_requests` when present. On a standalone draft post, read `editorial.change_requests`. On a draft with an account, a person who can edit the draft can read `revisions[].change_requests` with `get`. For a master post, use the exact variant’s `item_id`. Linked drafts have no inline comment or alternate controls.
+
+Each request gives the return event’s `id`, the returned `revision`, UTC time `at` and `reason`, oldest first. Keep separate returns even if their times and words match. A `null` reason means only the return record survives. Use `diff` with the two revision numbers to read `before.change_requests` and `after.change_requests`. On a standalone draft post, each side lists inline `comments` separately. Earlier requests stay on their original revisions after a restore. Use `review` for the current state.
 
 To save one editorial change, send `item_id`, `expected_revision` and `editorial`. Give the current revision inside `editorial` too. This example adds an option to revision 4. Read the result before making another change.
 
