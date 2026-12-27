@@ -1,6 +1,7 @@
 // Rows of the drafting tables and the records both doors return for them.
 import { shownHold } from '../imports/old-queue.ts'
 import { itemContent } from '../links/content.ts'
+import type { DraftEdits } from './editorial.ts'
 import type { Claim, ClaimProof, ProductProfile } from '../lib/claims/index.ts'
 
 export type Row = Record<string, unknown>
@@ -66,6 +67,24 @@ export interface Flag { code: string; blocking: boolean; [fact: string]: unknown
 
 export interface SourceRef { url: string; title?: string | null; release_id?: string; version?: number }
 
+/** Only standalone post copy can have local editorial notes. State decides
+ * whether the notes are editable or kept just for history. */
+export function localPost(row: Row) {
+  return row.format === 'post' && typeof row.text === 'string' && !row.parts && !row.master_id && !row.account_id
+    && row.scheduled_at == null && row.posted_at == null && !row.network_id && !row.url
+}
+
+// Keep local working notes out of the options returned with every listing,
+// preview and completed item. Get reads the full history for the open draft.
+function itemOptions(row: Row) {
+  const stored = parse<Record<string, unknown>>(row.options, {})
+  if (!stored?.draft_edits) return { options: stored }
+  const { draft_edits, ...options } = stored
+  if (row.state !== 'draft' || !localPost(row)) return { options }
+  const { alternates, comments } = draft_edits as DraftEdits
+  return { options, draft_summary: { alternates: alternates.length, comments: comments.length } }
+}
+
 export const itemRecord = (row: Row) => ({
   id: String(row.id), utm_content: itemContent(String(row.id), row.utm_content), format: row.format, network: row.network ?? null, account_id: row.account_id ?? null, venue_id: row.venue_id ?? null,
   person_id: row.person_id, product_id: row.product_id ?? null, master_id: row.master_id ?? null, state: row.state, revision: Number(row.revision),
@@ -74,7 +93,7 @@ export const itemRecord = (row: Row) => ({
   claims_used: parse<string[]>(row.claims_used, []), sources: parse<SourceRef[]>(row.sources, []), source_changed: Number(row.source_changed) === 1, ai: parse(row.ai, null), url: row.url ?? null,
   network_id: row.network_id ?? null, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone ?? null, hold: shownHold(row),
   error: parse(row.error, null), recipient: parse(row.recipient, null), subject: row.subject ?? null, reply_to: parse(row.reply_to, null),
-  differs_from_master: Number(row.differs_from_master ?? 0) === 1, campaign: row.campaign ?? null, options: parse(row.options, {}),
+  differs_from_master: Number(row.differs_from_master ?? 0) === 1, campaign: row.campaign ?? null, ...itemOptions(row),
   agent: parse(row.agent, null), approved_by: parse(row.approved_by, null), created_by: row.created_by, created_at: iso(row.created_at), updated_at: iso(row.updated_at),
 })
 export type ItemRecord = ReturnType<typeof itemRecord>

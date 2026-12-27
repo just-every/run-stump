@@ -7,6 +7,7 @@ import type { AfterSave } from '../stump/drafting/after-save.ts'
 import { savedNote } from '../stump/drafting/saved-note.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
 import { RevisionHistory } from '../stump/drafting/RevisionHistory.tsx'
+import type { EditorialInput } from '../stump/drafting/editorial.ts'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
@@ -52,7 +53,7 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null, was = item.options as { buffer?: { due_at?: string | null }; source_post?: { due_at?: string | null } }
   return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
-    revisions: item.revisions.map(entry => entry.revision), review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
+    revisions: item.revisions, editorial: item.editorial, review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
     draftPlan: draftPlan(item.options), planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
 }
@@ -215,6 +216,15 @@ function ComposePage() {
     await run(() => runAction<Saved>('stump.drafts.revise', { action: 'save', item_id: variant.item_id, text: next, expected_revision: variant.revision, idempotency_key: key() }), saved => savedNote([saved.after_save]))
     await refresh()
   }
+  async function saveEditorial(draft: Variant, editorial: EditorialInput) {
+    const saved = await run(async () => {
+      const result = await runAction<{ revision: number }>('stump.drafts.revise', { action: 'save', item_id: draft.item_id,
+        editorial, expected_revision: draft.revision, idempotency_key: key() })
+      await refresh()
+      return result
+    }, result => editorial.comment ? `Comment saved on revision ${editorial.revision}.` : `Saved draft revision ${result.revision}.`)
+    return !!saved
+  }
   async function restoreRevision(draft: Variant, revision: number) {
     await run(async () => {
       const saved = await runAction<Saved & { revision: number }>('stump.drafts.revise', { action: 'restore', item_id: draft.item_id,
@@ -352,9 +362,11 @@ function ComposePage() {
     return <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} initiallyOpen={!!alone} claims={claimRanges(variant)}
       select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
       onSave={next => void saveVariant(variant, next)} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
-      {({ open, onOpen, dirty }) => <>
+      {({ open, onOpen, dirty, editingNotes, setEditingNotes }) => <>
         {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules} onDone={() => void refresh()} />}
-        {alone && alone.state === 'draft' && alone.revisions.length > 1 ? <RevisionHistory itemId={alone.item_id} revisions={alone.revisions}
+        {alone && alone.state === 'draft' && (alone.editorial && alone.revisions.length > 0 || alone.revisions.length > 1) ? <RevisionHistory revisions={alone.revisions} editorial={alone.editorial}
+          compare={(from, to) => runAction('stump.drafts.revise', { action: 'diff', item_id: alone.item_id, from, to })}
+          onEdit={input => saveEditorial(alone, input)} editing={editingNotes} onEditing={setEditingNotes}
           disabled={busy || dirty} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
             ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
         {alone?.format === 'reply' && variant.venue_id && !variant.account_id && data && EDITORS.includes(data.who.person.role as Role) && !GONE[variant.state]
@@ -518,12 +530,13 @@ function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
   </ul> : null
 }
 
-function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave, onMediaSaved, children }: { children?(input: { open: boolean; onOpen(): void; dirty: boolean }): ReactNode; variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void; onMediaSaved?: () => Promise<void> }) {
+function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave, onMediaSaved, children }: { children?(input: { open: boolean; onOpen(): void; dirty: boolean; editingNotes: boolean; setEditingNotes(value: boolean): void }): ReactNode; variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void; onMediaSaved?: () => Promise<void> }) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
   const [open, setOpen] = useState(initiallyOpen || flags.length > 0 || !!GONE[variant.state])
   // Once it has left, the card shows the exact text the account sends: its links tagged, or as the network read it back.
   const [text, setText] = useState(variant.sent_text ?? variant.text)
+  const [editingNotes, setEditingNotes] = useState(false)
   const mediaEdit = useRun()
   const field = useRef<HTMLTextAreaElement>(null)
   const over = variant.count ? variant.count.count > variant.count.limit : false
@@ -554,7 +567,7 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
       <label className="st-sr" htmlFor={`variant-${variant.item_id}`}>{variant.network ? `${networkName(variant.network)} text` : 'Post text'}</label>
       <div className="st-variant-field">
         <Marked text={text} network={variant.network} limit={over ? variant.count!.limit : null} claims={text === variant.text ? claims : []} />
-        <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={!!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
+        <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
       </div>
       {variant.media?.length ? <ul className="st-list st-draft-resources" aria-label="Images">
         {variant.media.map(image => <li key={image.id}>
@@ -577,7 +590,8 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
       </ul> : null}
       {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
     </div>
-    {children?.({ open, onOpen: () => setOpen(true), dirty: text !== (variant.sent_text ?? variant.text) })}
+    {editingNotes ? <p className="st-meta">Save or cancel the note you’re working on to edit the copy.</p> : null}
+    {children?.({ open, onOpen: () => setOpen(true), editingNotes, setEditingNotes, dirty: text !== (variant.sent_text ?? variant.text) })}
     <div className="st-variant-review">
       <HydrationUnit><ReviewLinks itemId={variant.item_id} revision={variant.revision} /></HydrationUnit>
     </div>
