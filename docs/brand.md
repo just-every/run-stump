@@ -21,7 +21,7 @@ Before a post can be marked ready, Stump finds its factual product claims and ma
 - an unmatched claim is flagged for someone to back or remove;
 - a banned claim stops the post;
 - a stale claim is flagged;
-- a number that differs from its proof is flagged with the proof's number;
+- a number that matches neither the claim nor its proof can be [flagged with figures from both](#numbers-against-their-proof), and
 - an attached image without alt text stops the post until its alt text is set.
 
 A sentence can make several claims, so the check reads it clause by clause: "New in 2.4: when a client is 7 days late, Hourglass sends a reminder" is one claim about the reminder, and a lead-in such as "New in 2.4" claims nothing. A link after a sentence is not part of its claim.
@@ -36,11 +36,31 @@ In a post about a product, these are claims to back, whether or not the sentence
 
 ### Numbers against their proof
 
-A sentence that says what a claim says, counting the same things in other numbers, is that claim with a number that differs from its proof. Against the claim "Builds a month rota for 20 staff in 10 minutes", whose proof says "10 minutes median, 20 staff", the sentence "A month rota for 20 staff now takes 5 minutes" is flagged as differing from the proof of that claim, with the proof's number: 10 minutes. The same sentence with 10 minutes matches the claim. A percent or multiple is weighed against the claim's percent or multiple ("50% faster" against a proven 30%), and a price against its price; one the claim and its proof state none of ("50% cheaper" against "Cheaper than HubSpot") is flagged as not in the proof.
+**A match means Stump found a current claim for your sentence.** [Read the source](#what-you-still-review) to see whether it supports what you wrote.
+
+For counts and times, Stump compares numbers with the same unit. A number can match either the saved claim or the text recorded as proof, even when the two disagree.
+
+In the match details, the saved claim comes first. In this example, the proof note after the dot (·) quotes the source.
+
+> The folder jig sorts 20 folders in 10 minutes. · The folder jig sorts 20 folders in 12 minutes.
+
+- **10 minutes** matches the saved claim. The note does not support that time.
+- **12 minutes** also matches. This is the only time the note gives for 20 folders.
+- **14 minutes** matches neither. The warning says "differs from the proof" and lists both 10 minutes and 12 minutes. It doesn't tell you which to use.
+
+If the claim and the note both say **10 minutes**, only that time matches. The warning for 14 minutes then lists 10 minutes alone.
+
+A percent or multiple is weighed against the claim's percent or multiple ("50% faster" against a proven 30%), and a price against its price; one the claim and its proof state none of ("50% cheaper" against "Cheaper than HubSpot") is flagged as not in the proof.
 
 ### What you still review
 
-The check reads words and numbers; it does not understand the post. It finds the claims above by how they are written, so a claim worded unusually ("managers can sign off swaps without a call") may pass unflagged, and a plain sentence may now and then be flagged when it is not a claim. A sentence that matches a claim is backed by that claim's proof, so it is as true as the proof on record. Read every post before it goes out; the check makes sure that what it recognises as a claim has proof, a review date and the proof's own numbers.
+**Read the original source even when the check passes.** Compare its words with your sentence, the saved claim and the proof note. The words after the dot may be just a document name. Stump doesn't read the document for you.
+
+Check the units, what was counted and under what conditions. "Up to 20 folders" and "20 folders" make different promises.
+
+If the numbers disagree, use the source to correct the claim and its proof note together, then check the sentence again. If you can't tell which number the source supports, leave it out.
+
+Read every post before it goes out. Stump finds claims by how they are written, so a claim worded unusually ("managers can sign off swaps without a call") may pass unflagged, and a plain sentence may now and then be flagged when it is not a claim.
 
 A post passes when every claim in it is matched and nothing stops it. A sentence that only says what the product does, with no number, comparison or guarantee in it, does not stop the post from being marked ready, but it stays flagged, and the post has not passed, until someone backs it or removes it. A price in pounds or euros without its proof, or with another number than the proof's, is flagged too and stops nothing, so check it yourself. So is how many people use the product when the post calls them something other than users, customers, teams or companies ("10,000 studios use Quillmere").
 
