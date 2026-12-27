@@ -5,6 +5,7 @@ import { localPost, parse, type Row } from './records.ts'
 
 interface Alternate { id: string; label: string; title?: string; text: string; added_in?: number }
 interface Comment { id: string; revision: number; text: string; at: string; by: string; supersedes?: string }
+export interface ChangeRequest { id: string; revision: number; reason: string | null; at: string }
 interface Edit {
   revision: number
   added_alternate?: string
@@ -16,6 +17,7 @@ export interface DraftEdits {
   alternates: Alternate[]
   edits: Edit[]
   comments: Comment[]
+  return_reasons?: Record<string, string>
 }
 export interface EditorialInput {
   revision: number
@@ -58,19 +60,66 @@ export function draftEdits(row: Row): DraftEdits | undefined {
   return { alternates, edits: [], comments: [] }
 }
 
-/** Only a recorded decision can attribute words to an alternate. An ordinary
- * text save has no such entry, even if it exactly reproduces a past choice. */
-export function atRevision(notes: DraftEdits, revision: number) {
-  const edit = notes.edits.find(entry => entry.revision === revision)
-  const points = notes.edits.findLast(entry => entry.revision <= revision && entry.talking_points !== undefined)
-  return { ...edit, revision, talking_points: points?.talking_points ?? '', points_revision: points?.revision ?? null }
+// Item history keeps every return. The review row keeps just the last
+// reason until resubmission, including on drafts saved by an older reader.
+const returnedRevision = `CAST(substr(h.reason,length('returned revision ')+1) AS INTEGER)`
+const returnedDraft = `h.from_state='draft' AND h.to_state='draft' AND ${returnedRevision}>0
+  AND h.reason='returned revision '||${returnedRevision}||' for changes'`
+export const RETURN_COUNT = `(SELECT COUNT(*) FROM stump_item_history h WHERE h.item_id=i.id AND ${returnedDraft}) AS return_count`
+
+const liveReturn = `SELECT h.id,r.comment FROM stump_item_signoff r JOIN stump_item_history h
+  ON h.item_id=r.item_id AND ${returnedRevision}=r.revision
+  WHERE r.item_id=? AND r.comment IS NOT NULL AND ${returnedDraft} ORDER BY h.rowid DESC LIMIT 1`
+
+export function draftHistory(db: D1Database, id: string, returnsOnly = false) {
+  const fields = returnsOnly ? returnedRevision : `h.rowid AS sequence,h.from_state,h.to_state,h.person_id,h.agent_id,h.reason,
+    CASE WHEN ${returnedDraft} THEN ${returnedRevision} END`
+  return db.prepare(`SELECT h.id,h.at,r.comment,${fields} AS returned_revision
+    FROM stump_item_history h LEFT JOIN (${liveReturn}) r ON r.id=h.id
+    WHERE h.item_id=?${returnsOnly ? ` AND ${returnedDraft} ORDER BY h.rowid` : ' ORDER BY h.at,h.id'}`).bind(id, id)
 }
 
-export function editorialView(notes: DraftEdits, revision: number, active: boolean) {
+// Bind the reason to the return event, even if revisions share text or a
+// timestamp. An older return with no surviving reason stays explicit.
+export function changeRequests(notes: DraftEdits, history: Row[]): ChangeRequest[] {
+  const requests: ChangeRequest[] = []
+  for (const event of history) {
+    if (!event.returned_revision) continue
+    const id = String(event.id)
+    requests.push({ id, revision: Number(event.returned_revision), at: new Date(Number(event.at)).toISOString(),
+      reason: notes.return_reasons?.[id] ?? (event.comment as string | null) })
+  }
+  return requests
+}
+
+// Read the outgoing reason before the review row is replaced. Save it in
+// the same batch only if the submission history insert succeeded. Append to
+// the stored notes so a concurrent comment survives too.
+export async function keepReturnReason(db: D1Database, row: Row) {
+  const notes = row.state === 'draft' && draftEdits(row)
+  if (!notes) return []
+  const previous = await db.prepare(liveReturn).bind(row.id).first<{ id: string; comment: string }>()
+  if (!previous) return []
+  return [db.prepare(`UPDATE stump_items SET options=json_insert(options,
+    '$.draft_edits',json(?),'$.draft_edits.return_reasons',json('{}'),?,?)
+    WHERE id=? AND changes()=1`).bind(JSON.stringify(notes), `$.draft_edits.return_reasons."${previous.id}"`, previous.comment, row.id)]
+}
+
+/** Only a recorded decision can attribute words to an alternate. An ordinary
+ * text save has no such entry, even if it exactly reproduces a past choice. */
+export function atRevision(notes: DraftEdits, revision: number, requests: ChangeRequest[] = []) {
+  const edit = notes.edits.find(entry => entry.revision === revision)
+  const points = notes.edits.findLast(entry => entry.revision <= revision && entry.talking_points !== undefined)
+  return { ...edit, revision, talking_points: points?.talking_points ?? '', points_revision: points?.revision ?? null,
+    change_requests: requests.filter(request => request.revision === revision) }
+}
+
+export function editorialView(notes: DraftEdits, revision: number, active: boolean, requests: ChangeRequest[]) {
   const replacements = new Map(notes.comments.filter(comment => comment.supersedes).map(comment => [comment.supersedes, comment.id]))
   return {
     alternates: notes.alternates,
-    current: atRevision(notes, revision),
+    current: atRevision(notes, revision, requests),
+    change_requests: requests,
     comments: notes.comments.map(comment => ({ ...comment, superseded_by: replacements.get(comment.id) ?? null,
       status: replacements.has(comment.id) ? 'superseded' : active && comment.revision === revision ? 'current' : 'earlier' })),
   }

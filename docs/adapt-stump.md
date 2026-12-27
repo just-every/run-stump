@@ -328,6 +328,30 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.68 to v0.1.67
+
+Both releases open the same store. No migration, new binding or scheduled job
+is required. Back up before changing versions. Follow [Operations](../OPERATIONS.md)
+and its [hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+
+1. Pause publishing, all draft editing and all reviews, by people and agents.
+   Suspend jobs and let pending writes finish. Close open Compose pages. Record
+   each draft's ID and revision. Save every return reason privately with the
+   revision it was given for. Keep these notes with your private backup.
+2. For local rollback, stop the app and return to the retained v0.1.67 source
+   with rer 0.2.282 and the frozen lock. Keep the same data and settings. For
+   hosted recovery, keep the previous Worker isolated and its stores read-only
+   until the current version returns.
+3. Every draft, revision, comment and saved reason stays in the store. Compose
+   and `stump.drafts.revise` on v0.1.67 do not show the earlier reasons. They are
+   kept under `options.draft_edits.return_reasons`. Leave that field as it is.
+4. **Return to v0.1.68 before you edit or review.** Sending a returned draft for
+   review on v0.1.67 overwrites its latest reason, and v0.1.68 cannot bring it
+   back.
+5. On return, compare the IDs, revisions and reasons with your notes and reopen
+   each draft before editing resumes. A return without a reason stays that way.
+   Do not fill it in from a comment or from the wording.
+
 ## Go back from v0.1.67 to v0.1.66
 
 Both releases open the same store. No migration, new binding or scheduled job

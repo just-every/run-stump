@@ -21,7 +21,7 @@ Look only reads and changes nothing. Look and work also drafts, plans and sends,
 
 - **Venues**: the register with each rule's source and read date, the routes those rules allow, members and gates, shared limits, and import from Markdown or CSV ([docs/import-venues.md](docs/import-venues.md)).
 - **Brand**: products, claims with proof, banned and comparative claims, voice guides, and the claim check on every draft.
-- **Compose**: one post with a variant per account, drafts from a changelog through your own AI provider (set it in Settings › Connections; [docs/ai-provider.md](docs/ai-provider.md)), scheduling and the queue.
+- **[Compose](docs/compose.md)**: one post with a variant per account, drafts from a changelog through your own AI provider (set it in Settings › Connections; [docs/ai-provider.md](docs/ai-provider.md)), scheduling and the queue.
 - **Publishing** to Bluesky and to servers that speak Mastodon's API, and to X, LinkedIn, Facebook Pages and Instagram with your own app keys, each post kept on the **ledger**, read back where the network allows it, with UTM tags on links to your own site. Mastodon's own servers and the real Facebook and Instagram have not been tried yet: check your first post there yourself.
 - **Mail when a post needs you**: the people who can act hear once of a post that was refused, not confirmed or held, of an account to connect again and of a yes that is due, and nothing during Pause ([docs/notices.md](docs/notices.md)). Without mail set up, Today and your agent say it. After you connect the account again, one press or one yes puts back the held posts nobody has changed, up to 20 at a time. On X and LinkedIn, look first whether somebody put one up by hand: Stump does not read them there.
 - **Hand-offs** with the exact target, checked material and the sourced reason a step belongs to a member. Stump checks and records the result through a permitted read.
@@ -99,7 +99,7 @@ choose **Open Today** to start working.
 
 To [prepare a draft by hand](docs/compose.md), open **Compose**, select **Bluesky · no account yet**, enter your text and choose **Save draft**. Add a [claim with proof in Settings → Brand](docs/brand.md) and select that product on the draft to check the claim. Drafting from a URL alone needs a configured AI provider. Publishing needs a connected account.
 
-To [pick up another editor’s unsent draft](docs/compose.md#hand-over-an-unsent-draft), open **Compose → Drafts**. The saved post shows the chosen words, the talking points and comments for that revision. Compare an older idea with the current draft before restoring it.
+To [pick up another editor’s unsent draft](docs/compose.md#hand-over-an-unsent-draft), open **Compose → Drafts**. Open **Earlier change requests** to see why a reviewer returned each revision. Compare the words, talking points and comments on that revision with the current draft before restoring anything.
 
 The installed `/` serves the company home after setup with company answers.
 Other installations serve Base's shared Lobby. `RER_SITE` names the separate static

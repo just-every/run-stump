@@ -12,7 +12,7 @@ import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
-import { atRevision, draftEdits, editDraft, editorialFields, restoredEdits, type EditorialInput } from '../drafting/editorial.ts'
+import { atRevision, changeRequests, draftEdits, draftHistory, editDraft, editorialFields, editorialView, restoredEdits, RETURN_COUNT, type EditorialInput } from '../drafting/editorial.ts'
 import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
@@ -211,7 +211,7 @@ export const draftTools: StumpTool[] = [{
         if (typeof args.q === 'string') { const has = (column: string) => `instr(lower(COALESCE(${column},'')),lower(?))>0`; filters.push(`(${has('text')} OR ${has('parts')} OR ${has('subject')})`); values.push(args.q, args.q, args.q) }
         if (ctx.person.role === 'poster') { filters.push('person_id=?'); values.push(ctx.person.id) }
         const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
-        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED}, (SELECT CASE
+        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED},${RETURN_COUNT}, (SELECT CASE
           WHEN review.comment IS NOT NULL THEN 'returned'
           WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
           FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
@@ -275,9 +275,14 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         const [from, to] = await Promise.all([readRevision(ctx.db, String(args.item_id), Number(args.from)), readRevision(ctx.db, String(args.item_id), Number(args.to))])
+        const diff = { item_id: args.item_id, from: args.from, to: args.to, changes: wordDiff(itemText(from), itemText(to)) }
         const notes = draftEdits(row)
-        return { item_id: args.item_id, from: args.from, to: args.to, changes: wordDiff(itemText(from), itemText(to)),
-          ...(notes ? { before: atRevision(notes, Number(args.from)), after: atRevision(notes, Number(args.to)) } : {}) }
+        if (!notes) return diff
+        if (row.state !== 'draft') return { ...diff, before: atRevision(notes, Number(args.from)), after: atRevision(notes, Number(args.to)) }
+        const requests = changeRequests(notes, (await draftHistory(ctx.db, String(row.id), true).all()).results)
+        const { comments } = editorialView(notes, Number(row.revision), true, requests)
+        const side = (n: number) => ({ ...atRevision(notes, n, requests), comments: comments.filter(c => c.revision === n) })
+        return { ...diff, before: side(Number(args.from)), after: side(Number(args.to)) }
       },
     },
     restore: {

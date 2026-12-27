@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.68 — 2026-12-27
+
+When a reviewer returns an unsent draft, the reason now stays with the revision they read. Correct the draft, send it for review again, and the earlier reasons are still there. A second editor can open the draft and see why each version came back.
+
+Open the draft from **Compose, Drafts** and choose **Earlier change requests**. The reasons are listed oldest first, each with its revision and date. **Compare returned revision** shows those words beside the current draft. To follow two rounds of feedback, compare the two returned revisions under **Revision history**.
+
+These formal reasons are separate from comments. Adding or replacing a comment does not change them. Restoring an earlier revision makes a new one, and each reason stays on the revision it was given for. An earlier reason says nothing about the current text, which has its own review status and still needs its own human review.
+
+**An overwritten reason cannot be recovered.** Earlier releases kept only the latest one. For an older return whose reason is gone, Stump says it is no longer available and does not guess from comments or wording.
+
+**This works for a single draft post with no account attached.** For any other post, including threads, posts with an account, and posts that are held or marked ready, Stump still keeps no history of the reasons. Save those privately with the revision number before you change the post or send it for review again.
+
+The guide to ranked findings promised a passage around every matched term. An opened finding shows two passages at most, so a matched term can be missing from them. The guide now says so and explains how to check the original. Ranking itself has not changed.
+
+Who can review, and what review allows, is unchanged. Nothing here approves, schedules, posts or sends anything, or notifies anyone.
+
+We tested the draft screen and the agent tools on local copies with invented drafts, and opened the same drafts in the version before this change and came back. We did not test this release hosted, and no real account or network was used.
+
+Pause editing and back up before updating. There is no database migration or change to settings. You can go back to v0.1.67 on the same data. It keeps the saved reasons but does not show them, and sending a draft for review there can overwrite the latest one. Return to v0.1.68 before you edit or review again.
+
+There are no known money faults. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Hand over an unsent draft](docs/compose.md#hand-over-an-unsent-draft), [Sign-off before posting](docs/team.md#sign-off-before-posting) and [the way back](docs/adapt-stump.md#go-back-from-v0168-to-v0167). Keep rer 0.2.282 and the frozen lock. Follow OPERATIONS.md for backup and hosted recovery.
+
 ## 0.1.67 — 2026-12-27
 
 Another editor can now pick up an unsent draft and see how it got there. Open it from **Compose, Drafts**. Under the text you see which alternate was chosen and when, the talking points, and the comments with the revision each one was written on.

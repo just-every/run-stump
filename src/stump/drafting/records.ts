@@ -78,11 +78,12 @@ export function localPost(row: Row) {
 // preview and completed item. Get reads the full history for the open draft.
 function itemOptions(row: Row) {
   const stored = parse<Record<string, unknown>>(row.options, {})
-  if (!stored?.draft_edits) return { options: stored }
-  const { draft_edits, ...options } = stored
+  if (!stored?.draft_edits && !row.return_count) return { options: stored }
+  const { draft_edits, ...options } = stored ?? {}
   if (row.state !== 'draft' || !localPost(row)) return { options }
-  const { alternates, comments } = draft_edits as DraftEdits
-  return { options, draft_summary: { alternates: alternates.length, comments: comments.length } }
+  const notes = draft_edits as DraftEdits | undefined
+  return { options, draft_summary: { alternates: notes?.alternates.length ?? (Array.isArray(options.alternates) ? options.alternates.length : 0),
+    comments: notes?.comments.length ?? 0, ...(typeof row.return_count === 'number' ? { change_requests: row.return_count } : {}) } }
 }
 
 export const itemRecord = (row: Row) => ({

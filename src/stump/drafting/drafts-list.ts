@@ -42,7 +42,10 @@ function editorialSummary(item: ItemRecord) {
   const alternatives = item.draft_summary?.alternates ?? (Array.isArray(item.options?.alternates) ? item.options.alternates.length : 0)
   const comments = item.draft_summary?.comments ?? 0
   const count = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? '' : 's'}` : null
-  return [`Revision ${item.revision}`, count(alternatives, 'alternate'), count(comments, 'comment')].filter(Boolean).join(' · ')
+  const requests = count(item.draft_summary?.change_requests ?? 0, 'change request')
+  const feedback = [requests, count(comments, 'comment')].filter(Boolean).join(' and ')
+  return [`Revision ${item.revision}`, count(alternatives, 'alternate'),
+    requests && item.revision > 1 ? `${feedback} across all revisions` : feedback].filter(Boolean).join(' · ')
 }
 
 // A boilerplate opening and closing line can hide the one date that differs.

@@ -3,7 +3,7 @@ import { SelectField, useLoaded } from '../ui/kit.tsx'
 import type { Change } from './diff.ts'
 import type { EditorialInput, EditorialView } from './editorial.ts'
 import type { itemView } from './items.ts'
-import { CommentLabel, DraftNotes, optionName, RevisionLabel, TalkingPoints } from './DraftNotes.tsx'
+import { CommentLabel, DraftNotes, optionName, RevisionLabel, ReviewReturn, TalkingPoints } from './DraftNotes.tsx'
 
 export type Revision = Awaited<ReturnType<typeof itemView>>['revisions'][number]
 interface ComparisonResult { changes: Change[]; before?: EditorialView['current']; after?: EditorialView['current'] }
@@ -67,6 +67,7 @@ function Comparison({ from, to, current, disabled, revisions, editorial, compare
   if (!data) return <p className="st-meta" role="status">Comparing revisions…</p>
   const same = data.changes.every(change => change.op === 'equal')
   const pair = [from, to]
+  const contexts = [data.before, data.after]
   return <div aria-live="polite">
     <div className="st-revision-texts">
       {pair.map(entry => <RevisionLabel key={entry.revision} entry={entry} notes={editorial} revisions={revisions} />)}
@@ -74,20 +75,25 @@ function Comparison({ from, to, current, disabled, revisions, editorial, compare
         {data.changes.map(({ op, text }, i) => op === 'equal' ? text
           : !side && op === 'delete' ? <del key={i}>{text}</del> : side && op === 'insert' ? <ins key={i}>{text}</ins> : null)}
       </div>)}
+      {contexts.some(context => context?.change_requests.length) ? pair.map((entry, side) => <div key={entry.revision}>
+        {contexts[side]?.change_requests.map(request => <ReviewReturn key={request.id} request={request} />)}
+      </div>) : null}
       {data.before && data.after && (data.before.points_revision || data.after.points_revision) ? [data.before, data.after].map(context =>
         <TalkingPoints key={context.revision} context={context} revisions={revisions} />) : null}
       {editorial?.comments.length ? pair.map(entry => <div key={entry.revision}>
         {editorial.comments.filter(c => c.revision === entry.revision).map(c =>
-          <div key={c.id} style={{ marginBottom: 8 }}><CommentLabel entry={c} comments={editorial.comments} />{c.text}</div>)}
+          <div key={c.id} role="group" aria-label={`Inline comment on revision ${c.revision}`} style={{ marginBottom: 8 }}>
+            <CommentLabel entry={c} comments={editorial.comments} />{c.text}
+          </div>)}
       </div>) : null}
     </div>
     {same ? <p className="st-meta">The words are identical. Each revision keeps its own history.</p> : null}
-    {onRestore && to.revision !== current ? <button type="button" className="st-button outline" onClick={() => compareWithCurrent(from.revision)}>
+    {onRestore && to.revision !== current ? <button type="button" className="st-button outline" style={{ whiteSpace: 'normal' }} onClick={() => compareWithCurrent(from.revision)}>
       Compare revision {from.revision} with current before restoring
     </button> : onRestore ? <>
       <p className="st-meta">{same ? '' : `The words from revision ${from.revision} will replace the current text. `}
         {editorial ? <>{from.choice ? `The new revision will use ${optionName(editorial, from.choice.id)}. ` : 'The new revision will have no alternate selected. '}
-          Current talking points and alternates stay. All comments stay on their original revisions.</> : null}</p>
+          Current talking points and alternates stay. Change requests and comments stay on their original revisions.</> : null}</p>
       <button className="st-button outline" type="button" disabled={disabled} onClick={() => onRestore(from.revision)}>
         Restore revision {from.revision} as {current + 1}
       </button>
