@@ -8,6 +8,8 @@ A name is recognised whatever its capitals, so "orbit" names Orbit. When the nam
 
 ## Claims
 
+**Keep each measurement together.** One run sorted 20 folders in 10 minutes. A second run sorted 30 folders in 12 minutes. If you put both runs in one proof note, “30 folders in 10 minutes” can match even though neither run showed that. Save a separate claim and proof note for each run. Check the count and time together against the original record. Check the units too, including the unit of time. A match can miss a change from 11 hours to 11 minutes. Compare each claim with its original record before asking anyone to review tone.
+
 - **Allowed claims**, each with its proof (a URL, a document, a number or a date), an owner and a review date. A claim past its review date reads as stale until its owner renews it.
 - **Banned claims**, each with the reason.
 - **Comparative claims** against a named competitor, each with a dated source.
@@ -49,6 +51,8 @@ In the match details, the saved claim comes first. In this example, the proof no
 - **14 minutes** matches neither. The warning says "differs from the proof" and lists both 10 minutes and 12 minutes. It doesn't tell you which to use.
 
 If the claim and the note both say **10 minutes**, only that time matches. The warning for 14 minutes then lists 10 minutes alone.
+
+Each time in a range needs its own support. If the claim and the note both say 13 minutes, the check flags the 8 in **8–13 minutes** and the 18 in **13–18 minutes**. It reads a range written with a hyphen, a dash or "to". It can still pass "between 8 and 13 minutes" and "8 or 13 minutes", because the 13 matches. Check both ends of those yourself.
 
 A percent or multiple is weighed against the claim's percent or multiple ("50% faster" against a proven 30%), and a price against its price; one the claim and its proof state none of ("50% cheaper" against "Cheaper than HubSpot") is flagged as not in the proof.
 

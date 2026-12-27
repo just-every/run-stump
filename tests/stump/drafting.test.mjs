@@ -484,3 +484,59 @@ test('a claim edited or retired in the app changes what backs the drafts still w
   assert.equal(back.retired_at, null)
   assert.deepEqual(back.drafts.map(item => claimFlags(item.flags)), [[]])
 })
+
+test('a duration range flags only the unsupported endpoints', async () => {
+  const { owner, product } = records
+  const act = async (tool, args) => ok(await app.action('owner', `stump.${tool}`, args))
+  const copy = duration => `The tray sorter files 20 cards in ${duration}.`
+  const claim = await act('brand.manage', { action: 'claim_create', product_id: product.id, owner_id: owner.id,
+    text: copy('13 minutes'), kind: 'allowed', proof: 'Observed 13 minutes.', review_on: '2099-01-01' })
+  const draft = await act('drafts.write', { action: 'create', format: 'post', network: 'mastodon', product_id: product.id, text: copy('8–13 minutes') })
+  const revise = (action, args = {}) => act('drafts.revise', { action, item_id: draft.id, ...args })
+
+  function check(result, found, expected = found ? ['13 minutes'] : undefined) {
+    assert.equal(result.passed, !found, result.claims[0]?.text)
+    assert.deepEqual(result.claims.map(c => [c.status, c.claim_id, c.expected, c.found]),
+      [[found ? 'number_mismatch' : 'matched', claim.id, expected, found]])
+    assert.deepEqual(result.flags.map(f => [f.code, f.blocking, f.expected, f.found]),
+      found ? [['claim_number_mismatch', true, expected, found]] : [])
+  }
+  check(draft.check, ['8'])
+  for (const [duration, found] of [
+    ['8-13min', ['8']], ['8 to 13 minutes', ['8']], ['13 minutes to 18 minutes', ['18 minutes']],
+    ['13mins-18mins', ['18mins']], ['8.5 — 13 min', ['8.5']], ['eight to thirteen minutes', ['eight']],
+    ['thirteen minutes to eighteen minutes', ['eighteen minutes']],
+    ['8–18 minutes', ['8', '18 minutes']], ['8 minutes to 18 minutes', ['8 minutes', '18 minutes']],
+    ['13 minutes'], ['13 min'], ['18 minutes', ['18 minutes']], ['13 minutes to 13 minutes'],
+  ]) check((await revise('save', { text: copy(duration) })).check, found)
+
+  const mixed = await revise('save', { text: copy('13–18 minutes') })
+  check(mixed.check, ['18 minutes'])
+  assert.deepEqual((await revise('get')).flags, mixed.check.flags)
+  check(await act('drafts.check', { action: 'run', item_id: draft.id }), ['18 minutes'])
+
+  const repeated = await revise('save', { text: `${copy('13 minutes')} ${copy('8–13 minutes')}` })
+  assert.deepEqual(repeated.check.claims.map(c => [c.status, c.found]), [['matched', undefined], ['number_mismatch', ['8']]])
+  assert.deepEqual(repeated.flags.map(f => repeated.text.slice(f.start, f.end)), [copy('8–13 minutes')])
+
+  await act('brand.manage', { action: 'claim_update', claim_id: claim.id, proof: 'Observed 8–13 minutes.' })
+  for (const duration of ['8–13 minutes', '8 minutes to 13 minutes', '8 min']) {
+    check((await revise('save', { text: copy(duration) })).check)
+  }
+  check((await revise('save', { text: copy('14 minutes') })).check, ['14 minutes'], ['13 minutes', '8 minutes'])
+
+  await act('brand.manage', { action: 'claim_update', claim_id: claim.id, text: copy('10–13 minutes'),
+    proof: '13 minutes on a cold start. 10 minutes on a warm start.' })
+  const mismatch = await revise('save', { text: copy('8–13 minutes') })
+  check(mismatch.check, ['8'], ['10 minutes', '13 minutes'])
+  assert.deepEqual((await revise('get')).flags, mismatch.check.flags)
+
+  await act('brand.manage', { action: 'claim_update', claim_id: claim.id,
+    proof: 'Thirteen mins on a cold start. 10 min on a warm start. 8 cards waited for 8 hours.' })
+  check((await revise('save', { text: copy('8–13 minutes') })).check, ['8'], ['10 min', 'Thirteen mins'])
+
+  // Without a matching claim, only a promised result needs proof.
+  const setup = await revise('save', { text: 'Set up a front desk in 8–13 minutes.' })
+  assert.deepEqual(setup.flags.map(f => [f.code, f.blocking]), [['claim_unmatched', true]])
+  assert.deepEqual((await revise('save', { text: 'Doors open in 8–13 minutes.' })).flags, [])
+})

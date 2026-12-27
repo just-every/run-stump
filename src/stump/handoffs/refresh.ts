@@ -11,7 +11,7 @@ import { placementGuard } from '../venues/limits.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { refreshItems } from '../venues/rules.ts'
-import { draftDuplicateHold, limitHold, currentRuleHold, ruleHold, ruleHoldJson } from './holds.ts'
+import { draftHold, limitHold, currentRuleHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { lapse } from './lapse.ts'
 import { showHnHold } from './show-hn.ts'
 import { ACTIVE, move, showHnOf, type Actor, type HandoffRow, type Hold } from './model.ts'
@@ -32,7 +32,7 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
     { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) }), lapsed: false })
   // A venue rule that forbids it, else a draft that nearly repeats a queued or posted one until it is rewritten.
   const showHn = showHnOf(row)
-  const venueHold = showHnHold(showHn) ?? await currentRuleHold(actor.db, venue, row, now, showHn?.demo_url) ?? await draftDuplicateHold(actor.db, row.item_id)
+  const venueHold = showHnHold(showHn) ?? await currentRuleHold(actor.db, venue, row, now, showHn?.demo_url) ?? await draftHold(actor.db, row)
   if (venueHold && (row.state !== 'held' || current?.rule !== venueHold.rule || current.reason !== venueHold.reason || current.source_url !== venueHold.source_url)) return held(venueHold)
   if (!venueHold && row.state === 'held' && current?.kind === 'rule') {
     // A venue rule or full shared limit no longer holds it: back in the queue, unless its period is (still) full.

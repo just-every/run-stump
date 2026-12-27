@@ -22,7 +22,7 @@ const key = () => crypto.randomUUID()
 const PERIODS = ['day', 'week', 'month', 'quarter', 'year']
 
 /** One venue: its rules with their sources, the routes they allow, the shared limit and its members (STUMP-VENUE-002, -003, -006). */
-export function VenuePage({ venueId }: { venueId: string }) {
+export function VenuePage({ venueId, selection }: { venueId: string; selection?: { id: string; revision: number } }) {
   const { data, error, refresh } = useLoaded(async () => {
     const [who, got, routes, review, members, team, products] = await Promise.all([
       me(), runAction<Venue & TurnVenue & { items: VenueItem[] }>('stump.venues.manage', { action: 'get', venue_id: venueId }),
@@ -52,6 +52,9 @@ export function VenuePage({ venueId }: { venueId: string }) {
           {venue.url ? <> · <a className="st-venue-link" href={venue.url} target="_blank" rel="noreferrer noopener">{bare(venue.url)} ↗</a></> : null}</p>
         {venue.excluded ? <div className="st-panel" role="note"><strong>Excluded.</strong> {venue.excluded.reason}{venue.excluded.alternative ? ` Instead: ${venue.excluded.alternative}` : ''}</div> : null}
         {editing ? <VenueForm venue={venue} products={data.products} onDone={() => { setEditing(false); changed() }} onCancel={() => setEditing(false)} /> : null}
+        {selection ? <section className="st-card" style={{ marginBottom: 16 }}>
+          <HandoffStart venue={venue} selection={selection} products={data.products} routes={data.routes.routes} members={data.members} team={data.team} me={data.who.person} />
+        </section> : null}
         {/* Rules is the focal panel; what the company aims here (its products, items, and About when nothing says why it fits)
             follows it in the left column, and the rail holds Routes, Members and Why it fits. At 760 and under the two columns
             open into one, in the order Rules, Routes, Members, Why it fits or About, then Products. */}
@@ -64,7 +67,7 @@ export function VenuePage({ venueId }: { venueId: string }) {
           </div>
           <div className="st-aside">
             <RoutesCard venue={venue} routes={data.routes} editor={editor} onChanged={changed}
-              handoff={<HandoffStart venue={venue} routes={data.routes.routes} members={data.members} team={data.team} me={data.who.person} />} />
+              handoff={selection ? null : <HandoffStart venue={venue} products={data.products} routes={data.routes.routes} members={data.members} team={data.team} me={data.who.person} />} />
             <MembersCard venue={venue} members={data.members} team={data.team} me={data.who.person} editor={editor} onChanged={changed} />
             {venue.why ? <WhyCard venue={venue} /> : null}
           </div>
@@ -258,7 +261,8 @@ function ProductsCard({ venue, products, items, editor, onChanged }: { venue: Ve
       {venue.products.length ? <h3 className="st-venue-sub">Items aimed here</h3> : null}
       <ul className="st-list st-venue-items">{items.map(item => <li className="st-row" key={item.id}>
         <div className="st-row-main"><ItemLink item={item}>{itemName(item, names)}</ItemLink>
-          <div className="st-meta">{itemWords(venue, item)}</div></div>
+          <div className="st-meta">{itemWords(venue, item)}</div>
+          {item.format === 'post' && !item.master_id ? <div className="st-meta" style={{ overflowWrap: 'anywhere' }}>Draft {item.id} · Revision {item.revision}</div> : null}</div>
       </li>)}</ul>
     </> : null}
   </section>

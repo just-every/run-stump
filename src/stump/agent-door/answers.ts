@@ -193,7 +193,7 @@ export const stumpAnswers = {
     next: 'Choose another person or venue, or wait until they meet the gates.' }),
   person_cannot_act: f => ({ message: `${because(f).trim() || `Person ${text(f.person_id)} does not post.`}`, next: 'Hand it to an editor or owner.' }),
   delivery_reserved: f => ({ message: `${subject(f, 'This post')} is already reserved by hand-off ${text(f.handoff_id)}.`,
-    next: 'Work through that hand-off (stump.handoffs.manage), or cancel it before delivering another way.' }),
+    next: 'Open that ID with stump.handoffs.manage get. Reconcile its status and check the saved revision before preparing anything else. Pasted text creates a separate draft.' }),
   link_not_on_venue: f => f.network === 'reddit'
     ? { message: text(f.reason), next: 'Check the reply link with the person who posted it. Do not post again.' }
     : { message: `The link ${text(f.url ?? f.thread_url ?? '')} is not on ${text(f.venue ?? f.venue_id ?? 'the venue')}.${because(f)}`,

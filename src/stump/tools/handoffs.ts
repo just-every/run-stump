@@ -1,7 +1,7 @@
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction, StumpTool } from '../actions/types.ts'
 import { CONTRIBUTORS, EVERYONE } from '../people/roles.ts'
-import { classes, plan, prepare } from '../handoffs/prepare.ts'
+import { classes, plan, prepare, savedItem } from '../handoffs/prepare.ts'
 import { linkClasses, record } from '../handoffs/posted.ts'
 import { edit, get, hold, queue, release, skip } from '../handoffs/manage.ts'
 import { handoffOrRefuse } from '../handoffs/model.ts'
@@ -34,37 +34,47 @@ const LAPSED: Record<Lapse, string> = { expire: 'it expires', reassign: 'the nex
 /** Everyone who may post by hand works a hand-off; a viewer only reads. */
 const WORKERS = EVERYONE.filter(role => role !== 'viewer')
 
+// Completed writes can carry checked copy, target and attachment metadata.
+// The current sponsor must still be able to work this exact revision. A
+// fresh get can explain a withdrawal without returning the obsolete pack.
+async function checkReceipt(args: Args, ctx: ActionContext) {
+  const prior = await ctx.completedHandoff?.()
+  if (!prior?.id || args.handoff_id && args.handoff_id !== prior.id) refuse('variant_unavailable', { reason: 'Check the current hand-off queue before retrying.' })
+  const job = await one(ctx, prior.id)
+  if (job.person_id !== ctx.person.id && !['owner', 'admin', 'editor'].includes(ctx.person.role)) refuse('forbidden')
+  if (job.revision !== prior.revision || job.item_id !== prior.item_id || job.checked_revision !== prior.checked_revision
+    || prior.current_item_revision !== null && job.current_item_revision !== prior.current_item_revision
+    || Boolean(prior.may_post) !== job.step.may_post) {
+    refuse('variant_unavailable', { handoff_id: job.id, reason: 'Read the current hand-off and its holds.' })
+  }
+}
+
+const mutation: StumpAction['classify'] = async (args, ctx, completed) => {
+  if (completed) await checkReceipt(args, ctx)
+  return standard()
+}
+
 export const handoffTools: StumpTool[] = [{
   name: 'stump.handoffs.prepare', title: 'Prepare a hand-off for a named member',
-  description: 'For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
-  scope: 'stump:handoffs', classes: ['standard', 'gated', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-005'],
+  description: 'Use item_id and expected_revision from the saved draft for this person, venue and product. Text or generation starts a separate draft. Internal preparation leaves posting to the member. For a reviewed noncommercial reply include item_id and the current answer_review_id from stump.drafts.check. Decide whether a specific post can use a connected account, should be skipped, or needs the named person. When a person must act, the named person gets the venue\'s rules, the facts with their proof, the disclosure for their connection and a draft in their voice, or talking points only where the venue bans AI-written text or the person is an outside voice recommending the product. Someone not yet a member gets the venue\'s join steps first. The hand-off waits in the person\'s Hand-offs list; Stump sends them no reminder.',
+  scope: 'stump:handoffs', classes: ['standard', 'external'], clauses: ['STUMP-HANDOFF-001', 'STUMP-SURFACE-002', 'STUMP-SURFACE-003', 'STUMP-SURFACE-005'],
   actions: {
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'A draft already written for this person, venue and product. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
+        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'Pass its revision as expected_revision. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
         due_at: { ...when, description: 'When it lapses if it is not posted. For a post that belongs at 18:00 give a later time, such as the end of that day, and tell the person the hour.' }, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
       required: ['venue_id', 'person_id', 'product_id', 'due_at', 'lapse'],
+      async revision(args, ctx) { return (await savedItem(args, ctx))?.revision ?? null },
       async classify(args, ctx, completed) {
-        // Repeating a finished call reads the hand-off it made; that hand-off is what holds the draft now.
-        const made = completed && !args.answer_review_id && args.item_id
-          ? await ctx.db.prepare('SELECT person_id FROM stump_handoffs WHERE item_id=? AND person_id=? AND venue_id=?').bind(args.item_id, args.person_id, args.venue_id).first<{ person_id: string }>() : null
-        if (completed && made && (ctx.person.role !== 'contributor' || made.person_id === ctx.person.id)) return [...completed]
-        if (!completed || !args.answer_review_id) return classes(args, ctx)
-        // A completed approval reserved its own variant. Only its receipt can
-        // be read, while this exact reviewed hand-off remains actionable.
-        const found = await ctx.db.prepare('SELECT id FROM stump_handoffs WHERE item_id=? AND answer_review_id=?')
-          .bind(args.item_id, args.answer_review_id).first<{ id: string }>()
-        if (!found) refuse('variant_unavailable')
-        const handoff = await one(ctx, found.id)
-        if (!handoff.checked_revision || !handoff.step.may_post || ctx.person.role === 'contributor' && handoff.person_id !== ctx.person.id) {
-          refuse('variant_unavailable', { handoff_id: found.id, reason: 'Read the current hand-off and its holds.' })
-        }
-        return [...completed]
+        if (!completed) return classes(args, ctx)
+        await checkReceipt(args, ctx)
+        // Base still evaluates the original decision, including legacy gated facts.
+        return standard()
       },
-      // The approver reads names, never ids: who posts, where, for which product, and what the brief carries.
+      // Show the member, venue and exact revision alongside the words and files.
       async summary(args, ctx) {
         const planned = await plan(ctx, args)
         const carries = planned.d8 && planned.item ? `Talking points only, not the draft or its pictures: ${planned.person.display_name} is not recorded as a founder or employee (Settings → Team)`
@@ -83,7 +93,7 @@ export const handoffTools: StumpTool[] = [{
           ...pictures.map(picture => picture.alt ? `Picture ${picture.name}, described as "${picture.alt}"` : `Picture ${picture.name}, without a description`),
           ...(campaign ? [`Campaign ${String(campaign)}`] : []),
           ...(planned.review ? [`Reviewed noncommercial reply · ${planned.review.decision!.reviewer}`, planned.review.context.text] : []),
-          ...(planned.item ? [`Variant revision ${planned.item.revision}`] : [])] }
+          ...(planned.item ? [`Draft ${planned.item.id} · Revision ${planned.item.revision}`] : [])] }
       },
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),
       async run(args, ctx) {
@@ -107,14 +117,14 @@ export const handoffTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.handoffs.manage', title: 'Work the hand-off queue',
-  description: 'Read the queue (your own hand-offs first) and one hand-off; edit its draft; skip it with a reason, which also cancels its draft; hold it until a review date; release a hold.',
+  description: 'Read the queue (your own hand-offs first) and one hand-off; edit its draft; skip it with a reason, keeping any newer Compose revision; hold it until a review date; release a hold.',
   scope: 'stump:handoffs', classes: ['standard'], clauses: ['STUMP-HANDOFF-001', 'STUMP-HANDOFF-003'],
   actions: {
     queue: strict({ roles: EVERYONE, read: true, classify: () => standard(0), run: (_args, ctx) => queue(ctx) }),
     get: strict({ roles: EVERYONE, read: true, properties: { handoff_id: handoffId }, required: ['handoff_id'], classify: () => standard(0), target, run: get }),
-    edit: strict({ roles: WORKERS, properties: { handoff_id: handoffId, draft_text: { type: 'string', minLength: 1, maxLength: 25_000 } }, required: ['handoff_id', 'draft_text'], classify: () => standard(), target, revision, run: edit }),
-    skip: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason }, required: ['handoff_id', 'reason'], classify: () => standard(), target, revision, run: skip }),
-    hold: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason, review_at: when }, required: ['handoff_id', 'reason', 'review_at'], classify: () => standard(), target, revision, run: hold }),
-    release: strict({ roles: WORKERS, properties: { handoff_id: handoffId }, required: ['handoff_id'], classify: () => standard(), target, revision, run: release }),
+    edit: strict({ roles: WORKERS, properties: { handoff_id: handoffId, draft_text: { type: 'string', minLength: 1, maxLength: 25_000 } }, required: ['handoff_id', 'draft_text'], classify: mutation, target, revision, run: edit }),
+    skip: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason }, required: ['handoff_id', 'reason'], classify: mutation, target, revision, run: skip }),
+    hold: strict({ roles: WORKERS, properties: { handoff_id: handoffId, reason, review_at: when }, required: ['handoff_id', 'reason', 'review_at'], classify: mutation, target, revision, run: hold }),
+    release: strict({ roles: WORKERS, properties: { handoff_id: handoffId }, required: ['handoff_id'], classify: mutation, target, revision, run: release }),
   },
 }]

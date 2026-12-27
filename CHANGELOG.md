@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.74 — 2026-12-27
+
+You can now hand a post you already saved in Compose to the person who will post it, and your agent can prepare that for you. In v0.1.73 the venue form asked you to paste the words again, which made a second draft at revision 1. An agent could name the saved draft, but a policy that blocks steps kept for a person also blocked the preparation, although nothing left Stump. The hand-off now uses the draft you reviewed, with the same ID, revision, history, comments and return reasons.
+
+**To hand off a saved post,** open it in **Compose** or **Draft plan** and choose **Hand off saved draft**, or open the venue and pick it under **Saved drafts**. Each place names the person and shows the draft ID and revision, so you can tell two posts with the same words apart, also on a phone. For a new post, **Draft for a member** in Compose saves it for a named person and venue first. The member finds the job under **Hand-offs** and posts by hand. Stump sends no message and schedules nothing.
+
+**Saving the draft again withdraws the hand-off.** A changed picture or date counts, even when the words stay the same. The member then sees that the draft was withdrawn and can no longer copy it or download its files. Stump cannot recall a copy already on someone’s device. Skip the old hand-off with a reason, then hand off the new revision.
+
+**Read your agent policy before you update.** Preparing or editing a hand-off and preparing a Show HN kit now count as standard work, because they stay inside Stump. If your policy asks or blocks only on gated steps, agents no longer stop there before preparing one. Your rule for standard work decides, and there is no separate rule for hand-offs. A join application is still gated. The member still posts, and the maker still writes and submits a Show HN. A draft written by your AI provider still counts as external. Roles, scopes, Pause and Stop work as before, and the update does not edit your policy.
+
+**Both ends of a duration are now checked.** With 13 minutes as the claim and its proof, “8–13 minutes” used to pass. Now the 8 is flagged, and so is the 18 in “13–18 minutes”. **Fix claim** selects that exact number, even with “18 cards” in the same sentence. The check still misses some wording. “Between 8 and 13 minutes” and “8 or 13 minutes” pass, and so can 11 minutes where the record says 11 hours. Compare the count, the time and the unit with the original record before you ask anyone to review the tone. A post that is already scheduled keeps its saved result until it is checked again.
+
+**Some hand-offs are not tied to a revision.** These are the ones that start from new text and the ones prepared in an earlier release. Skipping one cancels its draft, newer words included, so copy those words first. A venue that bans AI-written text still takes only a brief.
+
+We tested with invented people, venues and posts, in a local browser at phone and desktop widths and through the agent tools. The policy allowed standard work, asked about money and blocked gated steps. We also opened the same data in v0.1.73 and came back. We did not test a hosted installation, a connected account or a network. Nothing was posted.
+
+Before updating, settle waiting approvals and note the open hand-offs. A hand-off approval requested in v0.1.73 is refused afterwards, because a request now names the draft and its revision. Ask for a new one. A request that was blocked before may now run if an agent repeats it, so check **Hand-offs** first. Finish pending work, close Compose, pause editing, agents and publishing, drain jobs and back up. Keep rer 0.2.282 and the frozen dependencies. Update the Worker and its matching assets together, then reload every open tab. There is no migration or settings change.
+
+**Going back to v0.1.73** keeps your drafts and hand-offs in the store, but that version does not know which revision a hand-off covers. A later save does not withdraw it, and skipping it cancels the draft with its newer words. Keep hand-offs and their drafts read-only there.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.74/docs/adapt-stump.md#go-back-from-v0174-to-v0173), [Hand off a saved post](https://github.com/just-every/run-stump/blob/v0.1.74/docs/agents.md#hand-off-a-saved-post), [Hand-offs](https://github.com/just-every/run-stump/blob/v0.1.74/docs/handoffs.md), [Numbers against their proof](https://github.com/just-every/run-stump/blob/v0.1.74/docs/brand.md#numbers-against-their-proof) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.74/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.73 — 2026-12-27
 
 When a reviewer returns a draft that is linked to a channel, the reason now stays with the revision they read. Before this release, sending the corrected draft for review again removed it. Suppose revision 1 came back because the west door is closed, and revision 2 because the opening moved to Sunday. With revision 3 waiting for review, the author and another editor can now reopen both reasons, each under the words it was about.

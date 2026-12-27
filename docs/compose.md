@@ -20,6 +20,14 @@ An older draft may show that a revision came back without a reason. Earlier vers
 
 For example, yesterday’s wording might say “View on 3 June. Collect on 7 June.” If today’s points say 4 and 9 June, restoring yesterday’s words brings both old dates back into the text. Correct them before relying on that draft. Typing the same words by hand records no alternate choice. Older saves without a recorded choice or restore source stay that way.
 
+### Hand the saved post to its member
+
+For a venue where a member posts by hand, choose **Draft for a member**. Pick **Venue for hand-off**, **Who posts** and the product. Choose **Text limits** if the post needs a network count or a turn in **Draft plan**. Save the post. The person stays with this draft. Check their name, the venue, the draft ID and the revision, especially when two posts open with the same words.
+
+Choose **Hand off saved draft** below the text or beside its row in **Draft plan** after saving your edits. Check the saved words, pictures and due date on the venue form. **Hand off revision** puts that version in the member’s [Hand-offs](/docs/handoffs). A preferred date or a hand-off never schedules the post.
+
+Come back to the same draft and use **Open hand-off**. An edit in the brief advances the draft and brief together. Saving another revision outside the brief withdraws the old hand-off, even for a picture or a change of date. Keep earlier comments, returns and reasons with their original revisions. Check the new one before handing it off again.
+
 ### Leave a reason for the next editor
 
 To explain why “west gate” needs correcting, choose **Add comment** while that revision is still current. Write “The west gate is closed. Use the east gate.” Choose **Save comment**, then correct the post and press Tab. The next editor can open **Comment history** and compare that revision with the corrected words. To explain the new wording instead, save the corrected post first and comment on its new revision.
@@ -110,7 +118,7 @@ Compose has no picture upload. Attach the picture to an idea in **Ideas** and cr
 
 ## Drafts waiting
 
-With nothing open, Compose lists the drafts not yet scheduled, newest first, each with who wrote it ("Release agent for Dana Reyes"), the networks it goes to and its state. A draft an agent wrote for you lands here; open it to read, edit, check and schedule it. A draft that names no account yet asks which account it goes out from, then schedules or queues like any other. An item on a venue's page opens the same way, or its brief when it belongs to a hand-off.
+With nothing open, Compose lists the drafts not yet scheduled, newest first, each with who wrote it ("Release agent for Dana Reyes"), the networks it goes to and its state. A draft an agent wrote for you lands here; open it to read, edit, check and schedule it. For direct publishing, a draft without an account asks which account it goes out from. At a member venue, use the saved hand-off instead. An item on a venue's page opens the same way, or its brief when it belongs to a hand-off.
 
 ## Drafts from a source
 

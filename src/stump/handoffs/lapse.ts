@@ -9,8 +9,8 @@ import { readPerson } from '../people/store.ts'
 import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { disclosureFor, factsFor, nextOpening, outsideVoice, talkingPoints } from './brief.ts'
-import { currentRuleHold, draftDuplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
-import { ACTIVE, move, type Actor, type HandoffRow, type HandoffState, type Hold } from './model.ts'
+import { currentRuleHold, draftHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
+import { ACTIVE, move, revisionFor, type Actor, type HandoffRow, type HandoffState, type Hold } from './model.ts'
 
 const DAY = 86_400_000
 
@@ -18,11 +18,14 @@ const DAY = 86_400_000
  * The draft item a hand-off no longer uses is superseded: cancelled with the
  * reason, unless it has gone further. The hand-off's history names it.
  */
-async function supersede(actor: Actor, itemId: string | null, reason: string): Promise<{ statements: D1PreparedStatement[]; detail: Record<string, unknown> }> {
+export async function supersede(actor: Actor, row: HandoffRow, reason: string): Promise<{ statements: D1PreparedStatement[]; detail: Record<string, unknown> }> {
+  const itemId = row.item_id
   if (!itemId) return { statements: [], detail: {} }
-  const item = await actor.db.prepare('SELECT id,state FROM stump_items WHERE id=?').bind(itemId).first<{ id: string; state: ItemState }>()
+  const item = await actor.db.prepare('SELECT id,state,revision FROM stump_items WHERE id=?').bind(itemId).first<{ id: string; state: ItemState; revision: number }>()
   if (!item || !['draft', 'ready', 'held'].includes(item.state)) return { statements: [], detail: {} }
-  return { statements: moveItem(actor, item, 'cancelled', reason), detail: { item_id: item.id, draft: 'superseded' } }
+  const revision = await revisionFor(actor.db, row.id)
+  if (revision !== null && revision !== item.revision) return { statements: [], detail: { item_id: item.id, draft: 'newer_revision_kept', item_revision: revision } }
+  return { statements: moveItem(actor, item, 'cancelled', reason, {}, { revision: item.revision, condition: { sql: 'changes()=1' } }), detail: { item_id: item.id, draft: 'superseded' } }
 }
 
 /** The next member of the venue who may take it: active, able to post, meeting the gates, not the person it leaves, earliest joined first. */
@@ -45,7 +48,7 @@ async function nextMember(actor: Actor, venue: VenueRow, row: HandoffRow, leavin
 async function placed(actor: Actor, venue: VenueRow, row: HandoffRow, draft: string | null, personId: string, due: number) {
   // A draft it keeps still nearly repeating a queued or posted one stays held until rewritten (STUMP-TRUTH-004).
   const hold = (row.answer_review_id && draft !== null ? await currentRuleHold(actor.db, venue, { ...row, due_at: due }, actor.now())
-    : ruleHold(venue, { draft_text: draft, thread_url: row.thread_url })) ?? (draft === null ? null : await draftDuplicateHold(actor.db, row.item_id))
+    : ruleHold(venue, { draft_text: draft, thread_url: row.thread_url })) ?? (draft === null ? null : await draftHold(actor.db, row))
     ?? await limitHold(actor.db, venue, due, row.id)
   const eligibility = await handoffEligibility(actor.db, venue, personId, actor.now())
   const state: HandoffState = hold ? 'held' : eligibility.join_first ? 'join_first' : 'open'
@@ -61,23 +64,23 @@ async function reassign(actor: Actor, row: HandoffRow, venue: VenueRow, action: 
   const disclosure = disclosureFor(venue, person, brand, product.name), facts = row.product_id ? factsFor(brand, row.product_id, actor.now()) : []
   const due = Math.max(row.due_at ?? 0, actor.now()) + DAY
   const land = await placed(actor, venue, row, null, to, due)
-  const draft = await supersede(actor, row.item_id, `The hand-off moved to ${person.display_name}; the draft spoke for someone else.`)
+  const draft = await supersede(actor, row, `The hand-off moved to ${person.display_name}; the draft spoke for someone else.`)
   return {
     to,
     statements: [
-      ...draft.statements,
       ...move(actor, row, land.state, action, {
         person_id: to, due_at: due, disclosure_line: disclosure, draft_text: null, item_id: null, facts: JSON.stringify(facts), own_words_required: 1,
         talking_points: JSON.stringify(talkingPoints(venue, product, facts, disclosure)), attestation_required: row.recommends === 1 && outsideVoice(person) ? 1 : 0,
         join_steps: JSON.stringify(land.eligibility.join_steps), hold: land.hold,
       }, { ...detail, ...draft.detail, ...land.detail, from_person_id: row.person_id, to_person_id: to, due_at: new Date(due).toISOString() }),
+      ...draft.statements,
     ],
   }
 }
 
 async function expire(actor: Actor, row: HandoffRow, action: string, detail: Record<string, unknown>) {
-  const draft = await supersede(actor, row.item_id, 'The hand-off expired.')
-  return [...draft.statements, ...move(actor, row, 'expired', action, { hold: null }, { ...detail, ...draft.detail })]
+  const draft = await supersede(actor, row, 'The hand-off expired.')
+  return [...move(actor, row, 'expired', action, { hold: null }, { ...detail, ...draft.detail }), ...draft.statements]
 }
 
 /** Moves it to the venue's next opening from tomorrow on, due by the end of that day; with no thread day or limit, a day later. A venue rule's hold stays. */

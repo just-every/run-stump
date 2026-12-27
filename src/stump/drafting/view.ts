@@ -1,9 +1,10 @@
 import type { ImageSummary } from './media.ts'
+import { extractNumbers } from '../lib/claims/numbers.ts'
 import { isRuleWarning } from '../venues/review-warnings.ts'
 import type { SourceRef } from './records.ts'
 import { pageName, proofText } from '../ui/kit.tsx'
 // The drafting records as the screens read them from the person door.
-export interface Flag { code: string; blocking: boolean; network?: string; count?: number; limit?: number; text?: string; claim_id?: string; expected?: string[]; reason?: string; rule?: string; matches?: Array<{ id: string; kind: string }>; [fact: string]: unknown }
+export interface Flag { code: string; blocking: boolean; network?: string; count?: number; limit?: number; text?: string; claim_id?: string; expected?: string[]; found?: string[]; reason?: string; rule?: string; matches?: Array<{ id: string; kind: string }>; [fact: string]: unknown }
 export interface Count { network: string; count: number; limit: number; unit: string; over: boolean; fits: boolean }
 export interface Account { id: string; network: string; handle: string; display_name: string | null; owner_kind: 'person' | 'company'; owner_person_id: string | null; state: string }
 export interface Master { id: string; person_id: string; text: string; account_ids: string[]; sources: SourceRef[]; revision: number }
@@ -39,14 +40,16 @@ const quote = (text: string) => {
   const head = text.slice(0, 39), space = head.lastIndexOf(' ')
   return `'${(space > 16 ? head.slice(0, space) : head).replace(/[\s,.;:]+$/, '')}…'`
 }
-/** The claim itself inside its sentence: the number the draft used and the word it measures ("50% faster"). */
-export function claimSpan(sentence: string, found: string[] | undefined): string | null {
-  for (const number of found ?? []) {
-    const at = sentence.indexOf(number)
+/** Where the claim itself sits inside its sentence: the number the draft used and the word it measures ("50% faster"). */
+function claimPlace(sentence: string, found: string[]): [number, number] | null {
+  const numbers = extractNumbers(sentence)
+  for (const number of found) {
+    // As the check read it: the 8 of "8–13 minutes", never the 8 of "18 cards" or "8 cards" before it.
+    const at = numbers.find(entry => entry.raw.trim() === number && (entry.kind !== 'count' || entry.unit))?.start ?? sentence.indexOf(number)
     if (at < 0) continue
     // The word it measures ("50% faster"), never a little word after it ("$12 a month" is the $12).
-    const after = /^[\s-]*([\p{L}]+)/u.exec(sentence.slice(at + number.length))
-    return after && !LITTLE_WORDS.has(after[1]!.toLowerCase()) ? `${number} ${after[1]}` : number
+    const end = at + number.length, after = /^[\s-]*([\p{L}]+)/u.exec(sentence.slice(end))
+    return [at, after && !LITTLE_WORDS.has(after[1]!.toLowerCase()) ? end + after[0].length : end]
   }
   return null
 }
@@ -55,30 +58,39 @@ const NUMBER = /[$€£]?\d+(?:[.,]\d+)*\s?(?:%|x\b|×)?/gi
 const plainNumber = (value: string) => value.replace(/\s+/g, '').toLowerCase()
 /** A number's kind, so "50%" is weighed against "30%" and never against a version like "3.2". */
 const unitOf = (value: string) => /%$/.test(value.trim()) ? '%' : /(x|×)$/i.test(value.trim()) ? 'x' : /^[$€£]/.test(value.trim()) ? '$' : ''
-/**
- * The claim a mismatch flag is about, as the person wrote it ("50% faster"), not
- * the whole sentence. The check's own findings name the numbers the draft used;
- * without them (a stored flag), it is the first number the proof does not back.
- */
-export function spanOf(flag: Flag, claims: ClaimFinding[] = []): string | null {
+/** The numbers a mismatch flag is about: the ones the check found, or for a flag saved without them, the first number the proof does not back. */
+function mismatchPlace(flag: Flag, claims: ClaimFinding[]): [number, number] | null {
   if (flag.code !== 'claim_number_mismatch') return null
   const sentence = String(flag.text ?? '')
-  const found = claims.find(claim => claim.status === 'number_mismatch' && claim.text === sentence)?.found
-  if (found?.length) return claimSpan(sentence, found)
+  const found = flag.found ?? claims.find(claim => claim.status === 'number_mismatch' && claim.text === sentence)?.found
+  if (found?.length) return claimPlace(sentence, found)
   const expected = new Set((flag.expected ?? []).map(plainNumber)), units = new Set((flag.expected ?? []).map(unitOf))
   const numbers = (sentence.match(NUMBER) ?? []).map(number => number.trim())
   const kin = numbers.filter(number => units.has(unitOf(number)))
   const used = (kin.length ? kin : numbers).filter(number => !expected.has(plainNumber(number)))
-  return claimSpan(sentence, used.length ? used : kin.length ? kin : numbers)
+  return claimPlace(sentence, used.length ? used : kin.length ? kin : numbers)
+}
+
+/** The claim a mismatch flag is about, as the person wrote it ("50% faster"), not the whole sentence. */
+export function spanOf(flag: Flag, claims: ClaimFinding[] = []): string | null {
+  const place = mismatchPlace(flag, claims)
+  return place && String(flag.text ?? '').slice(...place)
+}
+
+/** Where words sit in a variant's text, the flag's own occurrence first; -1 when the text no longer holds them. */
+function placeOf(text: string, words: string, flag: Flag) {
+  const near = typeof flag.start === 'number' ? text.indexOf(words, Math.max(0, flag.start - 1)) : -1
+  return near >= 0 ? near : text.indexOf(words)
 }
 
 /** Where a flag's claim sits in a variant's text, to mark it: [start, end), or null when the text no longer holds it. */
 export function spanAt(text: string, flag: Flag, claims: ClaimFinding[] = []): [number, number] | null {
-  const span = spanOf(flag, claims)
-  if (!span) return null
-  const from = typeof flag.start === 'number' ? Math.max(0, flag.start - 1) : 0
-  const at = text.indexOf(span, from) >= 0 ? text.indexOf(span, from) : text.indexOf(span)
-  return at < 0 ? null : [at, at + span.length]
+  const place = mismatchPlace(flag, claims)
+  if (!place) return null
+  const sentence = String(flag.text ?? ''), at = placeOf(text, sentence, flag)
+  if (at >= 0) return [at + place[0], at + place[1]]
+  const words = sentence.slice(...place), alone = placeOf(text, words, flag)
+  return alone < 0 ? null : [alone, alone + words.length]
 }
 
 /**
@@ -89,8 +101,7 @@ export function claimRange(text: string, flag: Flag, claims: ClaimFinding[] = []
   if (flag.code === 'claim_number_mismatch') return spanAt(text, flag, claims)
   const words = typeof flag.text === 'string' ? flag.text : ''
   if (!flag.code.startsWith('claim_') || !words) return null
-  const near = typeof flag.start === 'number' ? text.indexOf(words, Math.max(0, flag.start - 1)) : -1
-  const at = near >= 0 ? near : text.indexOf(words)
+  const at = placeOf(text, words, flag)
   return at < 0 ? null : [at, at + words.length]
 }
 

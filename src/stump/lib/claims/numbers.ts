@@ -11,6 +11,8 @@ export interface FoundNumber {
   value: number
   /** A count's stemmed word after the number ("minutes" -> "minute"), or an amount's currency sign. */
   unit: string
+  /** The unit appears only on the other end of the range. */
+  inferredUnit?: true
   /** As written in the text. */
   raw: string
   start: number
@@ -41,6 +43,9 @@ const UNIT_ALIASES: Record<string, string> = {
   mo: 'month', mos: 'month', mth: 'month', mths: 'month',
   yr: 'year', yrs: 'year',
 }
+const DURATION_UNITS = new Set(['day', ...Object.values(UNIT_ALIASES)])
+export const isDurationUnit = (unit: string) => DURATION_UNITS.has(unit)
+const RANGE_SEPARATOR = /^\s*(?:[-–—]|to)\s*$/iu
 
 function unitStem(w: string): string {
   let u = w.toLowerCase().replace(/\.$/, '')
@@ -54,7 +59,7 @@ const MULTIPLIER = /(?<![\p{L}\p{N}.])(\d+(?:\.\d+)?)\s?[x×](?![\p{L}\p{N}])/gi
 /** A price in dollars, pounds or euros; a euro sign may also follow the amount ("29 €"). */
 const MONEY = /(?:(?:US)?\$|([£€]))\s?(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|mm|b|thousand|million|billion)\b)?|(?<![\p{L}\p{N}.,])(\d[\d,]*(?:\.\d+)?)\s?€/giu
 // The unit may follow a space, a hyphen ("a 10-minute setup") or nothing ("10min").
-const COUNT = /(?<![\p{L}\p{N}.$])(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|thousand|million|billion)\b)?(?:(?:\s+|-)?([\p{L}][\p{L}'-]*))?/giud
+const COUNT = /(?<![\p{L}\p{N}.$])(\d[\d,]*(?:\.\d+)?)(?:\s?(k|m|thousand|million|billion)\b)?(?:(?:\s+|-)?([\p{L}][\p{L}'-]*(?<!-)))?/giud
 
 const ONES: Record<string, number> = {
   zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12,
@@ -97,7 +102,7 @@ const WORD_PERCENT = new RegExp(`\\b(${WORDS})\\s?(?:percent|per\\s+cent)\\b`, '
 const TIMES = new RegExp(`(?<![\\p{L}\\p{N}.])(\\d+(?:\\.\\d+)?|${WORDS})\\s+times\\b${COMPARATIVE_AFTER}`, 'giu')
 const HALF = /\b(?:(?:in|by)\s+half|half\s+the|halves|halved|halving)\b/giu
 const FOLD = new RegExp(`\\b(?:(doubles|doubled|doubling|triples|tripled|tripling|quadruples|quadrupled|quadrupling)|(double|triple|quadruple)(?=\\s+(?:the|your|its|our|their|that|this)\\b)|(twice|thrice)${COMPARATIVE_AFTER})\\b`, 'giu')
-const WORD_COUNT = new RegExp(`\\b(${WORDS})\\s+([\\p{L}][\\p{L}'-]*)`, 'giu')
+const WORD_COUNT = new RegExp(`\\b(${WORDS})(?:(?=\\s*(?:[-–—]|to\\b))|\\s+([\\p{L}][\\p{L}'-]*(?<!-)))`, 'giu')
 const FOLD_VALUE: Record<string, number> = { doub: 2, twic: 2, trip: 3, thri: 3, quad: 4 }
 
 /**
@@ -198,11 +203,24 @@ export function extractNumbers(text: string): FoundNumber[] {
   for (const m of folded.matchAll(WORD_COUNT)) {
     const start = m.index ?? 0
     const value = wordValue(m[1] as string)
-    const stem = unitStem(m[2] as string)
+    const stem = unitStem(m[2] ?? '')
     if (value === undefined || NOT_UNITS.has(stem) || FUNCTION_WORDS.has(stem) || !free(start, start + m[0].length)) continue
     add({ kind: 'count', value, unit: stem, raw: m[0], start, end: start + m[0].length })
   }
-  return out.sort((a, b) => a.start - b.start).map((n) => ({ ...n, start: at(n.start), end: at(n.end) }))
+  // In "8–13 minutes" and "eight to thirteen minutes" the first count borrows
+  // the last one's unit. Keep each end's own text and offsets for the writer.
+  out.sort((a, b) => a.start - b.start)
+  return out.flatMap((n, i) => {
+    if (n.kind === 'count' && !n.unit) {
+      const next = out[i + 1]
+      if (next?.kind === 'count' && isDurationUnit(next.unit) && RANGE_SEPARATOR.test(folded.slice(n.end, next.start))) {
+        n.unit = next.unit
+        n.inferredUnit = true
+      } else if (!/^\d/.test(n.raw)) return []
+    }
+    const start = at(n.start), end = at(n.end)
+    return [{ ...n, raw: text.slice(start, end), start, end }]
+  })
 }
 
 /**

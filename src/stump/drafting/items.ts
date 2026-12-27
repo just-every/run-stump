@@ -1,5 +1,5 @@
 import { answerReview } from './answer.ts'
-import { commitEffect } from '../actions/commit.ts'
+import { commitEffect, guardedWrite } from '../actions/commit.ts'
 // Creating and saving items: every write makes a revision, runs the draft
 // check and stores its flags (the draft-check data contract). A near-duplicate
 // is held until rewritten (STUMP-TRUTH-004); a save to an item that was ready,
@@ -8,6 +8,7 @@ import { commitEffect } from '../actions/commit.ts'
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext } from '../actions/types.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
+import { BOUND_REVISION } from '../handoffs/model.ts'
 import { newContent } from '../links/content.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { readPerson } from '../people/store.ts'
@@ -182,7 +183,8 @@ export interface SaveNext {
  * Statements that save new text as the next revision of a row, guarded by the
  * revision read, with the check stored and the state it moves to recorded.
  */
-export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, next: SaveNext, reason: string) {
+export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, next: SaveNext, reason: string,
+  handoff?: { id: string; revision: number; state: string }) {
   const current = row.state as ItemState
   if (NOT_EDITABLE.includes(current)) refuse('not_editable', { item_id: row.id, state: current })
   // A new venue or product is checked as the item will stand: the venue's rules and the product's claims apply to it.
@@ -210,20 +212,22 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   // A comment can arrive without advancing the draft revision. Never replace
   // one that landed while the copy or the plan was being checked.
   const options = next.edits ? { ...draft.options, draft_edits: next.edits } : planning?.options
+  const sameJob = handoff ? ' AND EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND item_id=stump_items.id AND state=? AND revision=?)' : ''
   const statements = [
-    ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
+    guardedWrite(ctx, `UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
       scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?${options ? ',options=?' : ''}
-      WHERE id=? AND revision=? AND state=? AND account_id IS ?${options ? ' AND options=?' : ''}${planning?.guard ? ' AND ' + planning.guard : ''}`)
-      .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? JSON.stringify(importHold) : planning ? null : holdOf(check, draft.person_id),
+      WHERE id=? AND revision=? AND state=? AND account_id IS ?${options ? ' AND options=?' : ''}${planning?.guard ? ' AND ' + planning.guard : ''}${sameJob}`,
+      text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? JSON.stringify(importHold) : planning ? null : holdOf(check, draft.person_id),
         next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now,
-        ...(options ? [JSON.stringify(options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(options ? [row.options] : []), ...(planning?.values ?? [])),
+        ...(options ? [JSON.stringify(options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(options ? [row.options] : []), ...(planning?.values ?? []),
+        ...(handoff ? [handoff.id, handoff.state, handoff.revision] : [])),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
     ...(planning ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
       SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`).bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, planChange(planning.plan, before, planning.unassigned), now)]
     : state !== current ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
-      SELECT ?,?,?,?,?,?,?,? WHERE EXISTS(SELECT 1 FROM stump_item_revisions WHERE item_id=? AND revision=? AND at=?)`)
-      .bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : reason, now, row.id, revision, now)] : []),
+      SELECT ?,?,?,?,?,?,?,? WHERE changes()=1`)
+      .bind(crypto.randomUUID(), row.id, current, state, ctx.person.id, ctx.agent?.id ?? null, state === 'held' ? heldBecause(check) : reason, now)] : []),
   ]
   return { statements, check, state, revision, after_save: afterSave(row, state, now) }
 }
@@ -250,11 +254,23 @@ export async function saveComment(ctx: ActionContext, row: Row, notes: DraftEdit
   return itemView(ctx, String(row.id))
 }
 
+/** Show the reservation beside its draft, even beyond the first page of
+ * venue items. A draft-only grant cannot discover the hand-off this way. */
+export function handoffForDraft(ctx: Pick<ActionContext, 'scopes'>) {
+  if (ctx.scopes && !ctx.scopes.includes('stump:handoffs')) return 'NULL AS handoff'
+  return `(SELECT json_object('id',h.id,'state',h.state,
+    'prepared_revision',json_extract(p.detail,'$.item_revision'),
+    'item_revision',${BOUND_REVISION})
+    FROM stump_handoffs h LEFT JOIN stump_handoff_history p ON p.handoff_id=h.id AND p.action='prepared'
+    WHERE h.item_id=i.id AND h.person_id=i.person_id AND h.state IN ('open','join_first','held','posted')
+    ORDER BY h.created_at DESC,h.id DESC LIMIT 1) AS handoff`
+}
+
 /** An item with its history and media, as get answers it. */
-export async function itemView(ctx: Pick<ActionContext, 'db' | 'person'>, id: string) {
+export async function itemView(ctx: Pick<ActionContext, 'db' | 'person' | 'scopes'>, id: string) {
   const { db } = ctx
   const [items, history, media, revisions, reviews] = await db.batch([
-    db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(id),
+    db.prepare(`SELECT i.*,${SOURCE_CHANGED},${handoffForDraft(ctx)} FROM stump_items i WHERE i.id=?`).bind(id),
     draftHistory(db, id),
     db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
     db.prepare('SELECT revision,saved_by,agent_id,at FROM stump_item_revisions WHERE item_id=? ORDER BY revision').bind(id),

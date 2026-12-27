@@ -36,7 +36,7 @@ import { blankUrls, readSentence, refersToProduct, strongPhrases } from './extra
 import type { ClaimCandidate } from './extract'
 import { extractMentions, hostOfUrl } from './mentions'
 import type { MentionSet } from './mentions'
-import { extractNumbers, stripNumbers } from './numbers'
+import { extractNumbers, isDurationUnit, stripNumbers } from './numbers'
 import type { FoundNumber } from './numbers'
 import { contentTokens, foldText, sentenceSpans } from './sentences'
 import { extractUrls } from '../text/urls'
@@ -64,8 +64,9 @@ export interface ClaimFlag {
   text: string
   start: number
   end: number
-  /** The proof's numbers, for claim_number_mismatch. */
+  /** Keep the proof and the unsupported numbers together on the saved flag. */
   expected?: string[]
+  found?: string[]
   reason?: string
 }
 
@@ -165,10 +166,6 @@ function wordsOf(text: string): string {
 
 const MATCH_THRESHOLD = 0.75
 
-function sameUnit(a: FoundNumber, b: FoundNumber): boolean {
-  return a.kind === 'count' && b.kind === 'count' && a.unit !== '' && a.unit === b.unit
-}
-
 const isRatio = (n: FoundNumber) => n.kind === 'percent' || n.kind === 'multiplier'
 const equal = (a: FoundNumber, b: FoundNumber) => a.kind === b.kind && a.value === b.value && a.unit === b.unit
 /** A draft's percent or multiplier against an expected one: across kinds never equal, a unitless proof number by value. */
@@ -177,13 +174,13 @@ const backs = (e: Expected, f: FoundNumber) => equal(f, e) || (e.unitless === tr
 type Conflict = { expected: FoundNumber[]; found: FoundNumber[] }
 
 /**
- * Numbers the draft states for a claim when none of them is the claim's or its proof's.
+ * Numbers the draft states that the claim and its proof do not back.
  * Ratios (percent and multiplier) are compared across kinds, "2x" against a proven 30% is
  * a mismatch, and a unitless proof number backs a percent or multiplier of the same value.
  * Money is compared with money, and counts within one unit. A ratio or a price the claim
  * and its proof state none of is unbacked: a mismatch with nothing expected.
  */
-function numberConflict(claimNumbers: readonly FoundNumber[], proofNumbers: readonly Expected[], clauseNumbers: readonly FoundNumber[]): Conflict | undefined {
+function numberConflict(claimNumbers: readonly FoundNumber[], { claim, proofNumbers }: Prepared, clauseNumbers: readonly FoundNumber[]): Conflict | undefined {
   const expectedAll: Expected[] = [...claimNumbers, ...proofNumbers]
   const conflicts: Conflict = { expected: [], found: [] }
 
@@ -202,18 +199,35 @@ function numberConflict(claimNumbers: readonly FoundNumber[], proofNumbers: read
 
   const units = new Set(clauseNumbers.filter((n) => n.kind === 'count' && n.unit !== '').map((n) => n.unit))
   for (const unit of units) {
-    const found = clauseNumbers.filter((n) => n.kind === 'count' && n.unit === unit)
-    const expected = expectedAll.filter((e) => found.some((f) => sameUnit(f, e)))
+    const sameUnit = (n: FoundNumber) => n.kind === 'count' && n.unit === unit
+    const expected = expectedAll.filter(sameUnit)
     if (expected.length === 0) continue
-    if (!found.some((f) => expected.some((e) => equal(f, e)))) {
+    const values = new Set(expected.map((e) => e.value))
+    const found = clauseNumbers.filter(sameUnit)
+    const unsupported = found.filter((f) => !values.has(f.value))
+    if (unsupported.length === 0) continue
+    const duration = isDurationUnit(unit)
+    // Each duration needs support. For other counts and for detecting a banned
+    // claim, keep the existing rule that one matching value is enough.
+    if (unsupported.length < found.length && (claim.kind === 'banned' || !duration)) continue
+    if (duration) {
+      // Keep the first occurrence's position. Explicit units replace inferred
+      // ones, and the proof follows the claim so its wording takes precedence.
+      const byValue = new Map<number, FoundNumber>()
+      for (const n of expected) {
+        if (!byValue.has(n.value) || !n.inferredUnit) byValue.set(n.value, n)
+      }
+      conflicts.expected.push(...byValue.values())
+    } else {
       conflicts.expected.push(...expected)
-      conflicts.found.push(...found)
     }
+    conflicts.found.push(...unsupported)
   }
   return conflicts.found.length > 0 ? conflicts : undefined
 }
 
 const label = (n: FoundNumber) => n.raw.trim()
+const expectedLabel = (n: FoundNumber) => n.inferredUnit ? `${label(n)} ${n.unit}${n.value === 1 ? '' : 's'}` : label(n)
 
 function relevant(claims: readonly Claim[], productId: string | undefined): Claim[] {
   return claims.filter((c) => {
@@ -390,7 +404,7 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
         const c = Math.max(containment(phrase.tokens, tokens), inside)
         if (c >= MATCH_THRESHOLD && c >= score) {
           score = c
-          conflict = numberConflict(phrase.numbers, p.proofNumbers, numbers)
+          conflict = numberConflict(phrase.numbers, p, numbers)
         }
       }
       if (score === 0) continue
@@ -459,7 +473,7 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
             ...base,
             status: 'number_mismatch',
             claim_id: claim.id,
-            expected: [...new Set(u.best.conflict.expected.map(label))],
+            expected: [...new Set(u.best.conflict.expected.map(expectedLabel))],
             found: [...new Set(u.best.conflict.found.map(label))],
             // A price in pounds or euros was not always read, as extract.ts says of an unmatched one.
             ...(figure ? { because: ['figure'] } : {}),
@@ -480,7 +494,7 @@ export function checkClaims(input: CheckClaimsInput): CheckClaimsResult {
     if (f.status === 'matched') continue
     const code: ClaimFlagCode =
       f.status === 'banned' ? 'claim_banned' : f.status === 'stale' ? 'claim_stale' : f.status === 'number_mismatch' ? 'claim_number_mismatch' : 'claim_unmatched'
-    flags.push({ code, claim_id: f.claim_id, text: f.text, start: f.start, end: f.end, expected: f.expected, reason: f.reason })
+    flags.push({ code, claim_id: f.claim_id, text: f.text, start: f.start, end: f.end, expected: f.expected, found: f.found, reason: f.reason })
   }
   for (const a of mentions.avoid) flags.push({ code: 'avoid_word', text: a.text, start: a.start, end: a.end, reason: a.word })
   flags.sort((a, b) => a.start - b.start)

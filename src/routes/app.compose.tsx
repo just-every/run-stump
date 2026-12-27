@@ -25,6 +25,8 @@ import { ReviewControls } from '../stump/signoff/ReviewControls.tsx'
 import type { SignoffStatus } from '../stump/signoff/store.ts'
 import type { SourceRef } from '../stump/drafting/records.ts'
 import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/drafts-list.ts'
+import type { Team } from '../stump/ui/types.ts'
+import { canPrepare, SavedDraft, takesDraft } from '../stump/handoffs/ui/SavedDraft.tsx'
 import { DraftPlanner } from '../stump/calendar/DraftPlanner.tsx'
 import { canPlanPost, draftPlan } from '../stump/drafting/plan.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
@@ -64,7 +66,7 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   const shownPart = shown.items.length === 1 && shown.items[0]?.text === text ? shown.items[0] : null
   const target = shownPart?.count
   const count = target && knownNetwork(target.network) ? countText({ network: target.network, limit: target.limit }, shown.tagged_text) : null
-  return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
+  return { item_id: item.id, master_id: item.master_id, handoff: item.handoff, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     revisions: item.revisions, editorial: item.editorial, review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text, sent_text: shown.sent_text, tagged_text: shownPart ? shown.tagged_text : undefined, source_changed: item.source_changed, sources: item.sources, media: item.media, count, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
     draftPlan: draftPlan(item.options), planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
@@ -123,10 +125,11 @@ function ComposePage() {
     // With nothing open: the drafts waiting (an agent's among them) to open and review, and what a new post is for and where it goes.
     // Products and venues aim a new post, and re-aim an open one.
     const blank = !preview && !alone
-    const [drafts, products, venues, ai, releases] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
+    const people = runAction<Team>('stump.team.manage', { action: 'list' })
+    const [drafts, products, venues, ai, releases, team] = await Promise.all([blank ? openDrafts(people) : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
       runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null,
-      blank && canReview ? runAction<{ items: ReleaseSummary[] }>('stump.stack.connect', { action: 'list_releases' }) : null])
-    return { who, canReview, domains, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is DraftCheck => !!check), drafts, products: products.items, venues: venues.items,
+      blank && canReview ? runAction<{ items: ReleaseSummary[] }>('stump.stack.connect', { action: 'list_releases' }) : null, people])
+    return { who, team, canReview, domains, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is DraftCheck => !!check), drafts, products: products.items, venues: venues.items,
       noProvider: ai?.source === 'none', releases: releases?.items ?? [] }
   })
   // The variant and the claim selected for fixing: from the address on arrival (its first claim to fix), then from each "Fix claim".
@@ -141,6 +144,10 @@ function ComposePage() {
   const [later, setLater] = useState<Network[]>([])
   // What the new post is for, and the venue each account's variant is aimed at.
   const [product, setProduct] = useState('')
+  const [forMember, setForMember] = useState(false)
+  const [member, setMember] = useState('')
+  const [venueId, setVenueId] = useState('')
+  const [limits, setLimits] = useState('')
   const [aimed, setAimed] = useState<Record<string, string>>({})
   // A draft that names no account yet (an agent's, say) goes out from the account the person picks here.
   const [postFrom, setPostFrom] = useState<string | null>(null)
@@ -164,10 +171,11 @@ function ComposePage() {
   const [editingNote, setEditingNote] = useState<OpenNote | null>(null)
   const preview = data?.preview ?? null
   const alone = data?.alone ?? null
-  const manualReply = alone?.format === 'reply' && !alone.account_id && data?.venues.some(venue => venue.id === alone.venue_id && !venue.routes.includes('publish'))
-  const aloneAccount = alone && !manualReply ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
+  const venue = data?.venues.find(entry => entry.id === alone?.venue_id)
+  const manual = alone && !alone.account_id && (alone.handoff || venue && !venue.routes.includes('publish') && ['post', 'reply'].includes(alone.format))
+  const aloneAccount = alone && !manual ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
   const accounts = data?.accounts ?? []
-  const chosen = preview ? preview.master.account_ids : picked
+  const chosen = preview ? preview.master.account_ids : forMember ? [] : picked
   const allVariants = preview?.items ?? (alone ? [alone] : [])
   // Keep the saved object until the next read so recovery knows when it has a fresh comparison.
   const records = new Map<string, { text: string; revision: number }>(allVariants.map(v => [v.item_id, v.sent_text == null ? v : { ...v, text: v.sent_text }]))
@@ -211,12 +219,18 @@ function ComposePage() {
   }, [chosen.join(',')])
   const products = data?.products ?? []
   const productId = product || (products.length === 1 ? products[0]!.id : '')
+  const handoffVenues = data?.venues.filter(takesDraft) ?? []
+  const selectedVenue = handoffVenues.find(entry => entry.id === venueId)
+  const platform = selectedVenue?.platform?.toLowerCase().trim() ?? ''
+  const memberNetwork = knownNetwork(platform) ? platform : knownNetwork(limits) ? limits : null
+  const people = data?.team.items.filter(entry => entry.status === 'active' && entry.role !== 'viewer' && canPrepare(data.who.person, entry.id)) ?? []
+  const memberReady = !!(productId && selectedVenue && people.some(entry => entry.id === member))
   const release = data?.releases.find(entry => entry.id === releaseId)
   const hasSource = !!(release || source.trim())
   const unconnected = DRAFT_NETWORKS.filter(network => !accounts.some(account => account.network === network))
   // Before the first save there are no variant cards. Later only unedited variants follow the master.
   const networks = preview ? variants.flatMap(v => !v.differs_from_master && v.count ? [v.count.network] : [])
-    : [...accounts.filter(account => chosen.includes(account.id)).map(account => account.network), ...unconnected.filter(network => later.includes(network))]
+    : forMember ? (memberNetwork ? [memberNetwork] : []) : [...accounts.filter(account => chosen.includes(account.id)).map(account => account.network), ...unconnected.filter(network => later.includes(network))]
   const draftCounts = [...new Set(networks)].filter(knownNetwork).map(network => measure(text, network, data?.domains ?? null))
   async function start() {
     if (length > DRAFT_TEXT_LIMIT) return
@@ -224,6 +238,13 @@ function ComposePage() {
     const venues = picked.filter(id => aimed[id]).map(id => ({ account_id: id, venue_id: aimed[id]! }))
     const common = { ...(productId ? { product_id: productId } : {}), ...(generate ? { generate: true } : { text }), ...(release ? { release_id: release.id } : source.trim() ? { source_url: source.trim() } : {}) }
     await run(async () => {
+      if (forMember) {
+        if (!memberReady) return
+        const draft = await runAction<{ id: string }>('stump.drafts.write', { action: 'create', format: 'post', person_id: member, venue_id: venueId,
+          ...(memberNetwork ? { network: memberNetwork } : {}), ...common, idempotency_key: key() })
+        await navigate({ search: { item: draft.id }, ignoreBlocker: true })
+        return
+      }
       const master = picked.length ? await runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(venues.length ? { venues } : {}), ...common, idempotency_key: key() }) : null
       const items: Array<{ id: string }> = []
       for (const network of later.filter(entry => unconnected.includes(entry))) items.push(await runAction<{ id: string }>('stump.drafts.write', { action: 'create', format: 'post', network, ...common, idempotency_key: key() }))
@@ -271,7 +292,7 @@ function ComposePage() {
     }, savedNote)
   }
   // An open draft nobody wants ends as cancelled, with its history kept; Compose then shows the list of drafts again.
-  const discardable = variants.filter(variant => ['draft', 'ready', 'held'].includes(variant.state))
+  const discardable = alone?.handoff ? [] : variants.filter(variant => ['draft', 'ready', 'held'].includes(variant.state))
   async function discard() {
     const done = await run(async () => { for (const variant of discardable) await runAction('stump.drafts.revise', { action: 'discard', item_id: variant.item_id, expected_revision: variant.revision, idempotency_key: key() }); return true }, () => 'Discarded')
     if (done) await navigate({ search: {} })
@@ -287,10 +308,15 @@ function ComposePage() {
       const offered = current && !choices.includes(current) ? [current, ...choices] : choices
       return account && offered.length ? [{ variant, account, offered }] : []
     })
-    if (!showProduct && !rows.length) return null
+    const standalone = alone?.format === 'post' && !alone.account_id && !alone.master_id && !alone.handoff && canRevise && !postFrom
+      && handoffVenues.length && (!venue || takesDraft(venue))
+    if (!showProduct && !rows.length && !standalone) return null
     return <div className="st-form st-compose-aim">
       {showProduct ? <SelectField label="Product" value={productNow} disabled={busy} onChange={event => void aim(list, event.target.value ? { product_id: event.target.value } : { clear: ['product'] })}>
         <option value="">No product</option>{products.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField> : null}
+      {standalone ? <SelectField label="Venue for hand-off" value={alone.venue_id ?? ''} disabled={busy}
+        onChange={event => void aim([alone], event.target.value ? { venue_id: event.target.value } : { clear: ['venue'] })}>
+        <option value="">No venue</option>{handoffVenues.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}</SelectField> : null}
       {rows.map(({ variant, account, offered }) => <SelectField key={variant.item_id} label={<>Venue for {accountLabel(account)}</>} value={variant.venue_id ?? ''} disabled={busy}
         onChange={event => void aim([variant], event.target.value ? { venue_id: event.target.value } : { clear: ['venue'] })}>
         <option value="">No venue</option>{offered.map(venue => <option key={venue.id} value={venue.id} disabled={!venue.routes.includes('publish') && venue.id !== variant.venue_id}>
@@ -394,7 +420,9 @@ function ComposePage() {
       editingNotes={!!editingNote} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
       {({ open, onOpen, mediaBusy }) => <>
         {savedHere ? <span className="st-saved-mark" role="status"><Icon name="check" />Saved</span> : null}
-        {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules && !busy} onDone={() => void refresh()} />}
+        {alone && data && !alone.account_id && !alone.master_id && alone.format === 'post' && !GONE[alone.state]
+          ? <SavedDraft draft={{ ...alone, id: alone.item_id }} venue={venue} team={data.team} person={data.who.person} busy={busy || mediaBusy || !!error} /> : null}
+        {manual || blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules && !busy} onDone={() => void refresh()} />}
         {alone && editingNote ? <NoteEditor note={editingNote} draft={alone} editable={canRevise} saving={running} readError={error}
           refresh={refresh} onChange={setEditingNote} onSave={input => void saveEditorial(editingNote.base.item_id, input)} /> : null}
         {preview && canReviseDraft(variant)
@@ -439,7 +467,7 @@ function ComposePage() {
       {alone ? <div className="st-compose">
         <section className="st-card" aria-labelledby="variants-title">
           <h2 className="st-card-head" id="variants-title"><Disc icon="pencil" />{alone.handle ? accountLabel({ handle: alone.handle, network: alone.network ?? '', display_name: alone.account_name }) : alone.network ? `${networkName(alone.network)} post` : 'Draft'}</h2>
-          {!alone.account_id && !manualReply && !GONE[alone.state] ? accounts.length ? <div className="st-form st-compose-from">
+          {!alone.account_id && !manual && !GONE[alone.state] ? accounts.length ? <div className="st-form st-compose-from">
             <SelectField label="Post from" value={aloneAccount ?? ''} onChange={event => setPostFrom(event.target.value)}>
               <option value="">Choose an account</option>{accounts.filter(account => !alone.network || account.network === alone.network).map(account => <option key={account.id} value={account.id}>{accountLabel(account)}</option>)}</SelectField>
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
@@ -469,7 +497,7 @@ function ComposePage() {
           <h2 className="st-card-head" id="one-post"><Disc icon="pencil" />One post</h2>
           <label className="st-sr" htmlFor="master-text">Post text</label>
           <div className="st-master">
-            <textarea id="master-text" aria-describedby={draftCounts.length ? 'draft-counts master-limit' : 'master-count master-limit'} aria-invalid={master?.invalid || length > DRAFT_TEXT_LIMIT} className="st-textarea large" value={text} readOnly={!master && running} rows={4} placeholder="Write the post once. Each account gets its own variant."
+            <textarea id="master-text" aria-describedby={draftCounts.length ? 'draft-counts master-limit' : 'master-count master-limit'} aria-invalid={master?.invalid || length > DRAFT_TEXT_LIMIT} className="st-textarea large" value={text} readOnly={!master && running} rows={4} placeholder={forMember ? 'Write the post for the member to review.' : 'Write the post once. Each account gets its own variant.'}
               onChange={event => (master?.change ?? setNewText)(event.target.value)} onBlur={master?.blur} />
             {!draftCounts.length ? <div id="master-count" className="st-chars">{graphemeCount(text).toLocaleString()}</div> : null}
           </div>
@@ -501,6 +529,24 @@ function ComposePage() {
           {!preview && data?.noProvider && hasSource && !text.trim() ? <p className="st-meta st-compose-noai">{['owner', 'admin'].includes(data.who.person.role)
             ? <>No AI provider yet. <Link to="/app/settings/connections">Set one in Settings › Connections</Link> to draft from a source.</>
             : <>No AI provider yet. An owner or admin sets one in Settings › Connections to draft from a source.</>}</p> : null}
+          {!preview && data?.canReview && handoffVenues.length ? <label className="st-field st-check" style={{ minHeight: 44 }}>
+            <input type="checkbox" style={{ width: 18, height: 18, margin: 0 }} checked={forMember} disabled={busy} onChange={event => setForMember(event.target.checked)} />Draft for a member
+          </label> : null}
+          {forMember ? <>
+            <div className="st-form st-compose-aim">
+              <SelectField label="Venue for hand-off" value={venueId} onChange={event => setVenueId(event.target.value)}>
+                <option value="">Choose a venue</option>{handoffVenues.map(entry => <option key={entry.id} value={entry.id}>{entry.name}</option>)}
+              </SelectField>
+              <SelectField label="Who posts" value={member} onChange={event => setMember(event.target.value)}>
+                <option value="">Choose a team member</option>{people.map(entry => <option key={entry.id} value={entry.id}>{entry.display_name}</option>)}
+              </SelectField>
+              {!knownNetwork(platform) ? <SelectField label="Text limits" value={limits} onChange={event => setLimits(event.target.value)}>
+                <option value="">No network limit</option>{DRAFT_NETWORKS.map(network => <option key={network} value={network}>{networkName(network)}</option>)}
+              </SelectField> : null}
+            </div>
+            <p className="st-note">Save for this person first. Review the saved draft before handing it off. Choose network limits to plan a draft turn.</p>
+            {!products.length ? <p className="st-meta">Add the product in <Link to="/app/settings/brand">Brand</Link> first.</p> : null}
+          </> : <>
           <h3 className="st-sub"><Disc icon="people" />Accounts</h3>
           {/* Variants open per connected account; a network with none yet still takes a draft, posted once an account is connected (docs/compose.md). */}
           {data && !accounts.length ? <p className="st-meta">No account yet. Draft for a network now, and <Link to="/app/settings/accounts">connect its account in Settings › Accounts</Link> to post it.</p> : null}
@@ -512,18 +558,19 @@ function ComposePage() {
               <button key={network} className="st-chip" type="button" aria-pressed={later.includes(network)}
                 onClick={() => setLater(later.includes(network) ? later.filter(item => item !== network) : [...later, network])}>{later.includes(network) ? <Icon name="check" /> : null}{networkName(network)} · no account yet</button>) : null}
           </div>
+          </>}
           {preview ? aimForm(variants) : null}
-          {!preview && (products.length > 1 || picked.some(id => venuesFor(data?.venues ?? [], accounts.find(account => account.id === id)).length)) ? <div className="st-form st-compose-aim">
+          {!preview && (products.length > 1 || chosen.some(id => venuesFor(data?.venues ?? [], accounts.find(account => account.id === id)).length)) ? <div className="st-form st-compose-aim">
             {products.length > 1 ? <SelectField label="Product" value={product} onChange={event => setProduct(event.target.value)}>
               <option value="">No product</option>{products.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}</SelectField> : null}
-            {picked.map(id => { const account = accounts.find(item => item.id === id), choices = venuesFor(data?.venues ?? [], account)
+            {chosen.map(id => { const account = accounts.find(item => item.id === id), choices = venuesFor(data?.venues ?? [], account)
               return account && choices.length ? <SelectField key={id} label={<>Venue for {accountLabel(account)}</>} value={aimed[id] ?? ''} onChange={event => setAimed({ ...aimed, [id]: event.target.value })}>
                 <option value="">No venue</option>{choices.map(venue => <option key={venue.id} value={venue.id} disabled={!venue.routes.includes('publish')}>
                   {venue.name}{venue.routes.includes('publish') ? '' : ' (no direct posts)'}</option>)}</SelectField> : null })}
           </div> : null}
           {!preview ? <div className="st-actions st-open">
-            <button className="st-button primary" type="button" disabled={busy || length > DRAFT_TEXT_LIMIT || (!picked.length && !later.length) || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
-              {!text.trim() && hasSource ? 'Draft from source' : picked.length ? 'Open variants' : later.length > 1 ? 'Save drafts' : 'Save draft'}
+            <button className="st-button primary" type="button" disabled={busy || length > DRAFT_TEXT_LIMIT || (forMember ? !memberReady : !picked.length && !later.length) || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
+              {!text.trim() && hasSource ? 'Draft from source' : forMember ? 'Save draft' : picked.length ? 'Open variants' : later.length > 1 ? 'Save drafts' : 'Save draft'}
             </button>
           </div> : null}
         </section>

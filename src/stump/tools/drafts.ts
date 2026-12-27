@@ -13,7 +13,7 @@ import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
 import { atRevision, changeRequests, draftEdits, draftHistory, editDraft, editorialFields, editorialView, restoredEdits, RETURN_COUNT, type EditorialInput } from '../drafting/editorial.ts'
-import { canReadLinkedReturns, canWriteItem, checkRow, checkSaved, draftRecord, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
+import { canReadLinkedReturns, canWriteItem, checkRow, checkSaved, draftRecord, handoffForDraft, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import { DRAFT_TEXT_LIMIT } from '../drafting/text-limit.ts'
@@ -212,7 +212,7 @@ export const draftTools: StumpTool[] = [{
         if (typeof args.q === 'string') { const has = (column: string) => `instr(lower(COALESCE(${column},'')),lower(?))>0`; filters.push(`(${has('text')} OR ${has('parts')} OR ${has('subject')})`); values.push(args.q, args.q, args.q) }
         if (ctx.person.role === 'poster') { filters.push('person_id=?'); values.push(ctx.person.id) }
         const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
-        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED},${RETURN_COUNT}, (SELECT CASE
+        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED},${RETURN_COUNT},${handoffForDraft(ctx)}, (SELECT CASE
           WHEN review.comment IS NOT NULL THEN 'returned'
           WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
           FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id

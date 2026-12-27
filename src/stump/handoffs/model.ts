@@ -65,13 +65,14 @@ export function history(actor: Actor, handoffId: string, action: string, from: H
  * that state and revision so a move made meanwhile wins. Extra columns are set
  * in the same write.
  */
-export function move(actor: Actor, row: Pick<HandoffRow, 'id' | 'state' | 'revision'>, to: HandoffState, action: string, set: Record<string, unknown> = {}, detail: Record<string, unknown> = {}, receiptId?: string): D1PreparedStatement[] {
+export function move(actor: Actor, row: Pick<HandoffRow, 'id' | 'state' | 'revision'>, to: HandoffState, action: string, set: Record<string, unknown> = {}, detail: Record<string, unknown> = {}, guard: { receiptId?: string; afterSave?: boolean } = {}): D1PreparedStatement[] {
   const columns = Object.keys(set)
   if (columns.some(column => !/^[a-z_]+$/.test(column))) throw new Error('Invalid hand-off column')
-  const receipt = receiptId ? ' AND EXISTS (SELECT 1 FROM stump_ledger WHERE id=? AND handoff_id=stump_handoffs.id)' : ''
+  const receipt = guard.receiptId ? ' AND EXISTS (SELECT 1 FROM stump_ledger WHERE id=? AND handoff_id=stump_handoffs.id)' : ''
   const assignments = ['state=?', 'revision=revision+1', 'updated_at=?', ...columns.map(column => `${column}=?`)].join(',')
   return [
-    actor.db.prepare(`UPDATE stump_handoffs SET ${assignments} WHERE id=? AND state=? AND revision=?${receipt}`).bind(to, actor.now(), ...columns.map(column => set[column]), row.id, row.state, row.revision, ...(receiptId ? [receiptId] : [])),
+    actor.db.prepare(`UPDATE stump_handoffs SET ${assignments} WHERE id=? AND state=? AND revision=?${receipt}${guard.afterSave ? ' AND changes()=1' : ''}`)
+      .bind(to, actor.now(), ...columns.map(column => set[column]), row.id, row.state, row.revision, ...(guard.receiptId ? [guard.receiptId] : [])),
     actor.db.prepare(`INSERT INTO stump_handoff_history(id,handoff_id,action,from_state,to_state,person_id,agent_id,detail,at) SELECT ?,?,?,?,?,?,?,?,? WHERE changes()=1`)
       .bind(crypto.randomUUID(), row.id, action, row.state, to, actor.person?.id ?? null, actor.agent?.id ?? null, JSON.stringify(detail), actor.now()),
   ]
@@ -82,14 +83,37 @@ export interface Drafted { ai: boolean; in_voice: boolean; by: { person_id: stri
 
 interface HistoryRow { action: string; from_state: string | null; to_state: string | null; person_id: string | null; agent_id: string | null; detail: string; at: number }
 
+/** A saved draft is pinned at preparation. Only an edit made in this
+ * hand-off can advance its pin. Older preparations have no recorded pin. */
+export function boundRevision(history: HistoryRow[]): number | null {
+  const last = history.findLast(entry => entry.action === 'edited' || entry.action === 'prepared')
+  return last ? (JSON.parse(last.detail) as { item_revision?: number }).item_revision ?? null : null
+}
+
+/** The same binding for queries that read a hand-off as h without its full history. */
+export const BOUND_REVISION = `(SELECT json_extract(e.detail,'$.item_revision') FROM stump_handoff_history e
+  WHERE e.handoff_id=h.id AND e.action IN ('prepared','edited') ORDER BY e.at DESC,e.rowid DESC LIMIT 1)`
+
+export function revisionFor(db: D1Database, id: string) {
+  return db.prepare(`SELECT ${BOUND_REVISION} AS revision FROM stump_handoffs h WHERE h.id=?`).bind(id).first<number>('revision')
+}
+
+export function withdrawn(revision: number | null, current: number | null) {
+  if (revision === null || revision === current) return null
+  return `Draft revision ${revision} was withdrawn. ${current ? `Revision ${current} is now saved.` : 'The draft is unavailable.'} Do not use earlier copies or downloads. Review the saved draft in Compose before preparing another hand-off.`
+}
+
 /** The hand-off as both doors answer it: the venue's rules as they read now, the facts, the brief or draft, the hold and its history. */
-export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_name: string | null; product_name: string | null; history: HistoryRow[]; flags: unknown[]; draft_text: string | null; drafted?: Drafted | null; link?: string | null }) {
+export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_name: string | null; product_name: string | null; history: HistoryRow[]; flags: unknown[]; current_revision: number | null; draft_text: string | null; drafted?: Drafted | null; link?: string | null }) {
   const howTo = json<Record<string, unknown>>(venue.how_to_post, {})
+  const revision = row.item_id ? boundRevision(extra.history) : null
+  const withdrawal = withdrawn(revision, extra.current_revision)
   return {
     id: row.id, venue_id: row.venue_id, venue: { id: venue.id, name: venue.name, url: venue.url, kind: venue.kind, platform: venue.platform, how_to_post: howTo, shared_limit: limitOf(venue) },
     person_id: row.person_id, person_name: extra.person_name, product_id: row.product_id, product_name: extra.product_name, item_id: row.item_id, state: row.state, route: row.route,
     due_at: iso(row.due_at), lapse: row.lapse, show_hn: showHnOf(row), rules: rulesOf(venue), why: venue.why, thread_url: row.thread_url,
-    facts: json<Fact[]>(row.facts, []), disclosure_line: row.disclosure_line, draft_text: extra.draft_text, link: extra.link ?? null, talking_points: json<string[]>(row.talking_points, []),
+    item_revision: revision, current_item_revision: extra.current_revision, withdrawal,
+    facts: json<Fact[]>(row.facts, []), disclosure_line: row.disclosure_line, draft_text: withdrawal ? null : extra.draft_text, link: withdrawal ? null : extra.link ?? null, talking_points: json<string[]>(row.talking_points, []),
     own_words: row.own_words, own_words_required: extra.draft_text === null, attestation_required: row.attestation_required === 1, recommends: row.recommends === 1,
     join_steps: json<string[]>(row.join_steps, []), next_open_at: iso(row.next_open_at), hold: json<Hold | null>(row.hold, null), flags: extra.flags,
     url: row.url, ledger_id: row.ledger_id, confirmation: row.confirmation, posted_at: iso(row.posted_at), attested_at: iso(row.attested_at),

@@ -328,6 +328,87 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Rehearse saved hand-offs from v0.1.73
+
+Use disposable local builds and fictional members. Keep the stopped public
+v0.1.73 build (commit `f1e8062918b97ecd511fd781323bffd944baa36e`) and a
+tested backup. From the v0.1.74 checkout, run the following with the
+path to the built earlier checkout.
+
+```sh
+node tests/stump/saved-handoff-return.mjs /path/to/built-public-0.1.73
+node --test tests/stump/saved-handoff.test.mjs tests/stump/saved-handoff.browser.mjs tests/stump/growth-pack-handoff.browser.mjs
+```
+
+**Before.** Paste the words of a saved revision 2 in the old venue form.
+It makes a second item at revision 1. Under a policy allowing routine
+work, asking about money and blocking gated actions, the old agent door
+blocks even preparation.
+
+**After.** Select the original ID and current revision. Check the member,
+handle, product, venue and attachments. Reopen from Compose, Draft plan,
+the venue and the member’s queue. Expect one job on that ID, the same
+draft history and a manual posting step. Keep earlier copies separate.
+Check for actual delivery before resolving duplicates. Neither this
+change nor a rollback can recall a file already copied to a device.
+
+**Replay.** Pause agents during cutover and reconcile pending requests and
+completed jobs. An old pending approval whose evidence changed is refused.
+Prepare a fresh request for a reviewed revision. A completed retry still
+uses its original classes under the current policy, so a prior gated
+receipt can now be blocked. A changed job or withdrawn attachment can
+also make the saved response unavailable. Read the job directly. A previously blocked
+call has no completed receipt and may now execute. Never drain retries
+blindly. Check the queue and the saved ID first. A request without
+`expected_revision` can use whichever revision is current when called.
+
+**Rollback.** There is no migration or policy change. Stop writers, agents
+and scheduled work. Keep a copy of the v0.1.74 state, including new jobs
+and reasons. Rehearse the earlier build offline on a copy. It cannot
+enforce the new revision bindings. Keep affected hand-offs out of use
+until reconciled. If restoring a backup, account for work since the backup
+before resuming. The return test compares item and hand-off rows and both
+histories across an isolated reverse and forward restart. It exercises no
+live channels.
+
+## Go back from v0.1.74 to v0.1.73
+
+Both releases use the same store, settings and frozen dependencies with
+rer 0.2.282. No migration is needed. v0.1.74 ties a hand-off of a saved
+draft to the revision that was handed off. **On v0.1.73, keep hand-offs and
+their drafts read-only.**
+
+| On v0.1.73 | What it means |
+| --- | --- |
+| Someone saves a draft that has a hand-off. | The hand-off is not marked as withdrawn. |
+| Someone skips a hand-off, or it expires or moves to another member. | Its draft is cancelled, including words saved after the hand-off. |
+| An agent prepares a hand-off or a Show HN kit. | The request is gated again, and the gated rule in your policy applies. |
+| The claim check runs again. | “8–13 minutes” passes against 13 minutes. |
+
+Before switching in either direction, follow [Operations](../OPERATIONS.md).
+
+1. Ask editors to finish open work in Compose and wait for **Saved**. Settle
+   every waiting approval. If a reply is missing, read the draft, its
+   hand-off and the queue first. Never replay an uncertain write.
+2. Pause all editing, scheduling and publishing, by people and agents.
+   Suspend jobs, drain pending writes and reconcile the queue.
+3. Record each open hand-off with its ID, member, venue, draft ID and the
+   revision it covers. Record drafts, comments and return reasons too. Back
+   up, and keep the record with the private backup.
+4. For a local return, stop the app and use signed v0.1.73 with its own
+   assets on the same store. Do not rewind data. For a hosted installation,
+   follow [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
+   Keep the previous Worker isolated with its stores read-only until the
+   fixed version returns. Always pair each Worker with its matching page
+   files.
+5. Return to v0.1.74 before editing or hand-offs resume. Reload every tab
+   after each switch. Compare the drafts, revisions, hand-offs and queue
+   with your record.
+
+After any update from v0.1.73, a hand-off prepared there is still not tied
+to a revision. If its draft was saved again, copy the newer words before you
+skip it, then hand off the reviewed revision.
+
 ## Go back from v0.1.73 to v0.1.72
 
 Both releases use the same store, settings and frozen dependencies with

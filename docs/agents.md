@@ -126,9 +126,10 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets`. An item's `link_card` is the card that goes out with it: the text needs no second copy of that link |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history), `collect_many` (posts: up to 25 of entry_id with account_id) |
 | `stump.findings.work` | `list` (watch_id, optional view, limit, offset, finding_id, use_feedback or Brand24 history_offset), `get` (watch_id, finding_id, optional use_feedback), `mark` (finding_id, useful), `dismiss` (finding_id) |
-| `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse, optional item_id and answer_review_id) |
+| `stump.launches.kit` | `show_hn` (venue_id, person_id, product_id, due_at, demo_url, destination) prepares facts for the maker. `comments` (handoff_id) reads stored comments |
+| `stump.handoffs.prepare` | `prepare` (venue_id, person_id, product_id, due_at, lapse, item_id and expected_revision for saved work, answer_review_id for reviewed replies) |
 | `stump.handoffs.check_link` | `record` (handoff_id, url) |
-| `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason; cancels its draft too), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
+| `stump.handoffs.manage` | `queue`, `get` (handoff_id), `edit` (handoff_id, draft_text), `skip` (handoff_id, reason; cancels the draft it covers and keeps a newer revision of a saved draft), `hold` (handoff_id, reason, review_at), `release` (handoff_id) |
 | `stump.ideas.manage` | `create` (title or finding_id), `get` (idea_id), `list`, `options`, `history` (idea_id), `edit` (idea_id), `move` (idea_id, state), `attach` (idea_id, file, alt), `convert` (idea_id) |
 | `stump.inbox.read` | `poll` (account_id: reads an X account's mentions, or the replies to and comments on the 20 latest posts Stump published for a Bluesky, Facebook or Instagram account, with an optional entry_id for one of them. Answers to posts another tool sent are not read). Nothing polls the inbox on its own: poll each account daily, or a customer's question waits unseen, `list` (account_id, optional exact network_id and offset), `check` (inbox_item_id, account_id, text), `hootsuite_history` (kind, optional source_id and offset, owner only) |
 | `stump.inbox.reply` | `reply` (inbox_item_id, account_id) |
@@ -342,6 +343,20 @@ To run a good one again, write it with `stump.drafts.write`. If it is held as a 
 
 The window is counted between the two posts, so a post that comes round every week in the same words needs a window of 6 days. Give each its own time; one a day or two from another is still held.
 
+## Hand off a saved post
+
+1. Read `stump.drafts.revise get` with the chosen `item_id`. Check its `id`, `revision`, `venue_id`, `product_id`, `person_id`, words and attachments. Two items can read alike. Confirm the member’s current handle, the sourced posting rule, destination and due time. Resolve any holds and check the saved item again after edits.
+2. For example, if draft I for member P at venue V and product B is now at revision 4, send the following request with your saved values and a future due time. Leave out `text` and `generate`. Pasted words start a separate draft. A new file, changed alt text or a restored revision needs a fresh read.
+
+```json
+{"name":"stump.handoffs.prepare","arguments":{"action":"prepare","item_id":"I","expected_revision":4,"person_id":"P","venue_id":"V","product_id":"B","due_at":"2027-01-20T18:00:00Z","lapse":"expire","idempotency_key":"workshop-handoff-4"}}
+```
+
+3. Wait for any required approval. Read `stump.handoffs.manage get` with the returned hand-off ID. The hand-off’s `revision` is its own. Match `item_id` and `item_revision` to the draft and check `checked_revision`, `step.may_post`, the account and target before telling the member which job to open. The member posts by hand. No notification, posting or scheduling happens here.
+4. After an interrupted reply, check the draft’s `handoff` and `stump.handoffs.manage queue` before retrying. Reopen the job by ID. For `delivery_reserved`, read the named job. For `revision_conflict`, `variant_unavailable` or a withdrawal, stop using earlier copies and downloads. Reconcile any post already made. Skip a superseded job with a reason before preparing the reviewed revision with a new key. Never carry forward an old approval.
+
+Preparing or editing a hand-off, reading it and preparing a Show HN kit use **standard** policy. A provider draft uses **external**. A join application stays **gated** and a Show HN maker still writes and submits in person. All existing scope, sponsor, Pause, Stop, approval and channel checks apply.
+
 ## Review a community answer
 
 A teacher asks how to schedule cleanup between classes. The studio forum allows AI text,
@@ -400,16 +415,16 @@ On a new check, read `answer_review.status`, `decision.reviewer`,
 Only proceed for `noncommercial` with `passed: true` after resolving warnings.
 An editor can choose a due time and lapse action in Compose and hand the checked
 reply to the member there. For an agent hand-off, use `answer_review.decision.id`
-for R. A decision changes only the promotion thread check.
+for R and the checked draft revision for `expected_revision` (1 below). A decision changes only the promotion thread check.
 Respect all other holds, sign-offs, policy approvals and Stop.
 
 ```json
 {"name":"stump.drafts.check","arguments":{"action":"run","item_id":"I","idempotency_key":"cleanup-check-2"}}
-{"name":"stump.handoffs.prepare","arguments":{"action":"prepare","venue_id":"V","person_id":"P","product_id":"B","item_id":"I","answer_review_id":"R","due_at":"2027-01-20T18:00:00Z","lapse":"expire","idempotency_key":"cleanup-handoff-1"}}
+{"name":"stump.handoffs.prepare","arguments":{"action":"prepare","venue_id":"V","person_id":"P","product_id":"B","item_id":"I","expected_revision":1,"answer_review_id":"R","due_at":"2027-01-20T18:00:00Z","lapse":"expire","idempotency_key":"cleanup-handoff-1"}}
 {"name":"stump.handoffs.manage","arguments":{"action":"get","handoff_id":"H","idempotency_key":"cleanup-status-1"}}
 ```
 
-Wait for any gated approval. Read the resulting hand-off by its own ID H.
+Wait for any approval required for standard work. Read the resulting hand-off by its own ID H.
 Check `state: open`, `checked_revision`, `step.target`, `step.account_handle`,
 `step.may_post` and the exact draft. Only the member posts by hand. Never schedule
 this reply or infer delivery from approval. On edits, changed terms, lost eligibility

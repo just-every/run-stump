@@ -1,6 +1,7 @@
 import { canPlanPost, type PlanInput, type PlanItem } from '../drafting/plan.ts'
-import type { ItemRecord } from '../drafting/records.ts'
-import { ActionError, explain, runAction } from '../ui/api.ts'
+import { draftItems } from '../drafting/drafts-list.ts'
+import type { Team } from '../ui/types.ts'
+import { ActionError, explain, me, runAction } from '../ui/api.ts'
 import type { CheckRow, PlanData, PlanVenue, SheetDraft } from './draft-sheet.ts'
 import type { PlanProduct } from './turns.ts'
 
@@ -18,23 +19,16 @@ export function planError(error: unknown) {
 }
 
 export async function draftPosts(venueId?: string) {
-  const drafts: ItemRecord[] = []
-  let offset = 0
-  for (;;) {
-    const page = await runAction<{ items: ItemRecord[]; total: number }>('stump.drafts.revise',
-      { action: 'list', state: 'draft', offset, ...(venueId ? { venue_id: venueId } : {}) })
-    drafts.push(...page.items.filter(canPlanPost))
-    offset += page.items.length
-    if (!page.items.length || offset >= page.total) return drafts
-  }
+  return (await draftItems('draft', venueId)).filter(canPlanPost)
 }
 
 export const draftActions: DraftActions = {
   async load() {
-    const [drafts, products, venues] = await Promise.all([draftPosts(),
+    const [drafts, products, venues, who, team] = await Promise.all([draftPosts(),
       runAction<{ items: PlanProduct[] }>('stump.brand.manage', { action: 'product_list' }),
-      runAction<{ items: PlanVenue[] }>('stump.venues.manage', { action: 'list', include_archived: true, include_excluded: true })])
-    return { drafts, products: products.items, venues: venues.items }
+      runAction<{ items: PlanVenue[] }>('stump.venues.manage', { action: 'list', include_archived: true, include_excluded: true }),
+      me(), runAction<Team>('stump.team.manage', { action: 'list' })])
+    return { drafts, products: products.items, venues: venues.items, person: who.person, team }
   },
   check: ({ text, network, ...draft_for }) => runAction('stump.drafts.check', { action: 'count', networks: [network], text, draft_for }),
   create: row => runAction('stump.drafts.write', { action: 'create', format: 'post', ...row, idempotency_key: crypto.randomUUID() }),

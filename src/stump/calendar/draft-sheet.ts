@@ -5,10 +5,11 @@ import type { Flag } from '../drafting/records.ts'
 import { parseCsv } from '../lib/imports/csv.ts'
 import { NETWORK_LIMITS, type Network } from '../lib/text/index.ts'
 import type { PublicVenue } from '../venues/model.ts'
+import type { Team } from '../ui/types.ts'
 import type { PlanProduct } from './turns.ts'
 
-export type PlanVenue = Pick<PublicVenue, 'id' | 'name' | 'revision' | 'platform' | 'status' | 'archived' | 'rules' | 'shared_limit' | 'how_to_post' | 'products'>
-export interface PlanData { drafts: PlanItem[]; venues: PlanVenue[]; products: PlanProduct[] }
+export type PlanVenue = Pick<PublicVenue, 'id' | 'name' | 'revision' | 'platform' | 'status' | 'archived' | 'rules' | 'shared_limit' | 'how_to_post' | 'products' | 'routes'>
+export interface PlanData { drafts: PlanItem[]; venues: PlanVenue[]; products: PlanProduct[]; person: { id: string; role: string }; team: Team }
 export interface SheetDraft {
   product_id: string; venue_id: string; text: string; network: Network; campaign?: string; draft_plan: PlanInput
 }

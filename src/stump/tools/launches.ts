@@ -19,7 +19,7 @@ const properties = {
 export const launchTools: StumpTool[] = [{
   name: 'stump.launches.kit', title: 'Prepare a Show HN hand-off',
   description: 'Give a named maker their demo link and product facts for Show HN. The maker confirms whether people can try the demo or the link only leads to a landing or signup page. The maker writes and submits their own post and replies.',
-  scope: 'stump:launches', untrusted: true, classes: ['standard', 'gated'], clauses: ['STUMP-LAUNCH-003'],
+  scope: 'stump:launches', untrusted: true, classes: ['standard'], clauses: ['STUMP-LAUNCH-003', 'STUMP-SURFACE-002', 'STUMP-SURFACE-005'],
   actions: {
     comments: {
       roles: EVERYONE, read: true, properties: { handoff_id: id }, required: ['handoff_id'],
@@ -37,7 +37,7 @@ export const launchTools: StumpTool[] = [{
       async classify(args, ctx) {
         const planned = await plan(ctx, args)
         await showHnBrief(ctx, args, planned.venue)
-        return [{ class: 'standard', facts: { measure: 1 } }, { class: 'gated', facts: { measure: 1, provider: planned.venue.name, step: 'a maker posts' } }]
+        return [{ class: 'standard', facts: { measure: 1 } }]
       },
       async summary(args, ctx) {
         const planned = await plan(ctx, args), brief = await showHnBrief(ctx, args, planned.venue)

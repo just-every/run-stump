@@ -32,7 +32,7 @@ export function AnswerControls({ itemId, revision, editing, refresh, passed }: {
     event.preventDefault()
     const form = new FormData(event.currentTarget)
     const made = await run(() => runAction<{ id: string }>('stump.handoffs.prepare', {
-      action: 'prepare', item_id: itemId, answer_review_id: decision?.id, venue_id: context.venue_id,
+      action: 'prepare', item_id: itemId, expected_revision: revision, answer_review_id: decision?.id, venue_id: context.venue_id,
       product_id: context.product_id, person_id: context.person?.id, lapse: String(form.get('lapse')),
       due_at: new Date(String(form.get('due'))).toISOString(), idempotency_key: crypto.randomUUID(),
     }))
