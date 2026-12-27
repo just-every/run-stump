@@ -17,6 +17,8 @@ A role change applies from the person's next request.
 
 A post can wait for a yes before it is scheduled. In **Settings › Accounts**, the owner sets the steps for a company account under **Post sign-off**: who looks at it, named people or a role, and whether one of them or all of them must agree. An account with no steps needs no sign-off. A personal account has none: only its own person posts there.
 
+A reviewer can return a post with a reason, shown as **Changes requested**. Stump does not keep a history of these reasons. The reason disappears from view when the draft changes, and sending the post for review again removes it. Before you change the draft, save the reason privately with the revision number. Comments in Compose are separate notes and do not replace this.
+
 Posts that already stand on the schedule when you set or change the steps have no such sign-off. Stump holds each at its time, until it is signed off and scheduled again. Let them go out first, or take them back to draft and send them for sign-off. The page and an agent's request say so before you agree.
 
 ## Inviting someone

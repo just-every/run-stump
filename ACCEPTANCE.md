@@ -683,8 +683,8 @@ Core · published · **partial** · From new
 4. The ledger entry names the exact revision that went out.
 5. Discarding a draft, ready or held item ends it as cancelled with its history kept, and it leaves Compose's list of drafts; a scheduled or sent item cannot be discarded.
 
-**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A06
-**Gap.** Comments and mentions on revisions (point 2) are not built.
+**Evidence.** `tests/stump/drafting.test.mjs` "the claim check, disclosure and near-duplicate hold stop a draft the same way for a person and their agent"; held-out acceptance A06, `tests/stump/drafting.test.mjs` "a draft is discarded by a person or their agent and leaves the list of drafts"
+**Gap.** Revision comments cover standalone draft posts without an account. Mentions and notifications (point 2) are not built.
 
 #### STUMP-DRAFT-004 — Network previews
 
@@ -1126,8 +1126,8 @@ Core · target · **partial** · From new
 2. Choosing an alternate makes it the next revision.
 3. The ledger records which alternate went out.
 
-**Evidence.** `src/stump/venues/import/source.ts`; `src/stump/drafting/records.ts`
-**Gap.** Imported entries keep their alternates on the item (part of point 1), built and not proven; talking points beside the draft, choosing an alternate and recording which went out (points 1 to 3) are not built.
+**Evidence.** `src/stump/venues/import/source.ts`, `src/stump/drafting/editorial.ts`, `tests/stump/drafting.test.mjs` "a draft is discarded by a person or their agent and leaves the list of drafts"
+**Gap.** Alternates, talking points and choosing the next revision cover standalone draft posts without an account. Recording which alternate went out (point 3) is not built.
 
 #### STUMP-DRAFT-008 — Articles with canonical links
 

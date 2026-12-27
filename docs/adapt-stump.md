@@ -328,6 +328,30 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.67 to v0.1.66
+
+Both releases open the same store. No migration, new binding or scheduled job
+is required. Back up before changing versions. Follow [Operations](../OPERATIONS.md)
+and its [hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+
+1. Pause publishing and all draft editing, by people and agents. Suspend jobs
+   and let pending writes finish. Close open Compose pages. Record each draft's
+   ID and revision, its chosen alternate, talking points and comments. Save the
+   reason of any returned post privately with its revision.
+2. For local rollback, stop the app and return to the retained v0.1.66 source
+   with rer 0.2.282 and the frozen lock. Keep the same data and settings. For
+   hosted recovery, keep the previous Worker isolated and its stores read-only
+   until the current version returns.
+3. Every draft, revision, alternate, talking point and comment stays in the
+   store. Compose v0.1.66 does not show the new history. Its agent answers can
+   include the stored notes under `options.draft_edits`. Leave that field as it
+   is.
+4. **Return to v0.1.67 before editorial work.** A revision saved or restored on
+   v0.1.66 records no choice and no restore source. A plain text edit there
+   keeps the earlier notes.
+5. On return, compare the IDs and revisions and reopen each draft before
+   editing resumes. Do not add a missing choice because the words match.
+
 ## Go back from v0.1.66 to v0.1.65
 
 Both releases open the same store. No migration, new binding or scheduled job

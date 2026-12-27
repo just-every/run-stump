@@ -12,7 +12,8 @@ import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
 import type { AfterSave } from '../drafting/after-save.ts'
 import { WINDOW_DAYS } from '../drafting/duplicates.ts'
 import { wordDiff } from '../drafting/diff.ts'
-import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
+import { atRevision, draftEdits, editDraft, editorialFields, restoredEdits, type EditorialInput } from '../drafting/editorial.ts'
+import { canWriteItem, checkRow, checkSaved, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import type { ImageSummary } from '../drafting/media.ts'
@@ -191,8 +192,8 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post. A save, aim, restore or save_master is a new revision, so a scheduled or ready item goes back to draft and will not go out until you schedule it again: after_save gives the time it had and the next step.',
-  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-TEAM-002'],
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post. On a standalone draft post without an account, get shows editorial options. Use save with editorial to add or choose an alternate, record talking points or leave a comment on the current revision. Only a comment leaves the revision unchanged. Saving a scheduled or ready item takes it back to draft until you schedule it again. See after_save for the time it had and the next step.',
+  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-DRAFT-007', 'STUMP-TEAM-002'],
   actions: {
     get: {
       roles: EVERYONE, read: true, properties: { item_id: id }, required: ['item_id'],
@@ -220,12 +221,20 @@ export const draftTools: StumpTool[] = [{
       },
     },
     save: {
-      roles: CONTRIBUTORS, properties: { item_id: id, text: body, parts, draft_plan: planFields }, required: ['item_id'],
+      roles: CONTRIBUTORS, properties: { item_id: id, text: body, parts, draft_plan: planFields, editorial: editorialFields }, required: ['item_id'],
       classify: () => standard(),
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
+        if (args.editorial) {
+          if (args.text !== undefined || args.parts !== undefined || args.draft_plan !== undefined)
+            refuse('invalid_arguments', { field: 'editorial', reason: 'Save the copy or plan separately from editorial changes.' })
+          const edit = editDraft(row, args.editorial as EditorialInput, ctx.person.id, ctx.now())
+          if (edit.commentOnly) return saveComment(ctx, row, edit.notes)
+          const saved = await saveItem(ctx, row, { text: edit.text, parts: null, edits: edit.notes }, 'edited')
+          return { ...saved.item, check: checkView(saved.check), ...told(saved.after_save) }
+        }
         const next = nextText(args)
         const owner = row.master_id ? await master(ctx, row.master_id) : null
         const saved = await saveItem(ctx, row, { ...next, draft_plan: args.draft_plan as PlanInput | undefined, ...(owner ? { differs_from_master: itemText(next) === owner.text ? 0 as const : 1 as const } : {}) }, 'edited')
@@ -264,9 +273,11 @@ export const draftTools: StumpTool[] = [{
       classify: () => standard(),
       target: itemTarget,
       async run(args, ctx) {
-        await readItem(ctx, args.item_id)
+        const row = await readItem(ctx, args.item_id)
         const [from, to] = await Promise.all([readRevision(ctx.db, String(args.item_id), Number(args.from)), readRevision(ctx.db, String(args.item_id), Number(args.to))])
-        return { item_id: args.item_id, from: args.from, to: args.to, changes: wordDiff(itemText(from), itemText(to)) }
+        const notes = draftEdits(row)
+        return { item_id: args.item_id, from: args.from, to: args.to, changes: wordDiff(itemText(from), itemText(to)),
+          ...(notes ? { before: atRevision(notes, Number(args.from)), after: atRevision(notes, Number(args.to)) } : {}) }
       },
     },
     restore: {
@@ -279,7 +290,8 @@ export const draftTools: StumpTool[] = [{
         // Restoring makes a new revision with the earlier text (STUMP-DRAFT-003.3).
         const earlier = await readRevision(ctx.db, String(row.id), Number(args.revision))
         const owner = row.master_id ? await master(ctx, row.master_id) : null
-        const saved = await saveItem(ctx, row, { ...earlier, ...(owner ? { differs_from_master: itemText(earlier) === owner.text ? 0 as const : 1 as const } : {}) }, `restored revision ${Number(args.revision)}`)
+        const saved = await saveItem(ctx, row, { ...earlier, edits: restoredEdits(row, Number(args.revision)),
+          ...(owner ? { differs_from_master: itemText(earlier) === owner.text ? 0 as const : 1 as const } : {}) }, `restored revision ${Number(args.revision)}`)
         return { ...saved.item, restored_from: Number(args.revision), check: checkView(saved.check), ...told(saved.after_save) }
       },
     },

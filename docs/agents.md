@@ -121,7 +121,7 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.data.erase` | `erase` (subject: `{"kind": "journalist", "contact_id": …}` or `{"kind": "engager", "handles": {"x": "alice", "bluesky": "alice.example"}}`; one person can need both), `export` (the erasures made so far, as digests that name nobody; keep the answer private, beside your backups), `reapply` (erasures from `export`; erases those people again after an older backup was restored). See [Restore a backup made before an erasure](/docs/data#restore-a-backup-made-before-an-erasure) |
 | `stump.data.import` | `import_plan` (source, file as text or gzip), `import_apply` (plan_id, optional undo), `import_status` (source). Owner only, and only for an agent the owner allows under **Settings → Agents**. Sources: `buffer`, `hootsuite`, `sprout-social`, `posts` for [any other tool](/docs/switch-from-metricool), `venues-csv`, `outreach-md` |
 | `stump.drafts.write` | `create` (format, optional draft_plan for a written post), `from_source` (source_url, targets), `master` (account_ids, optional campaign) |
-| `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id, optional draft_plan), `aim` (item_id, venue_id, product_id, optional draft_plan), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text). A save takes a scheduled or ready post back to draft: see [After a save](#after-a-save) |
+| `stump.drafts.revise` | `get` (item_id), `list` (optional state, q, offset), `review`, `submit` (item_id, revision), `sign_off` and `request_changes` (item_id, revision, review_id, step, plus comment for changes), `save` (item_id, text or parts with optional draft_plan, or [editorial](#read-an-unsent-draft)), `aim` (item_id, venue_id, product_id, optional draft_plan), `diff` (item_id, from, to), `restore` (item_id, revision), `mark_ready` (item_id), `discard` (item_id, after_post for partial Bluesky threads), `save_master` (master_id, text). A save takes a scheduled or ready post back to draft: see [After a save](#after-a-save) |
 | `stump.drafts.check` | `run` (item_id), `answer_review` (item_id), `decide_answer` (item_id, revision, fingerprint, decision, reason), `count` (text, networks, optional draft_for), `back` (item_id, claim_id), `set_duplicate_window` (days 1 to 365, 30 until changed, for the whole company; owner, admin or editor). A `near_duplicate` flag gives the earlier posts, their dates and `window_days` |
 | `stump.drafts.preview` | `master` (master_id), `item` (item_id), `targets`. An item's `link_card` is the card that goes out with it: the text needs no second copy of that link |
 | `stump.engagement.read` | `history` (entry_id, account_id, optional before), `collect` (entry_id, account_id, network_id, selection_id from history), `collect_many` (posts: up to 25 of entry_id with account_id) |
@@ -150,6 +150,27 @@ Each action's required arguments are in parentheses; the rest are optional. An a
 | `stump.venues.fit` | `set_limit` (venue_id, limit), `usage` (venue_id) |
 | `stump.venues.members` | `add` (venue_id, person_id, handle), `list`, `eligibility` (venue_id, person_id), `apply` (venue_id, handle), `approve_application` (application_id) |
 | `stump.watches.manage` | `create` (name; optional category, interval_minutes), `get` (watch_id), `list` (optional q), `export_csv` (optional q), `poll` (watch_id), `update` (watch_id; optional category, interval_minutes), `mute` (watch_id), `add_source` (watch_id, source), `backfill` (watch_id), `block_author`, `unblock_author`, `replay_delivery` (event_id) |
+
+### Read an unsent draft
+
+Use `stump.drafts.revise` with `list` and `state` set to `draft`, then `get` the exact `item_id`. A standalone draft post without an account has `editorial.alternates`, `editorial.current` and `editorial.comments`. Read each alternate’s full text. Identify it by its ID within that draft, even when labels and words repeat.
+
+To save one editorial change, send `item_id`, `expected_revision` and `editorial`. Give the current revision inside `editorial` too. This example adds an option to revision 4. Read the result before making another change.
+
+```json
+{"action":"save","item_id":"D","expected_revision":4,"editorial":{"revision":4,"add_alternate":{"label":"Later collection","text":"View on 4 June. Collect on 9 June."}}}
+```
+
+| Change inside `editorial`, alongside `revision` | Effect |
+| --- | --- |
+| `add_alternate` with `label` and `text` | Keep a new option without replacing the draft words. |
+| `choose_alternate` with the saved ID | Use the stored words and record which option was chosen. |
+| `talking_points` with the editors’ instructions | Replace the points. An empty string clears them. |
+| `comment` with plain text and optional `supersedes` with a comment ID | Annotate the current revision, optionally replacing feedback on this draft. The original stays readable. |
+
+Only the comment leaves the revision unchanged. The other changes save and check a new revision. Keep the text, parts and plan out of these requests. After an interruption or conflict, read the same item again. Check each comment’s `revision`, `at` and `status` (`current`, `earlier` or `superseded`) before acting.
+
+For a choice, match `choice.id` to an alternate and `choice.revision` to `revisions` for the UTC time. A hand edit can have identical text and no choice. `diff` with `from` and `to` returns word changes and the editorial context `before` and `after`. Compare with the current revision before using `restore` with the earlier `revision` and current `expected_revision`. It makes a new revision with the earlier words and recorded choice, retaining today’s points and the original comment targets. Read `restored_from` on the new revision. Never infer a missing decision from matching text or use a draft choice as evidence of publication.
 
 ### Check a draft sheet row
 

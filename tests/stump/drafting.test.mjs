@@ -314,8 +314,53 @@ test('a draft is discarded by a person or their agent and leaves the list of dra
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Owner agent' })).body
   const mine = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'mastodon', text: 'A stray draft nobody wants.' }))
   const theirs = (await app.mcp(agent.token, 'stump.drafts.write', { action: 'create', format: 'post', network: 'mastodon', text: 'Another stray draft.' })).result.structuredContent
+  // A discarded proof leaves the list but keeps the exact decisions behind
+  // its words. The same words typed by hand don't identify an alternate.
+  const opening = 'Our workshop catalogue includes the summer folios. '
+  const early = opening + 'View on 3 June. Collect on 7 June.'
+  const late = opening + 'View on 4 June. Collect on 9 June.'
+  const undated = opening + 'Both dates to follow.'
+  const originalDates = 'Viewing on 3 June. Collection on 7 June.'
+  const newDates = 'Viewing on 4 June. Collection on 9 June.'
+  const proof = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', network: 'mastodon', text: opening }))
+  const revise = args => app.action('owner', 'stump.drafts.revise', { item_id: proof.id, ...args }).then(ok)
+  const annotate = (draft, change) => revise({ action: 'save', expected_revision: draft.revision, editorial: { revision: draft.revision, ...change } })
+  const first = await annotate(proof, { add_alternate: { label: 'Folio', text: early } })
+  const second = await annotate(first, { add_alternate: { label: 'Folio', text: late } })
+  const third = await annotate(second, { add_alternate: { label: 'Pending', text: undated } })
+  const options = await annotate(third, { talking_points: originalDates })
+  const [a, b] = options.editorial.alternates
+  assert.deepEqual(options.editorial.alternates.map(option => option.text), [early, late, undated])
+  assert.notEqual(a.id, b.id)
+  const old = await annotate(options, { choose_alternate: a.id })
+  const noted = await annotate(old, { comment: 'Keep the first pickup date.' })
+  const next = await annotate(noted, { choose_alternate: b.id })
+  assert.deepEqual([old.text, noted.revision, next.text], [early, old.revision, late])
+  const points = await annotate(next, { talking_points: newDates })
+  const compared = await revise({ action: 'diff', from: old.revision, to: points.revision })
+  assert.deepEqual([compared.before.talking_points, compared.after.talking_points], [originalDates, newDates])
+  assert.deepEqual(compared.after.choice, { id: b.id, revision: next.revision })
+  assert.equal(compared.changes.filter(c => c.op !== 'insert').map(c => c.text).join(''), early)
+  assert.equal(compared.changes.filter(c => c.op !== 'delete').map(c => c.text).join(''), late)
+  const amended = await annotate(points, { comment: 'Update both dates.', supersedes: noted.editorial.comments[0].id })
+  const typed = await revise({ action: 'save', expected_revision: amended.revision, text: early })
+  const back = await revise({ action: 'restore', expected_revision: typed.revision, revision: old.revision })
+  const diff = await revise({ action: 'diff', from: typed.revision, to: back.revision })
+  assert.deepEqual(diff.changes, [{ op: 'equal', text: early }])
+  assert.equal(diff.before.choice, undefined)
+  assert.deepEqual(diff.after.choice, { id: a.id, revision: old.revision })
+  assert.equal(diff.after.talking_points, newDates)
+  const reopened = await revise({ action: 'get' })
+  assert.equal(reopened.revisions.at(-1).restored_from, old.revision)
+  assert.deepEqual(reopened.editorial.comments.map(c => [c.revision, c.status]), [[old.revision, 'superseded'], [points.revision, 'earlier']])
+  assert.equal(reopened.editorial.comments[0].superseded_by, reopened.editorial.comments[1].id)
   const gone = ok(await app.action('owner', 'stump.drafts.revise', { action: 'discard', item_id: mine.id, expected_revision: 1 }))
   assert.equal(gone.state, 'cancelled')
+  assert.deepEqual(await revise({ action: 'get' }), reopened)
+  await revise({ action: 'discard', expected_revision: reopened.revision })
+  const archived = await revise({ action: 'get' })
+  assert.deepEqual(archived.revisions, reopened.revisions)
+  assert.deepEqual(archived.editorial.comments, reopened.editorial.comments)
   assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'discard', item_id: theirs.id })).result.structuredContent.state, 'cancelled')
   // On the schedule it is refused with the step that works, and that step does.
   const queued = ok(await app.action('owner', 'stump.drafts.write', { action: 'create', format: 'post', person_id: owner.id, network: 'mastodon', text: 'A queued post nobody wants.' }))
@@ -326,6 +371,7 @@ test('a draft is discarded by a person or their agent and leaves the list of dra
   assert.equal((await app.mcp(agent.token, 'stump.drafts.revise', { action: 'discard', item_id: queued.id })).result.structuredContent.state, 'cancelled')
   const open = ok(await app.action('owner', 'stump.drafts.revise', { action: 'list', state: 'draft' })).items.map(item => item.id)
   assert.ok(!open.includes(mine.id) && !open.includes(theirs.id))
+  assert.ok(!open.includes(proof.id))
   assert.equal((await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: mine.id, text: 'Back again.' })).status >= 400, true)
 })
 

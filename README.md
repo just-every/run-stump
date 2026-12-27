@@ -99,6 +99,8 @@ choose **Open Today** to start working.
 
 To [prepare a draft by hand](docs/compose.md), open **Compose**, select **Bluesky · no account yet**, enter your text and choose **Save draft**. Add a [claim with proof in Settings → Brand](docs/brand.md) and select that product on the draft to check the claim. Drafting from a URL alone needs a configured AI provider. Publishing needs a connected account.
 
+To [pick up another editor’s unsent draft](docs/compose.md#hand-over-an-unsent-draft), open **Compose → Drafts**. The saved post shows the chosen words, the talking points and comments for that revision. Compare an older idea with the current draft before restoring it.
+
 The installed `/` serves the company home after setup with company answers.
 Other installations serve Base's shared Lobby. `RER_SITE` names the separate static
 site with its homepage, `/run` and `/contract`. `rer dev` serves it beside the

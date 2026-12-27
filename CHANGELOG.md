@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.67 — 2026-12-27
+
+Another editor can now pick up an unsent draft and see how it got there. Open it from **Compose, Drafts**. Under the text you see which alternate was chosen and when, the talking points, and the comments with the revision each one was written on.
+
+Add an alternate, choose one, change the talking points or leave a comment. Two alternates can have the same label or the same words and still be told apart. Replace a comment and the old one stays readable, marked as superseded. No one is notified.
+
+Restore an earlier revision and Stump saves its words as a new revision. It keeps the choice recorded then and the time it was made. Today's talking points stay, and every comment stays on its own revision. Check the dates in the restored words against the talking points.
+
+In the list of drafts, posts that start with the same words now show where they differ. Comparing two long revisions uses much less memory.
+
+This works for a single draft post with no account attached. The notes are not shown once the post is marked ready or has an account. Older drafts show no choice where none was recorded, even if the words match an alternate. Adding or choosing an alternate, changing the talking points or restoring makes a new revision, and that releases a chosen draft turn. A comment does not. Nothing here schedules, sends or approves a post, or records which alternate was published.
+
+**Copy the reason when a post is returned from sign-off.** This is separate from the new comments, and it was already so before this release. The reason under **Changes requested** is shown only until the draft changes, and sending the post for review again removes it. Before you change the draft, save the reason privately with its revision number.
+
+We tested the draft screen and the agent tools on local copies with invented drafts. We also edited such a draft on v0.1.66 with the same data and came back. We did not test this release hosted or through a signed-in browser, and no real account or network was used.
+
+Back up before updating. There is no database migration or change to settings. You can go back to v0.1.66 on the same data and all records stay, but Compose there does not show the new history. Pause editing first, and return to v0.1.67 before you work on these drafts again.
+
+There are no known money faults. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Hand over an unsent draft](docs/compose.md#hand-over-an-unsent-draft) and [the way back](docs/adapt-stump.md#go-back-from-v0167-to-v0166). Keep rer 0.2.282 and the frozen lock. Follow OPERATIONS.md for backup and hosted recovery.
+
 ## 0.1.66 — 2026-12-27
 
 If saving a draft sheet stops halfway, open **Compose, Draft plan** again and preview the same file. The drafts already saved show as Kept, with their current words, date and note. Save the ones still marked New. The order of the rows no longer matters.

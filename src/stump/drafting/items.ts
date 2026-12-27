@@ -15,6 +15,7 @@ import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
 import { afterSave } from './after-save.ts'
+import { draftEdits, editorialView, type DraftEdits } from './editorial.ts'
 import { changeWindow, repeats, takeDown } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
 import { itemRecord, parse, type Row } from './records.ts'
@@ -160,6 +161,7 @@ export async function insertItems(ctx: ActionContext, items: NewItem[], before: 
 /** What a save writes: the text, and, when the item is aimed again, its venue, product and the routes the venue allows. */
 export interface SaveNext {
   text: string | null; parts: string[] | null; differs_from_master?: 0 | 1
+  edits?: DraftEdits
   draft_plan?: PlanInput
   aim?: { venue_id: string | null; product_id: string | null; routes: string[] }
 }
@@ -193,13 +195,16 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   if (state !== current && !TRANSITIONS[current].includes(state)) refuse('not_editable', { item_id: row.id, state: current })
   const text = next.parts?.length ? null : next.text, parts = next.parts?.length ? JSON.stringify(next.parts) : null
   const unscheduled = state !== current && ['scheduled', 'paused'].includes(current)
+  // A comment can arrive without advancing the draft revision. Never replace
+  // one that landed while the copy or the plan was being checked.
+  const options = next.edits ? { ...draft.options, draft_edits: next.edits } : planning?.options
   const statements = [
     ctx.db.prepare(`UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
-      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?${planning ? ',options=?' : ''}
-      WHERE id=? AND revision=? AND state=? AND account_id IS ?${planning?.guard ? ' AND ' + planning.guard : ''}`)
+      scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?${options ? ',options=?' : ''}
+      WHERE id=? AND revision=? AND state=? AND account_id IS ?${options ? ' AND options=?' : ''}${planning?.guard ? ' AND ' + planning.guard : ''}`)
       .bind(text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? JSON.stringify(importHold) : planning ? null : holdOf(check, draft.person_id),
         next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now,
-        ...(planning ? [JSON.stringify(planning.options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(planning?.values ?? [])),
+        ...(options ? [JSON.stringify(options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(options ? [row.options] : []), ...(planning?.values ?? [])),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),
     ...(planning ? [ctx.db.prepare(`INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at)
@@ -224,6 +229,15 @@ export async function saveItem(ctx: ActionContext, row: Row, next: SaveNext, rea
   return { item: await itemView(ctx.db, String(row.id)), check: saved.check, after_save: saved.after_save }
 }
 
+/** Annotating saved words leaves the revision, checks and any draft turn alone. */
+export async function saveComment(ctx: ActionContext, row: Row, notes: DraftEdits) {
+  const updated = await ctx.db.prepare(`UPDATE stump_items SET options=json_set(options,'$.draft_edits',json(?)),updated_at=?
+    WHERE id=? AND state='draft' AND account_id IS NULL AND master_id IS NULL AND revision=? AND options=?`)
+    .bind(JSON.stringify(notes), ctx.now(), row.id, row.revision, row.options).run()
+  if (!updated.meta.changes) refuse('revision_conflict', { reason: 'The draft or its comments changed. Open it again before commenting.' })
+  return itemView(ctx.db, String(row.id))
+}
+
 /** An item with its history and media, as get answers it. */
 export async function itemView(db: D1Database, id: string) {
   const [items, history, media, revisions, reviews] = await db.batch([
@@ -235,8 +249,11 @@ export async function itemView(db: D1Database, id: string) {
   ])
   const row = (items!.results as Row[])[0]
   if (!row) refuse('not_found', { item_id: id })
+  const notes = draftEdits(row)
+  const edits = new Map(notes?.edits.map(edit => [edit.revision, edit]))
   return {
     ...itemRecord(row),
+    ...(notes ? { editorial: editorialView(notes, Number(row.revision), row.state === 'draft') } : {}),
     ...(row.network === 'bluesky' && row.format === 'thread' && typeof row.account_id === 'string'
       ? { posted_parts: await threadPartsView(db, id, row.account_id) } : {}),
     history: [
@@ -244,7 +261,7 @@ export async function itemView(db: D1Database, id: string) {
       ...reviewEventViews(reviews!.results as Parameters<typeof reviewEventViews>[0]),
     ].sort((left, right) => left.at.localeCompare(right.at)),
     media: media!.results as ImageSummary[],
-    revisions: (revisions!.results as Row[]).map(entry => ({ revision: Number(entry.revision), saved_by: entry.saved_by, agent_id: entry.agent_id, at: new Date(Number(entry.at)).toISOString() })),
+    revisions: (revisions!.results as Row[]).map(entry => ({ ...edits.get(Number(entry.revision)), revision: Number(entry.revision), saved_by: entry.saved_by, agent_id: entry.agent_id, at: new Date(Number(entry.at)).toISOString() })),
   }
 }
 

@@ -1,60 +1,96 @@
-import { useState, type ReactNode } from 'react'
-import { runAction } from '../ui/api.ts'
+import { useRef, useState } from 'react'
 import { SelectField, useLoaded } from '../ui/kit.tsx'
 import type { Change } from './diff.ts'
+import type { EditorialInput, EditorialView } from './editorial.ts'
+import type { itemView } from './items.ts'
+import { CommentLabel, DraftNotes, optionName, RevisionLabel, TalkingPoints } from './DraftNotes.tsx'
 
+export type Revision = Awaited<ReturnType<typeof itemView>>['revisions'][number]
+interface ComparisonResult { changes: Change[]; before?: EditorialView['current']; after?: EditorialView['current'] }
 interface HistoryProps {
-  itemId: string
-  revisions: number[]
+  revisions: Revision[]
+  editorial?: EditorialView
   disabled: boolean
+  editing: boolean
+  onEditing(active: boolean): void
+  compare(from: number, to: number): Promise<ComparisonResult>
   onRestore?: (revision: number) => void
+  onEdit(input: EditorialInput): Promise<boolean>
 }
 
-export function RevisionHistory({ itemId, revisions, disabled, onRestore }: HistoryProps) {
+export function RevisionHistory({ revisions, editorial, disabled, editing, onEditing, compare, onRestore, onEdit }: HistoryProps) {
+  const history = useRef<HTMLDetailsElement>(null)
   const [open, setOpen] = useState(false)
   const current = revisions.at(-1)!
-  const [from, setFrom] = useState(revisions.at(-2)!)
+  const [from, setFrom] = useState(revisions.at(-2) ?? current)
   const [to, setTo] = useState(current)
-  return <div className="st-variant-review">
-    <details onToggle={event => setOpen(event.currentTarget.open)}>
-      <summary className="st-quiet-link">Revision history · {current}</summary>
-      {open ? <>
-        <div className="st-form st-revision-pickers">
-          <SelectField label="Earlier revision" value={from} onChange={event => {
-            const earlier = Number(event.target.value)
-            setFrom(earlier)
-            if (earlier >= to) setTo(current)
-          }}>
-            {revisions.slice(0, -1).map(n => <option key={n} value={n}>{n}</option>)}
-          </SelectField>
-          <SelectField label="Later revision" value={to} onChange={event => setTo(Number(event.target.value))}>
-            {revisions.filter(n => n > from).map(n => <option key={n} value={n}>{n === current ? `${n} (current)` : n}</option>)}
-          </SelectField>
-        </div>
-        <Comparison key={`${from}-${to}`} itemId={itemId} from={from} to={to}>
-          {onRestore ? <div className="st-actions">
-            <button className="st-button outline" type="button" disabled={disabled} onClick={() => onRestore(from)}>Restore revision {from}</button>
-            <span className="st-meta">Saves its text as revision {current + 1}.</span>
-          </div> : null}
-        </Comparison>
-      </> : null}
-    </details>
-  </div>
+  function compareWithCurrent(revision: number) {
+    setFrom(revisions.find(entry => entry.revision === revision)!)
+    setTo(current)
+    setOpen(true)
+    requestAnimationFrame(() => history.current?.scrollIntoView({ block: 'nearest' }))
+  }
+  return <>
+    {editorial ? <DraftNotes notes={editorial} revisions={revisions} disabled={disabled} onEdit={onRestore ? onEdit : undefined}
+      onEditing={onEditing} compare={compareWithCurrent} /> : null}
+    {revisions.length > 1 ? <div className="st-variant-review">
+      <details ref={history} open={open} onToggle={event => setOpen(event.currentTarget.open)}>
+        <summary className="st-quiet-link">Revision history · {current.revision}</summary>
+        {open ? <>
+          <div className="st-form st-revision-pickers">
+            <SelectField label="Earlier revision" value={from.revision} onChange={event => {
+              const earlier = revisions.find(entry => entry.revision === Number(event.target.value))!
+              setFrom(earlier)
+              if (earlier.revision >= to.revision) setTo(current)
+            }}>
+              {revisions.slice(0, -1).map(({ revision }) => <option key={revision} value={revision}>{revision}</option>)}
+            </SelectField>
+            <SelectField label="Later revision" value={to.revision} onChange={event => setTo(revisions.find(entry => entry.revision === Number(event.target.value))!)}>
+              {revisions.filter(entry => entry.revision > from.revision).map(({ revision }) =>
+                <option key={revision} value={revision}>{revision === current.revision ? `${revision} (current)` : revision}</option>)}
+            </SelectField>
+          </div>
+          <Comparison key={`${from.revision}-${to.revision}`} from={from} to={to} revisions={revisions} editorial={editorial} compare={compare}
+            current={current.revision} disabled={disabled || editing} onRestore={onRestore} compareWithCurrent={compareWithCurrent} />
+        </> : null}
+      </details>
+    </div> : null}
+  </>
 }
 
 // Mount a fresh comparison for each pair so a late response cannot label the wrong text or restore target.
-function Comparison({ itemId, from, to, children }: { itemId: string; from: number; to: number; children: ReactNode }) {
-  const { data, error } = useLoaded(() => runAction<{ changes: Change[] }>('stump.drafts.revise', { action: 'diff', item_id: itemId, from, to }))
+function Comparison({ from, to, current, disabled, revisions, editorial, compare, onRestore, compareWithCurrent }: Pick<HistoryProps, 'disabled' | 'revisions' | 'editorial' | 'compare' | 'onRestore'> & {
+  from: Revision; to: Revision; current: number; compareWithCurrent(revision: number): void
+}) {
+  const { data, error } = useLoaded(() => compare(from.revision, to.revision))
   if (error) return <p className="st-error" role="alert">{error}</p>
   if (!data) return <p className="st-meta" role="status">Comparing revisions…</p>
+  const same = data.changes.every(change => change.op === 'equal')
+  const pair = [from, to]
   return <div aria-live="polite">
     <div className="st-revision-texts">
-      <div role="group" aria-label={`Revision ${from}`}>{data.changes.map(({ op, text }, i) =>
-        op === 'delete' ? <del key={i}>{text}</del> : op === 'equal' ? text : null)}</div>
-      <div role="group" aria-label={`Revision ${to}`}>{data.changes.map(({ op, text }, i) =>
-        op === 'insert' ? <ins key={i}>{text}</ins> : op === 'equal' ? text : null)}</div>
+      {pair.map(entry => <RevisionLabel key={entry.revision} entry={entry} notes={editorial} revisions={revisions} />)}
+      {pair.map((entry, side) => <div key={entry.revision} role="group" aria-label={`Revision ${entry.revision}`}>
+        {data.changes.map(({ op, text }, i) => op === 'equal' ? text
+          : !side && op === 'delete' ? <del key={i}>{text}</del> : side && op === 'insert' ? <ins key={i}>{text}</ins> : null)}
+      </div>)}
+      {data.before && data.after && (data.before.points_revision || data.after.points_revision) ? [data.before, data.after].map(context =>
+        <TalkingPoints key={context.revision} context={context} revisions={revisions} />) : null}
+      {editorial?.comments.length ? pair.map(entry => <div key={entry.revision}>
+        {editorial.comments.filter(c => c.revision === entry.revision).map(c =>
+          <div key={c.id} style={{ marginBottom: 8 }}><CommentLabel entry={c} comments={editorial.comments} />{c.text}</div>)}
+      </div>) : null}
     </div>
-    {data.changes.every(change => change.op === 'equal') ? <p className="st-meta">The text is identical.</p> : null}
-    {children}
+    {same ? <p className="st-meta">The words are identical. Each revision keeps its own history.</p> : null}
+    {onRestore && to.revision !== current ? <button type="button" className="st-button outline" onClick={() => compareWithCurrent(from.revision)}>
+      Compare revision {from.revision} with current before restoring
+    </button> : onRestore ? <>
+      <p className="st-meta">{same ? '' : `The words from revision ${from.revision} will replace the current text. `}
+        {editorial ? <>{from.choice ? `The new revision will use ${optionName(editorial, from.choice.id)}. ` : 'The new revision will have no alternate selected. '}
+          Current talking points and alternates stay. All comments stay on their original revisions.</> : null}</p>
+      <button className="st-button outline" type="button" disabled={disabled} onClick={() => onRestore(from.revision)}>
+        Restore revision {from.revision} as {current + 1}
+      </button>
+    </> : null}
   </div>
 }

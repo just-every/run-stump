@@ -2,6 +2,19 @@ Write a post once and Stump opens a variant for each account you pick, side by s
 
 Variants open for connected accounts ([Accounts](/docs/accounts)). A network with no account connected yet still takes a draft: pick it under **Accounts** ("Bluesky · no account yet") and **Save draft**. The draft is checked and reviewed like any other, and once its account is connected you choose it under **Post from** and schedule.
 
+## Hand over an unsent draft
+
+Open **Compose** with no post selected. Under **Drafts**, look for the post’s opening words, revision and counts of alternates and comments. Open the saved post and keep its address to return to the same draft. These editing notes are available on a single draft post with no account attached. To start one, pick a network marked **no account yet**, write the text and choose **Save draft**.
+
+1. **Read the decision.** Below the text, check the revision and save time in UTC. If someone chose an alternate, you’ll see its number, label and the revision when they chose it. Open **Alternates** to read each option to the end. Two options can start alike or even have the same label. **Add alternate** saves a new revision with the current wording. **Choose option** saves that option’s exact words as the next revision.
+2. **Check the facts.** Keep dates and other instructions in **Talking points**. Changing the points makes a revision without changing the draft text. If the dates change, edit the words too. Move out of the text field to save and check the new revision before leaving.
+3. **Read the feedback.** **Add comment** attaches a note to the current revision without changing the words or releasing a draft turn. In **Comment history**, an earlier comment may still be useful. Compare its revision with the current one. A superseded comment has a replacement. To correct advice, **Replace comment** keeps the original and links it to the new feedback on the current revision. No one is notified.
+4. **Try yesterday’s idea.** In **Revision history**, pick two saves. Check both the highlighted words and the talking points, even if the words match. Compare the earlier one with **current** to see what restoring it would do. **Restore** copies the earlier words and their recorded choice into a new revision. Today’s talking points, alternates and sources stay in place. Each comment stays on its original revision. To go back, restore the revision you just left.
+
+For example, yesterday’s wording might say “View on 3 June. Collect on 7 June.” If today’s points say 4 and 9 June, restoring yesterday’s words brings both old dates back into the text. Correct them before relying on that draft. Typing the same words by hand records no alternate choice. Older saves without a recorded choice or restore source stay that way.
+
+If a save is interrupted, reopen the saved address or find the draft again in **Compose**. Check the latest revision, alternates and comments before repeating the change. Only saved work survives. A new revision releases a chosen [draft turn](#choose-a-turn). A discarded draft cannot be restored. These decisions stay with the draft and do not say what was published.
+
 ## Plan a week of drafts
 
 Open **Compose → Draft plan** or **Calendar → Draft plan**. From a venue, use **Plan draft turns**. The date is the earliest you want a draft to take a turn. Every item stays a draft. Choosing a turn reserves no publishing time.
@@ -84,6 +97,6 @@ An owner or admin can add a public RSS or Atom feed in **Settings › Connection
 
 ## Revisions
 
-Every save makes a revision. What publishes is always one exact revision.
+Every save of the draft makes a revision. [Compare and restore earlier wording](#hand-over-an-unsent-draft) in **Revision history**. What publishes is always one exact revision.
 
 So any change to a scheduled post, its text, a picture, an alt text, its venue or its product, takes it off the schedule and back to draft. It will not go out until you schedule it again. Compose says so when it saves, with the time the post had. A post that needed sign-off needs it again.
