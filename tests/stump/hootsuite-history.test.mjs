@@ -177,7 +177,7 @@ test('Hootsuite history catches up and Undo restores the exact previous record',
   assert.deepEqual((await readHistory(app, 'conversation')).body.result, before)
 })
 
-test('Hootsuite X reports count a delimited row with missing post data', async t => {
+test('Hootsuite X reports count a delimited row with missing post data and keep results with the original post after corrections', async t => {
   const app = await stump()
   t.after(() => app.stop())
   await app.owner()
@@ -199,6 +199,71 @@ test('Hootsuite X reports count a delimited row with missing post data', async t
   const replay = await plan(app, source, 'x-post-performance.csv')
   await finish(app, source, 'apply', replay)
   assert.deepEqual(await app.action('owner', 'stump.ledger.search', { action: 'search' }), applied)
+
+  // Imported figures describe the original post, even when a correction points the entry elsewhere.
+  const a = { network_id: '1001', url: 'https://x.com/local_synthetic/status/1001' }
+  const b = { network_id: '1002', url: 'https://x.com/local_synthetic/status/1002' }
+  const report = Buffer.from([
+    'Date,Social Network,Message,Post ID,Post URL,Impressions',
+    `2026-01-01,X,Winter trail A,${a.network_id},${a.url},900`,
+    '2026-01-02,X,Winter trail C,1003,,40',
+    '2026-01-04,X,Winter trail E,1005,,',
+  ].join('\n'))
+  const importReport = async () => finish(app, source, 'apply', await plan(app, source, 'winter.csv', report))
+  await importReport()
+
+  // A posts file can identify a post by URL alone and report an explicit zero.
+  const url = 'https://bsky.app/profile/winter.example.test/post/trail'
+  const posts = Buffer.from(JSON.stringify({
+    format: 'stump-posts', from: 'Metricool', accounts: [{ id: 'blue', network: 'bluesky', handle: 'winter.example.test' }],
+    posts: [{ id: 'trail', account: 'blue', status: 'sent', text: 'Winter trail D', at: '2026-01-03T12:00:00Z',
+      url, results: { impressions: 0 }, results_read_at: '2026-01-11T14:00:00Z' }],
+  }))
+  await finish(app, 'posts', 'apply', await plan(app, 'posts', 'posts.json', posts))
+
+  const search = async args => {
+    const answer = await app.action('owner', 'stump.ledger.search', { action: 'search', ...args })
+    assert.equal(answer.status, 200)
+    return answer.body.result
+  }
+  const rank = args => search({ q: 'Winter trail', rank_by: 'impressions', ...args })
+  const correct = async (entry_id, note, fields) => {
+    const answer = await app.action('owner', 'stump.ledger.correct', { action: 'correct', entry_id, note, ...fields })
+    assert.equal(answer.status, 200)
+  }
+  const original = await rank()
+  const [first, second, zero] = original.items
+  assert.deepEqual([original.total, original.unmeasured, original.items.map(row => row.ranked.value)], [3, 1, [900, 40, 0]])
+  assert.deepEqual(first.ranked, { metric: 'impressions', value: 900, recorded_as: 'impressions', source, read_at: null })
+  await correct(first.id, 'Campaign', { campaign: 'Winter' })
+  assert.deepEqual((await rank({ campaign: 'Winter' })).items[0].ranked, first.ranked)
+  await correct(first.id, 'Point to B', b)
+  const changed = await rank({ q: b.url })
+  assert.deepEqual([changed.items, changed.total, changed.unmeasured], [[], 0, 1])
+  for (const [offset, items] of [[second], [zero], []].entries()) {
+    const page = await rank({ limit: 1, offset })
+    assert.deepEqual([page.items, page.total, page.unmeasured], [items, 2, 2])
+  }
+  const history = await search({ q: b.url })
+  assert.deepEqual([history.items[0].imported, history.items[0].results], [source, first.results])
+  await importReport()
+  assert.deepEqual(await search({ q: b.url }), history)
+  assert.deepEqual(await rank({ q: b.url }), changed)
+  await correct(first.id, 'Restore link', { url: a.url })
+  assert.deepEqual((await rank({ q: a.url })).items, [], 'the network ID still points to B')
+  await correct(first.id, 'Restore ID', { network_id: a.network_id })
+  const restored = (await rank({ q: a.url })).items[0]
+  assert.deepEqual(restored.ranked, first.ranked)
+  assert.deepEqual(restored.versions[0], first.versions[0])
+  assert.deepEqual(restored.versions.slice(1).map(v => v.fields), [{ campaign: 'Winter' }, b, { url: a.url }, { network_id: a.network_id }])
+
+  assert.equal(zero.network_id, null)
+  assert.deepEqual(zero.ranked, { metric: 'impressions', value: 0, recorded_as: 'impressions', source: 'Metricool', read_at: '2026-01-11T14:00:00.000Z' })
+  await correct(zero.id, 'Different post', { url: `${url}2` })
+  const moved = await rank({ q: zero.text })
+  assert.deepEqual([moved.items, moved.total, moved.unmeasured], [[], 0, 1])
+  await correct(zero.id, 'Restore link', { url })
+  assert.deepEqual((await rank({ q: url })).items[0].ranked, zero.ranked)
 })
 
 const messageSource = 'hootsuite-inbox-messages'

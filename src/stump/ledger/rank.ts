@@ -29,9 +29,15 @@ const readsCollected = (ctx: ActionContext) => EDITORS.includes(ctx.person.role)
 export async function rankedPage(args: Args, ctx: ActionContext) {
   const metric = args.rank_by as Metric, selection = select(args, ctx), collected = readsCollected(ctx)
   // A reading belongs to the post it was taken from: a correction to another post's id leaves it behind.
-  const picked = `WITH posts AS (SELECT id,network_id,posted_at,${WHEN} AS at,results FROM stump_ledger ${selection.where}),
+  const picked = `WITH posts AS (SELECT id,network_id,url,posted_at,${WHEN} AS at,results FROM stump_ledger ${selection.where}),
     readings AS (
-      SELECT id,at,results->'$.values' AS metrics,results->>'$.source' AS source,results->>'$.read_at' AS read_at FROM posts WHERE results IS NOT NULL
+      SELECT id,at,results->'$.values' AS metrics,results->>'$.source' AS source,results->>'$.read_at' AS read_at FROM posts p
+      -- The first correction saves the imported address. Until then the entry itself holds it.
+      -- IS compares missing IDs and URLs too, since a report can omit either.
+      WHERE results IS NOT NULL AND COALESCE((
+        SELECT v.fields->>'$.network_id' IS p.network_id AND v.fields->>'$.url' IS p.url
+        FROM stump_ledger_versions v WHERE v.entry_id=p.id AND v.kind='snapshot'
+        ORDER BY v.at,v.rowid LIMIT 1),1)
       ${collected ? "UNION ALL SELECT p.id,p.at,e.metrics,'stump',e.read_at FROM posts p JOIN stump_post_engagement e ON e.entry_id=p.id AND e.network_id=p.network_id AND e.posted_at=p.posted_at WHERE e.metrics IS NOT NULL" : ''}
       UNION ALL SELECT p.id,p.at,json_object('likes',f.likes,'reposts',f.reposts,'replies',f.replies),'stump',f.read_at
         FROM posts p JOIN stump_ledger_performance f ON f.entry_id=p.id AND f.network_id=p.network_id AND f.posted_at=p.posted_at),
