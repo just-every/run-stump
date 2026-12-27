@@ -328,6 +328,53 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.72 to v0.1.71
+
+Both releases use the same store, settings and frozen dependencies with
+rer 0.2.282. No migration is needed. v0.1.72 removes cards that belong to an
+earlier filter or page while Ideas loads the new one. **v0.1.71 leaves them on
+screen,** also after a failed request, so someone can follow the wrong
+campaign's directions.
+
+| What Ideas says in v0.1.72 | What to do |
+| --- | --- |
+| Loading ideas… | Wait. Nothing is confirmed yet. |
+| Checking matches… More ideas may appear. | The cards shown fit the filters. Wait for the count. |
+| Showing all 3 matching ideas. | You have the full set for this view. |
+| Showing ideas 1–24 of 60. | Read the other pages too. |
+| No ideas match these filters. | Stump checked. The Board leaves out dropped ideas, so try List. |
+| Couldn’t load ideas. | This is not an empty result. Choose **Retry**. |
+
+On either version, read the whole card and its campaign before acting. A match
+does not mean the idea is approved, and one in Shaping is still being worked
+on. An agent reads the record with `stump.ideas.manage` `get` and acts on its
+`idea_id`. If the record does not settle it, ask its owner.
+
+On v0.1.71, compare the campaign on every card with your filter. Do not act on
+a card that differs. If you see an error, reload the page and choose the
+filter again.
+
+Before switching in either direction, follow [Operations](../OPERATIONS.md).
+
+1. Ask editors to finish open work in Ideas and Compose, including any drop
+   reason. Unsaved words live only in the current tab. Copy them privately,
+   save, then reread the saved idea, or the post and its revision. The
+   [Compose guidance for v0.1.70](#go-back-from-v0170-to-v0169) still applies.
+2. If a reply is missing, read the saved record and its history first. Leave
+   an uncertain write unresolved until you can check it. Never replay it.
+3. Close Ideas and Compose. Pause editing, reviews and publishing by people
+   and agents. Suspend jobs, drain pending writes and reconcile the queue.
+   Record accounts, idea IDs and revisions, draft IDs, revisions and comment
+   links. Back up before switching.
+4. For a local return, stop the app and use signed v0.1.71 with its own assets
+   on the same store. Do not rewind data. For a hosted installation, follow
+   [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery). Keep the
+   previous Worker isolated with its stores read-only until the fixed version
+   returns. Always pair each Worker with its matching page files.
+5. Reload every tab after each switch. Old tabs keep running the old code.
+   Compare the queue, accounts, ideas and drafts with the recorded state
+   before resuming.
+
 ## Go back from v0.1.71 to v0.1.70
 
 Both releases use the same store, settings and frozen dependencies with

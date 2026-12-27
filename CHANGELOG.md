@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.72 — 2026-12-27
+
+When you switch campaign in Ideas, the last campaign’s cards no longer stay on screen while the new ones load. Suppose “Paper week” says fold once and “Paper week return” says fold twice. In v0.1.71 you could choose “Paper week return” and still see “Fold once” until the answer arrived. Only the campaign name on the card showed that it was old. If the request failed, the old card stayed. The same happened with the other filters and when you changed page, on both the Board and the List.
+
+**Stump now tells you what you are looking at.** “Loading ideas…” means the answer has not arrived. “No ideas match these filters” appears only once Stump has checked. If a request fails, the cards go away and you get the reason with a **Retry** button. The page buttons return when the page has loaded.
+
+**“Checking matches…” means the list may be incomplete.** When you add a filter and every card already on screen fits it, those cards stay while Stump checks for more. Wait for the count, such as “Showing all 3 matching ideas”, before you decide that you have seen everything. If it says “Showing ideas 1–24 of 60”, go through the other pages too.
+
+**Wait for the confirmed matches, then read the whole card and its campaign before you act.** A match only means the idea fits your filters. It does not mean anyone approved the instructions. An idea in Shaping is still being worked on, so ask its owner if you are unsure. Two ideas with the same title and product still share a heading, so compare the owner, campaign, tags, notes, links and pictures.
+
+The Board leaves out dropped ideas. Choose **List** to find them. When the Board has no matches it shows the message without empty columns. Finish a drop reason or a card action before you change a filter or page, because an unsaved reason goes when its card does. An idea open for editing stays open when the filters change, so check its title before you save.
+
+Nothing about your saved ideas, headings, drafts or agent tools has changed. Compose works as it did in v0.1.71. Finish or cancel an open comment, alternate or talking point before you change the product or pictures. Unsaved notes and post text live only in the current tab, so copy them privately and wait for **Saved** before you leave. If you lose the reply to a save, check the saved work and history before saving again. Run Checks on the saved revision for the final counts, especially after changing a link, and compare every number with its original proof.
+
+We tested the change in a local browser at desktop and phone widths with invented ideas, on the Board and the List. That included slow, failed, repeated and out of order answers. We did not test a hosted installation, a connected account or a network. Nothing was sent.
+
+Before updating, finish pending work, close Ideas and Compose, pause editing, reviews and publishing, drain jobs and back up. Keep rer 0.2.282 and the frozen dependencies. Update the Worker and its matching assets together, then reload every open tab, because an old tab can still show the wrong campaign’s directions. There is no migration or settings change.
+
+**Going back to v0.1.71** on the same store keeps your ideas and drafts and brings the old cards back while you switch. There, check the campaign on every card, and never act on one that differs from your filter.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.72/docs/adapt-stump.md#go-back-from-v0172-to-v0171), [Compose notes](https://github.com/just-every/run-stump/blob/v0.1.72/docs/compose.md#leave-a-reason-for-the-next-editor) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.72/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.71 — 2026-12-27
 
 Ideas with the same title now show their product in the heading. Suppose you have two ideas called “Autumn paper guide”, one for Juniper Text and one for Cedar Board. Their headings now read “Autumn paper guide · Juniper Text” and “Autumn paper guide · Cedar Board”, on both the Board and the List. Before this release both headings said only “Autumn paper guide”, and in our trial an AI reader first chose the wrong paper.

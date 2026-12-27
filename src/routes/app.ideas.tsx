@@ -1,10 +1,10 @@
 import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
-import { useEffect, useId, useState, type FormEvent } from 'react'
+import { useEffect, useId, useMemo, useState, type FormEvent } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { IMAGE_MAX_BYTES, IMAGE_TYPES } from '../stump/drafting/image-limits.ts'
 import { IDEA_COLUMNS, IDEA_STATES, type Idea, type IdeaState } from '../stump/ideas/model.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
-import { ActionError, me, runAction } from '../stump/ui/api.ts'
+import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import { Chip, Outcome, PanelTitle, Parts, SelectField, accountWord, useLoaded, useRun } from '../stump/ui/kit.tsx'
 
 export const Route = createFileRoute('/app/ideas')({
@@ -25,6 +25,21 @@ type Choice = { id: string; name: string }
 type Options = { products: Choice[]; owners: Array<Choice & { role: Role; status: string }>; tags: string[]; campaigns: string[] }
 type Account = { id: string; network: string; handle: string; display_name: string | null; state: string }
 type Filters = { tag?: string; product_id?: string; campaign?: string; owner_id?: string; state?: IdeaState }
+type Query = Filters & { active_only?: boolean; limit: number; offset: number }
+type Page = { items: Idea[]; total: number }
+
+// Keep the same page, or a complete collection that still fits every added filter.
+// Widening the search could bring in more ideas even if all the old cards match.
+function canKeepPage(previous: Query, next: Query, page: Page) {
+  if (previous === next) return true
+  if (previous.offset !== next.offset || previous.active_only !== next.active_only) return false
+  return (['tag', 'product_id', 'campaign', 'owner_id', 'state'] as const).every(key => {
+    const value = next[key]
+    if (previous[key] === value) return true
+    return !previous[key] && !!value && page.items.length === page.total &&
+      page.items.every(idea => key === 'tag' ? idea.tags.includes(value) : idea[key] === value)
+  })
+}
 
 function IdeasPage() {
   const { idea: selected } = Route.useSearch()
@@ -40,17 +55,20 @@ function IdeasPage() {
     const [options, targets] = await Promise.all([action<Options>('options'), runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' })])
     return { who, options, accounts: targets.items.filter(account => account.state === 'connected') }
   })
+  const query = useMemo<Query>(() => {
+    const { state, ...common } = filters
+    return { ...common, ...(view === 'board' ? { active_only: true } : state ? { state } : {}), limit: PAGE_SIZE, offset }
+  }, [filters, view, offset])
   const board = useLoaded(async () => {
     if (!settings.data?.options) return null
-    const { state, ...common } = filters
-    return action<{ items: Idea[]; total: number }>('list', {
-      ...common, ...(view === 'board' ? { active_only: true } : state ? { state } : {}), limit: PAGE_SIZE, offset,
-    })
+    // useLoaded keeps its last result during a refresh. Scope both outcomes to the request.
+    try { return { query, page: await action<Page>('list', query) } }
+    catch (cause) { return { query, error: explain(cause) } }
   })
   const detail = useLoaded(async () => selected ? action<Idea>('get', { idea_id: selected }) : null)
   const reloadBoard = board.refresh, reloadDetail = detail.refresh
   const available = !!settings.data?.options
-  useEffect(() => { void reloadBoard() }, [available, filters, offset, view, reloadBoard])
+  useEffect(() => { void reloadBoard() }, [available, query, reloadBoard])
   useEffect(() => { void reloadDetail() }, [selected, reloadDetail])
 
   function chooseFilter<K extends keyof Filters>(key: K, value: Filters[K]) {
@@ -68,11 +86,20 @@ function IdeasPage() {
   const editor = !!person && EDITORS.includes(person.role as Role)
   const mayWrite = (idea: Idea) => editor || idea.owner_id === person?.id
   const shown = detail.data?.id === selected ? detail.data : null
-  const items = board.data?.items ?? []
-  const total = board.data?.total ?? 0
+  const result = board.data?.query === query ? board.data : null
+  const page = result?.page
+  const total = page?.total ?? 0
+  const pastEnd = !!page && offset > 0 && total <= offset
   useEffect(() => {
-    if (offset > 0 && board.data && total <= offset) setOffset(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE)
-  }, [board.data, total, offset])
+    if (pastEnd) setOffset(Math.max(0, Math.ceil(total / PAGE_SIZE) - 1) * PAGE_SIZE)
+  }, [pastEnd, total])
+  const items = board.data?.page && canKeepPage(board.data.query, query, board.data.page) ? board.data.page.items : []
+  const target = offset ? `page ${offset / PAGE_SIZE + 1}` : 'ideas'
+  const range = !pastEnd && total > items.length ? `${offset + 1}–${offset + items.length} of ${total}` : null
+  const status = !page || pastEnd ? items.length ? 'Checking matches… More ideas may appear.' : `Loading ${target}…`
+    : range ? `Showing ideas ${range}.`
+    : !total ? 'No ideas match these filters.'
+    : total === 1 ? '1 matching idea.' : `Showing all ${total} matching ideas.`
 
   const card = (idea: Idea) => <IdeaCard key={idea.id} idea={idea} list={view === 'list'} mayWrite={mayWrite(idea)} editing={shown?.id === idea.id}
     onEdit={() => open(idea)} onChange={refresh} onDraft={openDraft} />
@@ -82,7 +109,8 @@ function IdeasPage() {
         <h1 id="ideas-title">Ideas</h1>
         {options ? <button className="st-button primary" type="button" onClick={() => { close(); setCreating(true) }}>New idea</button> : null}
       </div>
-      {settings.error || board.error ? <p role="alert" className="st-error">{settings.error || board.error}</p> : null}
+      {settings.error ? <p role="alert" className="st-error">{settings.error}</p> : null}
+      {!settings.data && !settings.error ? <p role="status" className="st-meta">Loading ideas…</p> : null}
       {settings.data && !options ? <p>Your role cannot open the Ideas backlog.</p> : null}
       {selected && detail.error ? <p role="alert" className="st-error">{detail.error} <button type="button" onClick={close}>Close</button></p> : null}
       {options && person && (creating || shown) ? <IdeaEditor key={shown?.id ?? 'new'} idea={creating ? null : shown} personId={person.id}
@@ -103,15 +131,20 @@ function IdeasPage() {
               onChange={value => chooseFilter('state', value as IdeaState | undefined)} /> : null}
           </div>
         </div>
-        {board.data ? view === 'board' ? <div className="st-ideas-board" aria-label="Ideas board">
+        {result?.error ? <div role="alert" className="st-actions st-error">
+          <span>Couldn’t load {target}. {result.error}</span>
+          <button type="button" className="st-button outline" onClick={() => { board.setData(null); void reloadBoard() }}>Retry</button>
+        </div> : <p role="status" className="st-meta">{status}</p>}
+        {items.length ? view === 'board' ? <div className="st-ideas-board" aria-label="Ideas board" aria-busy={!page}>
           {IDEA_COLUMNS.map(state => <section className="st-ideas-column" key={state} aria-label={STATE[state]}>
             <h2>{STATE[state]}</h2>
-            {items.some(idea => idea.state === state) ? items.filter(idea => idea.state === state).map(card) : <p className="st-meta">No ideas in this column.</p>}
+            {items.some(idea => idea.state === state) ? items.filter(idea => idea.state === state).map(card)
+              : page ? <p className="st-meta">{range ? 'None in this column on this page.' : 'No ideas in this column.'}</p> : null}
           </section>)}
-        </div> : <section className="st-ideas-list" aria-label="Ideas list">{items.length ? items.map(card) : <p className="st-meta">No ideas match these filters.</p>}</section> : null}
-        {board.data && total > PAGE_SIZE ? <nav className="st-actions st-ideas-pages" aria-label="Ideas pages">
+        </div> : <section className="st-ideas-list" aria-label="Ideas list" aria-busy={!page}>{items.map(card)}</section> : null}
+        {range && total > PAGE_SIZE ? <nav className="st-actions st-ideas-pages" aria-label="Ideas pages">
           <button className="st-button outline" type="button" disabled={offset === 0} onClick={() => setOffset(offset - PAGE_SIZE)}>Previous</button>
-          <span className="st-meta">{offset + 1}–{Math.min(offset + PAGE_SIZE, total)} of {total}</span>
+          <span className="st-meta">{range}</span>
           <button className="st-button outline" type="button" disabled={offset + PAGE_SIZE >= total} onClick={() => setOffset(offset + PAGE_SIZE)}>Next</button>
         </nav> : null}
       </> : null}
