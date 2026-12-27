@@ -142,6 +142,9 @@ function IdeaCard({ idea, list, mayWrite, editing, onEdit, onChange, onDraft }: 
 }) {
   const { run, busy, message } = useRun()
   const [drop, setDrop] = useState(false)
+  const heading = useId()
+  const product = idea.product_name?.trim()
+  const details = [idea.owner_name, idea.campaign]
   async function move(state: IdeaState, reason?: string) {
     const updated = await run(() => write('move', { idea_id: idea.id, expected_revision: idea.revision, state, ...(reason ? { reason } : {}) }))
     if (updated) { setDrop(false); await onChange() }
@@ -150,12 +153,14 @@ function IdeaCard({ idea, list, mayWrite, editing, onEdit, onChange, onDraft }: 
     const updated = await run(() => write('convert', { idea_id: idea.id }))
     if (updated?.draft) await onDraft(updated.draft)
   }
-  return <article className="st-idea-card st-panel" aria-label={idea.title}>
+  return <article className="st-idea-card st-panel" aria-labelledby={heading}>
     <div className="st-idea-card-head">
-      <h3>{idea.title}</h3>
+      <h3 id={heading}>
+        {idea.title}{product && product !== idea.title.trim() ? <span className="st-meta"> · {product}</span> : null}
+      </h3>
       {list ? <Chip>{STATE[idea.state]}</Chip> : null}
     </div>
-    <p className="st-meta"><Parts parts={[idea.owner_name, idea.product_name, idea.campaign]} /></p>
+    {details.some(Boolean) ? <p className="st-meta"><Parts parts={details} /></p> : null}
     {idea.tags.length ? <ul className="st-list st-actions" aria-label="Tags">{idea.tags.map(tag => <li key={tag}><Chip>{tag}</Chip></li>)}</ul> : null}
     {idea.notes ? <p className="st-idea-notes">{idea.notes}</p> : null}
     <IdeaReferences idea={idea} />
