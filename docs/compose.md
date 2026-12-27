@@ -16,7 +16,13 @@ An older draft may show that a revision came back without a reason. Earlier vers
 
 For example, yesterday’s wording might say “View on 3 June. Collect on 7 June.” If today’s points say 4 and 9 June, restoring yesterday’s words brings both old dates back into the text. Correct them before relying on that draft. Typing the same words by hand records no alternate choice. Older saves without a recorded choice or restore source stay that way.
 
-If a save is interrupted, reopen the saved address or find the draft again in **Compose**. Check the latest revision, alternates and comments before repeating the change. Only saved work survives. A new revision releases a chosen [draft turn](#choose-a-turn). A discarded draft cannot be restored. These decisions stay with the draft and do not say what was published.
+### Keep your latest words
+
+On an open draft, **Unsaved** means the words are still in this tab. Press Tab or move out of the field to save. You can keep typing while a save finishes. If you leave the field several times during one save, Compose keeps the latest text you left there for the next save. Words you’re still typing wait for you to leave the field again. Wait for **Saved** and check the revision before closing the tab. Only saved work survives a restart.
+
+If the connection breaks or someone else saves first, keep the tab open. **Check latest revision** reads the draft again without sending your edits. Compare the saved words below the field with your own. Work any changes you want into the field and choose **Save as revision** with the next number. If you prefer the saved version, **Use saved text** replaces your local edits. Leaving the field during this comparison won’t retry the save.
+
+A new revision releases a chosen [draft turn](#choose-a-turn). A discarded draft cannot be restored. These decisions stay with the draft and do not say what was published.
 
 ## Plan a week of drafts
 
@@ -69,14 +75,20 @@ A variant that fails a check holds alone, naming the check, and the rest go ahea
 
 ## Counting
 
+Pick networks under **Accounts** to compare their counts as you type. X uses its standard limit and Mastodon defaults to 500 when a more specific limit is unavailable. The number beside a network measures the text. Other checks, such as required pictures, still apply.
+
+Stump can save up to **25,000 Unicode characters** in a draft text field, even on Facebook. An emoji can take two units in Facebook’s count and one character in Stump’s. An oversized paste stays in the field so you can shorten it. Nothing is cut to fit.
+
+**After link tags** includes the tags in the saved preview. When you edit the surrounding words, Compose can reuse those tags for unchanged links. **Before link tags** means the total may change when you save. Check the saved revision, particularly after adding or changing a link. The field keeps the links you typed.
+
 | Network | Counted as | Limit |
 | --- | --- | --- |
-| Bluesky | Graphemes | 300 |
+| Bluesky | Graphemes and UTF-8 bytes | 300 graphemes and 3,000 bytes |
 | X | Weighted characters | 280, or the account's longer limit |
-| LinkedIn | Characters | 3,000 |
-| Mastodon | Characters | The instance's own limit |
-| Facebook Page | Characters | 63,206 |
-| Instagram | Characters | 2,200, with at least one JPEG picture |
+| LinkedIn | UTF-16 units, also checked after formatting | 3,000 |
+| Mastodon | Graphemes, with 23 for a web link and only the username portion of a remote mention | The instance's own limit |
+| Facebook Page | UTF-16 units | 63,206 estimated |
+| Instagram | UTF-16 units | 2,200, with at least one JPEG picture |
 
 A post over its network's limit is held until you shorten it. An agent can write a thread instead, which Stump splits at sentence boundaries.
 

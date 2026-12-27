@@ -328,6 +328,38 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Go back from v0.1.69 to v0.1.68
+
+Both releases open the same store. No migration, new binding or scheduled job
+is required. **v0.1.68 brings back the lost edits.** Words typed just after a
+save can disappear there. Prefer a fix on top of v0.1.69. Back up before
+changing versions. Follow [Operations](../OPERATIONS.md) and its
+[hosted recovery checks](../OPERATIONS.md#hosted-worker-recovery).
+
+Before you switch in either direction:
+
+1. Ask every editor to copy unsaved words somewhere private, move out of the
+   field and wait for **Saved** and the next revision number. Reread the saved
+   text, then close every Compose tab. Unsaved words exist only in their tab.
+2. Pause publishing, all draft editing and all reviews, by people and agents.
+   Suspend jobs and let pending writes finish. Record each draft's ID and
+   revision, and save return reasons privately with their revisions. Back up.
+
+To go back:
+
+1. For local rollback, stop the app and return to the retained v0.1.68 source
+   with rer 0.2.282 and the frozen lock. Keep the same data and settings. For
+   hosted recovery, keep the previous Worker with its own matching assets,
+   isolated and its stores read-only until the current version returns.
+2. Reload every open tab. A page loaded from the other version keeps running
+   its old code.
+3. Every draft, revision, comment and saved reason stays in the store and opens
+   on v0.1.68. Keep editing paused there.
+4. Return to v0.1.69 or a later fix before editing resumes. Reload the tabs,
+   compare the IDs and revisions with your notes and reread each draft. Run
+   Checks on the saved revision for its final counts. Do not replay a save
+   whose answer was lost.
+
 ## Go back from v0.1.68 to v0.1.67
 
 Both releases open the same store. No migration, new binding or scheduled job

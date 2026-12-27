@@ -83,7 +83,7 @@ export function xWeightedLength(text: string): { weighted: number; urls: number 
   return { weighted: weight, urls: urls.length }
 }
 
-const MASTODON_MENTION =
+export const MASTODON_MENTION =
   /(?<![=/\p{L}\p{N}_])@([a-z0-9_]+(?:[a-z0-9_.-]+[a-z0-9_]+)?)(@[\p{L}\p{N}_.-]+[\p{L}\p{N}_]+)?/giu
 
 /** Mastodon's countable text: URLs become `url_weight` placeholders, a mention keeps only @username. */

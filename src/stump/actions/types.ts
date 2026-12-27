@@ -34,6 +34,8 @@ export interface ActionContext {
   /** While an agent's call runs: the classes the company policy decided it on. Records may have changed since; absent for people. */
   readonly decided?: readonly ClassAndFacts[]
   readonly operationId: string
+  /** The expected revision already checked on a person's request, for actions that re-read before writing. */
+  readonly checkedRevision?: number | null
   /** During the native run only. Appends the live bearer predicate to trusted SQL. */
   readonly bearerWrite?: (sql: string, ...values: unknown[]) => D1PreparedStatement
   readonly confirmRead?: ToolContext['confirmRead']

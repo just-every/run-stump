@@ -513,6 +513,9 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-variant.flagged { border-color: var(--stump-danger); }
 .st-drafting .st-variant.flagged .st-variant-head strong { color: var(--stump-danger); }
 .st-drafting .st-variant-head { font: inherit; display: flex; align-items: center; gap: var(--stump-space); width: 100%; background: none; border: 0; padding: 0 0 var(--stump-space); color: var(--stump-text); cursor: default; text-align: left; }
+.st-drafting .st-variant-head .st-chars { flex: 1 1 7rem; white-space: normal; }
+.st-drafting .st-compose-follow .st-chars { white-space: normal; }
+.st-drafting .st-saved-copy { white-space: pre-wrap; overflow-wrap: anywhere; max-height: 30vh; overflow: auto; margin: var(--stump-space) 0; }
 .st-drafting .st-variant textarea { font: inherit; font-size: var(--stump-size-body); color: var(--stump-text); width: 100%; border: 0; padding: 0; background: transparent; resize: none; field-sizing: content; min-height: 96px; outline: none; }
 .st-drafting .st-variant-review { border-top: 1px solid var(--stump-hairline); margin-top: var(--stump-space); padding-top: var(--stump-space); }
 .st-drafting .st-variant-review summary { cursor: pointer; width: fit-content; }
@@ -553,7 +556,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-when-pop { position: absolute; left: 0; bottom: calc(100% + 8px); z-index: 30; display: grid; gap: 12px; width: 280px; padding: 16px; background: var(--stump-white); border: 1px solid var(--stump-hairline); border-radius: var(--stump-radius); box-shadow: var(--stump-shadow-menu); }
 .st-drafting .st-pill.held { background: var(--stump-held-tint); color: var(--stump-held); padding: 9px 16px; }
 /* A variant's field: its text drawn underneath, so links read in emerald text and the part past the limit sits on the danger tint */
-.st-drafting .st-variant-field { display: grid; }
+.st-drafting .st-variant-field { display: grid; max-height: 45vh; overflow-y: auto; }
 .st-drafting .st-variant-field > * { grid-area: 1 / 1; font: inherit; font-size: var(--stump-size-body); line-height: 1.5; letter-spacing: normal; margin: 0; padding: 0; border: 0; white-space: pre-wrap; overflow-wrap: break-word; word-break: normal; min-width: 0; }
 .st-drafting .st-variant-marks { color: var(--stump-body); pointer-events: none; }
 .st-drafting .st-variant-marks .st-link { color: var(--stump-emerald-text); }
@@ -583,7 +586,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 .st-drafting .st-add-words:hover { text-decoration: underline; text-underline-offset: 3px; }
 .st-drafting .st-add-words:focus-visible { outline: 2px solid var(--stump-emerald); outline-offset: 2px; border-radius: 6px; }
 .st-drafting .st-master { position: relative; }
-.st-drafting .st-master .st-textarea.large { padding-bottom: 36px; display: block; }
+.st-drafting .st-master .st-textarea.large { padding-bottom: 36px; display: block; max-height: 45vh; }
 .st-drafting .st-master .st-chars { position: absolute; right: 14px; bottom: 10px; }
 /* Compose's Drafts beside One post: each row one link, the name first in plain 16 px / 500 and one quiet meta line under it, like a Hand-offs row. */
 .st-drafting .st-compose-drafts .st-row { padding: 0; min-height: 0; }

@@ -1,17 +1,20 @@
-import { Link, createFileRoute, useNavigate } from '@tanstack/react-router'
+import { Link, createFileRoute, useBlocker, useNavigate } from '@tanstack/react-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import type { ReleaseSummary } from '../stump/changelogs/feeds.ts'
 import type { AfterSave } from '../stump/drafting/after-save.ts'
 import { savedNote } from '../stump/drafting/saved-note.ts'
+import { useComposeText, type ComposeField } from '../stump/drafting/ComposeText.tsx'
+import { DRAFT_TEXT_LIMIT, draftLength } from '../stump/drafting/text-limit.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
 import { RevisionHistory } from '../stump/drafting/RevisionHistory.tsx'
 import type { EditorialInput } from '../stump/drafting/editorial.ts'
 import { ReviewLinks } from '../stump/drafting/ReviewLinks.tsx'
 import { Outcome, Tip, useLoaded, useRun, SelectField } from '../stump/ui/kit.tsx'
 import { Icon } from '../stump/ui/icons.tsx'
-import { countText, extractUrls, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
+import { countText, extractUrls, graphemeCount, NETWORK_LIMITS, type Network } from '../stump/lib/text/index.ts'
+import { CountLabel, measure, overflowRanges, SaveLimit } from '../stump/drafting/ComposeCount.tsx'
 import { accountLabel, claimRange, flagLine, networkName, proofLabel, spanAt, spanOf, type Account, type Check, type ClaimFinding, type ClaimView, type Count, type Flag, type MasterPreview, type Variant } from '../stump/drafting/view.ts'
 import { isRuleWarning } from '../stump/venues/review-warnings.ts'
 import type { itemView } from '../stump/drafting/items.ts'
@@ -39,33 +42,40 @@ export const Route = createFileRoute('/app/compose')({
 })
 
 function ComposeRoute() {
-  const { plan, item } = Route.useSearch()
-  return plan ? <HydrationUnit><DraftPlanner key={plan + item} initialVenue={plan} initialItem={item} /></HydrationUnit> : <ComposePage />
+  const { plan, item, master } = Route.useSearch()
+  return plan ? <HydrationUnit><DraftPlanner key={plan + item} initialVenue={plan} initialItem={item} /></HydrationUnit>
+    : <ComposePage key={master ? `master-${master}` : item ? `item-${item}` : 'new'} />
 }
 
 interface Saved { after_save?: AfterSave }
+interface DraftCheck extends Check { item_id: string; revision: number; counts: Count[] }
+interface ComposeVariant extends Variant { tagged_text?: string }
+const knownNetwork = (network: string): network is Network => Object.hasOwn(NETWORK_LIMITS, network)
 
 /** One draft with no master post, read as a variant so it edits and checks the same way. */
 async function draftAlone(itemId: string, accounts: Account[], canReview: boolean) {
   const [item, shown, review] = await Promise.all([runAction<Awaited<ReturnType<typeof itemView>>>('stump.drafts.revise', { action: 'get', item_id: itemId }),
-    runAction<{ items: Array<{ count: Count | null }>; sent_text: string | null }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
+    runAction<{ items: Array<{ count: Count | null; text: string }>; sent_text: string | null; tagged_text: string }>('stump.drafts.preview', { action: 'item', item_id: itemId }),
     canReview ? runAction<SignoffStatus>('stump.drafts.revise', { action: 'review', item_id: itemId }) : null])
   const account = accounts.find(entry => entry.id === item.account_id)
   const parts = item.parts as string[] | null, was = item.options as { buffer?: { due_at?: string | null }; source_post?: { due_at?: string | null } }
+  const text = parts?.length ? parts.join('\n\n') : String(item.text ?? '')
+  const shownPart = shown.items.length === 1 && shown.items[0]?.text === text ? shown.items[0] : null
+  const target = shownPart?.count
+  const count = target && knownNetwork(target.network) ? countText({ network: target.network, limit: target.limit }, shown.tagged_text) : null
   return { item_id: item.id, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
     revisions: item.revisions, editorial: item.editorial, review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
-    text: parts?.length ? parts.join('\n\n') : String(item.text ?? ''), sent_text: shown.sent_text, source_changed: item.source_changed, sources: item.sources, media: item.media, count: shown.items[0]?.count ?? null, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
+    text, sent_text: shown.sent_text, tagged_text: shownPart ? shown.tagged_text : undefined, source_changed: item.source_changed, sources: item.sources, media: item.media, count, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
     draftPlan: draftPlan(item.options), planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
 }
 
 const key = () => crypto.randomUUID()
+const leave = () => !window.confirm('Leave Compose? Unsaved changes in this tab will be lost.')
 /** The networks a post can be drafted for before its account is connected. */
 const DRAFT_NETWORKS: Network[] = ['bluesky', 'mastodon', 'x', 'linkedin', 'facebook', 'instagram']
 /** A release's date in the list, "8 Dec". */
 const shortDate = (at: string) => new Date(at).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' })
 const blocking = (flags: Flag[]) => flags.filter(flag => flag.blocking)
-
-const graphemes = (value: string) => [...new Intl.Segmenter().segment(value)].length
 
 /** States in which a variant has left Compose, in the words its card shows. */
 const GONE: Record<string, string> = { scheduled: 'Scheduled', posting: 'Posting', posted: 'Posted', partly_posted: 'Partly posted', uncertain: 'Sent, not confirmed', cancelled: 'Cancelled' }
@@ -101,28 +111,28 @@ function ComposePage() {
   const { master: masterId, item: itemId, fix } = Route.useSearch()
   const navigate = useNavigate({ from: '/app/compose' })
   const { data, error, refresh } = useLoaded(async () => {
-    const [who, targets, claims] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }),
-      runAction<{ items: ClaimView[] }>('stump.brand.manage', { action: 'claim_list' })])
+    const [who, targets, claims, domains] = await Promise.all([me(), runAction<{ items: Account[] }>('stump.drafts.preview', { action: 'targets' }),
+      runAction<{ items: ClaimView[] }>('stump.brand.manage', { action: 'claim_list' }),
+      runAction<{ own_domains: string[] }>('stump.links.manage', { action: 'rules' }).then(rules => rules.own_domains, () => null)])
     const preview = masterId ? await runAction<MasterPreview>('stump.drafts.preview', { action: 'master', master_id: masterId }) : null
     const canReview = CONTRIBUTORS.includes(who.person.role as Role)
     const alone = !masterId && itemId ? await draftAlone(itemId, targets.items, canReview) : null
     const checks = await Promise.all((preview?.items ?? (alone ? [alone] : [])).map(variant =>
-      runAction<Check & { item_id: string }>('stump.drafts.check', { action: 'run', item_id: variant.item_id, idempotency_key: key() }).catch(() => null)))
+      runAction<DraftCheck>('stump.drafts.check', { action: 'run', item_id: variant.item_id, idempotency_key: key() }).catch(() => null)))
     // With nothing open: the drafts waiting (an agent's among them) to open and review, and what a new post is for and where it goes.
     // Products and venues aim a new post, and re-aim an open one.
     const blank = !preview && !alone
     const [drafts, products, venues, ai, releases] = await Promise.all([blank ? openDrafts() : [], runAction<{ items: Array<{ id: string; name: string }> }>('stump.brand.manage', { action: 'product_list' }),
       runAction<{ items: VenueChoice[] }>('stump.venues.manage', { action: 'list' }), blank ? runAction<{ source: string }>('stump.setup.ai', { action: 'get' }) : null,
       blank && canReview ? runAction<{ items: ReleaseSummary[] }>('stump.stack.connect', { action: 'list_releases' }) : null])
-    return { who, canReview, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is Check & { item_id: string } => !!check), drafts, products: products.items, venues: venues.items,
+    return { who, canReview, domains, accounts: targets.items, claims: claims.items, preview, alone, checks: checks.filter((check): check is DraftCheck => !!check), drafts, products: products.items, venues: venues.items,
       noProvider: ai?.source === 'none', releases: releases?.items ?? [] }
   })
-  useEffect(() => { void refresh() }, [masterId, itemId, refresh])
   // The variant and the claim selected for fixing: from the address on arrival (its first claim to fix), then from each "Fix claim".
   const [fixing, setFixing] = useState<{ item: string; at: number; flag?: Flag } | null>(fix ? { item: fix, at: 0 } : null)
   useEffect(() => { if (fix) setFixing({ item: fix, at: Date.now() }) }, [fix])
-  const { busy, message, run } = useRun()
-  const [text, setText] = useState('')
+  const { busy: running, message, run } = useRun()
+  const [newText, setNewText] = useState('')
   const [source, setSource] = useState('')
   const [releaseId, setReleaseId] = useState('')
   const [picked, setPicked] = useState<string[]>([])
@@ -154,11 +164,20 @@ function ComposePage() {
   const alone = data?.alone ?? null
   const manualReply = alone?.format === 'reply' && !alone.account_id && data?.venues.some(venue => venue.id === alone.venue_id && !venue.routes.includes('publish'))
   const aloneAccount = alone && !manualReply ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
-  useEffect(() => { if (preview) setText(preview.master.text) }, [preview?.master.id, preview?.master.revision])
-
   const accounts = data?.accounts ?? []
   const chosen = preview ? preview.master.account_ids : picked
   const allVariants = preview?.items ?? (alone ? [alone] : [])
+  // Keep the saved object until the next read so recovery knows when it has a fresh comparison.
+  const records = new Map<string, { text: string; revision: number }>(allVariants.map(v => [v.item_id, v.sent_text == null ? v : { ...v, text: v.sent_text }]))
+  if (preview) records.set(preview.master.id, preview.master)
+  const copy = useComposeText(records, refresh, run, error)
+  useBlocker({ disabled: !copy.editing && !newText, shouldBlockFn: leave })
+  const busy = running || copy.editing
+  const outcome = copy.editing ? null : note ?? message
+  const savedHere = !!alone && outcome?.text === 'Saved'
+  const master = preview ? copy.field(preview.master.id, 'master') : null
+  const text = master?.text ?? newText
+  const length = master?.length ?? draftLength(text)
   const open = !!(preview || alone)
   // A variant already scheduled or sent is not offered again: the bar acts on the rest, and says what already went out.
   const gone = allVariants.filter(variant => GONE[variant.state])
@@ -180,41 +199,27 @@ function ComposePage() {
     })
     return () => { live = false }
   }, [chosen.join(',')])
-  // The master is never posted itself: it counts quietly against the largest chosen network's limit, the way that network counts
-  // (a link is 23 on Mastodon and X), so it reads the same as that network's variant; each variant card and Checks carry the over-limit signal.
-  const largest = [...variants.flatMap(variant => variant.count ? [{ network: variant.count.network, limit: variant.count.limit }] : []),
-    ...accounts.filter(account => chosen.includes(account.id)).map(account => ({ network: account.network, limit: NETWORK_LIMITS[account.network as Network] }))]
-    .filter(target => target.network in NETWORK_LIMITS && Number.isInteger(target.limit) && target.limit > 0)
-    .reduce<{ network: string; limit: number } | null>((best, target) => !best || target.limit > best.limit ? target : best, null)
-  const masterCount = largest ? countText({ network: largest.network as Network, limit: largest.limit }, text).count : graphemes(text)
-
   const products = data?.products ?? []
   const productId = product || (products.length === 1 ? products[0]!.id : '')
   const release = data?.releases.find(entry => entry.id === releaseId)
   const hasSource = !!(release || source.trim())
   const unconnected = DRAFT_NETWORKS.filter(network => !accounts.some(account => account.network === network))
+  // Before the first save there are no variant cards. Later only unedited variants follow the master.
+  const networks = preview ? variants.flatMap(v => !v.differs_from_master && v.count ? [v.count.network] : [])
+    : [...accounts.filter(account => chosen.includes(account.id)).map(account => account.network), ...unconnected.filter(network => later.includes(network))]
+  const draftCounts = [...new Set(networks)].filter(knownNetwork).map(network => measure(text, network, data?.domains ?? null))
   async function start() {
+    if (length > DRAFT_TEXT_LIMIT) return
     const generate = !text.trim() && hasSource
     const venues = picked.filter(id => aimed[id]).map(id => ({ account_id: id, venue_id: aimed[id]! }))
     const common = { ...(productId ? { product_id: productId } : {}), ...(generate ? { generate: true } : { text }), ...(release ? { release_id: release.id } : source.trim() ? { source_url: source.trim() } : {}) }
-    const made = await run(async () => {
+    await run(async () => {
       const master = picked.length ? await runAction<{ master: { id: string } }>('stump.drafts.write', { action: 'master', account_ids: picked, ...(venues.length ? { venues } : {}), ...common, idempotency_key: key() }) : null
       const items: Array<{ id: string }> = []
       for (const network of later.filter(entry => unconnected.includes(entry))) items.push(await runAction<{ id: string }>('stump.drafts.write', { action: 'create', format: 'post', network, ...common, idempotency_key: key() }))
-      return { master, items }
+      if (master) await navigate({ search: { master: master.master.id }, ignoreBlocker: true })
+      else if (items[0]) await navigate({ search: { item: items[0].id }, ignoreBlocker: true })
     })
-    if (made?.master) await navigate({ search: { master: made.master.master.id } })
-    else if (made?.items[0]) await navigate({ search: { item: made.items[0].id } })
-  }
-  async function saveMaster() {
-    if (!preview || sent || text === preview.master.text || !text.trim()) return
-    await run(() => runAction<{ after_save?: AfterSave[] }>('stump.drafts.revise', { action: 'save_master', master_id: preview.master.id, text, expected_revision: preview.master.revision, idempotency_key: key() }), saved => savedNote(saved.after_save ?? []))
-    await refresh()
-  }
-  async function saveVariant(variant: Variant, next: string) {
-    if (GONE[variant.state] || next === variant.text || !next.trim()) return
-    await run(() => runAction<Saved>('stump.drafts.revise', { action: 'save', item_id: variant.item_id, text: next, expected_revision: variant.revision, idempotency_key: key() }), saved => savedNote([saved.after_save]))
-    await refresh()
   }
   async function saveEditorial(draft: Variant, editorial: EditorialInput) {
     const saved = await run(async () => {
@@ -331,6 +336,7 @@ function ComposePage() {
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     <h2 className="st-card-head" id="checks-title"><Disc icon={flagRows.size ? 'alert' : 'check'} tone={flagRows.size ? 'danger' : undefined} />Checks</h2>
+    {copy.editing ? <p className="st-meta">Checks reflect the saved words. They update after saving.</p> : null}
     <ul className="st-check-list">
       <li className="st-check-matched"><Disc icon="check" /><span>{matched.size} {matched.size === 1 ? 'claim' : 'claims'} matched</span></li>
       {(data?.claims ?? []).filter(claim => matched.has(claim.id)).map(claim => <li key={claim.id} className="st-check-detail"><span>{claim.text}{proofLabel(claim.proof) ? ` · ${proofLabel(claim.proof)}` : ''}</span></li>)}
@@ -359,22 +365,24 @@ function ComposePage() {
 
   const variantCards = allVariants.map(variant => {
     const accountId = variant.account_id ?? aloneAccount
-    return <VariantCard key={`${variant.item_id}-${variant.revision}`} variant={variant} initiallyOpen={!!alone} claims={claimRanges(variant)}
+    const check = data?.checks.find(entry => entry.item_id === variant.item_id && entry.revision === variant.revision)
+    return <VariantCard domains={data?.domains ?? null} checked={check?.counts.length === 1 && !GONE[variant.state] ? check.counts[0] : undefined} key={variant.item_id} variant={variant} copy={copy.field(variant.item_id, GONE[variant.state] ? 'locked' : 'variant')} initiallyOpen={!!alone} claims={claimRanges(variant)}
       select={fixing?.item === variant.item_id ? { range: fixRange(variant, fixing.flag), at: fixing.at } : null} onSelected={() => setFixing(null)}
-      onSave={next => void saveVariant(variant, next)} onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
-      {({ open, onOpen, dirty, editingNotes, setEditingNotes }) => <>
-        {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules} onDone={() => void refresh()} />}
-        {alone && alone.state === 'draft' && (alone.editorial && alone.revisions.length > 0 || alone.revisions.length > 1) ? <RevisionHistory revisions={alone.revisions} editorial={alone.editorial}
+      onMediaSaved={mayEditMedia(variant) && !GONE[variant.state] ? refresh : undefined}>
+      {({ open, onOpen, editingNotes, setEditingNotes }) => <>
+        {savedHere ? <span className="st-saved-mark" role="status"><Icon name="check" />Saved</span> : null}
+        {blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules && !busy} onDone={() => void refresh()} />}
+        {alone && alone.state === 'draft' && (alone.editorial && alone.revisions.length > 0 || alone.revisions.length > 1) ? <RevisionHistory key={alone.revision} revisions={alone.revisions} editorial={alone.editorial}
           compare={(from, to) => runAction('stump.drafts.revise', { action: 'diff', item_id: alone.item_id, from, to })}
           onEdit={input => saveEditorial(alone, input)} editing={editingNotes} onEditing={setEditingNotes}
-          disabled={busy || dirty} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
+          disabled={busy} onRestore={data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === alone.person_id)
             ? revision => void restoreRevision(alone, revision) : undefined} /> : null}
         {alone?.format === 'reply' && variant.venue_id && !variant.account_id && data && EDITORS.includes(data.who.person.role as Role) && !GONE[variant.state]
-          ? <AnswerControls itemId={variant.item_id} revision={variant.revision} editing={dirty || busy} refresh={refresh}
+          ? <AnswerControls key={variant.revision} itemId={variant.item_id} revision={variant.revision} editing={busy} refresh={refresh}
             passed={!!data.checks.find(check => check.item_id === variant.item_id)?.passed && !warningsFor(variant).length} /> : null}
         {accountId && data?.canReview && !GONE[variant.state]
-          ? <ReviewControls key={accountId} itemId={variant.item_id} accountId={accountId} revision={variant.revision} open={open} onOpen={onOpen}
-            editing={busy || dirty || !!preview && text !== preview.master.text} onReady={refresh}
+          ? <ReviewControls key={`${accountId}-${variant.revision}`} itemId={variant.item_id} accountId={accountId} revision={variant.revision} open={open} onOpen={onOpen}
+            editing={busy} onReady={refresh}
             acknowledgeRuleWarnings={warningsFor(variant).length > 0}
             canMarkReady={!schedules && variant.state === 'draft' && !blocking(variant.flags).length} />
           : null}
@@ -395,11 +403,13 @@ function ComposePage() {
     </li>)}</ul>
   </section> : null
 
+  if ((masterId || itemId) && !data) return <HydrationUnit><p role="status">{error
+    ? <>{error} <button className="st-button outline" type="button" onClick={() => void refresh()}>Refresh draft</button></> : 'Opening draft…'}</p></HydrationUnit>
   return <HydrationUnit>
     <section className="st-page st-drafting" aria-labelledby="compose-title">
       <h1 id="compose-title">{sent ? goneTitle(gone) : alone ? 'Edit post' : 'New post'}</h1>
       {!open ? <p><Link className="st-button" to="/app/compose" search={{ plan: 'all' }}>Draft plan</Link>{' '}Preview a CSV or plan turns at a shared venue.</p> : null}
-      {error ? <p className="st-error">{error}</p> : null}
+      {error ? <p className="st-error">{error} <button className="st-button outline" type="button" onClick={() => void refresh()}>Refresh draft</button></p> : null}
       {alone ? <div className="st-compose">
         <section className="st-card" aria-labelledby="variants-title">
           <h2 className="st-card-head" id="variants-title"><Disc icon="pencil" />{alone.handle ? accountLabel({ handle: alone.handle, network: alone.network ?? '', display_name: alone.account_name }) : alone.network ? `${networkName(alone.network)} post` : 'Draft'}</h2>
@@ -433,12 +443,16 @@ function ComposePage() {
           <h2 className="st-card-head" id="one-post"><Disc icon="pencil" />One post</h2>
           <label className="st-sr" htmlFor="master-text">Post text</label>
           <div className="st-master">
-            <textarea id="master-text" className="st-textarea large" value={text} rows={4} placeholder="Write the post once. Each account gets its own variant."
-              onChange={event => setText(event.target.value)} onBlur={() => void saveMaster()} />
-            <div className="st-chars">
-              {masterCount.toLocaleString()}{largest ? ` / ${largest.limit.toLocaleString()}` : ''}
-            </div>
+            <textarea id="master-text" aria-describedby={draftCounts.length ? 'draft-counts master-limit' : 'master-count master-limit'} aria-invalid={master?.invalid || length > DRAFT_TEXT_LIMIT} className="st-textarea large" value={text} readOnly={!master && running} rows={4} placeholder="Write the post once. Each account gets its own variant."
+              onChange={event => (master?.change ?? setNewText)(event.target.value)} onBlur={master?.blur} />
+            {!draftCounts.length ? <div id="master-count" className="st-chars">{graphemeCount(text).toLocaleString()}</div> : null}
           </div>
+          <SaveLimit id="master-limit" length={length} show={networks.includes('facebook')} blank={!!master?.status && !text.trim()} />
+          {draftCounts.length ? <div id="draft-counts" className="st-chips st-compose-follow" role="status">
+            {draftCounts.map(meter => <span key={meter.count.network} className="st-meta">{networkName(meter.count.network)} <CountLabel meter={meter} /></span>)}
+          </div> : null}
+          {master?.status ? <p className="st-meta" role="status">{master.status}</p> : null}
+          {master?.recovery}
           {/* Once a variant is edited, the master is not every account's text: say which text each account posts and Checks reads. */}
           {preview && followWords(variants) ? <p className="st-meta st-compose-follow" role="status">{followWords(variants)}</p> : null}
           {preview ? <>
@@ -482,7 +496,7 @@ function ComposePage() {
                   {venue.name}{venue.routes.includes('publish') ? '' : ' (no direct posts)'}</option>)}</SelectField> : null })}
           </div> : null}
           {!preview ? <div className="st-actions st-open">
-            <button className="st-button primary" type="button" disabled={busy || (!picked.length && !later.length) || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
+            <button className="st-button primary" type="button" disabled={busy || length > DRAFT_TEXT_LIMIT || (!picked.length && !later.length) || (!text.trim() && !hasSource) || (!text.trim() && !!data?.noProvider)} onClick={() => void start()}>
               {!text.trim() && hasSource ? 'Draft from source' : picked.length ? 'Open variants' : later.length > 1 ? 'Save drafts' : 'Save draft'}
             </button>
           </div> : null}
@@ -510,7 +524,7 @@ function ComposePage() {
           ? <span className="st-pill held">{held.length === 1 ? `${networkName(held[0]!.network)} variant holds alone` : `${held.length} variants hold`}</span>
           : <button className="st-button quiet" type="button" disabled={busy} onClick={() => void schedule('queue')}>Add to queue</button>}
       </div> : null}
-      <Outcome message={note ?? message} />
+      <Outcome message={savedHere ? null : outcome} />
     </section>
   </HydrationUnit>
 }
@@ -530,16 +544,24 @@ function DraftLinks({ sources }: { sources: NonNullable<Variant['sources']> }) {
   </ul> : null
 }
 
-function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSave, onMediaSaved, children }: { children?(input: { open: boolean; onOpen(): void; dirty: boolean; editingNotes: boolean; setEditingNotes(value: boolean): void }): ReactNode; variant: Variant; initiallyOpen: boolean; claims: Array<[number, number]>; select: { range: [number, number] | null; at: number } | null; onSelected(): void; onSave: (text: string) => void; onMediaSaved?: () => Promise<void> }) {
+function VariantCard({ variant, initiallyOpen, claims, select, onSelected, copy, checked, domains, onMediaSaved, children }: {
+  children?(input: { open: boolean; onOpen(): void; editingNotes: boolean; setEditingNotes(value: boolean): void }): ReactNode
+  variant: ComposeVariant; checked?: Count; domains: string[] | null; initiallyOpen: boolean; claims: Array<[number, number]>; copy: ComposeField
+  select: { range: [number, number] | null; at: number } | null; onSelected(): void; onMediaSaved?: () => Promise<void>
+}) {
   const flags = blocking(variant.flags)
   // A flagged variant opens on what to fix; one that has gone out opens on the text it sends.
   const [open, setOpen] = useState(initiallyOpen || flags.length > 0 || !!GONE[variant.state])
-  // Once it has left, the card shows the exact text the account sends: its links tagged, or as the network read it back.
-  const [text, setText] = useState(variant.sent_text ?? variant.text)
+  const { text } = copy
   const [editingNotes, setEditingNotes] = useState(false)
   const mediaEdit = useRun()
   const field = useRef<HTMLTextAreaElement>(null)
-  const over = variant.count ? variant.count.count > variant.count.limit : false
+  const saved = checked ?? variant.count
+  const meter = saved && knownNetwork(saved.network) ? measure(text, saved.network, domains,
+    { text: variant.sent_text ?? variant.text, tagged_text: variant.tagged_text, count: saved }) : null
+  const flagged = !!meter?.count.over || !!meter?.lastOver || !!copy.status && copy.invalid
+    || flags.some(flag => flag.code !== 'over_limit' || !meter)
+  const countId = `variant-count-${variant.item_id}`
   // "Fix claim": open the card, put the cursor in its text and select the claim, so typing replaces it.
   useEffect(() => {
     if (!select) return
@@ -554,21 +576,23 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
     })
     return () => cancelAnimationFrame(frame)
   }, [select?.at])
-  return <article className={flags.length ? 'st-variant flagged' : 'st-variant'} aria-label={variant.network ? `${networkName(variant.network)} variant` : 'Post'}>
-    <button className="st-variant-head" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
+  return <article className={flagged ? 'st-variant flagged' : 'st-variant'} aria-label={variant.network ? `${networkName(variant.network)} variant` : 'Post'}>
+    <button className="st-variant-head st-chips" type="button" aria-expanded={open} onClick={() => setOpen(!open)}>
       <strong>{variant.network ? networkName(variant.network) : 'Post'}</strong>
       {variant.source_changed ? <span className="st-pill held">Source changed</span> : null}
       {variant.differs_from_master ? <span className="st-pill">Edited</span> : null}
       {GONE[variant.state] ? <span className="st-pill">{GONE[variant.state]}</span> : variant.state === 'paused' ? <span className="st-pill held">Paused</span> : null}
-      {variant.count ? <span className={over ? 'st-chars over' : 'st-chars'}>{variant.count.count.toLocaleString()} / {variant.count.limit.toLocaleString()}</span> : null}
+      {meter ? <CountLabel id={countId} meter={meter} status={copy.status} /> : <span id={countId} role="status">{copy.status}</span>}
       <span className="st-chevron" aria-hidden="true"><Icon name="chevronRight" /></span>
     </button>
     <div className={open ? 'st-variant-body open' : 'st-variant-body'}>
       <label className="st-sr" htmlFor={`variant-${variant.item_id}`}>{variant.network ? `${networkName(variant.network)} text` : 'Post text'}</label>
       <div className="st-variant-field">
-        <Marked text={text} network={variant.network} limit={over ? variant.count!.limit : null} claims={text === variant.text ? claims : []} />
-        <textarea ref={field} id={`variant-${variant.item_id}`} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => setText(event.target.value)} onBlur={() => onSave(text)} />
+        <Marked text={text} network={saved && knownNetwork(saved.network) ? saved.network : null} limit={meter?.count.over && meter.tags !== 'after' ? meter.count.limit : null} claims={text === variant.text ? claims : []} />
+        <textarea ref={field} id={`variant-${variant.item_id}`} aria-describedby={`${countId} ${countId}-limit`} aria-invalid={copy.invalid} value={text} rows={6} spellCheck readOnly={editingNotes || !!GONE[variant.state]} onChange={event => copy.change(event.target.value)} onBlur={GONE[variant.state] ? undefined : copy.blur} />
       </div>
+      <SaveLimit id={`${countId}-limit`} length={copy.length} show={variant.network === 'facebook' && !GONE[variant.state]} blank={!!copy.status && !text.trim()} />
+      {copy.recovery}
       {variant.media?.length ? <ul className="st-list st-draft-resources" aria-label="Images">
         {variant.media.map(image => <li key={image.id}>
           {image.name}{image.alt ? ` · ${image.alt}` : ''}
@@ -591,38 +615,24 @@ function VariantCard({ variant, initiallyOpen, claims, select, onSelected, onSav
       {mediaEdit.message ? <Outcome message={mediaEdit.message} /> : null}
     </div>
     {editingNotes ? <p className="st-meta">Save or cancel the note you’re working on to edit the copy.</p> : null}
-    {children?.({ open, onOpen: () => setOpen(true), editingNotes, setEditingNotes, dirty: text !== (variant.sent_text ?? variant.text) })}
+    {children?.({ open, onOpen: () => setOpen(true), editingNotes, setEditingNotes })}
     <div className="st-variant-review">
-      <HydrationUnit><ReviewLinks itemId={variant.item_id} revision={variant.revision} /></HydrationUnit>
+      <HydrationUnit><ReviewLinks key={variant.revision} itemId={variant.item_id} revision={variant.revision} /></HydrationUnit>
     </div>
   </article>
 }
 
-/** Where a text first runs past its network's limit, counted the network's way (links at their own weight). */
-function overAt(text: string, network: string, limit: number): number {
-  const ends = [...new Intl.Segmenter().segment(text)].map(part => part.index + part.segment.length)
-  let low = 0, high = ends.length
-  while (low < high) {
-    const mid = Math.ceil((low + high) / 2)
-    if (countText({ network: network as Network, limit }, text.slice(0, ends[mid - 1])).count <= limit) low = mid
-    else high = mid - 1
-  }
-  const cut = low ? ends[low - 1]! : 0
-  // A link counts whole, so one that runs over is marked from its start.
-  return extractUrls(text).find(link => cut > link.start && cut < link.end)?.start ?? cut
-}
-
 /** The variant's text drawn under its field: links in emerald text, and the part past the limit and each claim that differs from its proof on the danger tint. */
-function Marked({ text, network, limit, claims }: { text: string; network: string | null; limit: number | null; claims: Array<[number, number]> }) {
-  const cut = limit !== null && network ? overAt(text, network, limit) : text.length
+function Marked({ text, network, limit, claims }: { text: string; network: Network | null; limit: number | null; claims: Array<[number, number]> }) {
   const links = extractUrls(text)
-  const stops = [...new Set([0, cut, text.length, ...links.flatMap(link => [link.start, link.end]), ...claims.flat()])].filter(at => at <= text.length).sort((a, b) => a - b)
+  const marks = limit !== null && network ? [...claims, ...overflowRanges(text, network, limit, links)] : claims
+  const stops = [...new Set([0, text.length, ...links.flatMap(link => [link.start, link.end]), ...marks.flat()])].filter(at => at <= text.length).sort((a, b) => a - b)
   const parts = stops.slice(0, -1).map((start, index) => ({ start, end: stops[index + 1]! })).filter(part => part.end > part.start)
   return <div className="st-variant-marks" aria-hidden="true">{parts.map(part => {
     const piece = text.slice(part.start, part.end), link = links.some(item => part.start >= item.start && part.end <= item.end)
-    const claim = claims.some(([start, end]) => part.start >= start && part.end <= end)
+    const marked = marks.some(([start, end]) => part.start >= start && part.end <= end)
     const inner = link ? <span className="st-link">{piece}</span> : piece
-    return part.start >= cut || claim ? <mark key={part.start}>{inner}</mark> : <span key={part.start}>{inner}</span>
+    return marked ? <mark key={part.start}>{inner}</mark> : <span key={part.start}>{inner}</span>
   })}{'\n'}</div>
 }
 

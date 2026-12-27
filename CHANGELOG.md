@@ -1,5 +1,31 @@
 # Changelog
 
+## 0.1.69 — 2026-12-27
+
+You can keep typing in Compose while a save finishes. Before this release, words typed just after a save could vanish when the page caught up. On an X draft of 278 characters, adding one letter, moving out of the field and quickly adding another lost the second letter. Now it stays, and moving out of the field again saves it as the next revision.
+
+**Unsaved** means the words are only in this tab. Move out of the field to save them, then wait for **Saved** and check the revision number before you leave. If you move out several times during one save, Compose keeps the last text you left there.
+
+If someone else saves first, or the connection drops before Stump answers, your words stay in the field and nothing is sent again by itself. Compose shows the saved version below yours. Compare the two, then choose **Save as revision** or **Use saved text**. Scheduling, queueing, discarding, restoring and review controls wait until every edit on the page is saved, including the shared post and its variants.
+
+Counts now follow your typing for X, Bluesky, Mastodon, LinkedIn, Facebook and Instagram, and show what is over before you save. **After link tags** includes the tags Stump adds to your own links. **Before link tags** means the total can change on save, for example after you add or change a link. Check the count again on the saved revision.
+
+Stump saves up to 25,000 characters in one draft field, even for Facebook, whose own limit is higher. A longer paste stays in the field so you can shorten it, and it cannot be saved until you do.
+
+**Unsaved words do not survive a reload or a closed tab.** Keep a private copy of anything you cannot retype. A count is not a promise that a network will accept the post.
+
+Finish or cancel an open comment, alternate or talking points form before you change that draft's product or pictures. The change closes the form without saving it and can leave the text field locked. Copy any unsaved text and reload the page to unlock it.
+
+Two earlier limits remain. The history of return reasons still covers only a single draft post with no account attached, so save other reasons privately with their revision. And when a claim's recorded wording and its proof give different numbers, Checks can match either one. Correct the claim and its proof together, and compare every number with the proof yourself.
+
+We tested Compose in a local browser at desktop and phone widths with invented drafts, including competing edits and a lost reply, and opened the same drafts in v0.1.68. We did not test this release hosted. No real account or network was used and nothing was sent.
+
+Save your work and close every Compose tab before updating, let pending saves finish and back up. Update the Worker and its page files together, then reload every tab, because an old tab still has the old fault. There is no database migration or change to settings. You can go back to v0.1.68 on the same data, but that brings back the lost edits. Pause editing there and return to a fixed version.
+
+There are no known money faults. The X charges Stump shows are estimates from your price table, and X's bill can differ.
+
+See [Keep your latest words](docs/compose.md#keep-your-latest-words), [Counting](docs/compose.md#counting) and [the way back](docs/adapt-stump.md#go-back-from-v0169-to-v0168). Keep rer 0.2.282 and the frozen lock. Follow OPERATIONS.md for backup and hosted recovery.
+
 ## 0.1.68 — 2026-12-27
 
 When a reviewer returns an unsent draft, the reason now stays with the revision they read. Correct the draft, send it for review again, and the earlier reasons are still there. A second editor can open the draft and see why each version came back.
