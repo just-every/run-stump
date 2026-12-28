@@ -7,6 +7,12 @@ import { openingWords } from '../today/sections.ts'
 import { localPost, type ItemRecord } from './records.ts'
 import { draftPlan } from './plan.ts'
 import { networkName, type Account } from './view.ts'
+import type { ToneStatus } from './tone.ts'
+
+export const toneLabel: Record<ToneStatus, string> = {
+  pending: 'Awaiting tone review', changes_requested: 'Tone changes requested', stale: 'New tone review needed',
+  approved: 'Tone approved · awaiting release', released: 'Tone review released',
+}
 
 /** A venue as the variant's venue picker reads it. */
 export interface VenueChoice { id: string; name: string; platform: string | null; archived: boolean; excluded: unknown; routes: string[] }
@@ -29,7 +35,7 @@ function stateWord(items: ItemRecord[]) {
   if (items.some(item => item.state === 'draft' && draftPlan(item.options) && held(item))) return 'Draft needs review'
   if (items.some(held)) return 'Held'
   if (items.every(item => item.signoff_state === 'approved')) return 'Signed off'
-  return items.every(item => item.state === 'ready') ? 'Ready' : null
+  return items.every(item => item.state === 'ready' && (!item.tone_status || item.tone_status === 'released')) ? 'Ready' : null
 }
 const ago = (iso: string | null, now: number) => {
   if (!iso) return ''
@@ -123,6 +129,7 @@ export function draftRows(items: ItemRecord[], names: ReadonlyMap<string, string
     const feedback = local ? editorialSummary(local) : returns ? `${returns} change request${returns === 1 ? '' : 's'}` : null
     const handed = single?.handoff ? !single.handoff.item_revision || single.handoff.item_revision === single.revision ? 'Handed off' : 'Hand-off withdrawn' : null
     return { ...row, productId: single?.product_id as string | undefined, venueId: single?.venue_id as string | undefined,
-      meta: [networks.join(', '), who, feedback, handed, plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
+      meta: [networks.join(', '), who, feedback, single?.tone_status && toneLabel[single.tone_status], handed,
+        plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
   })
 }

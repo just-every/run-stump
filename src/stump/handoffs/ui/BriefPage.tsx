@@ -328,6 +328,8 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
     </> : handoff.draft_text !== null ? <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />Draft</h2>
       <p className="st-ho-voice">{draftedBy(handoff, viewer)}</p>
+      {working && handoff.history.some(entry => entry.action === 'prepared' && entry.detail.tone_reviewed)
+        ? <p className="st-note">Tone cleared for revision {handoff.item_revision}. Editing saves a new revision in Compose and withdraws this hand-off for another review.</p> : null}
       {/* Only the person who posts it (or an editor) works on the draft; once posted, skipped or expired it reads as the text it is. */}
       {working ? <textarea ref={field} className="st-ho-draft" aria-labelledby="draft-title" value={draft} readOnly={busy}
           onChange={event => { setDraft(event.target.value); setMessage(null) }} onBlur={() => void save()} />

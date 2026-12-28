@@ -2,6 +2,8 @@ Where a venue keeps posting for its members, Stump hands the post to the named m
 
 ## Start a hand-off
 
+If the draft needs an independent tone review, choose **Hold for tone review** in [Compose](/docs/compose#hand-the-saved-post-to-its-member) before the first save. The hold keeps that draft out of the queue while people with access can still read it. Approval and release are separate. Once an editor releases that revision, prepare it as usual. A tone request cannot recall an existing job. A hold on a job in the queue keeps its own reason and review date.
+
 For an existing post, use **Hand off saved draft** in [Compose](/docs/compose) or **Draft plan**. You can also open **Venues**, choose the venue and use **Routes → Hand off → Saved drafts**. Match the draft ID and revision even when two posts have identical text. Check the member and handle, product, words and pictures. Choose a due date and lapse action, then hand off that revision. The member sees it in **Hand-offs**. Stump sends no notification and schedules nothing.
 
 If the reply never arrives, reopen that draft. **Open hand-off** takes you to the existing job. Check **Hand-offs → Everyone** and the member’s queue before trying again. Pasting text creates a new, separate revision 1. Earlier copies keep their IDs and history. Check them for previous delivery before skipping any duplicate with a reason.
@@ -50,7 +52,7 @@ Someone outside the company, such as an investor or a friend, who recommends a p
 
 Use only the checked revision in the current brief. An edit in that brief saves a new draft revision and runs the checks again. A later save in Compose or Draft plan withdraws the earlier copy and attachments. Stump can stop further downloads. It cannot recall a copy already on a device. Discard that copy. If a post already went out, reconcile its link before doing more work.
 
-For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. A previous approval covers only the work it showed. If an agent’s retry reports `variant_unavailable`, open the current hand-off to check what changed.
+For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. If the draft had a tone review, even an edit in the brief withdraws the old copy and needs a fresh review and release in Compose. If an agent’s retry reports `variant_unavailable`, open the current hand-off to check what changed.
 
 A hand-off that began as new text, or was prepared before v0.1.74, is not tied to a revision. Skipping one cancels its draft, including words saved later in Compose. Copy those words first.
 

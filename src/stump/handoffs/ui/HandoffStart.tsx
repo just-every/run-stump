@@ -5,7 +5,7 @@
 import { Link, useNavigate } from '@tanstack/react-router'
 import { useState, type FormEvent } from 'react'
 import { runAction } from '../../ui/api.ts'
-import { draftItems } from '../../drafting/drafts-list.ts'
+import { draftItems, toneLabel } from '../../drafting/drafts-list.ts'
 import { draftPlan } from '../../drafting/plan.ts'
 import type { itemView } from '../../drafting/items.ts'
 import type { ItemRecord } from '../../drafting/records.ts'
@@ -78,6 +78,7 @@ function DraftChoice(props: Props & { onClose(): void }) {
               <div className="st-name">{team.items.find(p => p.id === item.person_id)?.display_name ?? 'Former teammate'} · {products.find(p => p.id === item.product_id)?.name}</div>
               <div className="st-meta">{String(item.text).slice(0, 80)}</div>
               <div className="st-meta">Draft {item.id}</div>
+              {item.tone_status ? <div className="st-meta">{toneLabel[item.tone_status]}</div> : null}
               <Link className="st-quiet-link" to="/app/venues/$venueId" params={{ venueId: venue.id }} search={{ item: item.id, revision: item.revision }}>
                 Review revision {item.revision}
               </Link>
@@ -108,10 +109,11 @@ function SavedForm(props: Props & { selection: { id: string; revision: number } 
   const plan = draftPlan(item.options)
   const thread = plan?.thread_url ?? item.options.thread_url ?? item.options.post_url
   const current = item.revision === selection.revision
+  const held = item.tone_status && item.tone_status !== 'released' ? toneLabel[item.tone_status] : null
   const active = person?.status === 'active' && person.role !== 'viewer' && product
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
-    if (!item || busy || !current || !active || item.handoff) return
+    if (!item || busy || !current || !active || item.handoff || held) return
     const form = new FormData(event.currentTarget)
     const result = await run(async () => {
       try {
@@ -139,6 +141,7 @@ function SavedForm(props: Props & { selection: { id: string; revision: number } 
     <p className="st-meta">Draft {item.id} · Revision {item.revision}</p>
     <Link className="st-quiet-link" to="/app/compose" search={{ item: item.id }}>Review in Compose</Link>
     {!current ? <p className="st-error" role="alert">You selected revision {selection.revision}. Review revision {item.revision} in Compose before handing it off.</p>
+      : held ? <p className="st-error" role="alert">{held}. Check the tone review in Compose before handing off.</p>
       : !active ? <p className="st-error" role="alert">Check the product and active team member before handing off.</p>
         : <form onSubmit={submit} aria-label={`Hand off saved draft at ${venue.name}`}>
           <blockquote style={{ whiteSpace: 'pre-wrap', marginInline: 0 }}>{String(item.text)}</blockquote>

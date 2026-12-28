@@ -1,4 +1,5 @@
 import type { ImageSummary } from '../drafting/media.ts'
+import { toneStatus, type ToneStatus } from '../drafting/tone.ts'
 import { shownHold } from '../imports/old-queue.ts'
 import { usdFromMicros } from '../lib/x/index.ts'
 import { itemContent } from '../links/content.ts'
@@ -11,11 +12,12 @@ const json = <T>(value: string | null): T | null => value ? JSON.parse(value) as
 const iso = (value: number | null) => value === null ? null : new Date(value).toISOString()
 
 export interface FullItemRow extends ItemRow {
+  tone_status?: ToneStatus | null
   master_id: string | null; routes: string; sources: string; ai: string | null; url: string | null; network_id: string | null; time_zone: string | null
   posted_at: number | null; error: string | null; recipient: string | null; subject: string | null; differs_from_master: number; created_at: number; updated_at: number
 }
 
-export const ITEM = 'SELECT * FROM stump_items WHERE id=?'
+export const ITEM = `SELECT i.*,${toneStatus('i')} AS tone_status FROM stump_items i WHERE id=?`
 export const readItem = (db: D1Database, id: string) => db.prepare(ITEM).bind(id).first<FullItemRow>()
 
 export async function itemView(db: D1Database, row: FullItemRow) {
@@ -31,6 +33,7 @@ export async function itemView(db: D1Database, row: FullItemRow) {
   if (row.account_id) delete options.draft_edits
   return {
     id: row.id, utm_content: itemContent(row.id, row.utm_content), format: row.format, network: row.network, account_id: row.account_id, venue_id: row.venue_id, person_id: row.person_id, product_id: row.product_id,
+    ...(row.tone_status ? { tone_status: row.tone_status } : {}),
     master_id: row.master_id, state: row.state, revision: row.revision, text: row.text, parts: json<string[]>(row.parts), flags: json<unknown[]>(row.flags) ?? [],
     routes: json<unknown[]>(row.routes) ?? [], claims_used: json<unknown[]>(row.claims_used) ?? [], sources: json<unknown[]>(row.sources) ?? [], ai: json(row.ai),
     media, url: row.url, network_id: row.network_id, posted_parts: parts, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone, queued: row.queued === 1,

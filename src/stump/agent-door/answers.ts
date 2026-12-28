@@ -128,7 +128,10 @@ export const stumpAnswers = {
     next: 'Read the item and resolve its delivery or hold first, or hand off another variant.' }),
   not_editable: f => ({ message: `The ${record(f)} can no longer be edited${state(f)}.`,
     next: 'Read its current state; write a new draft or hand-off instead of editing this one.' }),
-  held: f => ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${f.rule === 'near_duplicate' ? repeated(f.hold as Fields) : ''}${because(f)}`,
+  held: f => f.rule === 'tone_review' ? {
+    message: `${subject(f, 'The draft')} is held for tone review.${because(f)}`,
+    next: 'Read tone_reviews and tone_status with stump.drafts.revise get. Only a released revision can proceed. Check the current revision and any hand-off before preparing it.',
+  } : ({ message: `${subject(f, 'The post')} is held${f.rule ? ` by ${text(f.rule)}` : ''} and will not publish until the hold is resolved.${f.rule === 'near_duplicate' ? repeated(f.hold as Fields) : ''}${because(f)}`,
     next: f.rule === 'near_duplicate' ? `Rewrite it with stump.drafts.revise save, which checks it again and lifts the hold once it no longer repeats.${takeDown(matchesOf(f.hold as Fields | undefined), 'save this one again')}${changeWindow(matchesOf(f.hold as Fields | undefined), 'save the same words again')}`
       : f.rule === 'self_promotion' ? 'Keep promotion in the allowed place. For a community reply inspect stump.drafts.check answer_review and request decide_answer from an independent authorized reviewer or escalate to an editor in Compose.'
       : f.release ? `${f.clearance_id ? `An editor recorded its removal from ${text(f.from ?? 'Buffer')}.` : `Ask an editor to remove it from ${text(f.from ?? 'Buffer')} and choose Record removal only in Settings → Import. You cannot make that statement for them.`} Then read hold.clearance.id with stump.drafts.revise get and supply it as clearance_id to ${text((f.release as Fields).tool)} (action ${text((f.release as Fields).action)}). A draft stays a draft after that: schedule it as you meant to.`

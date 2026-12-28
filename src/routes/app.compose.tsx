@@ -67,7 +67,8 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   const target = shownPart?.count
   const count = target && knownNetwork(target.network) ? countText({ network: target.network, limit: target.limit }, shown.tagged_text) : null
   return { item_id: item.id, master_id: item.master_id, handoff: item.handoff, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
-    revisions: item.revisions, editorial: item.editorial, review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
+    revisions: item.revisions, editorial: item.editorial, tone_status: item.tone_status, tone_reviews: item.tone_reviews,
+    review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text, sent_text: shown.sent_text, tagged_text: shownPart ? shown.tagged_text : undefined, source_changed: item.source_changed, sources: item.sources, media: item.media, count, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
     draftPlan: draftPlan(item.options), planned_at: typeof item.scheduled_at === 'string' ? item.scheduled_at : was.buffer?.due_at ?? was.source_post?.due_at ?? null }
 }
@@ -145,6 +146,7 @@ function ComposePage() {
   // What the new post is for, and the venue each account's variant is aimed at.
   const [product, setProduct] = useState('')
   const [forMember, setForMember] = useState(false)
+  const [holdForTone, setHoldForTone] = useState(false)
   const [member, setMember] = useState('')
   const [venueId, setVenueId] = useState('')
   const [limits, setLimits] = useState('')
@@ -172,7 +174,8 @@ function ComposePage() {
   const preview = data?.preview ?? null
   const alone = data?.alone ?? null
   const venue = data?.venues.find(entry => entry.id === alone?.venue_id)
-  const manual = alone && !alone.account_id && (alone.handoff || venue && !venue.routes.includes('publish') && ['post', 'reply'].includes(alone.format))
+  const manual = alone && !alone.account_id && (alone.handoff || alone.tone_status && alone.tone_status !== 'released'
+    || venue && !venue.routes.includes('publish') && ['post', 'reply'].includes(alone.format))
   const aloneAccount = alone && !manual ? (alone.account_id ?? postFrom ?? alone.review_account_id) || null : null
   const accounts = data?.accounts ?? []
   const chosen = preview ? preview.master.account_ids : forMember ? [] : picked
@@ -241,7 +244,8 @@ function ComposePage() {
       if (forMember) {
         if (!memberReady) return
         const draft = await runAction<{ id: string }>('stump.drafts.write', { action: 'create', format: 'post', person_id: member, venue_id: venueId,
-          ...(memberNetwork ? { network: memberNetwork } : {}), ...common, idempotency_key: key() })
+          ...(memberNetwork ? { network: memberNetwork } : {}), ...(holdForTone ? { hold_for_tone: true } : {}), ...common, idempotency_key: key() })
+        setHoldForTone(false)
         await navigate({ search: { item: draft.id }, ignoreBlocker: true })
         return
       }
@@ -421,7 +425,8 @@ function ComposePage() {
       {({ open, onOpen, mediaBusy }) => <>
         {savedHere ? <span className="st-saved-mark" role="status"><Icon name="check" />Saved</span> : null}
         {alone && data && !alone.account_id && !alone.master_id && alone.format === 'post' && !GONE[alone.state]
-          ? <SavedDraft draft={{ ...alone, id: alone.item_id }} venue={venue} team={data.team} person={data.who.person} busy={busy || mediaBusy || !!error} /> : null}
+          ? <SavedDraft key={`tone-${alone.revision}`} draft={{ ...alone, id: alone.item_id }} venue={venue} team={data.team} person={data.who.person}
+              busy={busy || mediaBusy || !!error} refresh={refresh} /> : null}
         {manual || blocking(variant.flags).length ? null : <WhatNext itemId={variant.item_id} state={variant.state} may={schedules && !busy} onDone={() => void refresh()} />}
         {alone && editingNote ? <NoteEditor note={editingNote} draft={alone} editable={canRevise} saving={running} readError={error}
           refresh={refresh} onChange={setEditingNote} onSave={input => void saveEditorial(editingNote.base.item_id, input)} /> : null}
@@ -545,6 +550,11 @@ function ComposePage() {
               </SelectField> : null}
             </div>
             <p className="st-note">Save for this person first. Review the saved draft before handing it off. Choose network limits to plan a draft turn.</p>
+            <label className="st-field st-check" style={{ minHeight: 44 }}>
+              <input type="checkbox" style={{ width: 18, height: 18, margin: 0 }} checked={holdForTone} disabled={busy}
+                onChange={event => setHoldForTone(event.target.checked)} />Hold for tone review
+            </label>
+            {holdForTone ? <p className="st-note">Keep this draft out of the queue until another editor approves the tone and an editor releases this revision. People who can read the draft can still see the words.</p> : null}
             {!products.length ? <p className="st-meta">Add the product in <Link to="/app/settings/brand">Brand</Link> first.</p> : null}
           </> : <>
           <h3 className="st-sub"><Disc icon="people" />Accounts</h3>

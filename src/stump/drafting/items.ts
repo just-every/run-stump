@@ -10,6 +10,7 @@ import type { ActionContext } from '../actions/types.ts'
 import { heldForImport, TRANSITIONS, type ItemState } from '../items/state.ts'
 import { BOUND_REVISION } from '../handoffs/model.ts'
 import { newContent } from '../links/content.ts'
+import { ITEM } from '../publish/items.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { readPerson } from '../people/store.ts'
 import { readVenue } from '../venues/model.ts'
@@ -23,6 +24,7 @@ import { itemRecord, parse, type ItemRecord, type Row } from './records.ts'
 import { draftPlan, type PlanInput } from './plan.ts'
 import { planChange, planFor } from './plan-store.ts'
 import { reviewEvents, reviewEventViews } from './review-links.ts'
+import { reviewedRevisions, toneRecord, toneStatus } from './tone.ts'
 
 // Compare with the version saved on each draft, so an edit catches even a draft generated during a poll.
 export const SOURCE_CHANGED = `i.state IN ('draft','held','ready','paused','scheduled','failed') AND EXISTS (
@@ -33,7 +35,7 @@ export const SOURCE_CHANGED = `i.state IN ('draft','held','ready','paused','sche
 export const NOT_EDITABLE: readonly ItemState[] = ['posting', 'posted', 'partly_posted', 'uncertain', 'cancelled']
 
 export async function readItem(ctx: Pick<ActionContext, 'db' | 'person'>, id: unknown): Promise<Row> {
-  const row = await ctx.db.prepare('SELECT * FROM stump_items WHERE id=?').bind(String(id)).first<Row>()
+  const row = await ctx.db.prepare(ITEM).bind(String(id)).first<Row>()
   // A poster sees only their own items (STUMP-TEAM-001.2).
   if (!row || ctx.person.role === 'poster' && row.person_id !== ctx.person.id) refuse('not_found', { item_id: String(id) })
   return row
@@ -270,10 +272,10 @@ export function handoffForDraft(ctx: Pick<ActionContext, 'scopes'>) {
 export async function itemView(ctx: Pick<ActionContext, 'db' | 'person' | 'scopes'>, id: string) {
   const { db } = ctx
   const [items, history, media, revisions, reviews] = await db.batch([
-    db.prepare(`SELECT i.*,${SOURCE_CHANGED},${handoffForDraft(ctx)} FROM stump_items i WHERE i.id=?`).bind(id),
+    db.prepare(`SELECT i.*,${SOURCE_CHANGED},${handoffForDraft(ctx)},${toneStatus('i')} AS tone_status FROM stump_items i WHERE i.id=?`).bind(id),
     draftHistory(db, id),
     db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
-    db.prepare('SELECT revision,saved_by,agent_id,at FROM stump_item_revisions WHERE item_id=? ORDER BY revision').bind(id),
+    reviewedRevisions(db, id),
     reviewEvents(db, id),
   ])
   const row = (items!.results as Row[])[0]
@@ -293,8 +295,10 @@ export async function itemView(ctx: Pick<ActionContext, 'db' | 'person' | 'scope
     byRevision.set(request.revision, group)
   }
   const edits = new Map(notes?.edits.map(edit => [edit.revision, edit]))
+  const tone = (revisions!.results as Row[]).filter(entry => entry.id).map(toneRecord)
   return {
     ...draftRecord(ctx, { ...row, return_count: requests.length }),
+    ...(tone.length ? { tone_reviews: tone } : {}),
     ...(notes ? { editorial: editorialView(notes, Number(row.revision), row.state === 'draft', requests) } : {}),
     ...(row.network === 'bluesky' && row.format === 'thread' && typeof row.account_id === 'string'
       ? { posted_parts: await threadPartsView(db, id, row.account_id) } : {}),

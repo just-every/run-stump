@@ -328,6 +328,67 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Rehearse an optional tone hold from v0.1.74
+
+On a disposable copy, use fictional people and a members-only venue. Leave
+accounts disconnected and keep mail in a local sink. Keep the v0.1.74 source,
+its matching assets and a tested backup. Both versions use rer 0.2.282 and
+the same frozen dependencies.
+
+1. In v0.1.74 save a post for a contributor and ask them to wait in a comment.
+   They can still prepare it. Put a manual hold on that job and note its
+   reason and review date. Save a second, ordinary post without a job.
+2. Follow [the update steps](../OPERATIONS.md#update-a-local-installation).
+   Before switching, settle waiting approvals, finish edits and close tabs.
+   Pause agents and publishing, suspend jobs, drain writes, reconcile the
+   queue and back up. Keep all earlier writers stopped. Use the normal
+   migration runner. Migration `0779_stump_tone_reviews.sql` adds an empty
+   table keyed by draft and revision. It leaves existing posts and jobs
+   alone. Start v0.1.75 with its own assets. Check the first job's hold and
+   prepare the second draft directly.
+3. In Compose choose **Draft for a member** and tick **Hold for tone review**
+   before saving a third post. The contributor can read it. Neither they nor
+   an agent can put it in the queue. Have another editor request changes.
+   Save a revision and check the earlier words and feedback. Request review
+   again. Approval should still leave the queue empty for that post.
+4. Restart. Release that revision in Compose and check again for no job.
+   [Prepare the saved revision](agents.md#hand-off-a-saved-post) and match the
+   item ID, revision and checked copy. A new save withdraws it. Check for
+   delivery before skipping an unposted job with a reason.
+5. On a separate ordinary post, open the venue form before an agent requests
+   review. If the hold succeeds, the old form must fail. If preparation wins,
+   the request must fail. Read both the draft and queue after a lost reply.
+
+## Go back from v0.1.75 to v0.1.74
+
+**Keep v0.1.74 away from live writes.** It cannot see the reviews and can put
+a held post straight into the queue. The usual local restart on the previous
+version is unsafe here. Pausing publishing alone leaves preparation available.
+
+1. Stop people and agents from writing, close open tabs, suspend scheduled
+   work and drain requests. Reconcile pending approvals, hand-offs and actual
+   deliveries. Keep the latest store and [back it up](../OPERATIONS.md#back-up)
+   with its matching v0.1.75 source. Do not drop the table, undo migration
+   0779 or restore an old snapshot over later work.
+2. While still on v0.1.75, use an authorized editor's view of
+   `stump.drafts.revise list` across all pages. Check `tone_status` separately
+   from `state`. Filtering for `held` misses reviews. Use `get` to record the
+   ID, current revision and `tone_reviews` for each affected post privately,
+   including pending requests, changes requested, stale reviews, approvals
+   awaiting release and released revisions. Keep job IDs, checked revisions,
+   other holds, reasons and review dates with that record.
+3. Stop the app. For local inspection use signed v0.1.74 and its own assets
+   only on an isolated copy with writes, jobs and outbound activity disabled.
+   If you cannot guarantee isolation, leave it stopped and fix forward.
+   For hosted Stump follow only [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
+   Keep the older Worker isolated and read-only. Never run mixed writers.
+4. Return to v0.1.75 or a fixed successor with matching assets before
+   resuming writes. Reload clients. Compare the private record with the
+   reviews, queue, current permissions and holds. Confirm that unreleased
+   revisions still block preparation. If an older writer ran, check each
+   job for delivery and any copies already taken before resolving it.
+   Never replay old requests or infer release from an empty queue.
+
 ## Rehearse saved hand-offs from v0.1.73
 
 Use disposable local builds and fictional members. Keep the stopped public

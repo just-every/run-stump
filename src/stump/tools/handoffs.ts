@@ -62,7 +62,7 @@ export const handoffTools: StumpTool[] = [{
     prepare: strict({
       roles: CONTRIBUTORS,
       properties: {
-        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'Pass its revision as expected_revision. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
+        venue_id: id, person_id: id, product_id: id, item_id: { ...id, description: 'Pass its revision as expected_revision. If tone_status is present, wait for released. Its pictures go with it. A person not recorded as founder or employee gets talking points in place of an agent\'s draft.' }, answer_review_id: id, account_id: id, format: { enum: ['post', 'reply', 'thread'] }, thread_url: url,
         due_at: { ...when, description: 'When it lapses if it is not posted. For a post that belongs at 18:00 give a later time, such as the end of that day, and tell the person the hour.' }, lapse: { enum: [...LAPSES] },
         text: { type: 'string', minLength: 1, maxLength: 25_000 }, generate: { type: 'boolean' }, recommends: { type: 'boolean' }, campaign: { type: 'string', minLength: 1, maxLength: 120 },
       },
@@ -93,6 +93,7 @@ export const handoffTools: StumpTool[] = [{
           ...pictures.map(picture => picture.alt ? `Picture ${picture.name}, described as "${picture.alt}"` : `Picture ${picture.name}, without a description`),
           ...(campaign ? [`Campaign ${String(campaign)}`] : []),
           ...(planned.review ? [`Reviewed noncommercial reply · ${planned.review.decision!.reviewer}`, planned.review.context.text] : []),
+          ...(planned.item?.tone_status === 'released' ? ['Tone review released in Compose'] : []),
           ...(planned.item ? [`Draft ${planned.item.id} · Revision ${planned.item.revision}`] : [])] }
       },
       target: args => ({ kind: 'venue', id: String(args.venue_id) }),

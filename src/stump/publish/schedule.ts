@@ -11,6 +11,7 @@ import { refuseWaiting } from '../imports/old-queue.ts'
 import { moveItem, NOT_PAUSED, pauseFor, type ItemState, type Mover, type Pause } from '../items/state.ts'
 import { ANSWERED, ownPostIds } from '../inbox/store.ts'
 import { checkDraft, loadBrand, repeatsOf } from '../drafting/check.ts'
+import { requireToneRelease, TONE_CLEAR } from '../drafting/tone.ts'
 import { recordOutcome } from '../ledger/record.ts'
 import { EDITORS } from '../people/roles.ts'
 import { readPerson } from '../people/store.ts'
@@ -191,6 +192,7 @@ export async function prepare(ctx: ActionContext, action: string, input: { item_
   if (!SCHEDULABLE.includes(row.state) && !(options.unsettled && row.state === 'uncertain')) refuse('not_schedulable', { item_id: row.id, state: row.state })
   // An imported post goes on the schedule only through release_import, confirming the tool it came from no longer queues it.
   if (action !== 'release_import') refuseWaiting(row)
+  requireToneRelease(row)
   await refuseSentElsewhere(ctx.db, row)
   const accountId = typeof input.account_id === 'string' ? input.account_id : row.account_id
   if (!accountId) {
@@ -294,7 +296,7 @@ export async function place(ctx: ActionContext, plan: Plan, options: {queued?: b
   const { item: row, account, venue } = plan, now = ctx.now(), pause = options.pause === undefined ? await pauseFor(ctx.db, account.id) : options.pause
   const capacity = venue && sharedLimitGuard(venue, plan.at, row.id)
   const condition = {
-    sql: `scheduled_at IS ? AND account_id IS ? AND NOT ${SIGNOFF_PENDING('stump_items', '?')}
+    sql: `scheduled_at IS ? AND account_id IS ? AND ${TONE_CLEAR} AND NOT ${SIGNOFF_PENDING('stump_items', '?')}
       AND EXISTS(SELECT 1 FROM stump_signoff_paths WHERE account_id=?)=?${capacity ? ` AND (${capacity.sql})` : ''}`,
     values: [row.scheduled_at, row.account_id, account.id, account.id, Number(plan.signoff), ...(capacity?.values ?? [])],
   }

@@ -2,6 +2,7 @@
 import { shownHold } from '../imports/old-queue.ts'
 import { itemContent } from '../links/content.ts'
 import type { DraftEdits } from './editorial.ts'
+import type { ToneStatus } from './tone.ts'
 import type { Claim, ClaimProof, ProductProfile } from '../lib/claims/index.ts'
 
 export type Row = Record<string, unknown>
@@ -93,6 +94,7 @@ export const itemRecord = (row: Row) => ({
   ...(row.handoff ? { handoff: JSON.parse(String(row.handoff)) as DraftHandoff } : {}),
   person_id: row.person_id, product_id: row.product_id ?? null, master_id: row.master_id ?? null, state: row.state, revision: Number(row.revision),
   ...(typeof row.signoff_state === 'string' ? { signoff_state: row.signoff_state } : {}),
+  ...(row.tone_status ? { tone_status: row.tone_status as ToneStatus } : {}),
   text: row.text ?? null, parts: parse(row.parts, null), flags: parse<Flag[]>(row.flags, []), routes: parse(row.routes, []),
   claims_used: parse<string[]>(row.claims_used, []), sources: parse<SourceRef[]>(row.sources, []), source_changed: Number(row.source_changed) === 1, ai: parse(row.ai, null), url: row.url ?? null,
   network_id: row.network_id ?? null, scheduled_at: iso(row.scheduled_at), time_zone: row.time_zone ?? null, hold: shownHold(row),

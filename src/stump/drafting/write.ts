@@ -10,6 +10,7 @@ import { notActiveReason, readPerson, type StumpPerson } from '../people/store.t
 import { draftWithAi, draftingHost, readSource, type DraftRequest, type Drafted, type Source } from './ai.ts'
 import { counted, loadBrand, namesCompany, readAccount, type Account } from './check.ts'
 import { insertItems, mayWrite, type NewItem } from './items.ts'
+import { firstToneReview } from './tone.ts'
 import type { PlanInput } from './plan.ts'
 import { contactRecord, libClaim, parse, today, voiceRecord, type Row, type VoiceRecord } from './records.ts'
 
@@ -181,11 +182,13 @@ async function contactFor(ctx: ActionContext, recipient: unknown) {
 
 /** One item: written by hand, or drafted through the provider from a prompt or a source. */
 export async function createItem(ctx: ActionContext, args: Args) {
+  if (args.hold_for_tone && (args.format !== 'post' || args.account_id || args.draft_plan || !args.venue_id))
+    refuse('invalid_arguments', { field: 'hold_for_tone', reason: 'Choose a standalone post for a venue without an account.' })
   if (args.draft_plan && (args.format !== 'post' || args.account_id || args.generate || args.parts || args.release_id || args.source_url || args.person_id))
     refuse('invalid_arguments', { field: 'draft_plan', reason: 'Use a written post without an account or source for the draft plan.' })
   const item = await prepareItem(ctx, args)
   if (args.draft_plan) item.draft_plan = args.draft_plan as PlanInput
-  const [check] = await insertItems(ctx, [item])
+  const [check] = await insertItems(ctx, [item], [], args.hold_for_tone ? [firstToneReview(ctx, item.id)] : [])
   return { id: item.id, check: check! }
 }
 

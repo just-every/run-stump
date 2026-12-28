@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.1.75 — 2026-12-28
+
+You can now keep a member’s post out of the hand-off queue while someone checks the tone. In **Compose**, choose **Draft for a member** and tick **Hold for tone review** before saving. Leave it unchecked to hand off as usual.
+
+**Choose the hold when you save.** A comment asking someone to wait still lets them prepare the post. You can request a review later if the draft is free, but someone can get there first. A tone hold cannot recall a job. People who could read the draft can still read it.
+
+**For a held post,** an editor, admin or owner who neither saved the revision nor requested the review reads the exact words in Compose. They explain their decision and choose **Approve tone** or **Request tone changes**. An agent can request the review and read the result. Only people decide and release.
+
+**Approval keeps the post out of the queue.** An editor, admin or owner, including the reviewer, must choose **Release revision**. That makes the revision available for the usual checks. It creates no job, sends no message and schedules nothing. Prepare the saved draft separately. Venue rules, duplicate checks, shared limits and manual holds still apply.
+
+**A new revision needs a new review** on that draft, even if you restore the same wording. Earlier reviews keep the words and feedback together. Editing a reviewed post in the brief withdraws the checked copy. Check whether anyone posted it before skipping an unposted job and preparing a replacement. Stump cannot recall copies already taken.
+
+We tried this with fictional members and posts through the agent tools and in local browsers at desktop and phone widths. We tested competing requests, a form opened before a hold, and a restart with reviews in progress. We also opened the same store in v0.1.74 and returned to v0.1.75. We did not test a hosted installation or a live network. Nothing was posted.
+
+**Before updating,** settle waiting approvals, finish edits, close tabs, pause agents and publishing, suspend jobs, drain writes, reconcile the queue and back up. Keep rer 0.2.282 and the frozen dependencies. Migration 0779 adds an empty review table. Existing drafts and jobs stay as they are. Update the Worker and its matching assets together, then reload every tab. Ask again if a waiting agent approval no longer matches the revision and its review.
+
+**Keep v0.1.74 read-only if you go back.** We confirmed that it can put a held draft in the queue. Stop all writers and jobs. Keep the table and every review, including approvals waiting for release. Use the older version only in isolation. Return to v0.1.75 or a fixed successor and check the reviews and queue before anyone writes again.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.75/docs/adapt-stump.md#go-back-from-v0175-to-v0174), [Compose](https://github.com/just-every/run-stump/blob/v0.1.75/docs/compose.md#hand-the-saved-post-to-its-member), [agent hand-offs](https://github.com/just-every/run-stump/blob/v0.1.75/docs/agents.md#hand-off-a-saved-post) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.75/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.74 — 2026-12-27
 
 You can now hand a post you already saved in Compose to the person who will post it, and your agent can prepare that for you. In v0.1.73 the venue form asked you to paste the words again, which made a second draft at revision 1. An agent could name the saved draft, but a policy that blocks steps kept for a person also blocked the preparation, although nothing left Stump. The hand-off now uses the draft you reviewed, with the same ID, revision, history, comments and return reasons.

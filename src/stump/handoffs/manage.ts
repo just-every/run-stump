@@ -6,6 +6,7 @@ import type { ActionContext, Args } from '../actions/types.ts'
 import { commitEffect } from '../actions/commit.ts'
 import { prepareSave } from '../drafting/items.ts'
 import { loadBrand } from '../drafting/check.ts'
+import { ITEM } from '../publish/items.ts'
 import { supersede } from './lapse.ts'
 import { readVenue } from '../venues/model.ts'
 import { handoffEligibility } from '../venues/members.ts'
@@ -54,7 +55,7 @@ export async function queue(ctx: ActionContext) {
 export async function edit(args: Args, ctx: ActionContext) {
   const row = await working(ctx, args.handoff_id)
   if (!ACTIVE.includes(row.state)) refuse('not_editable', { handoff_id: row.id, state: row.state })
-  const item = row.item_id ? await ctx.db.prepare('SELECT * FROM stump_items WHERE id=?').bind(row.item_id).first<Record<string, unknown>>() : null
+  const item = row.item_id ? await ctx.db.prepare(ITEM).bind(row.item_id).first<Record<string, unknown>>() : null
   if (row.route !== 'handoff_draft' || !item) {
     refuse('no_draft', { handoff_id: row.id, rule: row.attestation_required === 1 ? 'D-8' : row.route === 'handoff_brief' ? 'ai_text' : 'own_words',
       reason: 'This hand-off takes the person\'s own words: they write them when they record the link.' })
@@ -66,22 +67,30 @@ export async function edit(args: Args, ctx: ActionContext) {
   // STUMP-HANDOFF-001.4: the disclosure stays in a draft that names the product, and its line stays in the draft.
   await disclosureKept(ctx.db, row, venue, String(item!.text ?? row.draft_text ?? ''), text, ctx.now())
   const saved = await prepareSave(ctx, await loadBrand(ctx.db), item, { text, parts: null }, 'edited in the hand-off', row)
-  // A single guarded batch advances the draft and the hand-off together.
-  // Otherwise a racing skip, hold or save can leave the two revisions apart.
+  // A tone-reviewed job must keep its old pin and copy. As in Compose, a
+  // save withdraws that revision until the new wording is reviewed afresh.
+  const withdrawal = item.tone_status ? withdrawn(Number(item.revision), saved.revision) : null
+  const pin = withdrawal ? { item_revision: item.revision, saved_revision: saved.revision } : { item_revision: saved.revision }
+  // Save and advance or withdraw the hand-off in one guarded batch.
   async function commit(state: HandoffRow['state'], set: Record<string, unknown>, detail: Record<string, unknown>) {
     const updated = await changed(ctx, [...saved.statements, ...move(actorOf(ctx), row, state, 'edited',
-      { draft_text: text, ...set }, { item_revision: saved.revision, ...detail }, { afterSave: true })], row)
+      withdrawal ? set : { draft_text: text, ...set }, { ...pin, ...detail }, { afterSave: true })], row)
     ctx.emit('item.saved', `stump://items/${row.item_id}`, { revision: saved.revision })
     return updated
   }
-  // The edited text is read against the venue's rules again: a link where links are banned holds it, naming the rule. A draft that still
-  // nearly repeats a queued or posted one stays held with its matches; a rewrite that clears the check's flag releases it (STUMP-TRUTH-004).
   const current = row.hold ? JSON.parse(row.hold) as Hold : null
+  if (withdrawal) {
+    const detail = { rule: 'draft_revision', reason: withdrawal }
+    const set = current?.kind === 'person' ? {} : { hold: ruleHoldJson({ ...detail, source_url: null }, ctx.now()) }
+    return commit('held', set, detail)
+  }
   // Editing invalidates the review, but the person's hold still owns its
   // review date. Release rechecks the answer before it can open again.
   if (row.answer_review_id && row.state === 'held' && current?.kind === 'person') {
     return commit('held', {}, {})
   }
+  // The edited text is read against the venue's rules again: a link where links are banned holds it, naming the rule. A draft that still
+  // nearly repeats a queued or posted one stays held with its matches; a rewrite that clears the check's flag releases it (STUMP-TRUTH-004).
   const ruleHeld = row.state === 'held' && current?.kind === 'rule' && current.rule !== 'shared_limit'
   const found = ruleHold(venue, { draft_text: text, thread_url: row.thread_url }) ?? duplicateHold(saved.check.flags)
   // A hold that clears lands the hand-off back in its period, which the shared limit may have filled meanwhile.

@@ -14,7 +14,7 @@ export const prepare = 'stump.handoffs.prepare', manage = 'stump.handoffs.manage
 export const words = 'I work at Synthetic Woodworks. We make wooden toys.'
 export const rules = 'https://woodworkers.synthetic.example/rules'
 
-export async function workshop(t, options) {
+export async function workshop(t, { withReviewer = false, memberRole = 'poster', ...options } = {}) {
   const requests = []
   const app = await stump({ ...options, edge(request) { requests.push(new URL(request.url).hostname); return null } })
   t.after(() => app.stop())
@@ -31,7 +31,8 @@ export async function workshop(t, options) {
     return person
   }
   const manager = await invite('manager', 'editor', 'Morgan Manager')
-  const member = await invite('member', 'poster', 'Jules Member')
+  const reviewer = withReviewer ? await invite('reviewer', 'editor', 'Rowan Reader') : null
+  const member = await invite('member', memberRole, 'Jules Member')
   const other = await invite('other', 'poster', 'Alex Member')
   const product = await act('stump.brand.manage', { action: 'product_create', name: 'Synthetic Woodworks' })
   const venue = await act('stump.venues.manage', { action: 'create', status: 'ready', kind: 'forum', name: 'Woodworkers Club', url: 'https://woodworkers.synthetic.example/' })
@@ -55,5 +56,5 @@ export async function workshop(t, options) {
     const list = await act(revise, { action: 'list' })
     assert.ok(list.items.every(item => item.state === 'draft' && !item.scheduled_at && !item.account_id))
   }
-  return { app, act, agent, adopt, manager, member, other, target, product, venue, write, save, request, internalOnly }
+  return { app, act, agent, adopt, manager, reviewer, member, other, target, product, venue, write, save, request, internalOnly }
 }

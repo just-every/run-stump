@@ -20,6 +20,7 @@ import { DRAFT_TEXT_LIMIT } from '../drafting/text-limit.ts'
 import type { ImageSummary } from '../drafting/media.ts'
 import { claimRecord, itemRecord, itemText, libClaim, masterRecord, parse, today, type Row } from '../drafting/records.ts'
 import { createReviewLink, listReviewLinks, revokeReviewLink } from '../drafting/review-links.ts'
+import { changeToneReview, requireToneRelease, TONE_CLEAR, toneStatus } from '../drafting/tone.ts'
 import { createItem, createMaster, draftFromSource, draftingClasses, screen } from '../drafting/write.ts'
 import { shownHandle } from '../accounts/handle.ts'
 import { readAccount } from '../accounts/store.ts'
@@ -111,6 +112,13 @@ function discardStep(state: string): { reason?: string; next?: string } {
 }
 
 async function itemRevision(args: Args, ctx: ActionContext) { return Number((await readItem(ctx, args.item_id)).revision) }
+const toneTarget = { item_id: id, revision: revisionNumber, review_id: id }
+async function toneReview(args: Args, ctx: ActionContext) {
+  const row = await readItem(ctx, args.item_id)
+  mayWrite(ctx, row.person_id)
+  await changeToneReview(ctx, row, args)
+  return itemView(ctx, String(row.id))
+}
 async function master(ctx: ActionContext, masterId: unknown) {
   const row = await ctx.db.prepare('SELECT * FROM stump_masters WHERE id=?').bind(String(masterId)).first<Row>()
   if (!row) refuse('not_found', { master_id: String(masterId) })
@@ -150,13 +158,14 @@ const nextText = (args: Args) => {
 export const draftTools: StumpTool[] = [{
   name: 'stump.drafts.write', title: 'Draft posts, threads, replies and pitches',
   description: 'Draft a post, thread, reply or pitch for a person on the team, by hand or through the company\'s AI provider in that person\'s voice; draft from a source such as a changelog entry for several accounts and venues; or open one master post as a variant per account. Use each returned utm_content as content for link previews.',
-  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-010', 'STUMP-DRAFT-001', 'STUMP-DRAFT-002', 'STUMP-DRAFT-006', 'STUMP-DRAFT-011', 'STUMP-DRAFT-007', 'STUMP-BRAND-002'],
+  scope: 'stump:drafts', untrusted: true, classes: ['standard', 'external'], clauses: ['STUMP-DRAFT-010', 'STUMP-DRAFT-001', 'STUMP-DRAFT-002', 'STUMP-DRAFT-003', 'STUMP-DRAFT-006', 'STUMP-DRAFT-011', 'STUMP-DRAFT-007', 'STUMP-BRAND-002'],
   actions: {
     create: {
       // The person defaults to the one drafting (an agent's own person); a personal account's draft speaks for its owner.
-      roles: CONTRIBUTORS, properties: { ...writeFields, draft_plan: planFields }, required: ['format'],
+      roles: CONTRIBUTORS, properties: { ...writeFields, draft_plan: planFields,
+        hold_for_tone: { type: 'boolean', description: 'Save a standalone venue post on hold for an independent tone review and explicit editor release in Compose.' } }, required: ['format'],
       async classify(args, ctx) { await screen(ctx, args, 'create'); return draftingClasses(ctx, args.generate === true ? 1 : 0, 1) },
-      summary: args => ({ target: { name: `Draft a ${String(args.format)}${args.generate === true ? ' through the AI provider' : ''}` } }),
+      summary: args => ({ target: { name: `Draft a ${String(args.format)}${args.generate === true ? ' through the AI provider' : ''}${args.hold_for_tone ? ' and hold for tone review' : ''}` } }),
       async run(args, ctx) {
         await screen(ctx, args, 'create')
         const made = await createItem(ctx, args)
@@ -193,7 +202,7 @@ export const draftTools: StumpTool[] = [{
   },
 }, {
   name: 'stump.drafts.revise', title: 'Revise drafts',
-  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post. On a standalone draft post without an account, get shows editorial options. Use save with editorial to add or choose an alternate, record talking points or leave a comment on the current revision. Only a comment leaves the revision unchanged. Saving a scheduled or ready item takes it back to draft until you schedule it again. See after_save for the time it had and the next step.',
+  description: 'Read and list items, save a new revision, aim a draft at another venue or product, compare two revisions, restore an earlier one as a new revision, submit a revision for sign-off, sign it off or request changes, mark an item ready, discard a draft or cancel only the unsent remainder of a reconciled Bluesky thread, and change a master post. On a standalone draft post without an account, get shows editorial options. Use request_tone_review with item_id and revision to hold it for independent review and explicit release in Compose. Read tone_status and tone_reviews before preparing a hand-off. Use save with editorial to add or choose an alternate, record talking points or leave a comment on the current revision. Only a comment leaves the revision unchanged. Saving a scheduled or ready item takes it back to draft until you schedule it again. See after_save for the time it had and the next step.',
   scope: 'stump:drafts', untrusted: true, classes: ['standard', 'live'], clauses: ['STUMP-DRAFT-003', 'STUMP-DRAFT-007', 'STUMP-TEAM-002'],
   actions: {
     get: {
@@ -212,7 +221,7 @@ export const draftTools: StumpTool[] = [{
         if (typeof args.q === 'string') { const has = (column: string) => `instr(lower(COALESCE(${column},'')),lower(?))>0`; filters.push(`(${has('text')} OR ${has('parts')} OR ${has('subject')})`); values.push(args.q, args.q, args.q) }
         if (ctx.person.role === 'poster') { filters.push('person_id=?'); values.push(ctx.person.id) }
         const where = filters.length ? ` WHERE ${filters.join(' AND ')}` : ''
-        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED},${RETURN_COUNT},${handoffForDraft(ctx)}, (SELECT CASE
+        const [rows, total] = await ctx.db.batch([ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED},${RETURN_COUNT},${handoffForDraft(ctx)},${toneStatus('i')} AS tone_status, (SELECT CASE
           WHEN review.comment IS NOT NULL THEN 'returned'
           WHEN review.next_step>json_array_length(path.steps) THEN 'approved' ELSE 'pending' END
           FROM stump_item_signoff review JOIN stump_signoff_paths path ON path.account_id=review.account_id AND path.id=review.path_id
@@ -307,6 +316,26 @@ export const draftTools: StumpTool[] = [{
         return { ...saved.item, restored_from: Number(args.revision), check: checkView(saved.check), ...told(saved.after_save) }
       },
     },
+    request_tone_review: {
+      roles: CONTRIBUTORS, properties: { item_id: id, revision: revisionNumber }, required: ['item_id', 'revision'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: toneReview,
+      async summary(args, ctx) {
+        const row = await readItem(ctx, args.item_id)
+        mayWrite(ctx, row.person_id)
+        if (row.revision !== args.revision) refuse('revision_conflict', { current_revision: row.revision })
+        return { target: { id: String(row.id), name: `Hold revision ${row.revision} for tone review` }, text: itemText(row) }
+      },
+    },
+    decide_tone: {
+      roles: EDITORS, personOnly: true,
+      properties: { ...toneTarget, decision: { enum: ['approved', 'changes_requested'] }, comment: { type: 'string', minLength: 1, maxLength: 2000 } },
+      required: ['item_id', 'revision', 'review_id', 'decision', 'comment'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: toneReview,
+    },
+    release_tone: {
+      roles: EDITORS, personOnly: true, properties: toneTarget, required: ['item_id', 'revision', 'review_id'],
+      classify: () => standard(), target: itemTarget, revision: itemRevision, run: toneReview,
+    },
     review: {
       roles: CONTRIBUTORS, read: true, properties: reviewTarget, required: ['item_id'],
       classify: () => standard(0), target: itemTarget, run: (args, ctx) => reviewStatus(ctx, args),
@@ -338,6 +367,7 @@ export const draftTools: StumpTool[] = [{
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
         mayWrite(ctx, row.person_id)
+        requireToneRelease(row)
         if (row.state === 'ready') return itemView(ctx, String(row.id))
         // A held item names what holds it: the venue rule with its source, or the near-duplicate match.
         if (row.state === 'held') refuse('held', heldFields(row.id, parse<Record<string, unknown> | null>(row.hold, null)))
@@ -366,7 +396,7 @@ export const draftTools: StumpTool[] = [{
         }
         const approvers = ctx.approvers.length ? JSON.stringify(ctx.approvers) : null
         const [update] = await commitEffect(ctx, [
-          ctx.db.prepare("UPDATE stump_items SET state='ready',flags=?,claims_used=?,approved_by=?,updated_at=? WHERE id=? AND state='draft' AND revision=?")
+          ctx.db.prepare(`UPDATE stump_items SET state='ready',flags=?,claims_used=?,approved_by=?,updated_at=? WHERE id=? AND state='draft' AND revision=? AND ${TONE_CLEAR}`)
             .bind(JSON.stringify(check.flags), JSON.stringify(check.claims_used), approvers, now, row.id, row.revision),
           ctx.db.prepare("INSERT INTO stump_item_history(id,item_id,from_state,to_state,person_id,agent_id,reason,at) SELECT ?,?,'draft','ready',?,?,?,? WHERE changes()=1")
             .bind(crypto.randomUUID(), row.id, ctx.person.id, ctx.agent?.id ?? null, `ready at revision ${Number(row.revision)}`, now),

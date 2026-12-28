@@ -24,9 +24,17 @@ For example, yesterday’s wording might say “View on 3 June. Collect on 7 Jun
 
 For a venue where a member posts by hand, choose **Draft for a member**. Pick **Venue for hand-off**, **Who posts** and the product. Choose **Text limits** if the post needs a network count or a turn in **Draft plan**. Save the post. The person stays with this draft. Check their name, the venue, the draft ID and the revision, especially when two posts open with the same words.
 
+**Tone review is optional.** Leave **Hold for tone review** unchecked to hand off as usual. To keep this draft out of the member’s queue from the start, tick the box before saving. Anyone with access can still read the words. On a saved draft, **Hold revision … for tone review** works only if no one has prepared it yet. A comment alone leaves the hand-off available.
+
+If you chose a hold, follow these steps.
+
+1. An editor, admin or owner who neither saved that revision nor requested the review opens the same draft in Compose. They check the quoted words, leave feedback and choose **Approve tone** or **Request tone changes**.
+2. If changes are requested, save the new wording and request another review. **Earlier tone reviews** keeps the original words and feedback with their revisions. Even restoring identical words makes a new revision.
+3. After approval, use **Refresh review** if needed. An editor, admin or owner, including the reviewer, must choose **Release revision …**. The release applies only to those saved words at that revision. It leaves the usual checks in place and creates no hand-off.
+
 Choose **Hand off saved draft** below the text or beside its row in **Draft plan** after saving your edits. Check the saved words, pictures and due date on the venue form. **Hand off revision** puts that version in the member’s [Hand-offs](/docs/handoffs). A preferred date or a hand-off never schedules the post.
 
-Come back to the same draft and use **Open hand-off**. An edit in the brief advances the draft and brief together. Saving another revision outside the brief withdraws the old hand-off, even for a picture or a change of date. Keep earlier comments, returns and reasons with their original revisions. Check the new one before handing it off again.
+Come back to the same draft and use **Open hand-off**. An edit in the brief normally advances the draft and brief together. On a tone-reviewed draft it withdraws the old hand-off for fresh review. Saving another revision outside the brief withdraws the old hand-off, even for a picture or a change of date. Keep earlier comments, returns and reasons with their original revisions. Check the new one before handing it off again.
 
 ### Leave a reason for the next editor
 

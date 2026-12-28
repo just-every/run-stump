@@ -10,6 +10,7 @@ import { refuse, refuseAct } from '../actions/refusals.ts'
 import type { ActionContext, Args } from '../actions/types.ts'
 import { checkDraft, loadBrand, type Brand } from '../drafting/check.ts'
 import { draftOf, prepareInsert } from '../drafting/items.ts'
+import { requireToneRelease, TONE_CLEAR } from '../drafting/tone.ts'
 import { draftingClasses, prepareItem, screen } from '../drafting/write.ts'
 import { refuseWaiting } from '../imports/old-queue.ts'
 import { hnItemId, hnItemUrl } from '../lib/discovery/hn.ts'
@@ -112,6 +113,7 @@ export async function plan(ctx: ActionContext, args: Args): Promise<Plan> {
     if (reserved) refuse('delivery_reserved', { item_id: item.id, handoff_id: reserved.id })
     // Buffer may still post it: whoever posts it by hand would post it twice.
     refuseWaiting(item)
+    requireToneRelease(item)
     if (!['draft', 'ready', 'held'].includes(item.state) || item.state === 'held' && !reusableHold(item)) {
       refuse('variant_unavailable', { item_id: item.id, state: item.state, reason: 'This variant has an existing delivery or hold to resolve.' })
     }
@@ -220,7 +222,7 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
   const raceHold = capacity && limit ? fullPeriodHold(venue, limit, after === null ? null : new Date(after).toISOString()) : null
   const opening = hold?.rule === 'shared_limit' ? Date.parse(hold.next_open_at ?? '') || null : await nextOpening(ctx.db, venue, now, null, !!review)
   const actor = { db: ctx.db, person: ctx.person, agent: ctx.agent, now: ctx.now }
-  const guard = item ? `AND EXISTS (SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ? AND hold IS ?)
+  const guard = item ? `AND EXISTS (SELECT 1 FROM stump_items WHERE id=? AND revision=? AND state=? AND account_id IS ? AND hold IS ? AND ${TONE_CLEAR})
     AND NOT EXISTS (${variantReservation})` : ''
   const sameTarget = !item && !showHn && (hn || args.format !== undefined)
   const existing = `SELECT id FROM stump_handoffs WHERE venue_id=? AND person_id=? AND product_id=? AND due_at=? AND thread_url IS ?
@@ -230,6 +232,7 @@ export async function prepare(ctx: ActionContext, args: Args, planned: Plan, sho
     ...(review ? { answer_review_id: review.decision!.id } : {}),
     route, lapse: args.lapse, due_at: new Date(due).toISOString(), item_id: itemId,
     ...(item && itemId ? { item_revision: item.revision } : {}),
+    ...(item?.tone_status === 'released' ? { tone_reviewed: true } : {}),
     ...(item && itemId === null ? { source_item_id: item.id, source_item_revision: item.revision } : {}),
     delivery: { ...step, format: planned.format, target_url: thread ?? (hn ? HN_SUBMIT : venue.url), requested_account_id: planned.accountId },
     ...(hold ? { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) } : {}),
