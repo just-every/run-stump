@@ -328,6 +328,58 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Check a saved post when updating from v0.1.75
+
+Keep rer 0.2.282, the frozen dependencies and migration 0779. There is no
+new migration. Keep the signed v0.1.75 source and assets. Follow the
+[local update steps](../OPERATIONS.md#update-a-local-installation).
+Finish edits, settle approvals, close tabs, pause agents and publishing,
+suspend jobs and drain writes. Reconcile hand-offs with actual deliveries
+and [back up](../OPERATIONS.md#back-up). Start the new Worker with its own
+assets, reload clients and check the current permissions and tools.
+
+Try the following on a disposable local copy with fictional people, no
+connected accounts and mail captured locally.
+
+1. Save two posts with the same words. At a venue that requires the member
+   to write their own words, prepare a facts-only brief from one of them.
+   In v0.1.76, pass each `item_id` to `stump.desk.read draft` or
+   `stump.drafts.revise get`. Only the source of the brief has
+   `delivery_reserved: true`. It can have no visible `handoff`. A reader
+   without hand-off access still cannot open the job.
+2. Recheck after a change. A held job keeps the reservation even if a new
+   save withdraws its copy. Confirm that the member never posted it before
+   skipping an unposted job with a reason. Read the same ID again. A skipped
+   job remains in history but frees the reservation. A false result describes
+   that read only. Check the revision, review and all other holds again.
+3. For a separate pair of identical posts, choose **Hold for tone review**
+   at first save. Have an independent editor return just one. In
+   [Compose](compose.md#hand-the-saved-post-to-its-member), match the ID and
+   revision, read the feedback, save new wording and ask for review again.
+   Check the earlier decision against the original words. The other post
+   should still be waiting. Approval and release each leave the queue alone.
+   [Prepare the exact revision](agents.md#hand-off-a-saved-post) separately.
+
+## Go back from v0.1.76 to v0.1.75
+
+1. Stop writers and jobs as above. Keep a private record of draft IDs,
+   revisions, reviews, reservations, job IDs, hold reasons and review dates.
+   Back up the latest store with its matching source. Keep migration 0779
+   and all history. Do not rewind the store or replay a request.
+2. Locally, use signed v0.1.75 and its matching assets on the same store.
+   Reload clients. The tone hold still works. This version omits
+   `delivery_reserved` and gives less guidance on who should revise a post.
+   Match the ID, revision, saver and feedback on the open draft.
+3. A visible hand-off is evidence of a reservation. Without either the
+   field or a visible job, the answer is unknown. Keep affected work paused
+   until someone with access reconciles the hand-offs, including facts-only
+   briefs, or return to v0.1.76 and read the saved post again. Compare the
+   reviews, jobs, holds and actual deliveries before resuming.
+
+For hosted installations follow only
+[Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
+Do not use a v0.1.74 writer. It can prepare a draft under review.
+
 ## Rehearse an optional tone hold from v0.1.74
 
 On a disposable copy, use fictional people and a members-only venue. Leave

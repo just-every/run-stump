@@ -347,7 +347,9 @@ The window is counted between the two posts, so a post that comes round every we
 
 **Tone review is optional.** If the writer wants the draft kept out of the queue from the start, send `hold_for_tone: true` in `stump.drafts.write create` with `format: "post"`, the member, product and venue. Omit `account_id` and `draft_plan`. This saves the words and the request together. People with access can still read them. Otherwise keep the ordinary preparation below.
 
-For an existing standalone post without an account, call `stump.drafts.revise request_tone_review` with `item_id`, `revision` and the same `expected_revision`. If preparation wins the race, the request fails. Read the draft and the existing job before taking any further action. A comment cannot prevent a hand-off.
+For an existing post, pass its `item_id` to `stump.desk.read draft` or `stump.drafts.revise get`. If `delivery_reserved` is true, use the existing hand-off for follow-up. Even a facts-only brief can reserve the post without a visible `handoff`. If an older version omits `delivery_reserved` and shows no hand-off, treat the reservation as unknown.
+
+If `delivery_reserved` is false and the standalone post without an account is eligible, use `stump.drafts.revise request_tone_review` with `item_id`, `revision` and the same `expected_revision`. If preparation wins the race, the request fails. Read the post again. A comment cannot prevent a hand-off.
 
 Read `tone_status` on `list` or `get` separately from the draft’s `state`. A `held` refusal with `rule` set to `tone_review` creates no job. Use `get` for `tone_reviews` with the exact words, revision, decision and feedback.
 

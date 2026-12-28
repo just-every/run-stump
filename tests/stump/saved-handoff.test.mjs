@@ -149,13 +149,19 @@ test('a saved revision cannot be substituted before preparation, during approval
 })
 
 test('a person’s hold keeps its reason and release cannot restore a withdrawn hand-off', async t => {
-  const { act, agent, request, write, save, internalOnly } = await workshop(t)
+  const { act, agent, request, write, save, venue, internalOnly } = await workshop(t)
   const first = await write()
+  const draft = async (item = first) => (await agent(revise, { action: 'get', item_id: item.id })).result.structuredContent
+  const desk = async () => (await agent('stump.desk.read', { action: 'draft', item_id: first.id, idempotency_key: undefined })).result.structuredContent
+  assert.equal((await draft()).delivery_reserved, false)
   const job = await act(prepare, request(first))
+  assert.equal((await desk()).delivery_reserved, true)
+  const sameWords = await write()
+  assert.equal((await draft(sameWords)).delivery_reserved, false)
   const reason = 'Check the photograph with the workshop.'
   const held = await act(manage, { action: 'hold', handoff_id: job.id, expected_revision: job.revision,
     reason, review_at: new Date(Date.now() + 86400000).toISOString() }, 'member')
-  await save(first)
+  const current = await save(first)
   const read = () => act(manage, { action: 'get', handoff_id: job.id }, 'member')
   assert.equal((await read()).hold.reason, reason)
   const args = { action: 'release', handoff_id: job.id, expected_revision: held.revision, idempotency_key: crypto.randomUUID() }
@@ -164,6 +170,24 @@ test('a person’s hold keeps its reason and release cannot restore a withdrawn 
   assert.equal(released.history.find(row => row.action === 'held').detail.reason, reason)
   assert.equal((await agent(manage, args)).result.structuredContent.revision, released.revision)
   assert.equal((await read()).history.filter(row => row.action === 'released').length, 1)
+  // The held job still reserves the item even though its copy is out of date.
+  assert.equal((await draft()).delivery_reserved, true)
+  const skip = job => act(manage, { action: 'skip', handoff_id: job.id, expected_revision: job.revision, reason })
+  await skip(released)
+  const available = await desk()
+  assert.deepEqual([available.state, available.revision, available.delivery_reserved], ['draft', current.revision, false])
+
+  // A facts-only brief reserves its source without taking the words or linking a draft hand-off.
+  await act('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: {
+    ai_text: { value: 'banned', source_url: rules, read_at: new Date().toISOString().slice(0, 10) },
+  } })
+  const beforeBrief = await draft()
+  assert.equal(beforeBrief.delivery_reserved, false)
+  const brief = await act(prepare, request(current))
+  assert.deepEqual([brief.route, brief.item_id], ['handoff_brief', null])
+  for (const copy of [await draft(), await desk()]) assert.deepEqual(copy, { ...beforeBrief, delivery_reserved: true })
+  await skip(brief)
+  assert.deepEqual(await draft(), beforeBrief)
   await internalOnly()
 })
 

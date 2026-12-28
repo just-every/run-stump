@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.76 — 2026-12-28
+
+**An agent can now tell whether a hand-off already reserves a saved post.** A venue may require a member to write their own words. In that case a brief can reserve the post without showing a hand-off on the draft. Read that draft by ID with `stump.desk.read draft` or `stump.drafts.revise get`. Both now return `delivery_reserved`. Access to the job stays the same.
+
+**If it’s true,** check the existing job with someone who has access. Even after a new save withdraws the old words, a held job can still reserve the draft. Check what the member actually posted before skipping an unposted job. Read the draft again after any change. A false result only means no hand-off reserved that ID at the time of the read. All other checks still apply.
+
+**To find a returned post,** match the ID and revision in **Compose → Drafts**, even when two posts read alike. The tone review line shows whose turn it is. The writer can read the feedback, revise the words and request review again. Earlier decisions stay with the words they covered. **Refresh review** reads Stump only. It cannot bring in an outside approval.
+
+Tone review remains optional. On a held draft, an editor, admin or owner who neither saved the revision nor requested review must approve the tone. An editor, admin or owner must then release that revision. Neither step creates a job. Prepare the hand-off separately.
+
+We tried this with fictional drafts in local browsers at desktop and phone widths and through the agent tools. We switched the same local store to v0.1.75 and back. We did not test a hosted installation or a connected account. Nothing was posted.
+
+**Before updating,** finish edits, settle approvals, close tabs, pause agents and publishing, suspend jobs, drain writes, reconcile the queue and back up. Keep rer 0.2.282 and the frozen dependencies. Update the Worker with its matching assets and reload clients. There is no new migration or settings change.
+
+**Going back to v0.1.75** keeps reviews and hand-offs on the same store. Preserve migration 0779. The reservation field disappears and the return instructions are less specific. If you see neither a field nor a job, the reservation is unknown. Keep that work paused until you reconcile it. Never replay an uncertain request.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade and rollback](https://github.com/just-every/run-stump/blob/v0.1.76/docs/adapt-stump.md#check-a-saved-post-when-updating-from-v0175), [Compose](https://github.com/just-every/run-stump/blob/v0.1.76/docs/compose.md#hand-the-saved-post-to-its-member), [agent hand-offs](https://github.com/just-every/run-stump/blob/v0.1.76/docs/agents.md#hand-off-a-saved-post) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.76/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.75 — 2026-12-28
 
 You can now keep a member’s post out of the hand-off queue while someone checks the tone. In **Compose**, choose **Draft for a member** and tick **Hold for tone review** before saving. Leave it unchecked to hand off as usual.

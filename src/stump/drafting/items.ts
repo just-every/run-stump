@@ -13,6 +13,7 @@ import { newContent } from '../links/content.ts'
 import { ITEM } from '../publish/items.ts'
 import { threadPartsView } from '../publish/parts.ts'
 import { readPerson } from '../people/store.ts'
+import { variantReservation } from '../venues/limits.ts'
 import { readVenue } from '../venues/model.ts'
 import { routesFor } from '../venues/rules.ts'
 import { checkDraft, loadBrand, type Brand, type CheckResult, type Draft } from './check.ts'
@@ -269,10 +270,13 @@ export function handoffForDraft(ctx: Pick<ActionContext, 'scopes'>) {
 }
 
 /** An item with its history and media, as get answers it. */
-export async function itemView(ctx: Pick<ActionContext, 'db' | 'person' | 'scopes'>, id: string) {
+export async function itemView(ctx: Pick<ActionContext, 'db' | 'person' | 'scopes'>, id: string, { includeReservation = false } = {}) {
   const { db } = ctx
+  // A facts-only brief can reserve this item even when there is no visible hand-off.
+  const reservation = includeReservation ? `,EXISTS(${variantReservation.replaceAll('?', 'i.id')}) AS delivery_reserved` : ''
   const [items, history, media, revisions, reviews] = await db.batch([
-    db.prepare(`SELECT i.*,${SOURCE_CHANGED},${handoffForDraft(ctx)},${toneStatus('i')} AS tone_status FROM stump_items i WHERE i.id=?`).bind(id),
+    db.prepare(`SELECT i.*,${SOURCE_CHANGED},${handoffForDraft(ctx)},${toneStatus('i')} AS tone_status${reservation}
+      FROM stump_items i WHERE i.id=?`).bind(id),
     draftHistory(db, id),
     db.prepare('SELECT id,name,type,size,alt,sha256 FROM stump_media WHERE item_id=? ORDER BY created_at,id').bind(id),
     reviewedRevisions(db, id),
@@ -298,6 +302,7 @@ export async function itemView(ctx: Pick<ActionContext, 'db' | 'person' | 'scope
   const tone = (revisions!.results as Row[]).filter(entry => entry.id).map(toneRecord)
   return {
     ...draftRecord(ctx, { ...row, return_count: requests.length }),
+    ...(includeReservation ? { delivery_reserved: row.delivery_reserved === 1 } : {}),
     ...(tone.length ? { tone_reviews: tone } : {}),
     ...(notes ? { editorial: editorialView(notes, Number(row.revision), row.state === 'draft', requests) } : {}),
     ...(row.network === 'bluesky' && row.format === 'thread' && typeof row.account_id === 'string'

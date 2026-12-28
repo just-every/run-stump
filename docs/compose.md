@@ -26,11 +26,13 @@ For a venue where a member posts by hand, choose **Draft for a member**. Pick **
 
 **Tone review is optional.** Leave **Hold for tone review** unchecked to hand off as usual. To keep this draft out of the member’s queue from the start, tick the box before saving. Anyone with access can still read the words. On a saved draft, **Hold revision … for tone review** works only if no one has prepared it yet. A comment alone leaves the hand-off available.
 
-If you chose a hold, follow these steps.
+When you come back to a held post, match the draft ID and revision in **Compose → Drafts**. The **Stump tone review** line tells you whose turn it is. Open the draft to check the saved words and who requested review.
 
-1. An editor, admin or owner who neither saved that revision nor requested the review opens the same draft in Compose. They check the quoted words, leave feedback and choose **Approve tone** or **Request tone changes**.
-2. If changes are requested, save the new wording and request another review. **Earlier tone reviews** keeps the original words and feedback with their revisions. Even restoring identical words makes a new revision.
-3. After approval, use **Refresh review** if needed. An editor, admin or owner, including the reviewer, must choose **Release revision …**. The release applies only to those saved words at that revision. It leaves the usual checks in place and creates no hand-off.
+**Refresh review** reads the latest draft and review in Stump. Feedback and approvals from elsewhere stay separate. Even if the ID and revision match, an outside approval can’t clear the hold.
+
+- **Pending.** Ask an editor, admin or owner who neither saved this revision nor requested the review. They read the quoted words in Compose, explain their decision and choose **Approve tone** or **Request tone changes**.
+- **Changes requested.** Read the feedback, revise the post and save. Choose **Hold revision … for tone review** on the new revision. Every new revision, even a restore of identical words, needs fresh approval and release. **Earlier tone reviews** keeps each decision with the words it covered.
+- **Awaiting release.** An editor, admin or owner, including the reviewer, must choose **Release revision …**. This lifts only the tone hold on that revision. The usual checks still apply and the member’s queue stays unchanged.
 
 Choose **Hand off saved draft** below the text or beside its row in **Draft plan** after saving your edits. Check the saved words, pictures and due date on the venue form. **Hand off revision** puts that version in the member’s [Hand-offs](/docs/handoffs). A preferred date or a hand-off never schedules the post.
 

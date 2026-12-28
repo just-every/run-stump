@@ -209,7 +209,10 @@ export const draftTools: StumpTool[] = [{
       roles: EVERYONE, read: true, properties: { item_id: id }, required: ['item_id'],
       classify: () => standard(),
       target: itemTarget,
-      async run(args, ctx) { await readItem(ctx, args.item_id); return itemView(ctx, String(args.item_id)) },
+      async run(args, ctx) {
+        await readItem(ctx, args.item_id)
+        return itemView(ctx, String(args.item_id), { includeReservation: true })
+      },
     },
     list: {
       roles: EVERYONE, read: true, properties: { offset: { type: 'integer', minimum: 0, maximum: Number.MAX_SAFE_INTEGER }, venue_id: id, product_id: id, master_id: id, q: { type: 'string', minLength: 1, maxLength: 200 }, state: { type: 'string', minLength: 1, maxLength: 32 } },
