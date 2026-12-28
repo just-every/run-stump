@@ -189,12 +189,13 @@ function ComposePage() {
   const outcome = copy.editing || editingNote ? null : note ?? message
   const canReviseDraft = (draft: Variant) => draft.state === 'draft' && !!data?.canReview && (EDITORS.includes(data.who.person.role as Role) || data.who.person.id === draft.person_id)
   const canRevise = !!alone && canReviseDraft(alone)
-  // Returning to a standalone draft can bring new comments even at the same revision.
+  // A review decision or comment can arrive without a new revision.
+  const watchingReview = !!alone?.tone_status || data?.drafts.some(draft => draft.tone)
   useEffect(() => {
-    if (!alone?.editorial || running || copy.editing) return
+    if ((!alone?.editorial && !watchingReview) || running || copy.editing) return
     window.addEventListener('focus', refresh)
     return () => window.removeEventListener('focus', refresh)
-  }, [alone?.editorial, running, copy.editing, refresh])
+  }, [alone?.editorial, watchingReview, running, copy.editing, refresh])
   const savedHere = !!alone && outcome?.text === 'Saved'
   const master = preview ? copy.field(preview.master.id, 'master') : null
   const text = master?.text ?? newText
@@ -458,6 +459,7 @@ function ComposePage() {
     <h2 className="st-card-head" id="drafts-title"><Disc icon="doc" />Drafts</h2>
     <ul className="st-list">{data.drafts.map(draft => <li className="st-row" key={draft.key}>
       <Link className="st-compose-draft" to="/app/compose" search={draft.to}><span className="st-name">{draft.name}</span>
+        {draft.tone ? <span className="st-meta"><strong>Stump tone review</strong> · {draft.tone}</span> : null}
         <span className="st-meta">{[products.find(p => p.id === draft.productId)?.name, data.venues.find(v => v.id === draft.venueId)?.name, draft.meta].filter(Boolean).join(' · ')}</span></Link>
     </li>)}</ul>
   </section> : null
@@ -554,7 +556,7 @@ function ComposePage() {
               <input type="checkbox" style={{ width: 18, height: 18, margin: 0 }} checked={holdForTone} disabled={busy}
                 onChange={event => setHoldForTone(event.target.checked)} />Hold for tone review
             </label>
-            {holdForTone ? <p className="st-note">Keep this draft out of the queue until another editor approves the tone and an editor releases this revision. People who can read the draft can still see the words.</p> : null}
+            {holdForTone ? <p className="st-note">Keep this post out of the queue from the first save. Another Stump editor must approve the saved words, then an editor must release that revision. Access stays the same.</p> : null}
             {!products.length ? <p className="st-meta">Add the product in <Link to="/app/settings/brand">Brand</Link> first.</p> : null}
           </> : <>
           <h3 className="st-sub"><Disc icon="people" />Accounts</h3>

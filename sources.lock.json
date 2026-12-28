@@ -465,7 +465,7 @@
       "executable": false
     },
     "docs/compose.md": {
-      "sha256": "8ea41de59991395f07cb43bbdebc4f5d1c6859f6f13e1296d6b34e95aada75e3",
+      "sha256": "37a339fd6ef43a6b83f3a74521e249ae4534a2f4ab210c23ffb1d92c81f160f1",
       "executable": false
     },
     "docs/contract.md": {
@@ -4217,7 +4217,7 @@
       "executable": false
     },
     "src/routes/app.compose.tsx": {
-      "sha256": "8f7d526d68ecb5190cf167e9ab2a35fb5ac670414ba38dea967b0129955a9169",
+      "sha256": "e052d5143994e25a7de2661fe8d6dc8500d6742d54de7e07fb6e27cf9fd91dd9",
       "executable": false
     },
     "src/routes/app.connected.$network.tsx": {
@@ -4653,7 +4653,7 @@
       "executable": false
     },
     "src/stump/drafting/drafts-list.ts": {
-      "sha256": "347ac4d3962893c1a3de22986aaac0535ac29313cfa525bc44d6a142264107ed",
+      "sha256": "6e5188682a7b297dd247c955186e93616805ab51278507bbe4bce92b596fb8fc",
       "executable": false
     },
     "src/stump/drafting/duplicates.ts": {
@@ -4817,7 +4817,7 @@
       "executable": false
     },
     "src/stump/handoffs/ui/SavedDraft.tsx": {
-      "sha256": "4178fdf56c6c3f5b51075713e68b1894842170da39ddc6fc60c615c787fe1a18",
+      "sha256": "0de40a1a2bce2e832586f76a93fffea6e73a1015de7f74ce40d9e53e36c4479d",
       "executable": false
     },
     "src/stump/handoffs/ui/styles.ts": {

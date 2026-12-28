@@ -14,6 +14,15 @@ export const toneLabel: Record<ToneStatus, string> = {
   approved: 'Tone approved · awaiting release', released: 'Tone review released',
 }
 
+// The list knows the state. Only the open draft identifies the saver and requester.
+export const composeTone: Record<ToneStatus, { state: string; next: string }> = {
+  pending: { state: 'Pending', next: 'Waiting for an independent editor' },
+  changes_requested: { state: 'Changes requested', next: 'Changes requested · Writer to revise' },
+  stale: { state: 'New review needed', next: 'Writer to request a new review' },
+  approved: { state: 'Awaiting release', next: 'Approved · Editor to release' },
+  released: { state: 'Released', next: 'Tone hold lifted' },
+}
+
 /** A venue as the variant's venue picker reads it. */
 export interface VenueChoice { id: string; name: string; platform: string | null; archived: boolean; excluded: unknown; routes: string[] }
 
@@ -25,7 +34,7 @@ export function venuesFor(venues: VenueChoice[], account: Pick<Account, 'network
     .sort((a, b) => Number(b.routes.includes('publish')) - Number(a.routes.includes('publish')) || a.name.localeCompare(b.name))
 }
 
-export interface DraftRow { key: string; name: string; meta: string; productId?: string; venueId?: string; to: { master: string } | { item: string } }
+export interface DraftRow { key: string; name: string; meta: string; tone?: string; productId?: string; venueId?: string; to: { master: string } | { item: string } }
 
 /** A draft its check stops reads "Held", the word Today uses; one marked ready reads "Ready"; a plain draft says nothing (H16). */
 const held = (item: ItemRecord) => item.state === 'held' || (item.state === 'draft' && (item.flags as Array<{ blocking?: boolean }> | null ?? []).some(flag => flag.blocking))
@@ -51,7 +60,7 @@ function editorialSummary(item: ItemRecord) {
   const count = (n: number, word: string) => n ? `${n} ${word}${n === 1 ? '' : 's'}` : null
   const requests = count(item.draft_summary?.change_requests ?? 0, 'change request')
   const feedback = [requests, count(comments, 'comment')].filter(Boolean).join(' and ')
-  return [`Revision ${item.revision}`, count(alternatives, 'alternate'),
+  return [count(alternatives, 'alternate'),
     requests && item.revision > 1 ? `${feedback} across all revisions` : feedback].filter(Boolean).join(' · ')
 }
 
@@ -64,7 +73,7 @@ function distinguish(opening: string, item: ItemRecord, peers: ItemRecord[]) {
   for (const peer of peers) {
     if (peer === item) continue
     const other = words(peer)
-    if (other === text) return `${opening} · Draft ${item.id}`
+    if (other === text) return item.tone_status ? opening : `${opening} · Draft ${item.id}`
     let i = opening.length
     while (i < text.length && text[i] === other[i]) i++
     difference = Math.max(difference, i)
@@ -125,11 +134,14 @@ export function draftRows(items: ItemRecord[], names: ReadonlyMap<string, string
     const peers = openings.get(row.name)
     const local = single && peers?.includes(single) ? single : null
     if (local && peers && peers.length > 1) row.name = distinguish(row.name, local, peers)
+    const tone = single?.tone_status
+    const identity = single && tone ? `Draft ${single.id} · Revision ${single.revision}` : local ? `Revision ${local.revision}` : null
     const returns = group.reduce((total, item) => total + (item.draft_summary?.change_requests ?? 0), 0)
     const feedback = local ? editorialSummary(local) : returns ? `${returns} change request${returns === 1 ? '' : 's'}` : null
     const handed = single?.handoff ? !single.handoff.item_revision || single.handoff.item_revision === single.revision ? 'Handed off' : 'Hand-off withdrawn' : null
     return { ...row, productId: single?.product_id as string | undefined, venueId: single?.venue_id as string | undefined,
-      meta: [networks.join(', '), who, feedback, single?.tone_status && toneLabel[single.tone_status], handed,
+      tone: tone && (tone === 'stale' && handed ? composeTone[tone].state : composeTone[tone].next),
+      meta: [networks.join(', '), who, identity, feedback, handed,
         plan ? `Preferred ${plan.time}` : null, stateWord(group), group.some(item => item.source_changed) ? 'Source changed' : null, ago(at, now)].filter(Boolean).join(' · ') }
   })
 }
