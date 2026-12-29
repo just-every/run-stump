@@ -6509,7 +6509,7 @@
       "executable": false
     },
     "tests/stump/growth-thread.test.mjs": {
-      "sha256": "df04672da809dd76c9ff90e2fd78b287a84aa134647e2f9c836c86a59183bd01",
+      "sha256": "86695b7146422c2ce494039e788fdef658bde6b6ae56063fa009249ad30da3c1",
       "executable": false
     },
     "tests/stump/growth.test.mjs": {
