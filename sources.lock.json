@@ -393,7 +393,7 @@
       "executable": false
     },
     "ACCEPTANCE.md": {
-      "sha256": "1fede4e0cfc44c7f0e16deb177d854fccd1c0ae80941bf2edd77c6fe379967f8",
+      "sha256": "3d281e61c781c84f100584ace37bc5375854154d41aed0b0929b6608b09ac657",
       "executable": false
     },
     "ADAPTING.md": {
@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "f2ebc05da70a1c3000aa07d05c7962967bc5ddb83b23a41bb218d95b537e7a96",
+      "sha256": "38f8c3e27a139ed96d74da383f651db1a787d12694d77b9bd8c483e71edd1e2b",
       "executable": false
     },
     "CLAUDE.md": {
@@ -425,7 +425,7 @@
       "executable": false
     },
     "CONTRACT.md": {
-      "sha256": "6c3f4431c014d811f5d0ee9991a9b0a46cb313c175d463eab2d82809f4ae3db9",
+      "sha256": "ed2ace7dee4b4ce5d088303609ae6c09f222dfa5d3b16d7f3dee01d8155ba791",
       "executable": false
     },
     "deploy-demo.json": {
@@ -445,11 +445,11 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "a0dabf0ad9927eff552274af4dc17b17ae27c79e79c043f39cca6f8711da77b4",
+      "sha256": "edc3b07833f2c2f89aa92af0e55584430e8735eb2a1ceada782369303fdf033f",
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "debdb75ea35bbdefcfcd777a2b1f68cbef79a24c0639fb32056fce7b65ea1d60",
+      "sha256": "ddee65d562cb127881e792a7017ee0dd7f2bf3a09778c7cfdcaeb3340690d99f",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -465,7 +465,7 @@
       "executable": false
     },
     "docs/compose.md": {
-      "sha256": "37a339fd6ef43a6b83f3a74521e249ae4534a2f4ab210c23ffb1d92c81f160f1",
+      "sha256": "164f290ccc934e7af67985d271f8e88b66828a1a0728c6da78abc19a29d89d69",
       "executable": false
     },
     "docs/contract.md": {
@@ -485,7 +485,7 @@
       "executable": false
     },
     "docs/handoffs.md": {
-      "sha256": "4071cc2fbfc153b9a13eca962f3777b5ab0e17576412d1b635b698e9dd087d82",
+      "sha256": "1d3f0b477b496ca1726a84d992db437d0f0b10ff347f65a34af37ea902626461",
       "executable": false
     },
     "docs/import-venues.md": {
@@ -1049,7 +1049,7 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "787b1140de82ec7afe2b0e2a83162084816d301f07d34ef3528ebd4eac1c70b2",
+      "sha256": "6b84ee86979931c0c1d0b920d2dd00fd91aa4073358a7f20131636c1d9c84603",
       "executable": false
     },
     "package.json": {
@@ -1197,7 +1197,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "197906e6cb90dc35c5520f09589ea6ca0ffa3a144a4ea24cff7ace120cdce44e",
+      "sha256": "a654fe38eacd9fa77d4cebe80b01f031e0e5901f4d8a80a658bf47fd26ec91e1",
       "executable": false
     },
     "rer-project.json": {

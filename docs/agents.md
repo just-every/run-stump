@@ -34,7 +34,7 @@ Both clients can store the key in plain text. Protect the creation response, cli
 
 | Key | What the agent can do |
 | --- | --- |
-| **Look only** | Read. `stump.desk.read` shows what waits for your yes, accounts, the inbox queue, the calendar, drafts, venues and their rules, watches and findings, products and claims, ideas, hand-offs, the ledger, and what needs you with whether a mail told you (`notices`). `stump.results.read` and `stump.mentions.report` give the reports, and `stump.outside.list` says who waits for an answer. It is offered no tool that changes anything, and a call to one answers `insufficient_scope`. |
+| **Look only** | Read. `stump.desk.read` shows what waits for your yes, accounts, the inbox queue, the calendar, drafts, venues and their rules, watches and findings, products and claims, ideas, hand-offs, the ledger, and what needs you with whether a mail told you (`notices`). `stump.results.read` and `stump.mentions.report` give the reports, and `stump.outside.list` says who waits for an answer. Write tools are unavailable and calls to them return `insufficient_scope`. Reading [the hand-off queue](#hand-off-a-saved-post) can still run a due action. |
 | **Look and work** | The same, and the desk's work: drafts, checks, planning, publishing, replies, venues, hand-offs, watches, links and press contacts, each under your answers. It cannot manage people, connected accounts, app keys, seed connections, imports, erasure, or corrections to the ledger. For those, make a credential below. |
 
 When its maker loses the owner role, the key loses access, waiting requests cannot run and scheduled posts are held. Returning to that role requires a fresh key. **Pause agents** holds every agent.
@@ -367,6 +367,8 @@ The window is counted between the two posts, so a post that comes round every we
 
 ## Hand off a saved post
 
+**Preserve drafts and files before any upgrade or return.** Opening **Today**, calling `stump.desk.read handoffs` with **Look only** access, reading `stump.handoffs.manage queue` or `get`, and scheduled checks can all run a lapse. On v0.1.76, a hand-off with no draft revision recorded can show a later save as checked. A lapse or Skip can cancel it. Keep affected jobs away from v0.1.76 readers, writers and timers.
+
 **Tone review is optional.** If the writer wants the draft kept out of the queue from the start, send `hold_for_tone: true` in `stump.drafts.write create` with `format: "post"`, the member, product and venue. Omit `account_id` and `draft_plan`. This saves the words and the request together. People with access can still read them. Otherwise keep the ordinary preparation below.
 
 For an existing post, pass its `item_id` to `stump.desk.read draft` or `stump.drafts.revise get`. If `delivery_reserved` is true, use the existing hand-off for follow-up. Even a facts-only brief can reserve the post without a visible `handoff`. If an older version omits `delivery_reserved` and shows no hand-off, treat the reservation as unknown.
@@ -386,10 +388,20 @@ Read `tone_status` on `list` or `get` separately from the draft’s `state`. A `
 {"name":"stump.handoffs.prepare","arguments":{"action":"prepare","item_id":"I","expected_revision":4,"person_id":"P","venue_id":"V","product_id":"B","due_at":"2027-01-20T18:00:00Z","lapse":"expire","idempotency_key":"workshop-handoff-4"}}
 ```
 
-3. Wait for any required approval. Read `stump.handoffs.manage get` with the returned hand-off ID. The hand-off’s `revision` is its own. Match `item_id` and `item_revision` to the draft and check `checked_revision`, `step.may_post`, the account and target before telling the member which job to open. The member posts by hand. No notification, posting or scheduling happens here.
-4. After an interrupted reply, check the draft’s `handoff` and `stump.handoffs.manage queue` before retrying. Reopen the job by ID. For `delivery_reserved`, read the named job. For `revision_conflict`, `variant_unavailable` or a withdrawal, stop using earlier copies and downloads. Reconcile any post already made. Skip a superseded job with a reason before preparing the reviewed revision with a new key. Never carry forward an old approval.
+3. Wait for any required approval. Read `stump.handoffs.manage get` with the returned hand-off ID. The job has its own `revision`. For the saved draft above, match `item_id` and confirm `item_revision`, `current_item_revision` and `checked_revision` all identify revision 4. Check `step.may_post`, the account and target. The member posts by hand. Preparation sends no notification and schedules nothing.
+4. After an interrupted reply, find the existing job by ID, on the draft or in the queue. Check its history and the member’s copies and actual post before doing anything else. A `delivery_reserved` refusal points to the existing job. Never repeat a request to find out whether it worked.
 
 Preparing or editing a hand-off, reading it and preparing a Show HN kit use **standard** policy. A provider draft uses **external**. A join application stays **gated** and a Show HN maker still writes and submits in person. All existing scope, sponsor, Pause, Stop, approval and channel checks apply.
+
+### Check a hand-off with no recorded revision
+
+An older job or one started from text can have an `item_id` and a null `item_revision`. In v0.1.77 a matching first draft can still give `checked_revision: 1` and `step.may_post: true` if all other checks pass. Reading the job never pins a revision. A facts-only brief with no draft is different. It can allow a member to write their own words and still reserve the source item.
+
+If Compose saves revision 2, even with identical text, the unpinned job now reports `current_item_revision: 2`, `withdrawal`, a null `checked_revision` and `step.may_post: false` while active. A job pinned to revision 1 keeps that pin. Neither job can supply a checked copy, tagged link or files for revision 2. A personal hold can retain the original text for review. Releasing it rechecks the draft.
+
+For `revision_conflict`, `variant_unavailable` or a withdrawal, stop using earlier copies. [Reconcile the original job](/docs/handoffs#when-a-saved-draft-changes). If the member posted, have them record the link. A late receipt can show prepared words while `handoff_proof.prepared.item_revision` is null. Leave the posted text unknown unless the network or poster supplies it. Keep uncertainty on hold.
+
+Only skip a withdrawn job after confirming nothing went out. Give the reason and use the job’s current revision for `expected_revision`. Expiry, reassignment and Skip can cancel a covered draft. An uncovered save stays editable. Check history and read the draft again by ID. A move to the next slot may still reserve it. Review the current words and files, get any fresh approvals and prepare with the draft’s own `item_id` and `expected_revision`.
 
 ## Review a community answer
 
@@ -489,7 +501,7 @@ Stump mails the people who can act when a post fails, is not confirmed or is hel
 
 1. `stump.calendar.notices` `list`, or `stump.desk.read` `notices` with a key that only looks: failed, unconfirmed, held and partly posted posts, accounts to connect again and requests to post that wait, each with why. Tell the owner the same day what has `told` other than `sent` and a null `mail_from`. Every other request that waits is in `stump.desk.read` `approvals`. Then `stump.drafts.revise` with `{"action":"list","state":"paused"}`: a paused post does not go out at its time.
 2. `stump.calendar.plan` `range` for the day before and the day ahead: every post that was due should read `posted`. One that a Pause stopped keeps its place there and reads `paused`, as does an imported one that waits for its release: `next_step` says so. `needs_you.sign_in_ended` is there when an account's sign-in ended: which one, `since` when, the `posts` it holds with their times, and the `reconnect_url` its owner opens to sign in again.
-3. `stump.handoffs.manage` `queue`: tell each person what they still have to post, and which of their links are missing. A hand-off with the lapse `next_slot` moves to the next day when it is missed.
+3. [Check the version and preserve affected drafts](#hand-off-a-saved-post) before reading `stump.handoffs.manage queue`. Check holds, withdrawals and missing receipts. A job with `next_slot` can move to the next opening. Check the job by ID before directing the member to act.
 4. `stump.inbox.read` `poll` for each X, Bluesky, Facebook and Instagram account, then `list`. An X read costs money. If its answer was lost, `reads` and `charge_usd` are null and `stopped_by` says why: that is not an empty inbox. Stump does not read comments on LinkedIn or Mastodon, nor on a post somebody put up by hand: someone looks there.
 5. Read `reconnect_by` of each account in `stump.accounts.connect` `list`, and ask for a reconnect a week before. `access_expires_at` alone needs nobody: where `reconnect_by` is null, Stump renews the access itself.
 

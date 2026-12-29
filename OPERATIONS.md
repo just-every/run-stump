@@ -65,11 +65,18 @@ Take a new backup before every update, and after every erasure of a person.
 
 ## Update a local installation
 
+**Updating to v0.1.77 with existing hand-offs?** [Protect the drafts
+first](docs/adapt-stump.md#protect-drafts-when-updating-from-v0176).
+On v0.1.76, reading a queue or brief can run a lapse and cancel a later
+save if the hand-off has no recorded draft revision. **Today** also
+reads that queue. Stop the app and timers, preserve the revisions and
+files and reconcile copies and actual posts. Leave the old app stopped
+after backup. Defer step 2 until you have checked those jobs and pending
+requests on v0.1.77 with its own assets.
+
 1. **Read what the new version changes.** `RELEASE.json` at the new tag has
-   `breaking`, `migrations` and `agentUpdateInstructions`. Those instructions
-   repeat every older release: read up to "Earlier", then on only as far as the version
-   you have now. Steps about blocking traffic, jobs, bindings or Workers
-   are for hosted installations; stopping the app does all of that here.
+   `breaking`, `migrations` and `agentUpdateInstructions`. Check intervening
+   versions too. Follow the release’s precautions before the general steps below.
 2. **Have the owner answer the requests that wait for a yes** in **Settings,
    Agents**. A new version may refuse a yes to an older request. Nothing is sent then,
    and the agent has to ask again.
@@ -96,8 +103,13 @@ If the start is interrupted, run it again: finished migrations are not repeated.
 
 ## Go back to the version before
 
-While `breaking` is false and the instructions of the version you leave do not
-forbid it, the version before runs on the same data and nothing made since the update is lost:
+**For v0.1.77 to signed v0.1.76, follow the [specific return steps](docs/adapt-stump.md#go-back-from-v0177-to-v0176).**
+Even with the same store, v0.1.76 can offer the wrong revision or cancel
+newer work on a read, a timer or Skip. Keep affected work isolated. If that
+is impossible, leave the old app stopped. Never rewind the store or replay.
+
+For other versions, use the following only when `breaking` is false and the
+release instructions allow the previous version on the current data.
 
 ```sh
 rer dev --stop

@@ -36,7 +36,9 @@ When you come back to a held post, match the draft ID and revision in **Compose 
 
 Choose **Hand off saved draft** below the text or beside its row in **Draft plan** after saving your edits. Check the saved words, pictures and due date on the venue form. **Hand off revision** puts that version in the member’s [Hand-offs](/docs/handoffs). A preferred date or a hand-off never schedules the post.
 
-Come back to the same draft and use **Open hand-off**. An edit in the brief normally advances the draft and brief together. On a tone-reviewed draft it withdraws the old hand-off for fresh review. Saving another revision outside the brief withdraws the old hand-off, even for a picture or a change of date. Keep earlier comments, returns and reasons with their original revisions. Check the new one before handing it off again.
+On v0.1.76, preserve the drafts before opening a due job. Even a read can cancel a newer save. On v0.1.77, come back to the same draft and use **Open hand-off**. An edit in the brief normally advances the draft and brief together. On a tone-reviewed draft it withdraws the old hand-off for fresh review. Saving another revision outside the brief withdraws the old copy, even for identical words, a picture or a change of date. Keep earlier comments, returns and reasons with their original revisions.
+
+If no revision was recorded, only a matching first draft can be checked. [Resolve the withdrawn job](/docs/handoffs#when-a-saved-draft-changes) with the member before preparing a later revision. If they already posted, record the link. Skip only after confirming nothing went out. The newer draft keeps its ID and revision history.
 
 ### Leave a reason for the next editor
 

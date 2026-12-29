@@ -1,5 +1,7 @@
 Where a venue keeps posting for its members, Stump hands the post to the named member. They get the rules and the facts with proof, plus a draft where the venue permits one. The member posts by hand and records the link. Hacker News hand-offs carry the link and sourced facts for the named author to write from.
 
+**Still on v0.1.76?** Preserve drafts and files before opening Today, a brief or the queue. Reading one can run a due action. A hand-off without a recorded draft revision can show a later save as checked and cancel it on expiry, reassignment or Skip. Keep affected jobs stopped until you can check them on v0.1.77.
+
 ## Start a hand-off
 
 If the draft needs an independent tone review, choose **Hold for tone review** in [Compose](/docs/compose#hand-the-saved-post-to-its-member) before the first save. The hold keeps that draft out of the queue while people with access can still read it. Approval and release are separate. Once an editor releases that revision, prepare it as usual. A tone request cannot recall an existing job. A hold on a job in the queue keeps its own reason and review date.
@@ -50,11 +52,15 @@ Someone outside the company, such as an investor or a friend, who recommends a p
 
 ## When a saved draft changes
 
-Use only the checked revision in the current brief. An edit in that brief saves a new draft revision and runs the checks again. A later save in Compose or Draft plan withdraws the earlier copy and attachments. Stump can stop further downloads. It cannot recall a copy already on a device. Discard that copy. If a post already went out, reconcile its link before doing more work.
+Use only the checked revision in the current brief. Preparing a saved draft records its exact revision. A hand-off started from new text or prepared before v0.1.74 may have no revision recorded. In that case Stump can check only revision 1 of the same draft with matching words.
 
-For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. If the draft had a tone review, even an edit in the brief withdraws the old copy and needs a fresh review and release in Compose. If an agent’s retry reports `variant_unavailable`, open the current hand-off to check what changed.
+Saving again in Compose or Draft plan withdraws the old copy, tagged link and downloads, even if you saved the same words or only changed a picture. An edit in a current brief normally records the new revision and runs the checks again. On a tone-reviewed draft even that edit withdraws the copy and needs fresh review and release in Compose.
 
-A hand-off that began as new text or was prepared before v0.1.74 may have no recorded draft revision. In that case, Stump can check only a matching first revision. Saving again in Compose withdraws the pack even if the words match or only a picture changed. Skipping, expiry or reassignment cancels only a matching first revision. Later revisions stay in Compose. Editing a current draft in the brief records the revision it covers.
+**If the draft is withdrawn, stop using all copies.** Stump cannot recall files already downloaded. A personal hold keeps its reason and review date. The original words may still be available for review. Releasing the hold cannot make a withdrawn copy safe to post.
+
+1. Check with the member what they took and whether anything went out. If unsure, keep delivery paused. A lost reply or a missing link proves nothing about delivery.
+2. If they posted, have them record the existing link on the original job. On a held, skipped or expired job use **Record a post already made**. Prepared text can remain in the history even when the draft revision and posted words are unknown. Never post again to fill a gap.
+3. Only if they confirm nothing went out, choose **Skip** on the withdrawn job and give the reason. If the job already ended, check its history. Reopen the same ID in [Compose](/docs/compose#hand-the-saved-post-to-its-member), check the latest revision and pictures, and prepare the reviewed revision separately.
 
 ## When a hand-off is held
 
@@ -90,7 +96,8 @@ An agent prepares the link and sourced facts with `stump.launches.kit` and the `
 
 Stump sends nobody a reminder: the hand-off waits in the person's **Hand-offs** list. For a post that belongs at a certain hour, put that hour in their calendar and set the due time later the same day.
 
-Every hand-off has a due date and a lapse action its creator chose: expire it, give it to another member of the venue, or move it to the venue's next open place. When it lapses, the action runs and is logged. A skip needs a reason and frees the venue's place for another post.
+The creator chooses what happens at the due time. A personal hold uses its review date. Opening a job, reading the queue or a scheduled check can run the action. Check the history for the result.
 
-A reassigned hand-off appears in the next eligible venue member's queue. If
-nobody else can take it, the hand-off expires and the history records why.
+- **Expire** ends the job. Like **Skip**, it frees the job’s reservation. Either can cancel the exact draft revision the job covered. Without a recorded revision that means only a matching first draft. A later save stays editable in Compose.
+- **Reassign** applies the same rule to the old draft. The next eligible member gets facts and talking points in their queue and writes their own words. No notice is sent. If nobody else can take it, the job expires.
+- **Next slot** moves the job to another time. It can still reserve the draft. A new time does not reinstate withdrawn material.

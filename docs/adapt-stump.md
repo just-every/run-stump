@@ -328,6 +328,58 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Protect drafts when updating from v0.1.76
+
+**Preserve the drafts before opening Today or Hand-offs.** Both read the
+queue. So does `stump.desk.read handoffs` even with **Look only** access.
+A queue read, a brief read or a scheduled check can act on a due time
+or a hold’s review date. On v0.1.76 a job without a recorded draft
+revision can show a later save as checked. Expiry, reassignment or **Skip**
+can cancel that save. This can affect a new hand-off started from text as
+well as one brought forward from an older version.
+
+1. Ask members to stop posting and using downloaded copies. Keep any unsaved
+   edits privately. Close clients and stop writers, agents, publishing,
+   scheduled work and retries. Drain writes and stop the app. A publishing
+   pause alone cannot prevent a queue read. [Back up](../OPERATIONS.md#back-up)
+   the current installation, source and settings privately. Leave it stopped.
+2. From the stopped copy, match each job and member to the draft ID, saved
+   revisions, wording and files. Preserve the job history, any recorded
+   draft revision, due time, lapse action, hold reason and review date.
+   Check outstanding copies and actual posts with the member against receipts
+   and the ledger. Keep uncertain work paused. Do not skip a job or repeat
+   a request to find out what happened.
+3. Keep signed v0.1.76 and its assets for recovery. Follow the
+   [local update steps](../OPERATIONS.md#update-a-local-installation)
+   with rer 0.2.282 and the frozen dependencies. Keep migration
+   `0779_stump_tone_reviews.sql` and all decisions. There is no new migration.
+   Older installations must account for intervening changes. For a hosted
+   installation follow only [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
+4. Switch to v0.1.77 with its matching assets. Reload clients, check the
+   serving version, permissions and tools, then compare the same IDs in
+   **Compose → Drafts**, **Hand-offs** and **Ledger** with the saved record.
+   A due action may already have run. Check its history before taking action.
+   The update leaves existing cancellations and receipts in place.
+
+For example, a member’s brief started with revision 1 and no recorded
+revision. As long as the same draft is still at revision 1 with matching
+words, it can pass the posting checks. If an editor saves revision 2 in
+Compose, even with the same words, the old job loses its checked copy,
+tagged link and downloads. An expiry or a confirmed unposted Skip frees
+that reservation. The editor can still save revision 3 on the same item.
+With a recorded revision, only that exact revision is covered. Skip,
+expiry and reassignment can cancel a covered draft. A move to the next
+slot can keep it reserved.
+
+Check [what the member posted](handoffs.md#when-a-saved-draft-changes)
+before resolving a withdrawn job. If they posted, have them record the
+existing link. If they confirm nothing went out, skip the withdrawn job
+with a reason. Recheck [the saved item and its reservation](agents.md#hand-off-a-saved-post)
+and prepare the reviewed revision separately. Preserve personal holds
+and their review dates. A tone-reviewed draft needs fresh independent
+approval and a separate release after an edit or restore. Neither queues
+a post.
+
 ## Keep the named connection when updating from v0.1.76
 
 Stump uses [Base’s corrected `own-key-connection.ts`](https://github.com/runeditrun/base/blob/48c3e06b3fc3ba5992758112be25fda97fd38ad4/modules/agent-door/own-key-connection.ts).
@@ -358,46 +410,43 @@ over a decision.
 
 ## Check directory posts when updating from v0.1.76
 
-Keep rer 0.2.282, the frozen dependencies and migration 0779. This update
-changes how Stump reads existing evidence. It adds no migration. Keep the
-signed v0.1.76 source and assets. Follow the [local update steps](../OPERATIONS.md#update-a-local-installation).
+First [protect drafts and switch versions](#protect-drafts-when-updating-from-v0176).
+This update changes how Stump reads existing evidence.
 
-1. Finish edits, close clients and stop writers, agents, publishing, jobs
-   and retries. Drain pending writes. Reconcile approvals, holds, reserved
-   drafts, copies taken and actual deliveries with the queue. Check what
-   could run on restart. [Back up](../OPERATIONS.md#back-up) the current
-   store and keep every decision with its revision.
-2. Switch source and assets together. Reload clients and check permissions,
-   tools and the queue. Match the saved post by ID and revision.
-   [Reservations and tone holds](#check-a-saved-post-when-updating-from-v0175)
-   still apply. An independent tone approval and a separate release on the
-   same revision leave preparation to a later step.
-3. Discard open campaign comparisons. On a disposable copy with fictional
+1. Discard open campaign comparisons. On a disposable copy with fictional
    listings and test measurements, check [Link traffic](ledger.md#link-traffic).
    A recorded plain link gets no figures. A retained tag with no visits
    can show zero. When another listing still uses a corrected listing’s
    tag, find that tag on the remaining post. Its assigned label stays in
    the CSV. A permalink alone cannot establish which link appeared.
-4. Start a [fresh comparison](agents.md#compare-campaign-traffic) at offset
+2. Start a [fresh comparison](agents.md#compare-campaign-traffic) at offset
    zero. Check each source, the site dates, time zone and coverage. Repeat
    from the start after a correction. Count each measured tag once, even
    across pages. Keep any split during shared use unknown.
 
 ## Go back from v0.1.77 to v0.1.76
 
-1. Stop all writers, agents, clients, jobs and retries again. Drain writes
-   and back up the latest store. Preserve migration 0779, receipt versions,
+1. [Stop and preserve the latest drafts](#protect-drafts-when-updating-from-v0176)
+   again before any queue or brief read. Keep migration 0779, receipt versions,
    approvals, releases, reservations, holds, schedules and job history.
    Reconcile every job with the member’s copies and actual deliveries.
-   Keep uncertain work stopped. Never repeat a post or request to check it.
-2. Locally, use signed v0.1.76 with its own assets on that same current
-   store. Keep settings and bindings. Never rewind data, mix writers or
-   replay jobs. Reload clients and verify permissions, decisions and the
-   queue before resuming. Keep stopped keys stopped. v0.1.76 does not
+   Check what could run on restart. Keep uncertain work stopped.
+2. **Keep affected jobs out of v0.1.76.** An unpinned hand-off can again
+   show a later save as checked. Even a read can run a lapse that cancels
+   it. Keep old clients, agents, queue and brief reads, Skip, automatic
+   refreshes and timers away from these jobs. A personal hold can lapse at
+   its review date. Even **Today** reads the queue. If you cannot isolate
+   the work or identify the revision, keep the old app stopped. Use
+   v0.1.77 or a corrected successor to resolve it before resuming.
+3. For a local return use signed v0.1.76 with its own assets on the same
+   current store. Keep settings and bindings. Compare permissions, decisions
+   and jobs against the preserved records under isolation. Never rewind data,
+   mix writers or replay jobs, requests or posts. Do not use an older backup
+   to undo a cancellation. Keep stopped keys stopped. v0.1.76 does not
    show the new connection names. Use the verified name and address in
    your client. Never run the old Claude Code command or recreate a
    connection from it. If a new key is needed, wait for the updated page.
-3. Discard all comparison pages. v0.1.76 can credit a stripped tag, hide
+4. Discard all comparison pages. v0.1.76 can credit a stripped tag, hide
    a real zero or miss a tag used by another listing. It can accept an old
    continuation after the poster corrects the text. Check the posted words,
    versions, actual tags and short-link history manually across all uses
