@@ -1,7 +1,7 @@
 {
   "id": "stump",
   "name": "Stump",
-  "version": "0.1.77",
+  "version": "0.1.78",
   "maturity": "local-installer-and-owner-deploy-implemented-hosted-unverified",
   "category": "marketing",
   "spine": {

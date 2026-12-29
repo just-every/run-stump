@@ -65,14 +65,18 @@ Take a new backup before every update, and after every erasure of a person.
 
 ## Update a local installation
 
-**Updating to v0.1.77 with existing hand-offs?** [Protect the drafts
+**Updating from v0.1.77?** Check [mixed X imports](docs/adapt-stump.md#check-mixed-x-imports-when-updating-from-v0177)
+and [held venue posts](docs/adapt-stump.md#check-held-venue-posts-when-updating-from-v0177).
+Existing duplicates stay until you reconcile them.
+
+**Updating from v0.1.76 or earlier with existing hand-offs?** [Protect the drafts
 first](docs/adapt-stump.md#protect-drafts-when-updating-from-v0176).
 On v0.1.76, reading a queue or brief can run a lapse and cancel a later
 save if the hand-off has no recorded draft revision. **Today** also
 reads that queue. Stop the app and timers, preserve the revisions and
 files and reconcile copies and actual posts. Leave the old app stopped
 after backup. Defer step 2 until you have checked those jobs and pending
-requests on v0.1.77 with its own assets.
+requests on the new version with its own assets.
 
 1. **Read what the new version changes.** `RELEASE.json` at the new tag has
    `breaking`, `migrations` and `agentUpdateInstructions`. Check intervening
@@ -102,6 +106,10 @@ requests on v0.1.77 with its own assets.
 If the start is interrupted, run it again: finished migrations are not repeated.
 
 ## Go back to the version before
+
+**For v0.1.78 to signed v0.1.77, follow the [specific return steps](docs/adapt-stump.md#go-back-from-v0178-to-v0177).**
+Keep mixed X imports away from v0.1.77 and check current venue rules. Do not
+go on to v0.1.76.
 
 **For v0.1.77 to signed v0.1.76, follow the [specific return steps](docs/adapt-stump.md#go-back-from-v0177-to-v0176).**
 Even with the same store, v0.1.76 can offer the wrong revision or cancel

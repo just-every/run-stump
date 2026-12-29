@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.1.78 — 2026-12-29
+
+**An X post in both your Hootsuite and Sprout Social reports now counts once.** On v0.1.77, importing the Sprout Social report second added another Ledger entry for the same post. Stump now matches the X post ID and keeps the first entry with its source, figures and receipt, whichever report you import first. Posts on other networks stay separate. The review names each post already in Ledger.
+
+**Check totals you have already used.** The update leaves existing duplicates in place. In **Ledger**, look for two X entries with the same post ID and count that post once. Keep both reports. If Sprout Social was the second report and is still your latest import from it, you can undo that import and review the same report again. **Undo** covers the whole import and keeps entries you edited in Stump, so check those yourself. **Don’t undo just the first of two overlapping imports.** Their shared posts leave Ledger, and reviewing the second report again shows them as unchanged without adding them. To recover, undo the second import too, then review its report again.
+
+**A promotion ban replaces old thread directions.** Before this version, a post held for being outside a venue’s promotion thread could still point to that thread on the venue page and in agent reads after the venue banned promotion. Compose already showed the ban. The venue page and agents now show the current rule and its source too. The original hold stays in history. Leave the post on hold while promotion is banned.
+
+**Move a held post to the right thread when the rules allow it.** If the venue goes back to a specific thread, check its address and choose **Target this thread** in Compose. Stump keeps the draft ID and words, saves a new revision and checks the rules again. A tone-reviewed post needs a fresh review. Stump refuses an outdated revision or a different thread. Nothing is approved, scheduled or posted.
+
+**Trace a venue choice from the exported list.** **Export shown venues as CSV** now adds each venue’s path in Stump, its revision, whether a reason is on file, the number of manual fit scores and the promotion rule at export. Open that path in the original installation to read why the venue was chosen. The reasons, notes, drafts and rule evidence stay there. Match the full address when names are close, such as `/hall/7` and `/hall/17`. Importing the file ignores these columns and gives no permission to post. Keep your original venue list privately and use an installation archive for backup.
+
+**Coming from v0.1.76 or earlier?** Preserve your drafts before opening **Today** or **Hand-offs**. Reading the queue on those versions can cancel a later save. Follow the v0.1.76 steps first.
+
+**Switch the Worker and assets together.** Close open import reviews and reload clients and agent tools. Keep rer 0.2.282, the frozen dependencies, migration 0779 and all decisions. There is no new migration. The full Base comparison still flags 55 matching files outside the copy records, unchanged since v0.1.76.
+
+**To go back locally,** stop writers, agents, timers and queue reads, then back up again. Use signed v0.1.77 with its own assets on the same current store. Keep receipts, approvals and stops. Don’t import Sprout Social reports there if they share X posts with another import, because v0.1.77 can add the duplicates again. Check the current venue rules before acting on a held post. Never rewind or replay, and don’t return to v0.1.76.
+
+Checks used fictional posts and venues, both import orders, phone and desktop views and a return to v0.1.77 on the same store. No live posting, provider account, hosted recovery or visitor measurement was tested.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [mixed imports](https://github.com/just-every/run-stump/blob/v0.1.78/docs/adapt-stump.md#check-mixed-x-imports-when-updating-from-v0177), [held posts](https://github.com/just-every/run-stump/blob/v0.1.78/docs/adapt-stump.md#check-held-venue-posts-when-updating-from-v0177), [venue decisions](https://github.com/just-every/run-stump/blob/v0.1.78/docs/venues.md#revisit-a-venue-decision), [agent steps](https://github.com/just-every/run-stump/blob/v0.1.78/docs/agents.md#revisit-a-held-venue-post), [update from v0.1.76](https://github.com/just-every/run-stump/blob/v0.1.78/docs/adapt-stump.md#protect-drafts-when-updating-from-v0176), [local return](https://github.com/just-every/run-stump/blob/v0.1.78/docs/adapt-stump.md#go-back-from-v0178-to-v0177) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.78/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.77 — 2026-12-29
 
 **Back up drafts before opening Today or Hand-offs.** On v0.1.76, reading the queue or a brief can run a lapse at the due time or a hold’s review date. If the hand-off recorded no draft revision, a later save can look checked and expiry, reassignment or **Skip** can cancel it. Close clients, stop writers, agents, publishing, timers and retries, drain writes and preserve the current store, revisions and files first. Check with the member what they copied and what actually went out.
