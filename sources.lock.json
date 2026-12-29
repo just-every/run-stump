@@ -4653,7 +4653,7 @@
       "executable": false
     },
     "src/stump/drafting/drafts-list.ts": {
-      "sha256": "6e5188682a7b297dd247c955186e93616805ab51278507bbe4bce92b596fb8fc",
+      "sha256": "347344a2b29808160d7bd40ed459d6bdaf2846be892b974b5789fa926f7a547b",
       "executable": false
     },
     "src/stump/drafting/duplicates.ts": {
@@ -4680,6 +4680,10 @@
       "sha256": "240e793fd4151a4524537d3b36b588bff50430980b00a1cca8697f6ded55c762",
       "executable": false
     },
+    "src/stump/drafting/local-post.ts": {
+      "sha256": "651771ad45eab61e00565e11242ebc2a99c4b4acef2a20624290ee6988fe909f",
+      "executable": false
+    },
     "src/stump/drafting/media.ts": {
       "sha256": "d9a0b6dfcdc437f9eb79736c017ac61730a1b8afd241451d54946952433efb61",
       "executable": false
@@ -4701,7 +4705,7 @@
       "executable": false
     },
     "src/stump/drafting/records.ts": {
-      "sha256": "dd9866d62da855e2bea629f45e5ce98e3d8263cd7ada7eb8d5fe278d7b0e5232",
+      "sha256": "12276050ef2bcdcfc355fc11914f4fb2931a3ae6d2a20475b84a7d67bb0b66f7",
       "executable": false
     },
     "src/stump/drafting/review-links.ts": {
@@ -6069,7 +6073,7 @@
       "executable": false
     },
     "src/stump/ui/styles.ts": {
-      "sha256": "80e347e68e81132e32178779cca8f41b4f10f3b4a62ad9fbada87171707759a3",
+      "sha256": "9b7095f91198fc706969a5b53db98d015a2e116de8d1021ad941695c95868faf",
       "executable": false
     },
     "src/stump/ui/types.ts": {
@@ -6189,7 +6193,7 @@
       "executable": false
     },
     "src/stump/venues/ui/VenueForm.tsx": {
-      "sha256": "ed56a5165550b19ed8580c0fb48ea9f1c9cdaf9ad6b445d6461bd26c3a40cbd8",
+      "sha256": "fccb7b8c129dfde7cae1a91402bb349cb5e87be6450277b275608411e0100194",
       "executable": false
     },
     "src/stump/venues/ui/VenuePage.tsx": {
@@ -6717,7 +6721,7 @@
       "executable": false
     },
     "tests/stump/venue-import.browser.mjs": {
-      "sha256": "9b34543eec0b6ebc52cdc997c8392f79d3d1ec51c78527f3d4d8a793de436c19",
+      "sha256": "61dbe97febb1404e6d53f42dadd30f572a1a5136138654645076adc76d5ed309",
       "executable": false
     },
     "tests/stump/venues.test.mjs": {
