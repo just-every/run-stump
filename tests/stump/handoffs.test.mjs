@@ -346,11 +346,26 @@ test('a growth receipt verifies Mastodon account identity and the permalink retu
   const withdrawn = await prepare(forum, 'A different draft for the evening workshop.')
   const link = 'https://forum.synthetic-stump.example/@sam/65'
   assert.equal(ok(await app.action('receipt-sam', 'stump.handoffs.manage', { action: 'skip', handoff_id: withdrawn.id, reason: 'The window closed.' })).state, 'skipped')
+  const draft = async job => ok(await app.action('owner', 'stump.drafts.revise', { action: 'get', item_id: job.item_id }))
+  assert.equal((await draft(withdrawn)).state, 'cancelled')
   assert.equal((await record(withdrawn, link)).body.code, 'handoff_not_open')
   const late = ok(await app.action('receipt-sam', 'stump.handoffs.check_link', { action: 'record', handoff_id: withdrawn.id, url: link, late_evidence: true }))
   const entry = await ledger(late.ledger_id)
   assert.deepEqual([entry.text, entry.posted_at, entry.handoff_proof.link.recorded_after], [null, null, 'skipped'])
   const history = ok(await app.action('receipt-sam', 'stump.handoffs.manage', { action: 'get', handoff_id: withdrawn.id })).history
   assert.deepEqual(history.slice(-2).map(event => event.action), ['skipped', 'late_receipt'])
+
+  // The same words saved again do not establish which revision an unpinned job covered.
+  const earlier = await prepare(forum, 'We packed the tools for the school visit.')
+  const saved = ok(await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: earlier.item_id, expected_revision: 1, text: earlier.draft_text }))
+  const skipped = ok(await app.action('receipt-sam', 'stump.handoffs.manage', { action: 'skip', handoff_id: earlier.id, reason: 'No post confirmed.' }))
+  const kept = await draft(earlier)
+  assert.deepEqual([kept.state, kept.revision, kept.delivery_reserved, kept.revisions], ['draft', 2, false, saved.revisions])
+  assert.deepEqual([skipped.item_revision, skipped.current_item_revision], [null, 2])
+  const receipt = ok(await app.action('receipt-sam', 'stump.handoffs.check_link', { action: 'record', handoff_id: earlier.id,
+    url: 'https://forum.synthetic-stump.example/@sam/66', late_evidence: true }))
+  const proof = await ledger(receipt.ledger_id)
+  assert.deepEqual([proof.revision, proof.handoff_proof.prepared.item_revision, proof.handoff_proof.prepared.text, proof.text],
+    [null, null, earlier.draft_text, null])
   assert.equal(seen.length, readCount)
 })

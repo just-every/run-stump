@@ -98,6 +98,16 @@ export function revisionFor(db: D1Database, id: string) {
   return db.prepare(`SELECT ${BOUND_REVISION} AS revision FROM stump_handoffs h WHERE h.id=?`).bind(id).first<number>('revision')
 }
 
+/** Older hand-offs and drafts started in the brief can lack a pin. Only a
+ * matching first revision is unambiguous then. A later save or restore can
+ * have the same words. Keep the recorded pin unchanged on the job. */
+export async function coveredRevision(db: D1Database, row: HandoffRow, item: { revision: number; text: string | null } | null) {
+  if (!row.item_id) return null
+  const pinned = await revisionFor(db, row.id)
+  if (pinned !== null) return pinned
+  return item?.revision === 1 && row.draft_text !== null && item.text === row.draft_text ? item.revision : null
+}
+
 export function withdrawn(revision: number | null, current: number | null) {
   if (revision === null || revision === current) return null
   return `Draft revision ${revision} was withdrawn. ${current ? `Revision ${current} is now saved.` : 'The draft is unavailable.'} Do not use earlier copies or downloads. Review the saved draft in Compose before preparing another hand-off.`

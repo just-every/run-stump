@@ -149,15 +149,16 @@ test('a saved revision cannot be substituted before preparation, during approval
 })
 
 test('a person’s hold keeps its reason and release cannot restore a withdrawn hand-off', async t => {
-  const { act, agent, request, write, save, venue, internalOnly } = await workshop(t)
+  let now = Date.now()
+  const { app, act, agent, request, write, save, target, venue, internalOnly } = await workshop(t, { clock: () => now, restartable: true })
   const first = await write()
   const draft = async (item = first) => (await agent(revise, { action: 'get', item_id: item.id })).result.structuredContent
   const desk = async () => (await agent('stump.desk.read', { action: 'draft', item_id: first.id, idempotency_key: undefined })).result.structuredContent
   assert.equal((await draft()).delivery_reserved, false)
   const job = await act(prepare, request(first))
   assert.equal((await desk()).delivery_reserved, true)
-  const sameWords = await write()
-  assert.equal((await draft(sameWords)).delivery_reserved, false)
+  const sameWords = await draft(await write())
+  assert.equal(sameWords.delivery_reserved, false)
   const reason = 'Check the photograph with the workshop.'
   const held = await act(manage, { action: 'hold', handoff_id: job.id, expected_revision: job.revision,
     reason, review_at: new Date(Date.now() + 86400000).toISOString() }, 'member')
@@ -176,6 +177,29 @@ test('a person’s hold keeps its reason and release cannot restore a withdrawn 
   await skip(released)
   const available = await desk()
   assert.deepEqual([available.state, available.revision, available.delivery_reserved], ['draft', current.revision, false])
+
+  // Starting from text still produces the unpinned preparation older installations have.
+  const original = await act(prepare, { action: 'prepare', ...target, text: words, lapse: 'expire', due_at: job.due_at })
+  await act(manage, { action: 'hold', handoff_id: original.id, reason, review_at: new Date(now + 60000).toISOString() }, 'member')
+  const saved = await save({ id: original.item_id, revision: 1 }, words + ' The workshop opens on Friday.')
+  const inspect = () => act(manage, { action: 'get', handoff_id: original.id }, 'member')
+  const waiting = await inspect()
+  assert.deepEqual([waiting.state, waiting.item_revision, waiting.current_item_revision, waiting.draft_text, waiting.step.may_post],
+    ['held', null, 2, words, false])
+  assert.equal((await draft(saved)).delivery_reserved, true)
+  now += 60001
+  const expired = await inspect()
+  const { detail } = expired.history.at(-1)
+  assert.deepEqual([expired.state, detail.trigger, detail.draft, detail.item_revision, detail.current_item_revision],
+    ['expired', 'review_date', 'unknown_revision_kept', null, 2])
+  await app.restart()
+  const kept = await draft(saved)
+  assert.deepEqual([kept.state, kept.revision, kept.text, kept.delivery_reserved], ['draft', 2, saved.text, false])
+  assert.deepEqual(kept.history, saved.history)
+  assert.equal((await inspect()).history.filter(entry => entry.action === 'lapsed').length, 1)
+  const restored = await act(revise, { action: 'restore', item_id: saved.id, expected_revision: 2, revision: 1 })
+  assert.deepEqual([restored.id, restored.revision, restored.text], [saved.id, 3, words])
+  assert.deepEqual(await draft(sameWords), sameWords)
 
   // A facts-only brief reserves its source without taking the words or linking a draft hand-off.
   await act('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: {

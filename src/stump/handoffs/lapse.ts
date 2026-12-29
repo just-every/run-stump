@@ -10,21 +10,24 @@ import { handoffEligibility } from '../venues/members.ts'
 import { readVenue, type VenueRow } from '../venues/model.ts'
 import { disclosureFor, factsFor, nextOpening, outsideVoice, talkingPoints } from './brief.ts'
 import { currentRuleHold, draftHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
-import { ACTIVE, move, revisionFor, type Actor, type HandoffRow, type HandoffState, type Hold } from './model.ts'
+import { ACTIVE, coveredRevision, move, type Actor, type HandoffRow, type HandoffState, type Hold } from './model.ts'
 
 const DAY = 86_400_000
 
 /**
- * The draft item a hand-off no longer uses is superseded: cancelled with the
- * reason, unless it has gone further. The hand-off's history names it.
+ * Cancel only the revision this hand-off covered. Record why a draft stays
+ * with the editor when the job ends or moves to somebody else.
  */
 export async function supersede(actor: Actor, row: HandoffRow, reason: string): Promise<{ statements: D1PreparedStatement[]; detail: Record<string, unknown> }> {
   const itemId = row.item_id
   if (!itemId) return { statements: [], detail: {} }
-  const item = await actor.db.prepare('SELECT id,state,revision FROM stump_items WHERE id=?').bind(itemId).first<{ id: string; state: ItemState; revision: number }>()
+  const item = await actor.db.prepare('SELECT id,state,revision,text FROM stump_items WHERE id=?').bind(itemId).first<{ id: string; state: ItemState; revision: number; text: string | null }>()
   if (!item || !['draft', 'ready', 'held'].includes(item.state)) return { statements: [], detail: {} }
-  const revision = await revisionFor(actor.db, row.id)
-  if (revision !== null && revision !== item.revision) return { statements: [], detail: { item_id: item.id, draft: 'newer_revision_kept', item_revision: revision } }
+  const revision = await coveredRevision(actor.db, row, item)
+  if (revision !== item.revision) {
+    const draft = revision === null ? 'unknown_revision_kept' : 'newer_revision_kept'
+    return { statements: [], detail: { item_id: item.id, draft, item_revision: revision, current_item_revision: item.revision } }
+  }
   return { statements: moveItem(actor, item, 'cancelled', reason, {}, { revision: item.revision, condition: { sql: 'changes()=1' } }), detail: { item_id: item.id, draft: 'superseded' } }
 }
 

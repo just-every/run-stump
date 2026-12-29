@@ -485,7 +485,7 @@
       "executable": false
     },
     "docs/handoffs.md": {
-      "sha256": "16c7389d50c0cca18c60d2336d3932649ae0d221dd075ad505f668a7ebffe35a",
+      "sha256": "6ba6695e31aea9d9bbc8d9c2769b20724cb5c5b72a3c30cb62b507dd445bc6ce",
       "executable": false
     },
     "docs/import-venues.md": {
@@ -4765,7 +4765,7 @@
       "executable": false
     },
     "src/stump/handoffs/lapse.ts": {
-      "sha256": "4a98405b3cadfed47bafddec35cf64ebe5c5f8c44cb5ec76179b8acf1c80583e",
+      "sha256": "8d7251e2432b4366dc99c840650ac97680c1d7618f6ecc5880b20e62c73830fe",
       "executable": false
     },
     "src/stump/handoffs/ledger.ts": {
@@ -4785,11 +4785,11 @@
       "executable": false
     },
     "src/stump/handoffs/model.ts": {
-      "sha256": "5e1c10d7eb0ca1baf42f3893bfd7f60fa66375e940eb8e5b5b3e8f22c003f15d",
+      "sha256": "35be56093d84d19a145e4492306becc00c2778bfbdb392345d7e863b6f95b292",
       "executable": false
     },
     "src/stump/handoffs/posted.ts": {
-      "sha256": "ab7b48b2c91ed133dd1d625db466c33dd30f1ad22bae8f01e24ae8177821acee",
+      "sha256": "023d93ed53247cc96e6ad76ca729d1c9dd94f5f79b39be7e26ea859e91c01bf8",
       "executable": false
     },
     "src/stump/handoffs/prepare.ts": {
@@ -6517,7 +6517,7 @@
       "executable": false
     },
     "tests/stump/handoffs.test.mjs": {
-      "sha256": "c4c4e76d8d84b2a230b32e0b4d21318d61ef1549889649848397f28004cad189",
+      "sha256": "adcbe7a78edf83c394d20700e29886d1aa22370079f8e5f67017fc8768d40a76",
       "executable": false
     },
     "tests/stump/hootsuite-history.test.mjs": {
@@ -6669,7 +6669,7 @@
       "executable": false
     },
     "tests/stump/saved-handoff.test.mjs": {
-      "sha256": "45dd31922811099226a1ba68cefc1ef98abfb4a6a8118037f576ccb2b549927a",
+      "sha256": "8b6970b115f729417689642777e1f237814bab8a97051adbc046125b56aadc81",
       "executable": false
     },
     "tests/stump/setup.test.mjs": {
