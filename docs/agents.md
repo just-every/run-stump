@@ -12,7 +12,9 @@ Stump's jobs are tools an agent can call through one MCP door. An agent acts for
 
 ### Set up Claude Code or Codex
 
-**Claude Code.** Run the whole Claude Code block in Bash or zsh. Wait for **Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Nothing will appear as you paste. Never paste the key at a shell prompt or put it in a command. If your client cannot read JSON from standard input, update it first. Check the named entry with `claude mcp list`. User settings apply across projects.
+**Claude Code.** Run the whole Claude Code block from the updated page in an interactive Bash or zsh terminal with `stty`. Wait for **Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Nothing will appear as you paste. Press **Ctrl+C** at the hidden prompt to cancel. Cancelling does not stop the key in Stump. Stop it there if you won’t use it. Never paste the key at a shell prompt or put it in a command. If it appeared in the terminal, stop that key immediately.
+
+If your client cannot read JSON from standard input, update it first. Check the named entry with `claude mcp list`. User settings apply across projects.
 
 **Codex.** Add the whole Codex block to your private `~/.codex/config.toml`. It includes the key. Keep the generated server name. Check that section and its address when you return.
 

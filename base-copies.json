@@ -1263,7 +1263,7 @@
           "mode": "100644"
         },
         "src/modules/agent-door/own-key-connection.ts": {
-          "sha256": "a52bf6ea4bbe9b36a016ebf12f86e16a002a3b64d7325c24807acd7de147e7bc",
+          "sha256": "4d8b8c0735b4745587c746cd46890de07b0ebc2f0eb43f7bc54b09f19c24723e",
           "mode": "100644"
         },
         "src/modules/agent-door/own-key-script.ts": {

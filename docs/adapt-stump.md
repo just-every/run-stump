@@ -330,14 +330,21 @@ or reissue is required or safe.
 
 ## Keep the named connection when updating from v0.1.76
 
-Stump takes the [Claude Code setup from Base 0.2.287](https://github.com/runeditrun/base/tree/71d0013214e9ea969cc97ad0ac8375b29382b822/modules/agent-door)
-without changing the rer pin. The directory copy in `base-copies.json` retains
-its original baseline. Its four adaptations under `src/modules/agent-door`
-belong together. Keep the exact `own-key-connection.ts` generator, the ID
-and token check in `own-keys.ts`, and the handover and saved names in
-`own-keys-page.ts` and `own-key-script.ts`. Keep Stump’s two access choices,
+Stump uses [Base’s corrected `own-key-connection.ts`](https://github.com/runeditrun/base/blob/48c3e06b3fc3ba5992758112be25fda97fd38ad4/modules/agent-door/own-key-connection.ts).
+It turns off terminal echo before asking for the key. The earlier 0.2.287
+block could show a fast paste. Discard saved blocks and reload the updated
+page. If the terminal showed the key, stop it in Stump immediately.
+
+The directory copy in `base-copies.json` keeps its original baseline.
+Keep the generator intact alongside Stump’s adaptations of the
+[0.2.287 setup](https://github.com/runeditrun/base/tree/71d0013214e9ea969cc97ad0ac8375b29382b822/modules/agent-door).
+Preserve the ID and token checks in `own-keys.ts`, the handover and saved
+names in `own-keys-page.ts` and `own-key-script.ts`, both access choices,
 owner proof and policy checks. Run `tests/stump/own-keys.test.mjs` against
 the build after reconciling local changes.
+
+The full Base comparison still flags 55 matching files outside the copy
+records, including 20 migrations, all unchanged since v0.1.76.
 
 The update leaves existing keys and client entries in place. Never run
 a command containing a key. Stop any key used that way immediately and

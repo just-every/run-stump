@@ -2,7 +2,7 @@
 
 ## 0.1.77 — 2026-12-29
 
-**Connect your own agent.** In **Settings › Agents**, choose **Let your own agent in**. **Look only** is enough to compare directory posts. In Bash or zsh run the Claude Code block and paste the key separately at the hidden prompt. The Codex settings contain the key. Keep the whole page, settings and backups private.
+**Connect your own agent.** In **Settings › Agents**, choose **Let your own agent in**. **Look only** is enough to compare directory posts. Run the whole Claude Code block in an interactive Bash or zsh terminal with stty. Wait for the hidden prompt, then paste the key separately. The Codex settings contain the key. Keep the whole page, settings and backups private.
 
 **Replacing a key creates a new agent.** Check access and apply any named rules and limits to the new agent ID before connecting. Check pending work. Match the new connection name under **Keys** to the entry in your client. Stop the old key in Stump and remove its client entry separately. If you used an older command containing a key, stop that key immediately.
 
