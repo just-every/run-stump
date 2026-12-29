@@ -50,18 +50,32 @@ test('an owner without a Business or mail makes a key that looks and one that wo
   await page.getByRole('link', { name: 'Let your own agent in' }).click()
   await expect(page).toHaveURL(app.origin + '/agents/keys')
   await expect(page.locator('[data-own-keys-wait]')).toBeVisible()
+  const connections = new Set()
   async function make(name, choice) {
     await page.goto(app.origin + '/agents/keys')
     await page.getByLabel('Name of the agent').fill(name)
     await page.getByRole('radio', { name: choice }).check()
+    const created = page.waitForResponse(r => r.url() === app.origin + '/agents/api/keys' && r.request().method() === 'POST')
     await page.getByRole('button', { name: 'Make key' }).click()
     await expect(page.getByRole('heading', { name: 'Your key is ready' })).toBeVisible()
+    assert.match((await created).headers()['cache-control'], /no-store/)
     const token = await page.locator('#key-token').textContent()
-    assert.equal(await page.locator('#key-claude-code').textContent(), `claude mcp add --scope user --transport http stump ${app.origin}/mcp --header "Authorization: Bearer ${token}"`)
+    const claude = await page.locator('#key-claude-code').textContent(), codex = await page.locator('#key-codex').textContent()
+    // Keep the one-time answer and both secret fields out of failure output.
+    const address = app.origin + '/mcp', connection = /^\[mcp_servers\.(stump-[\w-]+)\]/.exec(codex)?.[1]
+    assert.ok(/^rerk_[0-9a-f]{64}$/.test(token))
+    assert.ok(connection && !connections.has(connection))
+    connections.add(connection)
+    assert.ok(codex.includes(`url = "${address}"`) && codex.includes(`Authorization = "Bearer ${token}"`))
+    assert.ok(!claude.includes(token) && claude.includes(JSON.stringify(address)))
+    assert.ok(claude.split('\n').some(line => line.trim() === `claude mcp add-json --scope user ${connection} -`))
+    await page.locator('[data-own-key-done]').click()
+    const saved = page.locator('[data-own-key]').filter({ hasText: name })
+    await expect(saved.locator('code')).toHaveText(connection)
+    assert.ok(!(await page.content()).includes(token))
     return token
   }
   const look = await make('Desk watcher', 'Look only'), work = await make('Desk worker', 'Look and work')
-  assert.match(look, /^rerk_[0-9a-f]{64}$/)
 
   // Until every kind of action has the owner's answer no key calls; then both do.
   assert.equal((await app.mcp(work, DRAFT, { action: 'create', format: 'post', network: 'bluesky', text: 'Too early.' })).error?.code, 'policy_unset')

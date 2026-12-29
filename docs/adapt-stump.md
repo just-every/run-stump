@@ -328,6 +328,27 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Keep the named connection when updating from v0.1.76
+
+Stump takes the [Claude Code setup from Base 0.2.287](https://github.com/runeditrun/base/tree/71d0013214e9ea969cc97ad0ac8375b29382b822/modules/agent-door)
+without changing the rer pin. The directory copy in `base-copies.json` retains
+its original baseline. Its four adaptations under `src/modules/agent-door`
+belong together. Keep the exact `own-key-connection.ts` generator, the ID
+and token check in `own-keys.ts`, and the handover and saved names in
+`own-keys-page.ts` and `own-key-script.ts`. Keep Stump’s two access choices,
+owner proof and policy checks. Run `tests/stump/own-keys.test.mjs` against
+the build after reconciling local changes.
+
+The update leaves existing keys and client entries in place. Never run
+a command containing a key. Stop any key used that way immediately and
+remove the old client entry separately. Update Stump and reload
+`/agents/keys`. In a private browser, follow [setup and replacement](agents.md#replace-or-retire-a-key).
+Compare the full agent IDs and rules, including limits, before using a
+replacement. Check the exact new connection name and address after a
+restart. A stopped key’s waiting requests cannot run. Keep its scheduled
+posts on hold and reconcile them with the queue. A new key cannot take
+over a decision.
+
 ## Check directory posts when updating from v0.1.76
 
 Keep rer 0.2.282, the frozen dependencies and migration 0779. This update
@@ -365,7 +386,10 @@ signed v0.1.76 source and assets. Follow the [local update steps](../OPERATIONS.
 2. Locally, use signed v0.1.76 with its own assets on that same current
    store. Keep settings and bindings. Never rewind data, mix writers or
    replay jobs. Reload clients and verify permissions, decisions and the
-   queue before resuming.
+   queue before resuming. Keep stopped keys stopped. v0.1.76 does not
+   show the new connection names. Use the verified name and address in
+   your client. Never run the old Claude Code command or recreate a
+   connection from it. If a new key is needed, wait for the updated page.
 3. Discard all comparison pages. v0.1.76 can credit a stripped tag, hide
    a real zero or miss a tag used by another listing. It can accept an old
    continuation after the poster corrects the text. Check the posted words,

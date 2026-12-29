@@ -11,11 +11,12 @@ Stump keeps your list of the communities, newsletters, podcasts, directories and
 You need no Business account and no mail set-up, and it works on a local copy too.
 
 1. Start Stump: `curl -fsSL https://runeditrun.com/install.sh | sh -s -- dev just-every/run-stump`. Open the private sign-in link it prints and confirm the owner account. You can leave **Set up Stump** blank for now and choose **Open Today**. For a deployed Stump, sign in at its address.
-2. Open **Settings › Agents** and answer each kind of action. **Allow** for Everyday work and **Ask first** for the rest lets an agent read and draft, and brings everything it would send to you. Until all ten have an answer, agents are refused.
-3. Choose **Let your own agent in** (`/agents/keys`). Name the agent, choose **Look only** or **Look and work** and for how many days, and make the key. It is shown once: use it, then choose **I have saved it**.
-4. On the computer where your agent runs, paste the command the page shows. For Claude Code it reads `claude mcp add --scope user --transport http stump <your address>/mcp --header "Authorization: Bearer <key>"`. The page also has the lines for Codex. Then start a new session and ask your agent what waits in Stump.
+2. Open **Settings › Agents** and check your existing policy. On a fresh installation answer each kind of action. **Allow** for Everyday work and **Ask first** for the rest lets an agent read and draft while you decide what goes out.
+3. Choose **Let your own agent in**. For comparing directory posts, choose **Look only**. Name the agent, select the number of days and choose **Make key**. Keep this one-time page private.
+4. For Claude Code, run the whole block in Bash or zsh. Wait for **Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Never run a command containing the key. For Codex, put the settings block in your private configuration. It contains the key.
+5. Choose **I have saved it**. Match the connection name under **Keys** and its address in your client. Use that connection in a fresh session to read a known post. Check **Last used** in Stump. A local Stump must be running on the same computer.
 
-Look only reads and changes nothing. Look and work also drafts, plans and sends, as your answers allow; what must wait for your yes is under **Settings › Agents**, in **Waiting for you**, and your agent can list it with its link. One key is enough for one agent. To keep two in the same agent, give the second another name than `stump` in the command. The keys page shows when each key was last used and stops it at once. The address of a local copy, `http://127.0.0.1:…`, works only on that computer and only while Stump runs. More in [docs/agents.md](docs/agents.md).
+**On v0.1.76 or earlier, skip the Claude Code command.** Stop any key used that way and remove its client entry separately. Update Stump and reload the page first. A [replacement](docs/agents.md#replace-or-retire-a-key) has a new agent ID, even with the same name. Check the old permissions, named rules and pending work before letting it run.
 
 ## What works today
 

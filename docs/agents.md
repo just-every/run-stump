@@ -2,21 +2,40 @@ Stump's jobs are tools an agent can call through one MCP door. An agent acts for
 
 ## Let your own agent in
 
-For the owner, and the agent on the owner's own computer. No Business account and no mail set-up is needed, and a local copy works the same way.
+**On v0.1.76 or earlier, skip the Claude Code command.** If you used it, stop that key now. Its value may remain in shell history, settings and backups. [Remove the old connection separately](#replace-or-retire-a-key). Update Stump and reload the page before making another key. Updating the launcher alone leaves the old page in place.
 
-1. Sign in as the owner. On a local copy, open the private link that `rer dev` printed.
-2. In **Settings › Agents**, answer every kind of action. **Allow** for Everyday work and **Ask first** for the rest is a careful start.
-3. Choose **Let your own agent in**, which opens `/agents/keys`. Where Stump can mail you, it first sends a link that shows it is you, and you can make keys for 10 minutes. Name the agent, choose what it may do and for how many days, and choose **Make key**. The key is shown once.
-4. Run the command the page shows on the computer where the agent runs, then start a new session of the agent.
+1. Sign in as the owner. On a local copy, open the private link from `rer dev`. Stump can run without a Business account or mail setup.
+2. In **Settings › Agents**, check the existing answers. On a fresh installation, answer every kind of action. **Allow** for Everyday work and **Ask first** for the rest is a careful start. For a [replacement](#replace-or-retire-a-key), check the old key and its rules first.
+3. Choose **Let your own agent in**. If Stump asks you to confirm by email, open the link in this browser. You have 10 minutes to make a key. Give the agent a name, select the access it needs and how many days it should work, then choose **Make key**. **Look only** is enough to [compare directory posts](#check-a-directory-listing).
+4. Keep the entire one-time page private. Check the address. On the computer where the agent runs, use the instructions for your client below. A local address works only on this computer while Stump is running.
+5. Choose **I have saved it**. Match the connection name under **Keys** to the entry with this address in your client. In a fresh session, select that exact entry and ask the agent to read a known ledger entry by ID. Check its **Last used** time and action in Stump before asking for changes. If more than one entry could match, stop and check which one is active.
 
-A local copy's address, such as `http://127.0.0.1:8787`, works only on that computer and only while Stump runs.
+### Set up Claude Code or Codex
+
+**Claude Code.** Run the whole Claude Code block in Bash or zsh. Wait for **Paste key (hidden)**, then copy **Key** separately, paste it there and press Enter. Nothing will appear as you paste. Never paste the key at a shell prompt or put it in a command. If your client cannot read JSON from standard input, update it first. Check the named entry with `claude mcp list`. User settings apply across projects.
+
+**Codex.** Add the whole Codex block to your private `~/.codex/config.toml`. It includes the key. Keep the generated server name. Check that section and its address when you return.
+
+If that connection name is already taken, do not overwrite it. Check the existing entry first. Stop the unused new key and make another if needed.
+
+Both clients can store the key in plain text. Protect the creation response, clipboard, settings and backups. Keep them out of chats, logs, screenshots and shared files. If you lose the one-time page, check **Keys** and stop any unused key before starting again.
+
+### Replace or retire a key
+
+1. Stop an exposed key immediately. For a planned switch, pause agents in **Settings › Agents** and let active work finish. Check pending requests, scheduled posts and copies already taken. Stopping the old key ends its access. Its waiting requests cannot run and its scheduled posts are held. They do not move to the replacement. Expiry alone can leave scheduled posts running.
+2. Match the old key by name, creation time and last use at `/agents/keys`. Check its access and expand **Agent ID for policy rules**. Make the new key with the same or narrower access and an appropriate end date. A repeated display name still creates a **different agent**. General policy applies immediately. Rules naming the old ID, including restrictions, stay with it.
+3. Keep the one-time page open. In another tab, check **Settings › Agents › Edit policy document**. Keep the existing rules in place. For each rule or limit you want to carry over, add a copy with its own rule ID and use the full new agent ID from the one-time page in the `agent` field. Check the order of the rules. Leaving the field saves the document. Reopen it and verify the result. Where Business manages policy, have its owner check it there. Keep agents paused if anything is uncertain.
+4. Set up the new entry and choose **I have saved it**. Match the new connection name under **Keys**. Choose **Stop** on the old key if it is still active. Check **Ended keys**. Before v0.1.77, the default client entry was just `stump`, even if the page now shows a suffix. Confirm the old name, address and scope before removing it. For Claude Code run `claude mcp remove --scope user NAME` with the old user entry’s name. For Codex remove only the old server section. Removing an entry by itself leaves the key valid.
+5. Respect any existing pause. When cleared to resume, repeat the fresh-session read with the **new** connection. Check the current permissions and any saved client choices. Reopen held drafts by ID and revision. A tone hold still requires an independent review and a separate release in Stump before preparation. Never replay a request to check whether it ran.
+
+### Choose the access
 
 | Key | What the agent can do |
 | --- | --- |
 | **Look only** | Read. `stump.desk.read` shows what waits for your yes, accounts, the inbox queue, the calendar, drafts, venues and their rules, watches and findings, products and claims, ideas, hand-offs, the ledger, and what needs you with whether a mail told you (`notices`). `stump.results.read` and `stump.mentions.report` give the reports, and `stump.outside.list` says who waits for an answer. It is offered no tool that changes anything, and a call to one answers `insufficient_scope`. |
 | **Look and work** | The same, and the desk's work: drafts, checks, planning, publishing, replies, venues, hand-offs, watches, links and press contacts, each under your answers. It cannot manage people, connected accounts, app keys, seed connections, imports, erasure, or corrections to the ledger. For those, make a credential below. |
 
-`/agents/keys` lists every key with its last use, and stops one at once while the others go on. After you stop a key, or once its maker is no longer the owner, it opens nothing, its waiting requests cannot be approved, and posts it scheduled are held. When a key only reaches its end date, it opens nothing, but posts already scheduled with your yes still go out. Pause under **Settings › Agents** holds every agent.
+When its maker loses the owner role, the key loses access, waiting requests cannot run and scheduled posts are held. Returning to that role requires a fresh key. **Pause agents** holds every agent.
 
 If this Stump is paired with a Business, the owner first signs in with a mail link, a provider or Open in the Business before making a key or approving a request. The private link of `rer signin` reads but does not decide there. Stopping a key works from any owner session.
 
@@ -30,8 +49,8 @@ An agent cannot do these steps. Ask for all of them in one message, so the owner
 
 1. **Sign in** with the private link that `rer dev` printed, or at the address of a deployed Stump.
 2. **Connect each account** under **Settings › Accounts**, and say for each whether it is the company's or the owner's own.
-3. **Answer every kind of action** under **Settings › Agents**. Agents wait until all ten have an answer: Everyday work, Sending outside the company, Moving money, Provider accounts, Steps a person completes, Access changes, Security settings, Deleting information, Sensitive information and Running services. The answers are Allow, Allow then review, Ask first and Block. **Allow** for Everyday work and **Ask first** for the rest lets an agent read, draft and check, and brings everything it would send to the owner.
-4. **Make a key** with **Let your own agent in** there, and run the command it shows on your computer.
+3. **Answer every kind of action** under **Settings › Agents**. Agents wait until every kind has an answer, including Everyday work, Sending outside the company, Moving money, Provider accounts, Steps a person completes, Access changes, Security settings, Deleting information, Sensitive information and Running services. The answers are Allow, Allow then review, Ask first and Block. **Allow** for Everyday work and **Ask first** for the rest lets an agent read, draft and check, and brings everything it would send to the owner.
+4. Use [Let your own agent in](#let-your-own-agent-in) only for the owner’s own agent. For a team member’s agent, have the member create the credential in **Connect an agent** and save it privately. Keep either key out of commands and messages.
 
 To move in from Buffer, ask also for **Allow imports** beside the agent, a Buffer key, and the company's own developer apps for X and LinkedIn: [what only the owner can do](/docs/switch-from-buffer#what-only-the-owner-can-do). `stump.data.import` appears in `tools/list` only after **Allow imports**.
 
@@ -59,25 +78,30 @@ Mcp-Name: stump.venues.manage
 
 ### By hand, with curl
 
-Two requests show the door working without changing any client's settings. Put the token in a variable for this terminal only (`read -rs TOKEN`, then paste it), and use your own address for a deployed Stump. First `initialize`:
+These two reads use a team credential with team access. The owner’s **Look only** key cannot list the team. Set the address in the block to your own Stump address. In Bash or zsh run the whole block and paste the credential only at the hidden prompt. The shell passes the header to curl on standard input. Keep both replies private.
 
 ```sh
-curl -s http://127.0.0.1:8787/mcp \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: initialize' \
-  -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"curl","version":"1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
+(
+  set +ax
+  unset stump_token
+  printf 'Paste team credential (hidden) and press Enter: '
+  IFS= read -rs stump_token || exit 1
+  echo
+  [[ $stump_token =~ ^stk_[A-Za-z0-9_-]{43}$ ]] || exit 1
+  stump_read() {
+    builtin printf 'Authorization: Bearer %s\n' "$stump_token" |
+      curl -fsS http://127.0.0.1:8787/mcp -H @- \
+        -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
+        -H 'MCP-Protocol-Version: 2026-07-28' "$@"
+  }
+  stump_read -H 'Mcp-Method: initialize' \
+    -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2026-07-28","capabilities":{},"clientInfo":{"name":"curl","version":"1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}' || exit 1
+  stump_read -H 'Mcp-Method: tools/call' -H 'Mcp-Name: stump.team.manage' \
+    -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stump.team.manage","arguments":{"action":"list","idempotency_key":"by-hand-1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
+)
 ```
 
-It answers with the protocol version, `"serverInfo":{"name":"Stump"}` and the door's instructions. Then a tool, here listing the team:
-
-```sh
-curl -s http://127.0.0.1:8787/mcp \
-  -H "Authorization: Bearer $TOKEN" -H 'Content-Type: application/json' -H 'Accept: application/json, text/event-stream' \
-  -H 'MCP-Protocol-Version: 2026-07-28' -H 'Mcp-Method: tools/call' -H 'Mcp-Name: stump.team.manage' \
-  -d '{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"stump.team.manage","arguments":{"action":"list","idempotency_key":"by-hand-1"},"_meta":{"io.modelcontextprotocol/protocolVersion":"2026-07-28"}}}'
-```
-
-The answer's `structuredContent` holds the team, and `_meta` holds the policy decision. Each request needs its own headers. For `tools/list`, use `Mcp-Method: tools/list` and omit `Mcp-Name`. Stump checks the credential’s effective scopes, answered policy classes and the sponsor’s current Stump role. Request a fresh list after a role, policy or credential change. Stump advertises `listChanged: false` and does not offer subscriptions.
+The first reply gives the protocol version and Stump’s instructions. The second reply’s `structuredContent` holds the team, and `_meta` holds the policy decision. Each request needs its own headers. For `tools/list`, use `Mcp-Method: tools/list` and omit `Mcp-Name`. Stump checks the credential’s effective scopes, answered policy classes and the sponsor’s current Stump role. Request a fresh list after a role, policy or credential change. Stump advertises `listChanged: false` and does not offer subscriptions.
 
 Business discovery and reads require signed settings and policy for the same installation. If discovery returns `unauthenticated`, stop and check the grant and [pairing](https://github.com/just-every/run-stump/blob/02dc9e437168de6b9525d7bc6b18c3c91969c815/docs/adapt-stump.md#check-pairing-and-delegated-reads-before-cutover) with the owner. A previous listing grants no access. A read can be refused while it waits for a site or for audit. An outbound request may already have reached the site.
 
@@ -89,15 +113,11 @@ A direct call outside the credential’s scope returns HTTP 403 with `insufficie
 
 ### Claude Code
 
-```sh
-claude mcp add --transport http stump http://127.0.0.1:8787/mcp --header "Authorization: Bearer <token>"
-```
-
-Use your deployed address instead of `http://127.0.0.1:8787` for a deployed Stump. Claude Code sends the protocol headers itself.
+Use the [hidden prompt for an owner’s key](#set-up-claude-code-or-codex). The separate team credential from **Connect an agent** has different permissions. Use a client that accepts private settings for it. Never put a bearer value in a command.
 
 ### Other clients
 
-Any MCP client that speaks streamable HTTP at `2025-11-25` or later connects with the URL and the header, for example in an `mcp.json`:
+For another MCP client that speaks a supported version of streamable HTTP, keep the URL and header in a private settings file outside the project. A private `mcp.json` can look like this.
 
 ```json
 {"mcpServers": {"stump": {"type": "http", "url": "http://127.0.0.1:8787/mcp", "headers": {"Authorization": "Bearer <token>"}}}}

@@ -2,6 +2,10 @@
 
 ## 0.1.77 — 2026-12-29
 
+**Connect your own agent.** In **Settings › Agents**, choose **Let your own agent in**. **Look only** is enough to compare directory posts. In Bash or zsh run the Claude Code block and paste the key separately at the hidden prompt. The Codex settings contain the key. Keep the whole page, settings and backups private.
+
+**Replacing a key creates a new agent.** Check access and apply any named rules and limits to the new agent ID before connecting. Check pending work. Match the new connection name under **Keys** to the entry in your client. Stop the old key in Stump and remove its client entry separately. If you used an older command containing a key, stop that key immediately.
+
 **Check the link that went out.** Open a directory listing in **Ledger** and compare **What went out** with **Prepared draft**. If the directory stripped the tag, the plain link gets no traffic figures. If it kept the tag and Vane measured no visits, you can now see zero.
 
 **A listing can use a different tag.** The entry and CSV keep the label Stump assigned. **Recorded** shows the label found in the words the network returned or the poster supplied. If two listings used one tag and the first poster corrects their record to a plain link, the second listing keeps the tag’s figures. Count them once. Earlier shared visits cannot be split between venues.
@@ -10,15 +14,15 @@
 
 Start a fresh campaign comparison after a correction or a version switch. Discard all pages if Stump rejects a continuation. Keep the same site dates and time zone, and check coverage before comparing results.
 
-We checked fictional listings with simulated analytics through the agent tools and in a local phone-width browser. No live directory, hosted installation or real visitor data was involved.
+We checked setup, replacement and fictional listings with local test data, simulated analytics and browser views at phone and desktop widths. No live client settings, directory, hosted installation or visitor data was involved.
 
 **Before switching versions,** close clients, stop writers, agents, jobs and retries, drain writes and back up. Reconcile the queue with copies taken and actual deliveries. Keep rer 0.2.282, the frozen dependencies, migration 0779, decisions, reservations and holds. Switch the Worker and its assets together. There is no new migration. Tone approval and release remain separate.
 
-**To go back locally,** use signed v0.1.76 with its own assets on the same current store. It can credit a stripped tag, hide a measured zero or miss a tag still in use. Check posted text, tag use and redirect history manually. Keep uncertain jobs paused. Never rewind or replay.
+**To go back locally,** use signed v0.1.76 with its own assets on the same current store. Keep the verified connection and skip the old Claude Code command. Stump v0.1.76 can credit a stripped tag, hide a measured zero or miss a tag still in use. Check posted text, tag use and redirect history manually. Keep uncertain jobs paused. Never rewind or replay.
 
 There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
 
-See [upgrade](https://github.com/just-every/run-stump/blob/v0.1.77/docs/adapt-stump.md#check-directory-posts-when-updating-from-v0176), [local return](https://github.com/just-every/run-stump/blob/v0.1.77/docs/adapt-stump.md#go-back-from-v0177-to-v0176), [agent checks](https://github.com/just-every/run-stump/blob/v0.1.77/docs/agents.md#check-a-directory-listing) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.77/OPERATIONS.md#hosted-worker-recovery).
+See [setup and replacement](https://github.com/just-every/run-stump/blob/v0.1.77/docs/agents.md#replace-or-retire-a-key), [upgrade](https://github.com/just-every/run-stump/blob/v0.1.77/docs/adapt-stump.md#check-directory-posts-when-updating-from-v0176), [local return](https://github.com/just-every/run-stump/blob/v0.1.77/docs/adapt-stump.md#go-back-from-v0177-to-v0176), [agent checks](https://github.com/just-every/run-stump/blob/v0.1.77/docs/agents.md#check-a-directory-listing) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.77/OPERATIONS.md#hosted-worker-recovery).
 
 ## 0.1.76 — 2026-12-28
 
