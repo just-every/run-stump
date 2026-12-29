@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "d07e07b039a1eceb42eda428dcf4494ef39e759ea2d44f4a22d2b909f9aabd11",
+      "sha256": "f47b957e5756d146d5fe2219696632c9b60c2572bfd6f25924b4ed136f0ec046",
       "executable": false
     },
     "CLAUDE.md": {
@@ -445,7 +445,7 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "edc3b07833f2c2f89aa92af0e55584430e8735eb2a1ceada782369303fdf033f",
+      "sha256": "b6a0e9b2db366fbc99f44777b23093a7012bb66631152af36cc5506c24ff040f",
       "executable": false
     },
     "docs/agents.md": {
@@ -501,7 +501,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "150b60682f7b243f77cc2769cc71c599a1f13d980b53ce341a3e440a9189d2be",
+      "sha256": "056e0dd3ddb29b2c023fd6f5f6f5b2736a20477b3b6eca2c87631d97f06c0a72",
       "executable": false
     },
     "docs/links.md": {
@@ -557,7 +557,7 @@
       "executable": false
     },
     "docs/switch-from-hootsuite.md": {
-      "sha256": "94ab42765814a87da00a710cb2680e42774b96755ed951a2da9080684bc551f9",
+      "sha256": "813431010ee3c1de1c6460bb98e1b05cde5d6fa7dd9a9c4eb3f685d841797085",
       "executable": false
     },
     "docs/switch-from-metricool.md": {
@@ -565,7 +565,7 @@
       "executable": false
     },
     "docs/switch-from-sprout-social.md": {
-      "sha256": "c4c5b41bae4a9613aebfb5e9b38c04df860b4cb75e82e3f3f4ce279fbe0b46f5",
+      "sha256": "468c92c3e143f8220f1a5f66263d145331cae4450cf6a3bcdeb6173fc87463be",
       "executable": false
     },
     "docs/team.md": {
@@ -1049,11 +1049,11 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "6b84ee86979931c0c1d0b920d2dd00fd91aa4073358a7f20131636c1d9c84603",
+      "sha256": "a54e3236f0564de795e34938f3645cfb596b75f25230b4a7e7346382deae191e",
       "executable": false
     },
     "package.json": {
-      "sha256": "ce6819070543655357fdab210fb1974a8979af405f10a2a119b6942d7dd16191",
+      "sha256": "247f81d01f97d1f904f66d1baf5d0010349a660639401ccf31b042e545a20020",
       "executable": false
     },
     "packaging.json": {
@@ -1197,7 +1197,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "f43dd8ce954733784b61705c87615c3e642e2c0d5620b5656d18296d3861aecb",
+      "sha256": "e0736608197ec07203324070b1af16ad949e45ba85b97b8f1fc426dec5021408",
       "executable": false
     },
     "rer-project.json": {
@@ -1417,7 +1417,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "f0c8cb388dd3d8412575356be7a8fd3eb5c226c5c42ec2948812bfc1e9182a69",
+      "sha256": "89656d87bca88c1b3b347563938c373e0618be19b57fb7f60895849f17182b46",
       "executable": false
     },
     "src/auth.server.ts": {

@@ -328,6 +328,98 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Check mixed X imports when updating from v0.1.77
+
+On v0.1.77, importing Sprout Social after Hootsuite could duplicate an X
+post. In the other order an older import could skip the shared post and
+leave a gap after Undo. The update leaves those entries and receipts intact.
+
+1. Preserve pending reviews and their owners’ decisions. Finish valid work
+   or cancel a review only if its owner intends to discard it. A review made
+   before the new check may need to be cancelled and prepared again. Never
+   use an earlier approval to apply a repair.
+2. Stop clients, agents, writers, timers, retries, publishing and queue reads.
+   Drain writes and [back up](../OPERATIONS.md#back-up) the current stores,
+   erasure history, files, settings and source. Keep the original reports and
+   venue list privately. Follow the [local update steps](../OPERATIONS.md#update-a-local-installation)
+   with rer 0.2.282, frozen dependencies and migration
+   `0779_stump_tone_reviews.sql`. No new migration is needed.
+3. Export **Ledger**. Match by network and `network_id`. Count each X post
+   once and check totals and rankings already shared. Different reports can
+   measure the same post at different times. Leave other networks separate.
+4. For a new pair, review and apply the second file even if every post is
+   shared. The first entry stays visible. Stump saves the second report’s
+   evidence separately. If Undo removes the first entry, check that the
+   surviving source supplies its own words, link, date and results in
+   Ledger and the CSV. Check the weekly totals. Undoing the second import
+   leaves the first entry in place.
+5. **Previously skipped post.** In **Settings → Import**, review the exact
+   file from the latest applied import of the surviving source. Check each
+   previously skipped X ID against both original reports and receipts.
+   Expect a shared post while the first entry remains, or a new post only
+   after a verified withdrawal. A missing row or an earlier explanation
+   alone proves nothing. Require a fresh review with no other additions or
+   replacements. Check the result against Ledger. Undoing this repair can
+   reopen the gap and prevents the same repair from that earlier receipt.
+6. **Two entries already exist.** Reimport alone cannot merge them. Compare
+   all affected posts, corrections and receipts on an isolated copy of
+   current data. Only consider undoing the later import if it is still the
+   latest for that source, the owner agrees and every change is accounted
+   for. Undo covers the whole import and keeps edited entries. Review the
+   same file again and check every count before applying.
+
+Keep later changes, removals, erasures, receipts and competing reviews.
+If the exact latest file is unavailable, the evidence is ambiguous or
+someone else is working on the same posts, stop and reconcile forward.
+Never substitute an older export to fill a gap.
+
+## Check held venue posts when updating from v0.1.77
+
+A post held for being outside a venue’s promotion thread could still show
+that thread after the venue banned promotion. The venue page, person API and
+agent reads now give the current blocking rule and its source. The original
+hold and earlier rule changes stay in history.
+
+1. Match the venue’s full address and the draft ID. Read
+   [why it was chosen](venues.md#revisit-a-venue-decision) and check the
+   current rule at its source. Keep the post on hold while promotion is banned.
+2. If a specific thread is permitted again, choose **Target this thread** in
+   [Compose](compose.md) or use the [agent steps](agents.md#revisit-a-held-venue-post).
+   The same words become a new revision. Check **Saved target** and get any
+   fresh tone review. This step approves, schedules and posts nothing.
+3. Export the venue list again if a colleague needs it. `venue_path` leads
+   back to the decision in this installation. A file exported before this
+   version has no such path. Keep the original list privately. Neither file
+   is a backup or permission to post.
+
+## Go back from v0.1.78 to v0.1.77
+
+**Local inspection only.** Keep the current installation intact. For hosted
+installations follow only [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
+
+1. Stop clients, writers, agents, publishing, jobs, timers, retries and
+   queue reads. Drain writes. Preserve pending reviews, back up again and
+   keep the latest stores, erasure history, settings, source and files
+   together. Keep migration 0779, later edits, original private reports and
+   venue lists, receipts, approvals, releases, reservations, holds and stops.
+2. Pair signed v0.1.77 with its own assets **only on an isolated copy of
+   those current stores and erasure history**, for read-only inspection.
+   Keep writers, timers and queue reads off. Never restore a pre-update
+   backup over current records or replay a request.
+3. Keep mixed imports isolated. v0.1.77 can read Ledger but expects each
+   report to own a separate entry. While one entry is shared, checking the
+   second report can show a Sprout Social mismatch or a Hootsuite HTTP 409.
+   This does not establish a missing post. Do not import, approve or undo
+   there. v0.1.77 can create duplicates again.
+4. Recheck current rules at their source. v0.1.77 can show the old thread
+   after a ban and retain that target if a draft moves to another venue.
+   Leave those drafts held. Do not return to v0.1.76. Even reading its
+   queue can cancel a later save.
+
+Discard the inspection copy. Resume only on the current paired version or
+a corrected successor after checking the retained evidence, permissions,
+stops and current rules. If in doubt, leave the work paused and repair forward.
+
 ## Protect drafts when updating from v0.1.76
 
 **Preserve the drafts before opening Today or Hand-offs.** Both read the
@@ -355,7 +447,7 @@ well as one brought forward from an older version.
    `0779_stump_tone_reviews.sql` and all decisions. There is no new migration.
    Older installations must account for intervening changes. For a hosted
    installation follow only [Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
-4. Switch to v0.1.77 with its matching assets. Reload clients, check the
+4. Switch to the new version with its matching assets. Reload clients, check the
    serving version, permissions and tools, then compare the same IDs in
    **Compose → Drafts**, **Hand-offs** and **Ledger** with the saved record.
    A due action may already have run. Check its history before taking action.

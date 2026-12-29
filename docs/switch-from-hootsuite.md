@@ -6,7 +6,13 @@
 
 Stump reads English-language X post history and treats timestamps without a time zone as GMT. Blank or unavailable metrics stay empty. Review names columns such as author and tags that Stump leaves out. Re-uploading the same report keeps one entry per X post. If a ZIP contains multiple X post tables, upload each CSV separately. Bulk Composer schedules and reports from other networks are outside this import.
 
-If Sprout Social also reported these posts, see [X posts in two reports](/docs/ledger#x-posts-in-two-reports) for how Undo works and how to recover an older skipped post.
+If Sprout Social also reports the same X post, check the shared IDs and apply
+the second report to keep its evidence. Ledger shows the first entry once.
+If Undo removes it, the surviving report supplies its own words and results.
+Older duplicates stay in place. For an older skipped post, review only the
+identical file from the latest applied import you’re keeping. Check the
+[previously skipped IDs](/docs/ledger#x-posts-in-two-reports) and any completed
+withdrawal before applying a fresh review. Keep edits, removals and erasures.
 
 ## Import Inbox history
 

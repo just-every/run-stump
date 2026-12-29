@@ -6,4 +6,10 @@ As the Stump owner, go to **Settings → Import → Switch from Sprout Social**,
 
 Uploading the same report again creates no duplicates. Date-range exports leave earlier posts outside the file in Ledger. A later export updates metrics it supplies and keeps earlier values for metrics it omits. **Undo last Sprout Social import** reverses the latest import and keeps later edits made in Stump. This import skips stories and ad posts, and any scheduled posts stay on their existing schedule in Sprout.
 
-If Hootsuite also reported these posts, see [X posts in two reports](/docs/ledger#x-posts-in-two-reports) for how Undo works and how to recover an older skipped post.
+If Hootsuite also reports the same X post, check the shared IDs and apply
+the second report to keep its evidence. Ledger shows the first entry once.
+If Undo removes it, the surviving report supplies its own words and results.
+Older duplicates stay in place. For an older skipped post, review only the
+identical file from the latest applied import you’re keeping. Check the
+[previously skipped IDs](/docs/ledger#x-posts-in-two-reports) and any completed
+withdrawal before applying a fresh review. Keep edits, removals and erasures.

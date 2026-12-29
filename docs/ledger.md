@@ -63,19 +63,27 @@ backup and the original files, then follow these steps.
 
 If the latest file omits the post, the evidence is incomplete, or someone
 edited, removed or erased it, stop. Compare the original reports, receipts
-and correction history on a separate copy of the matching backup. Keep
-deliberate removals and erasures in place. If two older entries already
-exist, check all affected posts and edits on the copy before deciding
+and correction history on an isolated copy of the current stores and erasure
+history. Keep deliberate removals and erasures in place. If two older
+entries already exist, check all affected posts and edits on the copy before deciding
 whether to undo the later import and review its file again. Stump never
 merges those entries automatically.
 
-Older versions can read Ledger but cannot verify a second report while it
-shares an entry. Use the updated version for imports and Undo. For rollback,
-use the pre-update version with its matching backup.
+Use the updated version for imports and Undo. While an entry is shared,
+v0.1.77 expects a separate entry for the second report. It can show a
+Sprout Social mismatch or return HTTP 409 for Hootsuite even though the
+post is in Ledger. Keep mixed imports isolated and recheck venue rules.
+
+For local inspection only, stop writers, agents, timers and queue reads.
+Drain writes and back up again. Use signed v0.1.77 with its matching assets
+on an isolated, read-only copy of the current stores and erasure history.
+Preserve all later changes, original files, receipts, approvals and stops.
+Never restore an older backup over current records, replay work or return to
+v0.1.76. If in doubt, repair forward.
 
 ## Reports
 
-Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. To restore the records that these figures come from, use the installation archive.
+Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. Keep an installation archive for a separate recovery drill. Never replace current records to reproduce a report.
 
 ## Network engagement
 
