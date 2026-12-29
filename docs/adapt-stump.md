@@ -328,6 +328,53 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Check directory posts when updating from v0.1.76
+
+Keep rer 0.2.282, the frozen dependencies and migration 0779. This update
+changes how Stump reads existing evidence. It adds no migration. Keep the
+signed v0.1.76 source and assets. Follow the [local update steps](../OPERATIONS.md#update-a-local-installation).
+
+1. Finish edits, close clients and stop writers, agents, publishing, jobs
+   and retries. Drain pending writes. Reconcile approvals, holds, reserved
+   drafts, copies taken and actual deliveries with the queue. Check what
+   could run on restart. [Back up](../OPERATIONS.md#back-up) the current
+   store and keep every decision with its revision.
+2. Switch source and assets together. Reload clients and check permissions,
+   tools and the queue. Match the saved post by ID and revision.
+   [Reservations and tone holds](#check-a-saved-post-when-updating-from-v0175)
+   still apply. An independent tone approval and a separate release on the
+   same revision leave preparation to a later step.
+3. Discard open campaign comparisons. On a disposable copy with fictional
+   listings and test measurements, check [Link traffic](ledger.md#link-traffic).
+   A recorded plain link gets no figures. A retained tag with no visits
+   can show zero. When another listing still uses a corrected listing’s
+   tag, find that tag on the remaining post. Its assigned label stays in
+   the CSV. A permalink alone cannot establish which link appeared.
+4. Start a [fresh comparison](agents.md#compare-campaign-traffic) at offset
+   zero. Check each source, the site dates, time zone and coverage. Repeat
+   from the start after a correction. Count each measured tag once, even
+   across pages. Keep any split during shared use unknown.
+
+## Go back from v0.1.77 to v0.1.76
+
+1. Stop all writers, agents, clients, jobs and retries again. Drain writes
+   and back up the latest store. Preserve migration 0779, receipt versions,
+   approvals, releases, reservations, holds, schedules and job history.
+   Reconcile every job with the member’s copies and actual deliveries.
+   Keep uncertain work stopped. Never repeat a post or request to check it.
+2. Locally, use signed v0.1.76 with its own assets on that same current
+   store. Keep settings and bindings. Never rewind data, mix writers or
+   replay jobs. Reload clients and verify permissions, decisions and the
+   queue before resuming.
+3. Discard all comparison pages. v0.1.76 can credit a stripped tag, hide
+   a real zero or miss a tag used by another listing. It can accept an old
+   continuation after the poster corrects the text. Check the posted words,
+   versions, actual tags and short-link history manually across all uses
+   and dates. Leave unresolved figures unassigned.
+
+For hosted installations follow only
+[Hosted Worker recovery](../OPERATIONS.md#hosted-worker-recovery).
+
 ## Check a saved post when updating from v0.1.75
 
 Keep rer 0.2.282, the frozen dependencies and migration 0779. There is no

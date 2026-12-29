@@ -29,11 +29,11 @@ The [ledger](/docs/ledger) and CSV show the assigned label. Follow the [agent gu
 
 ## Count signups without connecting
 
-The label is enough to join Stump to your site's analytics. Nothing has to be connected, and an agent with access to both tools can do it.
+An agent with access to both tools can match labels without connecting them.
 
-1. List what went out with `stump.ledger.search` and `campaign`. Each entry gives its `utm_content`, venue, route and link.
+1. List what went out with `stump.ledger.search` and `campaign`. The entry and CSV give the assigned `utm_content`. [Check the tag in the recorded links](/docs/agents#check-a-directory-listing) and earlier uses before matching. A permalink alone cannot verify the tag.
 2. Read visits and signups by `utm_content` in the site's analytics. In Vane, call `vane.stats.query` with `dimension: "utm_content"`, `metrics: ["visits"]` and `imported: "off"`, then again with `filters: ["goal:is:signup"]` and your own goal name in place of `signup`.
-3. Match the labels exactly. A label with no row there is unknown until you have checked that the live link carries it.
+3. Match each verified label once. A missing row leaves the count unknown. Keep visits for a reused label together, even if only one listing carries it today. A goal visit does not identify a unique signup or a payment.
 
 Clicks and visits differ for ordinary reasons:
 

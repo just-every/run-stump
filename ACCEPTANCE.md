@@ -1917,8 +1917,8 @@ Core · target · **partial** · From new
 2. A venue's total equals the sum of its posts.
 3. Without Vane, the post shows short-link clicks and says signups need Vane.
 
-**Evidence.** `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16. `tests/stump/ledger-attribution.test.mjs` covers opening a published post with and without Stats access, edited destinations and disconnect. `tests/stump/reports.test.mjs` covers hand-offs with and without a visit.
-**Gap.** The ledger shows clicks and previews by post (point 3), Vane visits and visits reaching a configured signup goal (point 1). Hand-offs count by the tag prepared for them, and campaign results name each source's venue. Venue totals (point 2), person and campaign rollups and revenue remain open.
+**Evidence.** `tests/stump/ledger-stack.test.mjs` "link tags go on the company's own links only, and engagers and annotations reach Orbit and Vane signed, sealed and recorded"; held-out acceptance A15, A16. `tests/stump/ledger-attribution.test.mjs` covers opening a published post with and without Stats access, edited destinations and disconnect. `tests/stump/reports.test.mjs` covers stripped, quiet and reused hand-off tags, including a change to one of two listings.
+**Gap.** The ledger shows short-link clicks and previews, Vane visits and visits reaching a configured signup goal. Hand-offs use links in recorded words. Without those words a prepared label can show visits without proving which link appeared. Campaign groups count a tag once. A correction cannot split earlier shared traffic. Venue totals, results by person, unique signups and revenue remain open.
 
 #### STUMP-LEDGER-004 — Reports and scheduled reports
 
@@ -1934,7 +1934,7 @@ Core · target · **partial** · From new · Cites BASE-MAIL-001
 5. A scheduled report posts to a Slack channel at its local time with the same figures and a link to the full report.
 
 **Evidence.** `tests/stump/reports.test.mjs` "weekly and monthly ledger reports match the ledger and CSV across period boundaries", "the report uses the ledger’s access scope through the person and agent doors" and "the report uses the ledger’s access scope through the person and agent doors, and reads only its own installation"
-**Gap.** The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign, including current inactive venues for readers with company-wide access (parts of points 1 and 2). Results, clicks and Vane signups, best posts, PDF and scheduled email and Slack delivery are pending.
+**Gap.** The report and CSV count posts, replies and hand-offs by network, venue, person, product and campaign, including current inactive venues for readers with company-wide access (parts of points 1 and 2). The separate campaign read groups traffic by tag and rejects a stale continuation after a change to a hand-off’s recorded words. Adding traffic to the activity report and its CSV, ranking the best posts, PDF and scheduled email and Slack delivery remain open.
 
 ### Stack integrations
 

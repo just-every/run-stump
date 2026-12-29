@@ -60,10 +60,15 @@ Open a network-confirmed post to see clicks and known preview hits on Stump shor
 
 With [Vane Stats access](/docs/stack), opening the entry reads visits that started with the post’s content tag across the site’s retained history. The optional signup figure counts visits reaching the named goal. One visit can include several clicks. A click may never produce a measured visit. Direct tagged links have no Stump click counter. Unavailable figures stay blank.
 
-A hand-off shows the visits and signups that arrived with the tag Stump prepared for it. Stump has not read the link the member posted, so when no visit has arrived the count stays blank until you check that link.
+For a hand-off, compare **What went out** with **Prepared draft**. The entry and its CSV keep the **Assigned** label. Under **Link traffic**, check which label Stump measured.
+
+- **Recorded** comes from the links in the words the network returned or the poster supplied. If a directory stripped the tag and no other link matches, the entry gets no traffic figures. If it kept the tag, Vane can report a measured zero.
+- **Prepared** means Stump has no such record of the words. A permalink alone can show visits for the prepared label. Those visits cannot tell you whether the member used that link. A zero stays blank until Stump has evidence of the link.
 
 ## Signups
 
-The entry and CSV give the default [link label](/docs/links) assigned to the creative. A pasted short URL can carry another creative’s label. Open the post to check the tag found in the published links. Stump withholds individual traffic when several posts share a tag or the post has several known tags. A campaign report groups the confirmed sources under each actual label, even across posting weeks. [Compare the coverage](/docs/agents) before joining a signup or value report.
+Two listings can use the same [link label](/docs/links). Stump withholds individual traffic while they share it, or when one post carries several known tags. A [campaign comparison](/docs/agents#compare-campaign-traffic) counts each eligible tag once.
 
-Earlier items keep their original item-based labels. Hand-offs keep the first eight characters of the hand-off ID without hyphens. For older direct links Stump checks the original text against the current company domains. New posts retain the links recognized at network confirmation.
+Suppose the first poster corrects their record to a plain link. The second listing still shows the tag it used, even if Stump assigned it a different one. Its figures cover the label’s history. Check **Versions** and the short link’s earlier destinations before comparing venues. If the uses overlapped, leave the split unknown. Goal visits cannot tell you how many different people signed up or what they paid.
+
+Earlier items keep their original item-based labels. Hand-offs keep the first eight characters of the hand-off ID without hyphens. Stump checks direct links in hand-off text and older posts against the current company domains. New posts published by Stump retain the links recognized at network confirmation.

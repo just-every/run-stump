@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.77 — 2026-12-29
+
+**Check the link that went out.** Open a directory listing in **Ledger** and compare **What went out** with **Prepared draft**. If the directory stripped the tag, the plain link gets no traffic figures. If it kept the tag and Vane measured no visits, you can now see zero.
+
+**A listing can use a different tag.** The entry and CSV keep the label Stump assigned. **Recorded** shows the label found in the words the network returned or the poster supplied. If two listings used one tag and the first poster corrects their record to a plain link, the second listing keeps the tag’s figures. Count them once. Earlier shared visits cannot be split between venues.
+
+**A permalink alone leaves the words unknown.** The **Prepared** label can still show visits from elsewhere. Check the posted text and earlier uses before crediting a venue. Visits with a signup count visits that reached a goal. They cannot tell you how many people signed up or what they paid.
+
+Start a fresh campaign comparison after a correction or a version switch. Discard all pages if Stump rejects a continuation. Keep the same site dates and time zone, and check coverage before comparing results.
+
+We checked fictional listings with simulated analytics through the agent tools and in a local phone-width browser. No live directory, hosted installation or real visitor data was involved.
+
+**Before switching versions,** close clients, stop writers, agents, jobs and retries, drain writes and back up. Reconcile the queue with copies taken and actual deliveries. Keep rer 0.2.282, the frozen dependencies, migration 0779, decisions, reservations and holds. Switch the Worker and its assets together. There is no new migration. Tone approval and release remain separate.
+
+**To go back locally,** use signed v0.1.76 with its own assets on the same current store. It can credit a stripped tag, hide a measured zero or miss a tag still in use. Check posted text, tag use and redirect history manually. Keep uncertain jobs paused. Never rewind or replay.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [upgrade](https://github.com/just-every/run-stump/blob/v0.1.77/docs/adapt-stump.md#check-directory-posts-when-updating-from-v0176), [local return](https://github.com/just-every/run-stump/blob/v0.1.77/docs/adapt-stump.md#go-back-from-v0177-to-v0176), [agent checks](https://github.com/just-every/run-stump/blob/v0.1.77/docs/agents.md#check-a-directory-listing) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.77/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.76 — 2026-12-28
 
 **An agent can now tell whether a hand-off already reserves a saved post.** A venue may require a member to write their own words. In that case a brief can reserve the post without showing a hand-off on the draft. Read that draft by ID with `stump.desk.read draft` or `stump.drafts.revise get`. Both now return `delivery_reserved`. Access to the job stays the same.

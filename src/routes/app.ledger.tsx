@@ -246,10 +246,13 @@ function LoadResults({ id }: { id: string }) {
 
 function PostResults({ entry }: { entry: FullEntry }) {
   const { traffic } = entry
+  const source = entry.handoff_proof?.text.source
+  const recorded = source === 'network' || source === 'person'
+  const label = recorded ? 'Recorded' : handedOff(entry) ? 'Prepared' : 'Published'
   return <>
     {traffic ? <section className="st-traffic" aria-label="Link traffic">
       <h3>Link traffic</h3>
-      {traffic.utm_content ? <p className="st-meta">{handedOff(entry) ? 'Prepared' : 'Published'} utm_content={traffic.utm_content}{traffic.shared ? ' · Shared' : ''}</p> : null}
+      {traffic.utm_content ? <p className="st-meta">{label} utm_content={traffic.utm_content}{traffic.shared ? ' · Shared' : ''}</p> : null}
       <dl>{([
         ['Short link clicks', traffic.clicks], ['Previews', traffic.preview_hits],
         ['Vane visits', traffic.visits], ['Visits with signup', traffic.signups],
@@ -257,7 +260,7 @@ function PostResults({ entry }: { entry: FullEntry }) {
         <div key={name}><dt>{name}</dt><dd>{value.toLocaleString()}</dd></div>)}</dl>
       {traffic.partial_clicks ? <p className="st-meta">Earlier clicks with an unknown destination are excluded.</p> : null}
       {traffic.message ? <p className="st-meta">{traffic.message}</p> : null}
-    </section> : null}
+    </section> : recorded ? <p className="st-meta">Stump could not match a link in the posted text to a known content tag.</p> : null}
     {hasPublicPerformance(entry) ? <PostPerformance entry={entry} /> : null}
   </>
 }

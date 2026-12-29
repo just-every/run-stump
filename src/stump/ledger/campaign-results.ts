@@ -4,7 +4,7 @@ import { readConnection, type ConnectionRow } from '../stack/connections.ts'
 import { isSiteDate, sameWindow, vaneVisitReader, type VaneWindow } from '../stack/vane-stats.ts'
 import { reportWindow } from './reports.ts'
 import { handedOff, published } from './entry.ts'
-import { counts, evidence, legacyLinks, provenTraffic, type TrafficRow } from './traffic.ts'
+import { counts, evidence, linkBindings, provenTraffic, type TrafficRow } from './traffic.ts'
 
 // At most two Vane reads per group. Page by tag so a shared result cannot
 // reappear on the next page.
@@ -109,10 +109,11 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   // A tag's figures cannot be assigned to a subset of its owners.
   // Do not return any identifiers or counts from outside the reader's selection.
   // Derive the page and its evidence together in one statement. A new
-  // destination revision matters even when the creative label stays put.
-  const { results: rows } = await ctx.db.prepare(`${sql}, ${evidence}, grouped AS (
-    SELECT s.*, o.content, o.uses, COALESCE(o.content, ':' || s.id) AS bucket
-    FROM selected s LEFT JOIN owners o ON o.id=s.id
+  // destination or posted text revision matters even when the label stays put.
+  // Reuse the entry-to-tag matches for paging instead of joining the ledger again for every bucket.
+  const { results: rows } = await ctx.db.prepare(`${sql}, ${evidence}, grouped AS MATERIALIZED (
+    SELECT s.*, o.content, o.uses, h.text_version, COALESCE(o.content, ':' || s.id) AS bucket
+    FROM selected s LEFT JOIN owners o ON o.id=s.id LEFT JOIN handoffs h ON h.id=s.id
   ), buckets AS (
     SELECT bucket, MAX(uses)>COUNT(*) AS outside, COUNT(*) OVER () AS total_groups,
       SUM(COUNT(*)) OVER () AS memberships, ROW_NUMBER() OVER (ORDER BY bucket) AS position
@@ -123,7 +124,7 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
     SELECT r.id, SUM(v.revisions) AS revisions FROM refs r JOIN selected s ON s.id=r.id
     JOIN code_history v ON v.code=substr(r.ref,4) WHERE r.ref LIKE '/s/%' GROUP BY r.id
   )
-  SELECT g.id, g.format, g.parent_entry_id, g.content, g.bucket, b.outside, b.total_groups,
+  SELECT g.id, g.format, g.parent_entry_id, g.content, g.text_version, g.bucket, b.outside, b.total_groups,
     b.memberships, b.position, h.revisions, (SELECT COUNT(*) FROM selected) AS total_entries,
     l.account_id, l.network, l.network_id, l.url, l.posted_at, l.state, l.route, l.venue_id, venue.name AS venue_name, d.clicks, d.preview_hits, d.partial_clicks
   FROM buckets b JOIN grouped g USING(bucket) JOIN stump_ledger l ON l.id=g.id
@@ -131,7 +132,7 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
   LEFT JOIN stump_venues venue ON venue.id=l.venue_id
   LEFT JOIN redirects d ON d.content=g.content AND NOT b.outside
   WHERE b.memberships<=? OR b.position BETWEEN ? AND ?
-  ORDER BY g.bucket, l.posted_at, l.id`).bind(...bindings, ...await legacyLinks(ctx), MAX_MEMBERSHIPS, offset + 1, offset + limit).all<Source>()
+  ORDER BY g.bucket, l.posted_at, l.id`).bind(...bindings, ...await linkBindings(ctx), MAX_MEMBERSHIPS, offset + 1, offset + limit).all<Source>()
   const next_offset = offset + limit < (rows[0]?.total_groups ?? 0) ? offset + limit : null
   const connection = await readConnection(ctx.db, 'vane')
   const checked = await continuity(ctx, args, window, connection, rows, limit, offset, next_offset)
@@ -161,7 +162,8 @@ export async function campaignResults(args: Args, ctx: ActionContext) {
       return { ...missing, utm_content: content, shared: true, status: 'ambiguous', message: 'Cannot isolate this tag for the selected entries.' }
     }
     const answer = await vaneVisits(content)
-    const { visits, signups, status, message, window: measured } = group.every(row => row.route === 'handed_off') ? provenTraffic(answer) : answer
+    const preparedOnly = group.every(row => row.route === 'handed_off' && row.text_version === null)
+    const { visits, signups, status, message, window: measured } = preparedOnly ? provenTraffic(answer) : answer
     if (measured) windows.push(measured)
     return { sources, shared, utm_content: content, ...counts(group[0]!), visits, signup_goal_visits: signups, status, message }
   }))

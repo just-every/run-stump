@@ -8,7 +8,7 @@ To connect Orbit, open **Signal sources** in Orbit and, under **Configure a sour
 
 ## Vane
 
-With your own sites named in Stump, every link to them carries its post's `utm_content` ([tracked links](/docs/links)). With Vane's tracker and a signup goal on the site, Vane counts the signups each post brought. Each published post adds a dated note in Vane with its link, so changes in traffic line up with what went out.
+Stump can [tag links to your own sites](/docs/links). Vane counts visits that started with each `utm_content` and how many reached your signup goal. [Check which links went out](/docs/ledger#link-traffic) before attributing visits to a post. A directory may strip a tag or several listings may use it. Each published post adds a dated note in Vane with its link, so changes in traffic line up with what went out.
 
 Vane is Run Edit Run's own analytics. To run it beside Stump on your computer: `rer dev just-every/run-vane`, then in Vane add your site and, in its settings, create the **Annotation webhook** key (shown once). Enter Vane's address, the site id and that key in Stump under **Settings › Connections › Vane**. Without Vane, the tagged links still reach whatever analytics your site uses.
 

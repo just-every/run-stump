@@ -44,7 +44,7 @@ The agent does this with `stump.venues.manage` `create` (`kind: "own_channel"`, 
 - The facts and claims, each with its proof.
 - The disclosure line.
 - A draft in the person's voice where the venue permits one, or a brief for them to write from. On Hacker News the named author writes the post and replies on Hacker News.
-- The product's link with its [tags](/docs/links), and **Copy link**: `utm_content` is the hand-off's short id, so signups from the post join to its ledger entry. A venue that bans links gets none, and a company with no own domain set under **Settings › Connections › Link tags** has no link to tag.
+- The product's link with its [tags](/docs/links) and **Copy link**. Stump assigns the hand-off's short ID as `utm_content`. [Check the recorded link](/docs/ledger#link-traffic) before attributing visits. A venue that bans links gets none, and a company with no own domain set under **Settings › Connections › Link tags** has no link to tag.
 
 Someone outside the company, such as an investor or a friend, who recommends a product gets talking points and facts only, and says the words are their own before the post is recorded.
 

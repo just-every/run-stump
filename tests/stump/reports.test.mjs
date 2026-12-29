@@ -306,19 +306,20 @@ test('a manager compares campaign posts and linked replies through MCP, counting
   }
   assert.equal(reads.length, 0)
 
-  // Members post hand-offs themselves. A visit proves the prepared tag went out; no visit leaves the result unknown.
+  // With just a receipt for the post, no visit leaves the prepared tag unconfirmed.
   const { id: member } = (await site.json('owner', '/app/api/me')).body.person
   const own_words = { value: 'members_only', source_url: 'https://forum.example.org/rules', read_at: '2026-12-01' }
-  async function handOff(name) {
-    const venue = await manager('stump.venues.manage', { action: 'create', name, status: 'ready', kind: 'forum', url: 'https://forum.example.org/' + name })
+  async function handOff(name, kind = 'forum', campaign = 'Forums') {
+    const venue = await manager('stump.venues.manage', { action: 'create', name, status: 'ready', kind, url: 'https://forum.example.org/' + name })
     await manager('stump.venues.rules', { action: 'set', venue_id: venue.id, rules: { posting: own_words, ai_text: { ...own_words, value: 'allowed' } } })
     await manager('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: member, handle: 'member', joined_on: '2024-01-15' })
-    const { id } = await manager('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: member, product_id: product.id,
-      due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', campaign: 'Forums', text: 'Checklist ' + name + ': https://fern.example/' + name })
-    const posted = await site.action('owner', 'stump.handoffs.check_link', { action: 'record', handoff_id: id, url: 'https://forum.example.org/' + name + '/1' })
+    const { id, draft_text } = await manager('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: member, product_id: product.id,
+      due_at: new Date(Date.now() + 86_400_000).toISOString(), lapse: 'expire', campaign, text: 'Checklist ' + name + ': https://fern.example/' + name })
+    const receipt = { action: 'record', handoff_id: id, url: 'https://forum.example.org/' + name + '/1' }
+    const posted = await site.action('owner', 'stump.handoffs.check_link', receipt)
     assert.equal(posted.status, 200)
     const { ledger_id } = posted.body.result
-    return { venue, ledger_id, tag: id.slice(0, 8) }
+    return { venue, ledger_id, tag: id.slice(0, 8), receipt, draft_text }
   }
   assert.equal((await site.action('owner', 'stump.team.manage', { action: 'update', person_id: member, connection: 'founder' })).status, 200)
   const product = await manager('stump.brand.manage', { action: 'product_create', name: 'Fern Planner' })
@@ -334,6 +335,87 @@ test('a manager compares campaign posts and linked replies through MCP, counting
   assert.deepEqual([forums.coverage.total_entries, forums.totals.visits, forums.totals.signup_goal_visits, forums.measurement.status], [3, 8, 2, 'partial'])
   const { traffic } = await manager('stump.ledger.search', { action: 'get', entry_id: busy.ledger_id })
   assert.deepEqual([traffic.utm_content, traffic.visits, traffic.signups], [busy.tag, 3, 2])
+
+  // The same member returns with the listings' actual words. Only one kept the query.
+  const plain = await handOff('Almanac', 'directory', 'Listings'), kept = await handOff('Index', 'directory', 'Listings')
+  const listings = { action: 'campaign', campaign: 'Listings' }
+  const reopen = listing => manager('stump.ledger.search', { action: 'get', entry_id: listing.ledger_id })
+  async function supply(listing, own_words) {
+    const updated = await site.action('owner', 'stump.handoffs.check_link', { ...listing.receipt, own_words })
+    assert.equal(updated.body.result?.text_updated, true)
+  }
+  metrics.set(plain.tag, [9, 1]).set(kept.tag, [0, 0])
+  // A redirect carrying the same label was clicked, but has not appeared in either listing.
+  const destination = plain.draft_text.split(' ').at(-1)
+  const redirect = await manager('stump.links.manage', { action: 'shorten', destination })
+  assert.equal((await site.request('visitor', '/s/' + redirect.code, { headers: { 'user-agent': 'Mozilla/5.0' } })).status, 302)
+  await supply(plain, 'Checklist https://fern.example/Almanac')
+  const beforeText = (await site.action('owner', tool, { ...listings, limit: 1 })).body.result
+  await supply(kept, kept.draft_text)
+  reads.length = 0
+  const page = await manager(tool, listings)
+  const listingRow = listing => page.items.find(item => item.sources[0].entry_id === listing.ledger_id)
+  assert.deepEqual([listingRow(plain).status, listingRow(plain).sources[0].tagged, listingRow(plain).utm_content], ['untagged', false, null])
+  assert.equal(page.totals.clicks, null)
+  assert.deepEqual([listingRow(kept).status, page.coverage.tagged_entries, page.coverage.measured_tags,
+    page.totals.visits, page.totals.signup_goal_visits], ['available', 1, 1, 0, 0])
+  assert.equal((await reopen(plain)).traffic, null)
+  const zero = (await reopen(kept)).traffic
+  assert.deepEqual([zero.utm_content, zero.visits, zero.signups], [kept.tag, 0, 0])
+  assert.ok(reads.every(filters => filters[0] === 'utm_content:is:' + kept.tag))
+  const interrupted = await site.action('owner', tool, { ...listings, limit: 1, offset: beforeText.next_offset, continuation: beforeText.next_continuation })
+  assert.deepEqual([interrupted.status, interrupted.body.field], [400, 'continuation'])
+
+  await supply(kept, 'Corrected listing https://fern.example/Index')
+  const revised = await reopen(kept)
+  assert.equal(revised.versions.at(-2).text, kept.draft_text)
+  assert.equal(revised.traffic, null)
+  const corrected = await manager(tool, listings)
+  assert.deepEqual([corrected.coverage.entries, corrected.coverage.tags, corrected.totals.visits], [2, 0, null])
+
+  // Both listings used Almanac's link. Correcting only Almanac leaves Index carrying its tag.
+  await supply(plain, plain.draft_text)
+  await supply(kept, 'Index listing ' + destination)
+  const together = await manager(tool, listings)
+  assert.deepEqual([together.items.length, together.items[0].shared, together.items[0].sources.length,
+    together.totals.visits, together.totals.signup_goal_visits], [1, true, 2, 9, 1])
+  assert.equal((await reopen(kept)).traffic.status, 'ambiguous')
+
+  await supply(plain, 'Almanac listing https://fern.example/Almanac')
+  reads.length = 0
+  const separate = await manager(tool, listings)
+  assert.deepEqual([separate.coverage.tagged_entries, separate.coverage.shared_tags, separate.totals.visits,
+    separate.totals.signup_goal_visits, separate.totals.clicks], [1, 0, 9, 1, null])
+  const borrowed = separate.items.find(item => item.utm_content === plain.tag)
+  assert.deepEqual(borrowed.sources.map(source => [source.entry_id, source.venue_name]), [[kept.ledger_id, 'Index']])
+  assert.equal((await reopen(plain)).traffic, null)
+  const filter = 'utm_content:is:' + plain.tag
+  assert.deepEqual(reads.sort(), [[filter], [filter, 'goal:is:Signup']])
+  const index = await reopen(kept)
+  assert.deepEqual([index.utm_content, index.traffic.utm_content, index.traffic.visits, index.traffic.signups],
+    [kept.tag, plain.tag, 9, 1])
+
+  // A redirect now points to the quiet forum's tag. Its link-only receipt doesn't prove the old destination.
+  await manager('stump.links.manage', { action: 'change_destination', short_code: redirect.code, destination: quiet.draft_text.split(' ').at(-1) })
+  const pending = (await reopen(quiet)).traffic
+  assert.deepEqual([pending.utm_content, pending.status, pending.visits, pending.clicks], [quiet.tag, 'unconfirmed', null, 0])
+  assert.equal((await reopen(kept)).traffic.clicks, null)
+
+  // Once the short code is in the posted text, count both destinations, even if the code repeats.
+  await supply(quiet, 'Forum post without a link')
+  await supply(kept, ['Index listing', destination, redirect.short_url, redirect.short_url].join(' '))
+  const multiple = await manager(tool, listings)
+  assert.deepEqual([multiple.coverage.tagged_entries, multiple.coverage.measured_tags, multiple.totals.visits,
+    multiple.totals.clicks], [1, 2, 9, 1])
+  assert.equal(multiple.items.find(item => item.utm_content === quiet.tag).visits, 0)
+  assert.equal((await reopen(kept)).traffic.status, 'ambiguous')
+
+  // A borrower in another campaign prevents a split even after the original went plain.
+  await addEntry('elsewhere', 'elsewhere', 'Other', 'east', at, 'post', destination)
+  reads.length = 0
+  const outside = (await manager(tool, listings)).items.find(item => item.utm_content === plain.tag)
+  assert.deepEqual([outside.status, outside.visits, outside.signup_goal_visits, outside.clicks], ['ambiguous', null, null, null])
+  assert.ok(!reads.some(filters => filters[0] === filter))
 })
 
 test('a manager revisits Vane site dates independently of the UTC posting week and sees only verified coverage', async t => {
