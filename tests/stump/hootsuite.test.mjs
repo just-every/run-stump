@@ -14,24 +14,70 @@ const ledger = (app, args = { action: 'search' }) => app.action('owner', 'stump.
   return body.result
 })
 
-async function upload(app, report, name = 'X-Post-performance.csv') {
+async function upload(app, report, name = 'X-Post-performance.csv', source) {
   const bytes = Buffer.from(report), hash = sha(bytes)
   return call(app, 'uploads', { name, bundleSha256: hash, totalBytes: bytes.length,
-    totalChunks: 1, index: 0, chunkSha256: hash, base64: bytes.toString('base64') })
+    totalChunks: 1, index: 0, chunkSha256: hash, base64: bytes.toString('base64') }, 200, source)
 }
-async function call(app, verb, body, status = 200) {
-  const result = await app.json('owner', route(verb), body)
+async function call(app, verb, body, status = 200, source) {
+  const result = await app.json('owner', route(verb, source), body)
   assert.equal(result.status, status, JSON.stringify(result.body))
   return result.body
 }
-async function finish(app, verb, plan, state) {
+async function finish(app, verb, plan, state, source) {
   const body = { planId: plan.planId, ...(verb === 'apply' ? { reviewedFingerprint: plan.fingerprint } : {}) }
   for (let round = 0; round < 50; round++) {
-    const result = await call(app, verb, body)
+    const result = await call(app, verb, body, 200, source)
     if (result.job.state === state) return result
   }
   assert.fail(`${verb} did not reach ${state}`)
 }
+
+test('Hootsuite and Sprout keep the first Ledger entry for the same X post in either import order', async t => {
+  const row = (id, impressions) => `2026-10-15,${id},X,FernDesk,https://x.com/FernDesk/status/${id},The new field guide is ready.,${impressions}`
+  const reports = {
+    hootsuite: ['Date,Post ID,Social Network,Profile,Post URL,Message,Impressions', row(7101, 110)],
+    'sprout-social': ['Date,Post ID,Network,Profile,Link,Post,Impressions', row(7101, 330), row(7102, 220),
+      '2026-10-15,7101,LinkedIn,FernDesk,,The new field guide is ready.,40'],
+  }
+  const other = ['x', '7102', 220, 'sprout-social']
+  const linkedin = ['linkedin', '7101', 40, 'sprout-social']
+  for (const { first, second, created, ranking } of [
+    { first: 'hootsuite', second: 'sprout-social', created: [1, 2], ranking: [other, ['x', '7101', 110, 'hootsuite'], linkedin] },
+    { first: 'sprout-social', second: 'hootsuite', created: [3, 0], ranking: [['x', '7101', 330, 'sprout-social'], other, linkedin] },
+  ]) {
+    const app = await stump()
+    t.after(() => app.stop())
+    await app.owner()
+    const review = async source => {
+      const { uploadId } = await upload(app, reports[source].join('\n'), 'Post Performance.csv', source)
+      return call(app, 'plan', { uploadId }, 200, source)
+    }
+    const initial = await review(first)
+    await finish(app, 'apply', initial, 'completed', first)
+    const before = await ledger(app)
+    const original = before.items.find(item => item.network === 'x' && item.network_id === '7101')
+    const later = await review(second)
+    assert.deepEqual([initial.summary.created, later.summary.created], created)
+    assert.equal(later.summary.updated, 0)
+    assert.deepEqual(later.existing.map(row => row.id), [original.id])
+    assert.match(later.existing[0].name, /7101/)
+    assert.match(later.existing[0].reason, /already in the ledger/i)
+    if (second === 'sprout-social') assert.deepEqual(later.newPosts.map(post => post.metrics.impressions), [220, 40])
+    assert.deepEqual(await ledger(app), before)
+    await finish(app, 'apply', later, 'completed', second)
+    const report = await call(app, 'reconcile', { planId: later.planId }, 200, second)
+    assert.deepEqual([report.ok, report.counts.explained], [true, 1])
+    const all = await ledger(app)
+    assert.equal(all.total, 3)
+    assert.deepEqual(all.items.find(item => item.id === original.id), original)
+    const ranked = await ledger(app, { action: 'search', rank_by: 'impressions' })
+    assert.deepEqual([ranked.total, ranked.unmeasured], [3, 0])
+    assert.deepEqual(ranked.items.map(item => [item.network, item.network_id, item.ranked.value, item.ranked.source]), ranking)
+    await finish(app, 'undo', later, 'undone', second)
+    assert.deepEqual(await ledger(app), before)
+  }
+})
 
 test('Hootsuite X Post performance imports published history once, reports skipped rows and isolates company ledgers', async t => {
   const company = await stump()

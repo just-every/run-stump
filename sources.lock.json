@@ -4973,7 +4973,7 @@
       "executable": false
     },
     "src/stump/imports/sprout.ts": {
-      "sha256": "4ea856b98653c11b4bfd0ae471ef5f923a02c63052baab4253fbafdf09d2aeec",
+      "sha256": "45ed58022b3f9c0b38a9ffea7c06ca709b045c666ce07a6ad0df880663933998",
       "executable": false
     },
     "src/stump/inbox/bluesky.ts": {
@@ -6529,7 +6529,7 @@
       "executable": false
     },
     "tests/stump/hootsuite.test.mjs": {
-      "sha256": "b279c3adffc3716b91efb5af63d1bb933b371fcc393ad9d6b7bf18da32a01336",
+      "sha256": "33d0a886570fb4f9607734887d58f54f2689bbc2d50fd2983d4287c2d875acda",
       "executable": false
     },
     "tests/stump/ideas-browser.test.mjs": {
