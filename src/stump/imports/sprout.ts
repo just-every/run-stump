@@ -15,6 +15,7 @@ export function sproutSource(db: D1Database) {
   let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   let omittedColumns: string[] = []
   const released = new Set<string>()
+  const existingX = new Map<string, string>()
   const mapped = new Map<string, SproutPost>()
   const existing = new Map<string, { kind: 'entry'; source_id: string; id: string; name: string; reason: string }>()
 
@@ -27,9 +28,11 @@ export function sproutSource(db: D1Database) {
         if (record.kind !== SPROUT_KIND) return { effects: [], rejection: 'Unknown Sprout record type.' }
         const post = record.payload as unknown as SproutPost, id = record.sourceId
         mapped.set(id, post)
-        if (released.has(id)) {
-          const reason = 'Kept in Ledger after Undo because it was edited in Stump.'
-          existing.set(id, { kind: 'entry', source_id: id, id, name: nameOf(post), reason })
+        const found = post.network === 'x' ? existingX.get(post.network_id) : undefined
+        if (found || released.has(id)) {
+          const reason = found ? 'This X post is already in the ledger. Stump kept the existing entry.'
+            : 'Kept in Ledger after Undo because it was edited in Stump.'
+          existing.set(id, { kind: 'entry', source_id: id, id: found ?? id, name: found ? `X post ${post.network_id}` : nameOf(post), reason })
           return { effects: [], unmapped: [{ reason }] }
         }
         return { effects: [{ targetKind: SPROUT_KIND, targetId: id, value: record.payload }] }
@@ -44,22 +47,31 @@ export function sproutSource(db: D1Database) {
         failure = error instanceof TypeError ? 'The report must be a UTF-8 CSV.' : (error as Error).message
         throw error
       }
-      const imported = new Map<string, SproutPost>()
-      for (const chunk of jsonChunks(report.posts.map(postId))) {
+      const posts = report.posts.map(post => ({ id: postId(post), post }))
+      const imported = new Map<string, SproutPost | null>()
+      for (const chunk of jsonChunks(posts.map(({ id }) => id))) {
         const { results } = await db.prepare(`SELECT entry_id,value_json,released FROM stump_sprout_imports
           WHERE entry_id IN (SELECT value FROM json_each(?))`).bind(chunk).all<{ entry_id: string; value_json: string; released: number }>()
         for (const row of results) {
           // For an erased record the kit rejects the mapped target and
           // discards the upload, even though the Ledger entry was retained.
           if (row.released && row.value_json !== '{}') released.add(row.entry_id)
-          if (!row.released) imported.set(row.entry_id, JSON.parse(row.value_json) as SproutPost)
+          imported.set(row.entry_id, row.released ? null : JSON.parse(row.value_json) as SproutPost)
         }
+      }
+      // Match new X posts by network ID. Sprout's own rows still follow its update, Undo and erasure rules.
+      const xIds = posts.flatMap(({ id, post }) => post.network === 'x' && !imported.has(id) ? [post.network_id] : [])
+      for (const chunk of jsonChunks(xIds)) {
+        const { results } = await db.prepare(`SELECT id,network_id FROM stump_ledger
+          WHERE network='x' AND network_id IN (SELECT value FROM json_each(?)) ORDER BY id`)
+          .bind(chunk).all<{ id: string; network_id: string }>()
+        for (const row of results) existingX.set(row.network_id, row.id)
       }
       omittedColumns = report.omittedColumns
       rejected = report.rejected.map(row => ({ kind: REJECTED_KIND, sourceId: `line-${row.line}`, reason: row.reason }))
       return [
-        ...report.posts.map(post => {
-          const id = postId(post), earlier = imported.get(id)
+        ...posts.map(({ id, post }) => {
+          const earlier = imported.get(id)
           // A later export can select fewer metrics. Keep the known values
           // where the new file has no observation, including blank cells.
           const payload = earlier ? { ...post, author: post.author ?? earlier.author, url: post.url ?? earlier.url,
