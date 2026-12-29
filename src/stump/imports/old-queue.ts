@@ -8,7 +8,7 @@ import { refuse } from '../actions/refusals.ts'
 import { heldForImport } from '../items/state.ts'
 import { originOf, type Origin } from './origin.ts'
 
-interface Row { id?: unknown; person_id?: unknown; state?: unknown; options?: unknown; hold?: unknown }
+interface Row { id?: unknown; person_id?: unknown; state?: unknown; options?: unknown; hold?: unknown; venue_id?: unknown; flags?: unknown }
 interface Options { source_cleared?: unknown }
 
 /** The states an imported draft waits in. One that is on the schedule keeps its time. */
@@ -31,7 +31,17 @@ const toolOf = (row: Row) => originOf(optionsOf(row))?.tool ?? 'Buffer'
 
 /** An item's hold as every door shows it: a waiting draft reads as held by its import, unless something else holds it as well. */
 export function shownHold(row: Row): Record<string, unknown> | null {
-  if (typeof row.hold === 'string') return JSON.parse(row.hold) as Record<string, unknown> | null
+  if (typeof row.hold === 'string') {
+    const hold = JSON.parse(row.hold) as Record<string, unknown> | null
+    // A rule edit refreshes the blocking flag even on a draft already held.
+    // Read the current explanation without changing the original hold or history.
+    if (row.state !== 'held' || !hold?.rule || !row.venue_id || hold.venue_id !== row.venue_id || typeof row.flags !== 'string') return hold
+    const flags = JSON.parse(row.flags) as Record<string, unknown>[]
+    const current = flags.find(flag => flag.code === 'venue_rule' && flag.blocking === true && flag.venue_id === row.venue_id && flag.rule === hold.rule)
+    if (typeof current?.reason !== 'string') return hold
+    // Draft checks use a reason code. A hold imposed by a rule edit uses prose.
+    return { ...hold, reason: hold.reason === hold.rule ? hold.reason : current.reason, detail: current.reason, source_url: current.source_url ?? null }
+  }
   return waitingDraft(row) ? { owner_id: row.person_id, kind: 'import', next_attempt_at: null,
     reason: `Imported from ${toolOf(row)} as a draft. Remove it from ${toolOf(row)}, then confirm that here before it is scheduled, so it never posts twice.` } : null
 }

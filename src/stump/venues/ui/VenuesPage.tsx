@@ -99,6 +99,12 @@ export function VenuesPage() {
         {data.list.items.length ? <> · <button className="st-value" type="button" onClick={() => downloadCsv(venuesCsv(data.list.items), 'venues.csv')}>Export shown venues as CSV</button></> : null}
         {data.excluded ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => set('include_excluded', true)}>Show {data.excluded} excluded</button></> : null}
         {owner && panel !== 'import' ? <> · <button className="st-value" type="button" style={{ minHeight: 0, padding: 0, color: 'inherit' }} onClick={() => setPanel('import')}>Import a venue list</button></> : null}</p> : null}
+      {data?.list.items.length ? <p className="st-note">
+        This directory snapshot omits notes, drafts and fit reasons. Only exclusions use <code>reason</code>.
+        Open <code>venue_path</code> in this installation to compare venue revisions.
+        Check <strong>Rules</strong>, <strong>Why it fits</strong> and override reasons under <strong>Products</strong>.
+        Reimport can’t restore this evidence.
+      </p> : null}
     </section>
   </HydrationUnit>
 }
@@ -111,6 +117,7 @@ function Row({ venue, productId, open }: { venue: Venue; productId?: string; ope
     <td>
       <Link to="/app/venues/$venueId" params={{ venueId: venue.id }} onClick={event => event.stopPropagation()}>{venue.name}</Link>
       {venue.archived ? <span className="st-chip" style={{ marginLeft: 8 }}>Archived</span> : null}
+      {venue.url ? <div className="st-meta" style={{ overflowWrap: 'anywhere' }}>{venue.url}</div> : null}
       {venue.category ? <div className="st-meta">{profile.venues.category?.label ?? 'Category'} · {venue.category}</div> : null}
       <div className="st-rowline">{[kind, statusLabel(venue.status), route].filter(Boolean).join(' · ')}</div>
       {venue.priority || fit?.ranking ? <div className="st-meta">

@@ -388,6 +388,46 @@ test('a venue that keeps self-promotion to its weekly thread holds an item outsi
   assert.equal(inside.state, 'draft')
   assert.equal(ok(await app.action('owner', 'stump.drafts.revise', { action: 'mark_ready', item_id: inside.id })).state, 'ready')
 
+  // The first hold is evidence. The current rule and its source guide both readers.
+  assert.equal((await app.json('owner', '/agents/api/policy', { document: autonomous }, 'PUT')).status, 200)
+  const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Venue reviewer' })).body
+  const revise = 'stump.drafts.revise', venue_id = venue.id, item_id = outside.id
+  const desk = async args => (await app.mcp(agent.token, 'stump.desk.read', args)).result.structuredContent
+  const change = self_promotion => app.action('owner', 'stump.venues.rules', { action: 'set', venue_id, rules: { self_promotion } })
+  const ban = { value: 'banned', source_url: source + '/updated', read_at: new Date().toISOString().slice(0, 10) }
+  ok(await change(ban))
+  const held = await desk({ action: 'draft', item_id })
+  const flag = held.flags.find(value => value.code === 'venue_rule' && value.blocking)
+  assert.match(flag.reason, /bans self-promotion/)
+  assert.deepEqual(held.hold, { ...outside.hold, detail: flag.reason, source_url: ban.source_url })
+  assert.deepEqual([held.state, held.revision, held.text, held.routes], ['held', outside.revision, outside.text, []])
+  assert.deepEqual(held.history[0], outside.history[0])
+  assert.match(held.history.at(-1).reason, /thread .* -> banned/)
+  for (const action of ['venue', 'drafts']) {
+    const items = (await desk({ action, venue_id })).items
+    assert.deepEqual(items.find(item => item.id === item_id).hold, held.hold)
+  }
+  assert.deepEqual((await app.action('owner', revise, { action: 'mark_ready', item_id })).body.hold, held.hold)
+  const refusal = JSON.parse((await app.mcp(agent.token, revise, { action: 'mark_ready', item_id })).result.content[0].text)
+  assert.equal(refusal.code, 'held')
+  assert.ok(refusal.message.includes(flag.reason))
+  assert.deepEqual(refusal.hold, held.hold)
+  const aim = { action: 'aim', item_id, expected_revision: outside.revision, venue_id, thread_url: thread }
+  assert.equal((await app.mcp(agent.token, revise, aim)).error.field, 'thread_url')
+  ok(await change({ value: 'thread', thread_url: thread, source_url: source, read_at: ban.read_at }))
+  const corrected = await desk({ action: 'draft', item_id })
+  assert.deepEqual(corrected.hold, outside.hold)
+  assert.deepEqual(corrected.history.slice(0, held.history.length), held.history)
+  assert.equal((await app.mcp(agent.token, revise, { ...aim, thread_url: thread + 'elsewhere' })).error.field, 'thread_url')
+  const aimed = (await app.mcp(agent.token, revise, aim)).result.structuredContent
+  assert.deepEqual([aimed.id, aimed.text, aimed.revision, aimed.options.thread_url, aimed.state, aimed.hold, aimed.scheduled_at],
+    [item_id, outside.text, 2, thread, 'draft', null, null])
+  assert.equal((await app.mcp(agent.token, revise, aim)).error.code, 'revision_conflict')
+  const detached = ok(await app.action('owner', revise, { action: 'aim', item_id, expected_revision: aimed.revision, clear: ['venue'] }))
+  assert.equal(detached.options.thread_url, undefined)
+  const back = ok(await app.action('owner', revise, { action: 'aim', item_id, venue_id, expected_revision: detached.revision }))
+  assert.deepEqual([back.text, back.state, back.hold, back.options.thread_url], [outside.text, 'held', outside.hold, undefined])
+
   // A sheet row has an intended day and flair even before there is an account.
   const paper = ok(await app.action('owner', 'stump.brand.manage', { action: 'product_create', name: 'Marble Folio' }))
   const club = ok(await app.action('owner', 'stump.venues.manage', { action: 'create', kind: 'forum', platform: 'bluesky', name: 'Print Club',

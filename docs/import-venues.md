@@ -99,8 +99,13 @@ including categories and exclusion reasons. Import uses the source id for
 provenance and assigns a new native id to each new venue. The plan lists venues
 already present as kept, including ones from an earlier CSV import. Keep the
 `stump_venue_csv` column so Stump can read address-free rows and recover text
-escaped for spreadsheets. Use an installation archive for the full venue record,
-including rules, membership and archive state.
+escaped for spreadsheets. Leave `reason` for exclusions only.
+
+Import ignores `venue_path`, `venue_revision`, `why_on_file`, `fit_override_count`
+and `self_promotion_at_export`. Follow the [venue path](/docs/venues#revisit-a-venue-decision)
+in the original installation to check the decision. The export omits private
+notes, drafts, fit explanations and rule evidence. Use an installation archive
+for backup, including rules, membership and archive state.
 
 1. Upload the file. The dry run reports how many venues, entries and exclusions it found, and every row it refused with the reason. Nothing is written. A file Stump cannot read at all says what it expected instead.
 2. Choose **Apply import**. Each venue is created once, with its rules, gates, limit and products. Excluded venues arrive excluded with their reason and alternative.

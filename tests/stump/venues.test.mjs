@@ -543,11 +543,22 @@ test('the venue export imports categories and exclusions, and keeps existing ven
   const exclusion = await manage('owner', { action: 'exclude', venue_id: venue.id, reason: 'No pitches', alternative: 'Area Reporter' })
   assert.equal(exclusion.status, 200, JSON.stringify(exclusion.body))
   const journalist = created.body.result, excluded = exclusion.body.result
-  const file = venuesCsv([excluded, journalist])
+  const product = (await app.action('owner', 'stump.brand.manage', { action: 'product_create', name: 'Paper Keel' })).body.result
+  const market = (await manage('owner', { action: 'create', kind: 'directory', name: 'Elm Wharf Market', status: 'hold',
+    url: 'https://wharf.example/hall/7', products: [{ product_id: product.id }], why: 'Choice for quiet repairs', notes: 'Private notes' })).body.result
+  const choice = await app.action('owner', 'stump.venues.fit', { action: 'set_override', venue_id: market.id,
+    product_id: product.id, score: 96, reason: 'Invited to the winter hall' })
+  assert.equal(choice.status, 200)
+  const rules = await app.action('owner', 'stump.venues.rules', { action: 'set', venue_id: market.id,
+    rules: { self_promotion: { value: 'banned', source_url: market.url + '/rules', read_at: '2026-12-22' } } })
+  const banned = rules.body.result.venue
+  const file = venuesCsv([excluded, journalist, banned])
   assert.match(file, /"'=Grounds Notes"/)
+  assert.doesNotMatch(file, /Choice for quiet repairs|winter hall|Private notes|hall\/7\/rules/)
   const kept = await plan('venues-csv', file)
   assert.ok(kept.body.existing.some(row => row.id === venue.id))
   assert.ok(kept.body.existing.some(row => row.id === journalist.id))
+  assert.ok(kept.body.existing.some(row => row.id === market.id))
 
   const destination = await stump()
   t.after(() => destination.stop())
@@ -569,4 +580,11 @@ test('the venue export imports categories and exclusions, and keeps existing ven
   )
   const [reporter] = await listAtDestination('Area Reporter')
   assert.deepEqual([reporter.kind, reporter.status, reporter.url], ['journalist', 'editorial', null])
+  const [directory] = await listAtDestination('/hall/7')
+  assert.notEqual(directory.id, market.id)
+  assert.deepEqual([directory.url, directory.status, directory.excluded, directory.why, directory.notes, directory.rules.self_promotion, directory.products],
+    [market.url, 'hold', null, null, null, null, []])
+  const retained = (await manage('owner', { action: 'get', venue_id: market.id })).body.result
+  assert.deepEqual([retained.why, retained.notes, retained.rules], [market.why, market.notes, banned.rules])
+  assert.deepEqual(retained.products[0].ranking.override, choice.body.result.products[0].ranking.override)
 })

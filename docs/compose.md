@@ -28,6 +28,8 @@ For a venue where a member posts by hand, choose **Draft for a member**. Pick **
 
 When you come back to a held post, match the draft ID and revision in **Compose → Drafts**. The **Stump tone review** line tells you whose turn it is. Open the draft to check the saved words and who requested review.
 
+Check the [current venue rules](/docs/venues#revisit-a-venue-decision) separately. Leave a promotion ban on hold. If the venue now allows promotion only in a specific thread, verify its address. On a standalone post held outside it, **Target this thread** saves the same words and draft ID as a new revision. Reopen it and check **Saved target**, the remaining blockers and any new tone review needed. This edit never approves, schedules or posts the draft.
+
 **Refresh review** reads the latest draft and review in Stump. Feedback and approvals from elsewhere stay separate. Even if the ID and revision match, an outside approval can’t clear the hold.
 
 - **Pending.** Ask an editor, admin or owner who neither saved this revision nor requested the review. They read the quoted words in Compose, explain their decision and choose **Approve tone** or **Request tone changes**.

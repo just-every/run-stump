@@ -3,6 +3,8 @@
 // venue keeps its reason and alternative, so it is not proposed again.
 import { refuse } from '../actions/refusals.ts'
 import type { ActionContext, Args, StumpAction } from '../actions/types.ts'
+import { toneStatus, type ToneStatus } from '../drafting/tone.ts'
+import { shownHold } from '../imports/old-queue.ts'
 import { inferKind } from '../lib/imports/index.ts'
 import { CONTRIBUTORS, EDITORS, READERS } from '../people/roles.ts'
 import { rankVenueProducts, type FitOverride } from './fit.ts'
@@ -78,14 +80,16 @@ const notExcluded = (status: unknown) => { if (status === 'excluded') refuse('in
  */
 async function itemsAt(ctx: ActionContext, id: string) {
   const items = (await ctx.db.prepare(`SELECT i.id,i.revision,i.master_id,i.product_id,p.name AS product_name,i.format,i.state,i.routes,i.hold,i.flags,i.scheduled_at,i.text,i.parts,
+      ${toneStatus('i')} AS tone_status,
       (SELECT h.id FROM stump_handoffs h WHERE h.item_id=i.id ORDER BY h.created_at DESC,h.id DESC LIMIT 1) AS handoff_id,
       (SELECT h.state FROM stump_handoffs h WHERE h.item_id=i.id ORDER BY h.created_at DESC,h.id DESC LIMIT 1) AS handoff_state
     FROM stump_items i LEFT JOIN stump_products p ON p.id=i.product_id WHERE i.venue_id=? ORDER BY i.updated_at DESC,i.id LIMIT 200`).bind(id)
-    .all<{ id: string; revision: number; master_id: string | null; product_id: string | null; product_name: string | null; format: string; state: string; routes: string; hold: string | null; flags: string; scheduled_at: number | null; text: string | null; parts: string | null; handoff_id: string | null; handoff_state: string | null }>()).results
+    .all<{ id: string; revision: number; master_id: string | null; product_id: string | null; product_name: string | null; format: string; state: string; routes: string; hold: string | null; flags: string; scheduled_at: number | null; text: string | null; parts: string | null; handoff_id: string | null; handoff_state: string | null; tone_status: ToneStatus | null }>()).results
   const history = (await ctx.db.prepare(`SELECT item_id,from_state,to_state,reason,at FROM stump_item_history WHERE item_id IN (SELECT value FROM json_each(?)) ORDER BY at DESC,id`)
     .bind(JSON.stringify(items.map(item => item.id))).all<{ item_id: string; from_state: string | null; to_state: string; reason: string | null; at: number }>()).results
   return items.map(item => ({
-    id: item.id, revision: item.revision, master_id: item.master_id, product_id: item.product_id, product_name: item.product_name, format: item.format, state: item.state, routes: JSON.parse(item.routes) as string[], hold: item.hold ? JSON.parse(item.hold) : null,
+    id: item.id, revision: item.revision, master_id: item.master_id, product_id: item.product_id, product_name: item.product_name, format: item.format, state: item.state, routes: JSON.parse(item.routes) as string[],
+    hold: item.hold ? shownHold({ ...item, venue_id: id }) : null, ...(item.tone_status ? { tone_status: item.tone_status } : {}),
     handoff: item.handoff_id ? { id: item.handoff_id, state: item.handoff_state! } : null,
     // Its words, so a screen can name an item with no product by its opening words, as Today does.
     text: item.text ?? (item.parts ? (JSON.parse(item.parts) as string[])[0] ?? null : null),

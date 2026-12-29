@@ -4,6 +4,7 @@ import { HydrationUnit } from '../../../base/hydration/unit'
 import { profile } from '../../profile.ts'
 import { draftPosts } from '../../calendar/draft-actions.ts'
 import { draftTurns, type PlanProduct, type TurnVenue } from '../../calendar/turns.ts'
+import { toneLabel } from '../../drafting/drafts-list.ts'
 import { me, runAction } from '../../ui/api.ts'
 import { Disc, Outcome, Tip, monthYear, useLoaded, useRun, when, words, SelectField } from '../../ui/kit.tsx'
 import type { Team } from '../../ui/types.ts'
@@ -49,7 +50,7 @@ export function VenuePage({ venueId, selection }: { venueId: string; selection?:
           {editor ? <VenueMenu venue={venue} onEdit={() => setEditing(true)} onChanged={changed} /> : null}
         </div>
         <p className="st-sub"><span className={`st-dot${statusTone(venue.status) === 'ok' ? '' : ' open'}`} aria-hidden="true" style={{ color: 'var(--stump-accent)' }} />{kindLabel(venue.kind, venue.platform, venue.name)} · {statusLabel(venue.status)}{venue.priority ? ` · ${venue.priority.charAt(0).toUpperCase()}${venue.priority.slice(1)} priority` : ''}{venue.archived ? ' · Archived' : ''}
-          {venue.url ? <> · <a className="st-venue-link" href={venue.url} target="_blank" rel="noreferrer noopener">{bare(venue.url)} ↗</a></> : null}</p>
+          {venue.url ? <> · <a className="st-venue-link" href={venue.url} target="_blank" rel="noreferrer noopener">{bare(venue.url)} ↗</a></> : null} · Venue revision {venue.revision}</p>
         {venue.excluded ? <div className="st-panel" role="note"><strong>Excluded.</strong> {venue.excluded.reason}{venue.excluded.alternative ? ` Instead: ${venue.excluded.alternative}` : ''}</div> : null}
         {editing ? <VenueForm venue={venue} products={data.products} onDone={() => { setEditing(false); changed() }} onCancel={() => setEditing(false)} /> : null}
         {selection ? <section className="st-card" style={{ marginBottom: 16 }}>
@@ -261,11 +262,21 @@ function ProductsCard({ venue, products, items, editor, onChanged }: { venue: Ve
       {venue.products.length ? <h3 className="st-venue-sub">Items aimed here</h3> : null}
       <ul className="st-list st-venue-items">{items.map(item => <li className="st-row" key={item.id}>
         <div className="st-row-main"><ItemLink item={item}>{itemName(item, names)}</ItemLink>
-          <div className="st-meta">{itemWords(venue, item)}</div>
-          {item.format === 'post' && !item.master_id ? <div className="st-meta" style={{ overflowWrap: 'anywhere' }}>Draft {item.id} · Revision {item.revision}</div> : null}</div>
+          <div className="st-meta">{itemWords(item)}{item.tone_status ? <div>{toneLabel[item.tone_status]}</div> : null}</div>
+          {item.format === 'post' && !item.master_id ? <div className="st-meta" style={{ overflowWrap: 'anywhere' }}>Draft {item.id} · Revision {item.revision}</div> : null}
+          <RuleHistory item={item} />
+        </div>
       </li>)}</ul>
     </> : null}
   </section>
+}
+
+function RuleHistory({ item }: { item: VenueItem }) {
+  const changes = item.history.filter(entry => entry.reason?.includes(' rules changed: '))
+  return changes.length ? <details className="st-meta" style={{ overflowWrap: 'anywhere' }}>
+    <summary className="st-quiet-link">Recent rule changes</summary>
+    {changes.map(({ reason, at }, index) => <p key={index}>{when(at)} · {reason}</p>)}
+  </details> : null
 }
 
 /** An item aimed here opens where it is worked on: a hand-off's brief, else the draft (its master post) in Compose. */
@@ -286,11 +297,11 @@ function itemName(item: VenueItem, names: Map<string, string>): string {
 }
 
 /** Where an item aimed here stands, in words: a hand-off's own state as Hand-offs says it, else the rule that holds it, never its code. */
-function itemWords(venue: Venue, item: VenueItem): string {
+function itemWords(item: VenueItem): string {
   if (item.handoff) return HANDOFF_STATE[item.handoff.state]?.label ?? cap(words(item.handoff.state))
   if (item.state === 'held' || item.hold) {
     const rule = item.hold?.rule ?? null
-    if (rule === 'self_promotion') return `Held: outside the ${venue.rules.self_promotion ? threadWords(venue.rules.self_promotion) : 'promotion thread'}`
+    if (rule === 'self_promotion' && item.hold?.detail) return `Held · ${item.hold.detail}`
     if (rule === 'links') return 'Held: links are not allowed here'
     if (rule === 'posting') return 'Held: members post here, so it goes to a member'
     if (rule) return `Held by the ${words(rule)} rule`

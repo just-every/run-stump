@@ -11,9 +11,26 @@ A venue is any place the company could show up: a subreddit, a forum, a Slack or
 
 A second venue with the same address is refused, naming the first. An excluded venue keeps its reason and an alternative, so nobody proposes it again.
 
-Search **Venues** by name, address or category. **Export shown venues as CSV**
-downloads the rows currently shown, including the category column. For larger
-registers, narrow the view to export additional groups of venues.
+## Revisit a venue decision
+
+Search **Venues** by name, address or category. Match the full address, including
+the path. Record a choice in **Edit venue → Why it matters**, or give a reason
+when you **Override fit** for a specific product.
+
+**Export shown venues as CSV** downloads the rows in view. Narrow the view to
+export additional groups. In the original installation, open `venue_path` for
+the matching `id` and URL. Check **Why it fits** when `why_on_file` is yes and
+look under **Products** for the override reasons. `fit_override_count` counts
+the linked products with a manual score at the time of export.
+The CSV’s `reason` is reserved for exclusions.
+
+Compare `venue_revision` and `self_promotion_at_export` with the current venue
+and **Rules**. Check the source and read date. Under **Items aimed here**, open
+**Recent rule changes** on the draft, then open that draft by ID to check its
+words, revision and tone review. A draft can change independently of the venue
+revision. Keep banned promotion on hold even if the directory status says
+ready or a product has a high fit. The snapshot grants no permission.
+[Reimport](/docs/import-venues) cannot restore the evidence.
 
 ## Product fit
 

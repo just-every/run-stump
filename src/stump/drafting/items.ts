@@ -21,7 +21,7 @@ import { afterSave } from './after-save.ts'
 import { changeRequests, draftEdits, draftHistory, editorialView, type ChangeRequest, type DraftEdits } from './editorial.ts'
 import { changeWindow, repeats, takeDown } from './duplicates.ts'
 import type { ImageSummary } from './media.ts'
-import { itemRecord, parse, type ItemRecord, type Row } from './records.ts'
+import { itemRecord, localPost, parse, type ItemRecord, type Row } from './records.ts'
 import { draftPlan, type PlanInput } from './plan.ts'
 import { planChange, planFor } from './plan-store.ts'
 import { reviewEvents, reviewEventViews } from './review-links.ts'
@@ -179,7 +179,7 @@ export interface SaveNext {
   text: string | null; parts: string[] | null; differs_from_master?: 0 | 1
   edits?: DraftEdits
   draft_plan?: PlanInput
-  aim?: { venue_id: string | null; product_id: string | null; routes: string[] }
+  aim?: { venue_id: string | null; product_id: string | null; routes: string[]; thread?: { url: string; venueRevision: number } }
 }
 
 /**
@@ -194,6 +194,11 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const aimed = next.aim ? { ...row, venue_id: next.aim.venue_id, product_id: next.aim.product_id } : row
   const routes = next.aim ? JSON.stringify(next.aim.routes) : row.routes ?? '[]'
   const draft: Draft = draftOf(aimed, next)
+  // Targeting a thread is an explicit edit. A later move to another venue
+  // cannot take this venue's thread along as evidence for the new one.
+  const thread = next.aim?.thread
+  const changeThread = !!thread || (next.aim !== undefined && next.aim.venue_id !== row.venue_id && localPost(row) && typeof draft.options?.thread_url === 'string')
+  if (changeThread) draft.options = { ...draft.options, thread_url: thread?.url }
   const person = await readPerson(ctx.db, draft.person_id), now = ctx.now()
   const revision = Number(row.revision) + 1, before = draftPlan(draft.options)
   if (next.draft_plan && (current !== 'draft' || next.draft_plan.choose_for && (draft.text !== row.text || next.aim)))
@@ -214,15 +219,19 @@ export async function prepareSave(ctx: ActionContext, brand: Brand, row: Row, ne
   const unscheduled = state !== current && ['scheduled', 'paused'].includes(current)
   // A comment can arrive without advancing the draft revision. Never replace
   // one that landed while the copy or the plan was being checked.
-  const options = next.edits ? { ...draft.options, draft_edits: next.edits } : planning?.options
+  const options = next.edits ? { ...draft.options, draft_edits: next.edits } : planning?.options ?? (changeThread ? draft.options : undefined)
+  const target = thread ? {
+    guard: `hold IS ? AND EXISTS(SELECT 1 FROM stump_venues WHERE id=? AND revision=?) AND NOT EXISTS(${variantReservation})`,
+    values: [row.hold, row.venue_id, thread.venueRevision, row.id, row.id],
+  } : planning
   const sameJob = handoff ? ' AND EXISTS (SELECT 1 FROM stump_handoffs WHERE id=? AND item_id=stump_items.id AND state=? AND revision=?)' : ''
   const statements = [
     guardedWrite(ctx, `UPDATE stump_items SET text=?,parts=?,flags=?,claims_used=?,state=?,revision=?,hold=?,differs_from_master=?,venue_id=?,product_id=?,routes=?,
       scheduled_at=CASE WHEN ? THEN NULL ELSE scheduled_at END,approved_by=NULL,updated_at=?${options ? ',options=?' : ''}
-      WHERE id=? AND revision=? AND state=? AND account_id IS ?${options ? ' AND options=?' : ''}${planning?.guard ? ' AND ' + planning.guard : ''}${sameJob}`,
+      WHERE id=? AND revision=? AND state=? AND account_id IS ?${options ? ' AND options=?' : ''}${target?.guard ? ' AND ' + target.guard : ''}${sameJob}`,
       text, parts, JSON.stringify(check.flags), JSON.stringify(check.claims_used), state, revision, importing ? JSON.stringify(importHold) : planning ? null : holdOf(check, draft.person_id),
         next.differs_from_master ?? Number(row.differs_from_master ?? 0), draft.venue_id, draft.product_id, routes, unscheduled ? 1 : 0, now,
-        ...(options ? [JSON.stringify(options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(options ? [row.options] : []), ...(planning?.values ?? []),
+        ...(options ? [JSON.stringify(options)] : []), row.id, row.revision, current, row.account_id ?? null, ...(options ? [row.options] : []), ...(target?.values ?? []),
         ...(handoff ? [handoff.id, handoff.state, handoff.revision] : [])),
     ctx.db.prepare('INSERT INTO stump_item_revisions(item_id,revision,text,parts,saved_by,agent_id,at) SELECT ?,?,?,?,?,?,? WHERE changes()=1')
       .bind(row.id, revision, text, parts, ctx.person.id, ctx.agent?.id ?? null, now),

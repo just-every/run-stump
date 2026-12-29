@@ -5,6 +5,7 @@ import { ActionError, explain, me, runAction } from '../stump/ui/api.ts'
 import type { ReleaseSummary } from '../stump/changelogs/feeds.ts'
 import type { AfterSave } from '../stump/drafting/after-save.ts'
 import { savedNote } from '../stump/drafting/saved-note.ts'
+import { localPost, promotionThread } from '../stump/drafting/local-post.ts'
 import { useComposeText, type ComposeField } from '../stump/drafting/ComposeText.tsx'
 import { DRAFT_TEXT_LIMIT, draftLength } from '../stump/drafting/text-limit.ts'
 import { Disc } from '../stump/drafting/disc.tsx'
@@ -28,7 +29,7 @@ import { openDrafts, venuesFor, type VenueChoice } from '../stump/drafting/draft
 import type { Team } from '../stump/ui/types.ts'
 import { canPrepare, SavedDraft, takesDraft } from '../stump/handoffs/ui/SavedDraft.tsx'
 import { DraftPlanner } from '../stump/calendar/DraftPlanner.tsx'
-import { canPlanPost, draftPlan } from '../stump/drafting/plan.ts'
+import { canPlanPost, draftPlan, webUrl } from '../stump/drafting/plan.ts'
 import { CONTRIBUTORS, EDITORS, type Role } from '../stump/people/roles.ts'
 import { US_ZONES, deviceZone, instantIn, nextHour, storeZone, storedZone, wallText, zoneName } from '../stump/ui/zones.ts'
 
@@ -66,7 +67,9 @@ async function draftAlone(itemId: string, accounts: Account[], canReview: boolea
   const shownPart = shown.items.length === 1 && shown.items[0]?.text === text ? shown.items[0] : null
   const target = shownPart?.count
   const count = target && knownNetwork(target.network) ? countText({ network: target.network, limit: target.limit }, shown.tagged_text) : null
+  const savedThread = localPost(item) && !item.reply_to && item.options?.thread_url
   return { item_id: item.id, master_id: item.master_id, handoff: item.handoff, format: String(item.format), person_id: String(item.person_id), network: item.network as string | null, account_id: item.account_id as string | null, venue_id: item.venue_id as string | null, product_id: item.product_id as string | null,
+    thread: item.delivery_reserved ? null : promotionThread(item), savedThread: typeof savedThread === 'string' && webUrl(savedThread) ? savedThread : null,
     revisions: item.revisions, editorial: item.editorial, tone_status: item.tone_status, tone_reviews: item.tone_reviews,
     review_account_id: review?.account_id ?? null, handle: account?.handle ?? null, account_name: account?.display_name ?? null,
     text, sent_text: shown.sent_text, tagged_text: shownPart ? shown.tagged_text : undefined, source_changed: item.source_changed, sources: item.sources, media: item.media, count, flags: item.flags as Flag[], state: String(item.state), revision: item.revision, differs_from_master: false,
@@ -287,7 +290,7 @@ function ComposePage() {
     }, saved => `Restored revision ${revision} as revision ${saved.revision}.${saved.after_save ? ` ${savedNote([saved.after_save])}` : ''}`)
   }
   // An open draft's venue and product change as a new revision of each variant, checked again where it now goes.
-  async function aim(list: Variant[], change: { venue_id?: string; product_id?: string; clear?: Array<'venue' | 'product'> }) {
+  async function aim(list: Variant[], change: { venue_id?: string; product_id?: string; thread_url?: string; clear?: Array<'venue' | 'product'> }) {
     await run(async () => {
       const changes: Array<AfterSave | undefined> = []
       try {
@@ -480,6 +483,13 @@ function ComposePage() {
           </div> : <p className="st-meta"><Link to="/app/settings/accounts">Connect an account</Link> to post it.</p> : null}
           {alone.sources?.[0]?.release_id ? <ReleaseSource source={alone.sources[0]} changed={alone.source_changed} /> : null}
           {GONE[alone.state] ? null : aimForm([alone])}
+          {alone.savedThread ? <p className="st-meta">Saved target · <a href={alone.savedThread} target="_blank" rel="noreferrer noopener">Promotion thread ↗</a></p> : null}
+          {alone.thread && data && venue && canPrepare(data.who.person, alone.person_id) ? <div className="st-panel" style={{ overflowWrap: 'anywhere' }}>
+            <strong>{venue.name} · <a href={alone.thread} target="_blank" rel="noreferrer noopener">Promotion thread ↗</a></strong>
+            <p className="st-note">Save the same words as a new revision and check the venue rules again.{alone.tone_status ? ' The new revision needs a new tone review.' : ''}</p>
+            <button type="button" className="st-button" disabled={busy || !!error}
+              onClick={() => void aim([alone], { venue_id: venue.id, thread_url: alone.thread! })}>Target this thread</button>
+          </div> : null}
           {alone.state === 'draft' && canPlanPost(alone) ? <div className="st-panel">
             {alone.draftPlan ? <>
               <div className="st-name">{data?.venues.find(v => v.id === alone.venue_id)?.name} · Preferred {alone.draftPlan.time}</div>

@@ -171,6 +171,9 @@ function VenueImport({ source, onSource, onChanged, onClose }: {
         {!resuming ? <FilePick name="file" label="Choose the file" accept={SOURCES.find(item => item.id === source)!.accept} /> : null}
       </div>
       <p className="st-note">{branding.name} reads the file and shows what it would add. Nothing changes until you apply it.</p>
+      {source === 'venues-csv' ? <p className="st-note">In a directory export, <code>reason</code> is for exclusions only.
+        Import ignores the promotion snapshot and fit markers. Open <code>venue_path</code> in the original installation for the rationale,
+        rules and drafts. Use an installation archive for backup.</p> : null}
       {error ? <p className="st-error" role="alert">{error}</p> : null}
       <div className="st-actions">
         {resuming ? <button className="st-button primary pill" type="button" disabled={busy} onClick={() => void apply(resuming)}>Resume import</button> : <button className="st-button primary pill" type="submit" disabled={busy}>{busy ? 'Reading…' : 'Review import'}</button>}

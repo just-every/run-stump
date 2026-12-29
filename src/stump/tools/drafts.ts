@@ -6,6 +6,7 @@ import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { claimStaleness, isCurrentRecord } from '../lib/claims/index.ts'
 import { countText, type Network } from '../lib/text/index.ts'
 import { CONTRIBUTORS, EDITORS, EVERYONE } from '../people/roles.ts'
+import { promotionThread } from '../drafting/local-post.ts'
 import { planFields, type PlanInput } from '../drafting/plan.ts'
 import { sheetRowTaken } from '../drafting/plan-store.ts'
 import { checkView, COUNTED, counted, loadBrand } from '../drafting/check.ts'
@@ -15,6 +16,7 @@ import { wordDiff } from '../drafting/diff.ts'
 import { atRevision, changeRequests, draftEdits, draftHistory, editDraft, editorialFields, editorialView, restoredEdits, RETURN_COUNT, type EditorialInput } from '../drafting/editorial.ts'
 import { canReadLinkedReturns, canWriteItem, checkRow, checkSaved, draftRecord, handoffForDraft, reviewForRow, heldBecause, holdOf, itemView, mayWrite, prepareInsert, prepareSave, readItem, readRevision, saveComment, saveItem, SOURCE_CHANGED, storeCheck } from '../drafting/items.ts'
 import { heldForImport } from '../items/state.ts'
+import { shownHold } from '../imports/old-queue.ts'
 import { previewParts } from '../drafting/preview-parts.ts'
 import { DRAFT_TEXT_LIMIT } from '../drafting/text-limit.ts'
 import type { ImageSummary } from '../drafting/media.ts'
@@ -30,7 +32,7 @@ import { mayPublishTo } from '../publish/schedule.ts'
 import { linkResults } from '../links/results.ts'
 import { previewCard, previewText } from '../publish/outgoing.ts'
 import type { DueItem } from '../publish/types.ts'
-import { venueOrRefuse } from '../venues/model.ts'
+import { rulesOf, venueOrRefuse } from '../venues/model.ts'
 import { decideReview, reviewStatus, submitReview } from '../signoff/store.ts'
 import { routesFor } from '../venues/rules.ts'
 import { isRuleWarning } from '../venues/review-warnings.ts'
@@ -145,7 +147,8 @@ async function visibleMaster(ctx: ActionContext, masterId: unknown) {
 }
 /** A held refusal's fields: the rule, its source and the venue where a venue rule holds the item, and the hold itself. */
 const heldFields = (itemId: unknown, hold: Record<string, unknown> | null) => ({
-  item_id: itemId, rule: hold?.rule ?? hold?.reason ?? null, ...(hold?.source_url !== undefined ? { source_url: hold.source_url } : {}), ...(hold?.venue_id ? { venue_id: hold.venue_id } : {}), hold,
+  item_id: itemId, rule: hold?.rule ?? hold?.reason ?? null, ...(hold?.rule === 'self_promotion' && hold.detail ? { reason: hold.detail } : {}),
+  ...(hold?.source_url !== undefined ? { source_url: hold.source_url } : {}), ...(hold?.venue_id ? { venue_id: hold.venue_id } : {}), hold,
 })
 /** What the save did besides the words, in its answer only when it did something. */
 const told = (after_save: AfterSave | null) => after_save ? { after_save } : {}
@@ -258,12 +261,15 @@ export const draftTools: StumpTool[] = [{
     },
     aim: {
       // Where an open draft goes and what it is for: its venue and product change as a new revision, checked again against the venue's rules and the product's claims.
-      roles: CONTRIBUTORS, properties: { item_id: id, venue_id: id, product_id: id, draft_plan: planFields, clear: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: ['venue', 'product'] } } },
+      roles: CONTRIBUTORS, properties: { item_id: id, venue_id: id, product_id: id, draft_plan: planFields,
+        thread_url: { ...url, description: 'For a standalone post held outside its promotion thread, pass its venue_id and the exact thread_url from the current blocking flag. Saves a new revision for review.' },
+        clear: { type: 'array', minItems: 1, maxItems: 2, uniqueItems: true, items: { enum: ['venue', 'product'] } } },
       required: ['item_id'],
       classify: () => standard(),
       target: itemTarget, revision: itemRevision,
       async run(args, ctx) {
         const row = await readItem(ctx, args.item_id)
+        if (ctx.checkedRevision !== undefined && ctx.checkedRevision !== row.revision) refuse('revision_conflict', { current_revision: row.revision })
         mayWrite(ctx, row.person_id)
         const clear = new Set((args.clear as string[] | undefined) ?? [])
         if (args.venue_id === undefined && args.product_id === undefined && !clear.size) refuse('invalid_arguments', { field: 'venue_id', reason: 'Name the venue or the product, or what to clear.' })
@@ -274,8 +280,17 @@ export const draftTools: StumpTool[] = [{
         const venue = venueId === null ? null : await venueOrRefuse(ctx.db, venueId)
         if (args.venue_id !== undefined && venue && (venue.archived === 1 || venue.status === 'excluded')) refuse('invalid_arguments', { field: 'venue_id', reason: venue.archived === 1 ? 'The venue is archived.' : 'The venue is excluded.' })
         if (args.product_id !== undefined && !await ctx.db.prepare('SELECT 1 FROM stump_products WHERE id=?').bind(String(args.product_id)).first()) refuse('not_found', { product_id: String(args.product_id) })
+        let thread
+        if (typeof args.thread_url === 'string') {
+          const rule = venue && rulesOf(venue).self_promotion
+          if (!venue || args.venue_id !== row.venue_id || productId !== row.product_id || args.draft_plan
+            || rule?.value !== 'thread' || args.thread_url !== rule.thread_url || args.thread_url !== promotionThread(itemRecord(row)))
+            refuse('invalid_arguments', { field: 'thread_url', reason: 'Check the held post and the current promotion thread at its venue.' })
+          thread = { url: args.thread_url, venueRevision: venue.revision }
+        }
         const saved = await saveItem(ctx, row, { text: row.text as string | null, parts: parse<string[] | null>(row.parts, null),
-          draft_plan: args.draft_plan as PlanInput | undefined, aim: { venue_id: venueId, product_id: productId, routes: venue ? routesFor(venue).routes : [] } }, 'aimed')
+          draft_plan: args.draft_plan as PlanInput | undefined, aim: { venue_id: venueId, product_id: productId, routes: venue ? routesFor(venue).routes : [], thread } },
+          thread ? `Aimed at promotion thread ${thread.url}` : 'aimed')
         // A master post is for one product: its product follows the variants'.
         // A writer who may not change every variant leaves the master as it is.
         if (row.master_id && productId !== row.product_id && (EDITORS.includes(ctx.person.role)
@@ -373,7 +388,7 @@ export const draftTools: StumpTool[] = [{
         requireToneRelease(row)
         if (row.state === 'ready') return itemView(ctx, String(row.id))
         // A held item names what holds it: the venue rule with its source, or the near-duplicate match.
-        if (row.state === 'held') refuse('held', heldFields(row.id, parse<Record<string, unknown> | null>(row.hold, null)))
+        if (row.state === 'held') refuse('held', heldFields(row.id, shownHold(row)))
         if (row.state !== 'draft') refuse('invalid_state', { item_id: row.id, state: row.state })
         const check = await checkRow(ctx, row), now = ctx.now()
         if (check.duplicates.length || check.venue_hold) {
