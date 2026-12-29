@@ -17,7 +17,7 @@ import { authorMatches, checkLink, methodFor, notOnVenueReason, onDestination, p
 import { hnItemUrl } from '../lib/discovery/hn.ts'
 import { showHnWatch } from '../watches/show-hn.ts'
 import { isShowHnTitle, matchesShowHnDemo } from './show-hn.ts'
-import { handoffOrRefuse, move, readHandoff, revisionFor, showHnOf, type HandoffRow, type Hold } from './model.ts'
+import { coveredRevision, handoffOrRefuse, move, readHandoff, showHnOf, type HandoffRow, type Hold } from './model.ts'
 import { refreshed } from './refresh.ts'
 
 export const TOOL = 'stump.handoffs.check_link'
@@ -134,8 +134,8 @@ export async function record(args: Args, ctx: ActionContext) {
   const recorder = ctx.agent ? { id: ctx.agent.id, name: ctx.agent.name } : null
   const item = row!.item_id ? await ctx.db.prepare('SELECT revision,claims_used,text FROM stump_items WHERE id=?')
     .bind(row!.item_id).first<{ revision: number; claims_used: string; text: string | null }>() : null
-  const pinned = row!.item_id ? await revisionFor(ctx.db, row!.id) : null
-  const preparedItem = item?.text === row!.draft_text && (pinned === null || pinned === item.revision) ? item : null
+  const revision = await coveredRevision(ctx.db, row!, item)
+  const preparedItem = item?.text === row!.draft_text && revision === item.revision ? item : null
   const text = postedText ?? ownWords
   const preparedText = row!.draft_text === null ? null : await tagOwnLinks(ctx.db, {
     text: row!.draft_text, route: 'handoff', source: venue.platform ?? venue.name,
@@ -147,7 +147,7 @@ export async function record(args: Args, ctx: ActionContext) {
     claims: preparedItem ? JSON.parse(preparedItem.claims_used) as string[] : (JSON.parse(row!.facts) as Array<{ claim_id: string }>).map(fact => fact.claim_id),
     product_id: row!.product_id, campaign: row!.campaign, confirmation: checked.confirmation, posted_at: postedAt, handoff_state: row!.state,
     proof: {
-      prepared: { text: preparedText, handoff_revision: row!.revision, item_revision: pinned ?? preparedItem?.revision ?? null, person_id: row!.created_by, agent: preparer },
+      prepared: { text: preparedText, handoff_revision: row!.revision, item_revision: revision, person_id: row!.created_by, agent: preparer },
       link: { person_id: ctx.person.id, agent: recorder, network_author: checked.author, ...(late ? { recorded_after: row!.state } : {}), network_posted_at: checked.posted_at === null ? null : new Date(checked.posted_at).toISOString() },
       text: { source: postedText !== null ? 'network' : ownWords !== null ? 'person' : 'unknown', person_id: attested || (postedText === null && ownWords !== null) ? ctx.person.id : null,
         ...(attested ? { own_words_attested: true } : {}) },
