@@ -8,6 +8,8 @@
 
 **Resolve the original job.** Stop using earlier copies. A personal hold keeps its reason and review date. Old words may remain visible for review only. If the member posted, have them record the existing link. A receipt can keep the prepared words even when the revision or posted text is unknown. If unsure, keep delivery paused. Only skip a withdrawn job with a reason once the member confirms nothing went out. Check the draft ID and revision again. A job moved to the next slot can still reserve it. Tone approval, release and preparation are separate steps.
 
+**You can now reopen imported venues in local development.** Choose **Plan draft turns** to open Compose with that venue selected. **Why it matters** keeps line breaks when you read or edit it. Keep the original CSV because the venue summary export still omits this field.
+
 **Connect your own agent.** Skip the Claude Code command on v0.1.76 or earlier. Stop any key used that way or exposed in a terminal immediately. On the updated **Settings › Agents** page, choose **Let your own agent in**. **Look only** is enough to compare listings. Run the whole Claude Code block in interactive Bash or zsh with stty. Wait for the hidden prompt, then paste the key separately. Protect the page, Codex settings and backups.
 
 **Replacing a key creates a new agent.** Check pending work and access. Apply any named rules and limits to the new ID before connecting. Match the name under **Keys** and the address in your client. Stop the old key in Stump and remove its client entry separately.

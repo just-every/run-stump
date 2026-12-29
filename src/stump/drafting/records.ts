@@ -1,10 +1,12 @@
 // Rows of the drafting tables and the records both doors return for them.
 import { shownHold } from '../imports/old-queue.ts'
 import { itemContent } from '../links/content.ts'
+import { localPost } from './local-post.ts'
 import type { DraftEdits } from './editorial.ts'
 import type { ToneStatus } from './tone.ts'
 import type { Claim, ClaimProof, ProductProfile } from '../lib/claims/index.ts'
 
+export { localPost }
 export type Row = Record<string, unknown>
 
 export const parse = <T>(value: unknown, fallback: T): T => {
@@ -67,13 +69,6 @@ export const libClaim = (claim: ClaimRecord): Claim => ({
 export interface Flag { code: string; blocking: boolean; [fact: string]: unknown }
 
 export interface SourceRef { url: string; title?: string | null; release_id?: string; version?: number }
-
-/** Only standalone post copy can have local editorial notes. State decides
- * whether the notes are editable or kept just for history. */
-export function localPost(row: Row) {
-  return row.format === 'post' && typeof row.text === 'string' && !row.parts && !row.master_id && !row.account_id
-    && row.scheduled_at == null && row.posted_at == null && !row.network_id && !row.url
-}
 
 // Keep local working notes out of the options returned with every listing,
 // preview and completed item. Get reads the full history for the open draft.

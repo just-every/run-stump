@@ -65,7 +65,7 @@ export function VenueForm({ venue, products, onDone, onCancel, onImport }: {
           defaultValue={detailText(venue?.kind === kind ? venue.details[name] : null)} />
       </label>)}
       <label className="st-field">Who reads it<input name="audience" maxLength={2000} defaultValue={venue?.audience ?? ''} /></label>
-      <label className="st-field">Why it matters<input name="why" maxLength={2000} defaultValue={venue?.why ?? ''} /></label>
+      <label className="st-field">Why it matters<textarea name="why" maxLength={2000} defaultValue={venue?.why ?? ''} /></label>
     </div>
     {products.length ? <fieldset>
       <legend>Products</legend>

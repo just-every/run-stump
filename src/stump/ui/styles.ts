@@ -426,7 +426,7 @@ button.st-rule-label { font-weight: 600; justify-self: start; }
 /* An item named by its opening words keeps one line, as on Today. */
 .st-venue .st-venue-items .st-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
 .st-venue .st-venue-link { color: var(--stump-emerald-text); }
-.st-venue .st-venue-why { margin: 0; color: var(--stump-body); }
+.st-venue .st-venue-why { margin: 0; color: var(--stump-body); white-space: pre-wrap; overflow-wrap: anywhere; }
 .st-venue .st-venue-facts { display: grid; gap: 10px; margin: 16px 0 0; }
 .st-venue .st-venue-facts dt { font-size: var(--stump-size-small); color: var(--stump-muted); }
 .st-venue .st-venue-facts dd { margin: 0; overflow-wrap: anywhere; }
