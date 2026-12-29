@@ -28,12 +28,15 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
   if (row.state === 'held' && current?.kind === 'person') {
     return current.review_at && Date.parse(current.review_at) <= now ? { statements: await lapse(actor, row, venue, 'review_date'), lapsed: true } : none
   }
+  const due = row.due_at !== null && row.due_at <= now
   const held = (hold: NonNullable<ReturnType<typeof ruleHold>>) => ({ statements: move(actor, row, 'held', 'rule_hold', { hold: ruleHoldJson(hold, now) },
     { rule: hold.rule, reason: hold.reason, source_url: hold.source_url, ...(hold.next_open_at !== undefined ? { next_open_at: hold.next_open_at } : {}), ...(hold.matches ? { matches: hold.matches } : {}) }), lapsed: false })
   // A venue rule that forbids it, else a draft that nearly repeats a queued or posted one until it is rewritten.
   const showHn = showHnOf(row)
   const venueHold = showHnHold(showHn) ?? await currentRuleHold(actor.db, venue, row, now, showHn?.demo_url) ?? await draftHold(actor.db, row)
-  if (venueHold && (row.state !== 'held' || current?.rule !== venueHold.rule || current.reason !== venueHold.reason || current.source_url !== venueHold.source_url)) return held(venueHold)
+  // A withdrawal first noticed past due must not postpone the lapse.
+  if (venueHold && !(due && venueHold.rule === 'draft_revision')
+    && (row.state !== 'held' || current?.rule !== venueHold.rule || current.reason !== venueHold.reason || current.source_url !== venueHold.source_url)) return held(venueHold)
   if (!venueHold && row.state === 'held' && current?.kind === 'rule') {
     // A venue rule or full shared limit no longer holds it: back in the queue, unless its period is (still) full.
     const full = row.due_at === null ? null : await limitHold(actor.db, venue, row.due_at, row.id)
@@ -54,7 +57,7 @@ async function refreshRow(actor: Actor, row: HandoffRow, venue: VenueRow): Promi
       ], lapsed: false }
     }
   }
-  if (row.due_at !== null && row.due_at <= now) return { statements: await lapse(actor, row, venue, 'due'), lapsed: true }
+  if (due) return { statements: await lapse(actor, row, venue, 'due'), lapsed: true }
   if (row.state === 'join_first' && !(await handoffEligibility(actor.db, venue, row.person_id, now)).join_first) {
     return { statements: move(actor, row, 'open', 'joined', { join_steps: '[]' }, { reason: 'The person is now a member of the venue.' }), lapsed: false }
   }

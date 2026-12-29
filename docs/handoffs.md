@@ -54,7 +54,7 @@ Use only the checked revision in the current brief. An edit in that brief saves 
 
 For an unposted, withdrawn revision, choose **Skip** and give the reason. The newer draft stays in Compose. Review the new revision and prepare it afresh. If the draft had a tone review, even an edit in the brief withdraws the old copy and needs a fresh review and release in Compose. If an agent’s retry reports `variant_unavailable`, open the current hand-off to check what changed.
 
-A hand-off that began as new text or was prepared before v0.1.74 may have no recorded draft revision. In that case, skipping it, letting it expire or passing it to another member cancels only a matching first revision. Later revisions stay in Compose, even when the words match. Editing the draft in the brief records the revision it covers.
+A hand-off that began as new text or was prepared before v0.1.74 may have no recorded draft revision. In that case, Stump can check only a matching first revision. Saving again in Compose withdraws the pack even if the words match or only a picture changed. Skipping, expiry or reassignment cancels only a matching first revision. Later revisions stay in Compose. Editing a current draft in the brief records the revision it covers.
 
 ## When a hand-off is held
 

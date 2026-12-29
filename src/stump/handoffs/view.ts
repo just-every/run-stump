@@ -18,7 +18,7 @@ import { eligibility, type MemberRow } from '../venues/members.ts'
 import { readVenue, rulesOf, type VenueRow } from '../venues/model.ts'
 import { currentRuleHold } from './holds.ts'
 import { HN_SUBMIT, SHOW_HN_RULES } from './show-hn.ts'
-import { handoffOrRefuse, handoffRecord, historyOf, type HandoffRecord, type HandoffRow } from './model.ts'
+import { handoffOrRefuse, handoffRecord, historyOf, revisionFrom, type DraftRevision, type HandoffRecord, type HandoffRow } from './model.ts'
 
 export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]): Promise<HandoffRecord[]> {
   if (!rows.length) return []
@@ -29,9 +29,9 @@ export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]
   const products = new Map((await ctx.db.prepare('SELECT id,name,urls FROM stump_products WHERE id IN (SELECT value FROM json_each(?))')
     .bind(JSON.stringify([...new Set(rows.map(row => row.product_id).filter(Boolean))])).all<{ id: string; name: string; urls: string }>()).results.map(row => [row.id, row]))
   const rules = await readRules(ctx.db)
-  const items = new Map((await ctx.db.prepare('SELECT id,revision,flags,ai FROM stump_items WHERE id IN (SELECT value FROM json_each(?))')
-    .bind(JSON.stringify(rows.map(row => row.item_id).filter(Boolean))).all<{ id: string; revision: number; flags: string; ai: string | null }>()).results
-    .map(row => [row.id, { revision: row.revision, flags: JSON.parse(row.flags) as unknown[], ai: row.ai === null ? null : JSON.parse(row.ai) as { fields_sent?: string[] } }]))
+  const items = new Map((await ctx.db.prepare('SELECT id,revision,text,flags,ai FROM stump_items WHERE id IN (SELECT value FROM json_each(?))')
+    .bind(JSON.stringify(rows.map(row => row.item_id).filter(Boolean))).all<DraftRevision & { id: string; flags: string; ai: string | null }>()).results
+    .map(row => [row.id, { revision: row.revision, text: row.text, flags: JSON.parse(row.flags) as unknown[], ai: row.ai === null ? null : JSON.parse(row.ai) as { fields_sent?: string[] } }]))
   const out: HandoffRecord[] = []
   for (const row of rows) {
     const venue = venues.get(row.venue_id)!
@@ -43,7 +43,7 @@ export async function records(ctx: Pick<ActionContext, 'db'>, rows: HandoffRow[]
     const item = row.item_id ? items.get(row.item_id) : undefined
     // Who wrote the draft: a draft generated with the person's voice guide is in their voice; any other is the preparer's words.
     const drafted = row.draft_text === null ? null : { ai: !!item?.ai, in_voice: !!item?.ai?.fields_sent?.includes('voice'), by: { person_id: row.created_by, name: people.get(row.created_by) ?? null } }
-    out.push(handoffRecord(row, venue, { person_name: people.get(row.person_id) ?? null, product_name: product?.name ?? null, history: history.get(row.id)!, flags: item?.flags ?? [], current_revision: item?.revision ?? null, draft_text: draft, drafted, link }))
+    out.push(handoffRecord(row, venue, { person_name: people.get(row.person_id) ?? null, product_name: product?.name ?? null, history: history.get(row.id)!, flags: item?.flags ?? [], item: item ?? null, draft_text: draft, drafted, link }))
   }
   return out
 }
@@ -70,7 +70,7 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now' | 'person'>, id:
     readVenue(ctx.db, row.venue_id),
     ctx.db.prepare('SELECT * FROM stump_venue_members WHERE venue_id=? AND person_id=?').bind(row.venue_id, row.person_id).first<MemberRow>(),
     readPerson(ctx.db, row.person_id),
-    row.item_id ? ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(row.item_id).first<Row>() : null,
+    row.item_id ? ctx.db.prepare(`SELECT i.*,${SOURCE_CHANGED} FROM stump_items i WHERE i.id=?`).bind(row.item_id).first<Row & DraftRevision>() : null,
   ])
   const postedRule = handoff.rules.posting
   const prepared = handoff.history.find(entry => entry.action === 'prepared')?.detail.delivery as (ReservedStep & {
@@ -94,7 +94,7 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now' | 'person'>, id:
   let checkedRevision: number | null = null
   // The connected variant remains reserved, and its words must still pass the rules for a manual delivery.
   const aim = item && venue ? threadOf(venue, { reply_to: item.reply_to as string | null, options: String(item.options) }) : null
-  if (mayPost && item && (handoff.item_revision === null || handoff.item_revision === item.revision)
+  if (mayPost && item && revisionFrom(handoff.item_revision, row.draft_text, item) === item.revision
     && row.route === 'handoff_draft' && handoff.draft_text?.trim() && item.text === row.draft_text
     && item.person_id === row.person_id && item.venue_id === row.venue_id && item.product_id === row.product_id
     && item.format === (prepared?.format ?? 'post') && item.parts === null && ['draft', 'ready', 'held'].includes(String(item.state))
@@ -111,7 +111,8 @@ export async function one(ctx: Pick<ActionContext, 'db' | 'now' | 'person'>, id:
   const media = checkedRevision === null ? [] : (await ctx.db.prepare(`SELECT m.id,m.name,m.type,m.size,m.alt,m.sha256
     FROM stump_media m JOIN stump_items i ON i.id=m.item_id WHERE i.id=? AND i.revision=? ORDER BY m.created_at,m.rowid`)
     .bind(row.item_id, checkedRevision).all<ImageSummary>()).results
-  return { ...handoff, media, delivery: prepared ?? null, step: { requirement, target, account_handle: member?.handle ?? null, may_post: mayPost && (!row.item_id || checkedRevision !== null) }, checked_revision: checkedRevision }
+  const ownWords = !row.item_id && row.draft_text === null
+  return { ...handoff, media, delivery: prepared ?? null, step: { requirement, target, account_handle: member?.handle ?? null, may_post: mayPost && (ownWords || checkedRevision !== null) }, checked_revision: checkedRevision }
 }
 
 export type HandoffDetail = Awaited<ReturnType<typeof one>>
