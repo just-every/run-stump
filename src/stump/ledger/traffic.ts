@@ -50,17 +50,21 @@ export async function linkBindings(ctx: ActionContext) {
 /** Resolve every published code against its entire revision history. Only a
  * known creative label can cause a Stats read. An item's assigned label alone
  * never makes it a source. Count a revision once, even for repeated codes.
- * Only hand-offs without posted text evidence fall back to the prepared
- * label and its possible redirects. Reviewed answers have no such label. */
+ * A recorded hand-off's label stays known even if only another post uses
+ * it. Without posted text, check just the prepared label. A possible short
+ * code can contribute clicks on that label, but cannot prove that the
+ * member posted any of its other destinations. Reviewed answers have no label. */
 export const evidence = `handoffs AS MATERIALIZED (${handoffReceipts}), posts AS (
   SELECT l.rowid AS n, l.id, l.link_refs, COALESCE(i.utm_content, NULLIF(lower(trim(l.item_id, '-')), '')) AS assigned, NULL AS text_version
   FROM stump_ledger l LEFT JOIN stump_items i ON i.id=l.item_id WHERE ${confirmed}
   UNION ALL
   SELECT n, id, NULL, assigned, text_version FROM handoffs
-), refs(id, ref) AS (
+), recorded_refs(id, ref) AS MATERIALIZED (
   SELECT p.id, j.value FROM posts p, json_each(p.link_refs) j
   UNION ALL
   SELECT p.id, j.value->>1 FROM json_each(?) j JOIN posts p ON p.n=j.value->>0 AND p.text_version IS j.value->>2
+), refs(id, ref) AS (
+  SELECT id, ref FROM recorded_refs
   UNION ALL
   SELECT id, assigned FROM handoffs WHERE text_version IS NULL
   UNION
@@ -78,13 +82,16 @@ export const evidence = `handoffs AS MATERIALIZED (${handoffReceipts}), posts AS
 ), observed(id, content) AS (
   SELECT id, ref FROM refs WHERE ref NOT LIKE '/s/%'
   UNION
-  SELECT r.id, v.content FROM refs r JOIN revisions v ON v.code=substr(r.ref,4) WHERE r.ref LIKE '/s/%'
+  SELECT r.id, v.content FROM recorded_refs r JOIN revisions v ON v.code=substr(r.ref,4) WHERE r.ref LIKE '/s/%'
 ), owners AS (
   SELECT id, content, COUNT(*) OVER (PARTITION BY content) AS uses FROM observed
-  WHERE content IN (SELECT p.assigned FROM posts p JOIN observed o ON o.id=p.id AND o.content=p.assigned)
+  WHERE content IN (SELECT p.assigned FROM posts p JOIN observed o ON o.id=p.id AND o.content=p.assigned
+    UNION SELECT assigned FROM handoffs)
 ), redirects AS (
   SELECT content, SUM(clicks) AS clicks, SUM(preview_hits) AS preview_hits, MAX(incomplete) AS partial_clicks
-  FROM revisions GROUP BY content
+  FROM revisions WHERE code IN (SELECT substr(ref,4) FROM recorded_refs WHERE ref LIKE '/s/%')
+    OR content IN (SELECT assigned FROM handoffs WHERE text_version IS NULL)
+  GROUP BY content
 )`
 
 export interface TrafficRow {

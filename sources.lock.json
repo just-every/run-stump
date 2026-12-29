@@ -5097,7 +5097,7 @@
       "executable": false
     },
     "src/stump/ledger/traffic.ts": {
-      "sha256": "21945a91abb16d400f329e2bfeb62faf17be34f9265bde49dd16c1abb658e52d",
+      "sha256": "57c4fd1ddd0feaa71207cd7a2b47e767c4c50bb3cb120e76dcf8f1f931f5a240",
       "executable": false
     },
     "src/stump/ledger/words.ts": {
@@ -6649,7 +6649,7 @@
       "executable": false
     },
     "tests/stump/reports.test.mjs": {
-      "sha256": "31beaf00eead797b54305b872fe6fad9caa7c2eb232011ec887fdf45adbf7f52",
+      "sha256": "6fb6a3df835454a88fb83448620a462c246e643b5c2c2b7895fb48e78126bd53",
       "executable": false
     },
     "tests/stump/review-links.test.mjs": {
