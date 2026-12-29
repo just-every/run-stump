@@ -6,11 +6,11 @@ import type { ActionContext, Args } from '../actions/types.ts'
 import { commitEffect } from '../actions/commit.ts'
 import { prepareSave } from '../drafting/items.ts'
 import { loadBrand } from '../drafting/check.ts'
-import { ITEM } from '../publish/items.ts'
+import { readItem } from '../publish/items.ts'
 import { supersede } from './lapse.ts'
 import { readVenue } from '../venues/model.ts'
 import { handoffEligibility } from '../venues/members.ts'
-import { ACTIVE, handoffOrRefuse, move, revisionFor, withdrawn, type HandoffRow, type Hold } from './model.ts'
+import { ACTIVE, coveredRevision, handoffOrRefuse, move, withdrawn, type HandoffRow, type Hold } from './model.ts'
 import { disclosureKept } from './disclosure.ts'
 import { currentRuleHold, draftHold, duplicateHold, limitHold, ruleHold, ruleHoldJson } from './holds.ts'
 import { refreshed } from './refresh.ts'
@@ -55,21 +55,21 @@ export async function queue(ctx: ActionContext) {
 export async function edit(args: Args, ctx: ActionContext) {
   const row = await working(ctx, args.handoff_id)
   if (!ACTIVE.includes(row.state)) refuse('not_editable', { handoff_id: row.id, state: row.state })
-  const item = row.item_id ? await ctx.db.prepare(ITEM).bind(row.item_id).first<Record<string, unknown>>() : null
+  const item = row.item_id ? await readItem(ctx.db, row.item_id) : null
   if (row.route !== 'handoff_draft' || !item) {
     refuse('no_draft', { handoff_id: row.id, rule: row.attestation_required === 1 ? 'D-8' : row.route === 'handoff_brief' ? 'ai_text' : 'own_words',
       reason: 'This hand-off takes the person\'s own words: they write them when they record the link.' })
   }
-  const reason = withdrawn(await revisionFor(ctx.db, row.id), Number(item.revision))
+  const reason = withdrawn(await coveredRevision(ctx.db, row, item), item.revision)
   if (reason) refuse('revision_conflict', { handoff_id: row.id, current_revision: item.revision, reason })
   const text = String(args.draft_text)
   const venue = (await readVenue(ctx.db, row.venue_id))!
   // STUMP-HANDOFF-001.4: the disclosure stays in a draft that names the product, and its line stays in the draft.
-  await disclosureKept(ctx.db, row, venue, String(item!.text ?? row.draft_text ?? ''), text, ctx.now())
-  const saved = await prepareSave(ctx, await loadBrand(ctx.db), item, { text, parts: null }, 'edited in the hand-off', row)
+  await disclosureKept(ctx.db, row, venue, item.text ?? row.draft_text ?? '', text, ctx.now())
+  const saved = await prepareSave(ctx, await loadBrand(ctx.db), { ...item }, { text, parts: null }, 'edited in the hand-off', row)
   // A tone-reviewed job must keep its old pin and copy. As in Compose, a
   // save withdraws that revision until the new wording is reviewed afresh.
-  const withdrawal = item.tone_status ? withdrawn(Number(item.revision), saved.revision) : null
+  const withdrawal = item.tone_status ? withdrawn(item.revision, saved.revision) : null
   const pin = withdrawal ? { item_revision: item.revision, saved_revision: saved.revision } : { item_revision: saved.revision }
   // Save and advance or withdraw the hand-off in one guarded batch.
   async function commit(state: HandoffRow['state'], set: Record<string, unknown>, detail: Record<string, unknown>) {

@@ -70,11 +70,12 @@ export function SavedDraft({ draft, venue, team, person, busy, refresh }: {
 
   function nextStep() {
     if (handoff) {
-      const changed = handoff.item_revision !== null && handoff.item_revision !== revision
+      const changed = handoff.state !== 'posted' && (handoff.item_revision === null ? revision > 1 : handoff.item_revision !== revision)
       return <>
-        {changed ? <p className="st-error">Hand-off withdrawn. It covered revision {handoff.item_revision}.
-          {held ? ' Skip the withdrawn hand-off before requesting a new tone review.' : null}</p>
-          : handoff.state !== 'posted' && handoff.item_revision ? <p className="st-note">Saving a new revision withdraws this hand-off.</p> : null}
+        {changed ? <p className="st-error">Hand-off withdrawn. {handoff.item_revision === null
+          ? 'No draft revision was recorded.' : `It covered revision ${handoff.item_revision}.`}
+          {' '}Check with the member. If nothing went out, skip that hand-off before {held ? 'requesting a new tone review' : 'preparing this revision'}.</p>
+          : handoff.state !== 'posted' ? <p className="st-note">Saving a new revision withdraws this hand-off.</p> : null}
         <a className="st-quiet-link" href={`/app/handoffs/${encodeURIComponent(handoff.id)}`}>Open hand-off</a>
       </>
     }

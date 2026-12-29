@@ -94,38 +94,48 @@ export function boundRevision(history: HistoryRow[]): number | null {
 export const BOUND_REVISION = `(SELECT json_extract(e.detail,'$.item_revision') FROM stump_handoff_history e
   WHERE e.handoff_id=h.id AND e.action IN ('prepared','edited') ORDER BY e.at DESC,e.rowid DESC LIMIT 1)`
 
-export function revisionFor(db: D1Database, id: string) {
+function revisionFor(db: D1Database, id: string) {
   return db.prepare(`SELECT ${BOUND_REVISION} AS revision FROM stump_handoffs h WHERE h.id=?`).bind(id).first<number>('revision')
 }
 
-/** Older hand-offs and drafts started in the brief can lack a pin. Only a
- * matching first revision is unambiguous then. A later save or restore can
- * have the same words. Keep the recorded pin unchanged on the job. */
-export async function coveredRevision(db: D1Database, row: HandoffRow, item: { revision: number; text: string | null } | null) {
+export type DraftRevision = { revision: number; text: string | null }
+
+/** An unpinned hand-off covers only a matching first draft. Compare stored
+ * words before link tagging. A later save can change just the attachments. */
+export function revisionFrom(pinned: number | null, draft: string | null, item: DraftRevision | null) {
+  return pinned ?? (item?.revision === 1 && draft !== null && item.text === draft ? item.revision : null)
+}
+
+export async function coveredRevision(db: D1Database, row: HandoffRow, item: DraftRevision | null) {
   if (!row.item_id) return null
-  const pinned = await revisionFor(db, row.id)
-  if (pinned !== null) return pinned
-  return item?.revision === 1 && row.draft_text !== null && item.text === row.draft_text ? item.revision : null
+  return revisionFrom(await revisionFor(db, row.id), row.draft_text, item)
 }
 
 export function withdrawn(revision: number | null, current: number | null) {
-  if (revision === null || revision === current) return null
-  return `Draft revision ${revision} was withdrawn. ${current ? `Revision ${current} is now saved.` : 'The draft is unavailable.'} Do not use earlier copies or downloads. Review the saved draft in Compose before preparing another hand-off.`
+  if (revision !== null && revision === current) return null
+  const reason = revision === null ? 'The draft revision prepared for this hand-off is unknown.' : `Draft revision ${revision} was withdrawn.`
+  return `${reason} ${current ? `Revision ${current} is now saved.` : 'The draft is unavailable.'} Do not use earlier copies or downloads. Review the saved draft in Compose before preparing another hand-off.`
 }
 
 /** The hand-off as both doors answer it: the venue's rules as they read now, the facts, the brief or draft, the hold and its history. */
-export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_name: string | null; product_name: string | null; history: HistoryRow[]; flags: unknown[]; current_revision: number | null; draft_text: string | null; drafted?: Drafted | null; link?: string | null }) {
+export function handoffRecord(row: HandoffRow, venue: VenueRow, extra: { person_name: string | null; product_name: string | null; history: HistoryRow[]; flags: unknown[]; item: DraftRevision | null; draft_text: string | null; drafted?: Drafted | null; link?: string | null }) {
   const howTo = json<Record<string, unknown>>(venue.how_to_post, {})
+  const hold = json<Hold | null>(row.hold, null)
   const revision = row.item_id ? boundRevision(extra.history) : null
-  const withdrawal = withdrawn(revision, extra.current_revision)
+  const current = extra.item?.revision ?? null
+  // A personal hold keeps its original text for review. Warn about the
+  // withdrawal separately, without changing the hold or recording a pin.
+  const reviewing = revision === null && row.state === 'held' && hold?.kind === 'person'
+  const withdrawal = row.item_id && (revision !== null || ACTIVE.includes(row.state))
+    ? withdrawn(revisionFrom(revision, row.draft_text, extra.item), current) : null
   return {
     id: row.id, venue_id: row.venue_id, venue: { id: venue.id, name: venue.name, url: venue.url, kind: venue.kind, platform: venue.platform, how_to_post: howTo, shared_limit: limitOf(venue) },
     person_id: row.person_id, person_name: extra.person_name, product_id: row.product_id, product_name: extra.product_name, item_id: row.item_id, state: row.state, route: row.route,
     due_at: iso(row.due_at), lapse: row.lapse, show_hn: showHnOf(row), rules: rulesOf(venue), why: venue.why, thread_url: row.thread_url,
-    item_revision: revision, current_item_revision: extra.current_revision, withdrawal,
-    facts: json<Fact[]>(row.facts, []), disclosure_line: row.disclosure_line, draft_text: withdrawal ? null : extra.draft_text, link: withdrawal ? null : extra.link ?? null, talking_points: json<string[]>(row.talking_points, []),
+    item_revision: revision, current_item_revision: current, withdrawal,
+    facts: json<Fact[]>(row.facts, []), disclosure_line: row.disclosure_line, draft_text: withdrawal && !reviewing ? null : extra.draft_text, link: withdrawal ? null : extra.link ?? null, talking_points: json<string[]>(row.talking_points, []),
     own_words: row.own_words, own_words_required: extra.draft_text === null, attestation_required: row.attestation_required === 1, recommends: row.recommends === 1,
-    join_steps: json<string[]>(row.join_steps, []), next_open_at: iso(row.next_open_at), hold: json<Hold | null>(row.hold, null), flags: extra.flags,
+    join_steps: json<string[]>(row.join_steps, []), next_open_at: iso(row.next_open_at), hold, flags: extra.flags,
     url: row.url, ledger_id: row.ledger_id, confirmation: row.confirmation, posted_at: iso(row.posted_at), attested_at: iso(row.attested_at),
     campaign: row.campaign, agent: json<{ id: string; name: string } | null>(row.agent, null), drafted: extra.drafted ?? null, revision: row.revision,
     created_at: iso(row.created_at), updated_at: iso(row.updated_at),

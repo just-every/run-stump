@@ -8,7 +8,7 @@ import { CHANGE_WINDOW, type DuplicateMatch } from '../drafting/duplicates.ts'
 import { usage } from '../venues/limits.ts'
 import { type SharedLimit, type VenueRow } from '../venues/model.ts'
 import { holdFor, routesFor } from '../venues/rules.ts'
-import { BOUND_REVISION, withdrawn, type HandoffRow, type Hold } from './model.ts'
+import { BOUND_REVISION, revisionFrom, withdrawn, type HandoffRow, type Hold } from './model.ts'
 
 export interface RuleHold extends Pick<Hold, 'next_open_at' | 'matches' | 'window_days' | 'change_window'> { rule: string; reason: string; source_url: string | null }
 
@@ -33,11 +33,12 @@ export function duplicateHold(flags: ReadonlyArray<{ code: string; blocking?: un
  * A later draft's duplicate check cannot release a withdrawn hand-off. */
 export async function draftHold(db: D1Database, row: HandoffRow): Promise<RuleHold | null> {
   if (!row.item_id) return null
-  const item = await db.prepare(`SELECT ${BOUND_REVISION} AS bound,i.revision,i.flags FROM stump_handoffs h
+  const item = await db.prepare(`SELECT ${BOUND_REVISION} AS bound,h.draft_text,i.revision,i.text,i.flags FROM stump_handoffs h
     LEFT JOIN stump_items i ON i.id=h.item_id WHERE h.id=?`).bind(row.id)
-    .first<{ bound: number | null; revision: number | null; flags: string | null }>()
+    .first<{ bound: number | null; draft_text: string | null; revision: number | null; text: string | null; flags: string | null }>()
   if (!item) return null
-  const reason = withdrawn(item.bound, item.revision)
+  const covered = revisionFrom(item.bound, item.draft_text, item.revision === null ? null : { revision: item.revision, text: item.text })
+  const reason = withdrawn(covered, item.revision)
   if (reason) return { rule: 'draft_revision', reason, source_url: null }
   return item.flags ? duplicateHold(JSON.parse(item.flags) as Array<{ code: string }>) : null
 }

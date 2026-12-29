@@ -38,10 +38,9 @@ test('the named member returns from sign-in and copies only the current checked 
   await action('stump.venues.members', { action: 'add', venue_id: venue.id, person_id: member.id, handle: 'synthetic_growth', joined_on: '2024-01-15' })
   await action('stump.venues.fit', { action: 'set_limit', venue_id: venue.id, limit: { posts: 2, per: 'week' } })
   const due = new Date(Date.now() + 7 * 86_400_000).toISOString()
-  const handoff = await action('stump.handoffs.prepare', {
-    action: 'prepare', venue_id: venue.id, person_id: member.id, product_id: product.id, thread_url: thread,
-    due_at: due, lapse: 'expire', text: `I work at Synthetic Growth Studio.\n\n${claim}.`,
-  })
+  const prepare = fields => action('stump.handoffs.prepare', { action: 'prepare', venue_id: venue.id, person_id: member.id,
+    product_id: product.id, thread_url: thread, due_at: due, lapse: 'expire', ...fields })
+  const handoff = await prepare({ text: `I work at Synthetic Growth Studio.\n\n${claim}.` })
   assert.equal(handoff.state, 'open')
   assert.ok(handoff.next_open_at)
   assert.ok(handoff.checked_revision > 0, JSON.stringify(handoff.flags))
@@ -49,7 +48,24 @@ test('the named member returns from sign-in and copies only the current checked 
   for (const [name, alt] of [['booking.png', 'Recurring booking form'], ['calendar.png', 'Weekly calendar view']]) {
     await action('stump.items.media', { action: 'attach', item_id: handoff.item_id, file: { name, type: 'image/png', base64: pixel }, alt })
   }
-  const path = `/app/handoffs/${handoff.id}`
+  // Those attachments are later saves. Even with their IDs and the latest
+  // revision, the original text-only hand-off cannot supply either file.
+  const saved = await action('stump.drafts.revise', { action: 'get', item_id: handoff.item_id })
+  assert.deepEqual([saved.revision, saved.media.length], [3, 2])
+  for (const file of saved.media) {
+    const path = `/app/api/handoffs/${handoff.id}/assets/${file.id}?brief=${handoff.revision}&item=${saved.revision}`
+    assert.equal((await app.request('member', path)).status, 409)
+  }
+  const stale = await action('stump.handoffs.manage', { action: 'get', handoff_id: handoff.id }, 'member')
+  assert.deepEqual([stale.item_revision, stale.checked_revision, stale.step.may_post, stale.media], [null, null, false, []])
+  assert.ok(stale.withdrawal)
+  const closed = await action('stump.handoffs.manage', { action: 'skip', handoff_id: handoff.id, expected_revision: stale.revision,
+    reason: 'I did not post. Prepare the draft with its pictures.' }, 'member')
+  assert.equal(closed.state, 'skipped')
+  const pack = await prepare({ item_id: saved.id, expected_revision: saved.revision })
+  assert.deepEqual([pack.item_id, pack.item_revision, pack.checked_revision], [handoff.item_id, 3, 3])
+  assert.ok(pack.next_open_at)
+  const path = `/app/handoffs/${pack.id}`
   browser = await chromium.launch({ executablePath: process.env.STUMP_CHROMIUM || undefined, args: ['--ignore-certificate-errors'] })
 
   for (const width of [1440, 390]) {
@@ -76,7 +92,7 @@ test('the named member returns from sign-in and copies only the current checked 
       await expect(step.getByRole('link', { name: 'Read the rule ↗' })).toHaveAttribute('href', source)
       await expect(step).toContainText(thread)
       await expect(step).toContainText(`${name} · synthetic_growth`)
-      await expect(step.locator('dt').filter({ hasText: 'Window' }).locator('..').locator('time').first()).toHaveAttribute('datetime', handoff.next_open_at)
+      await expect(step.locator('dt').filter({ hasText: 'Window' }).locator('..').locator('time').first()).toHaveAttribute('datetime', pack.next_open_at)
       await expect(step.locator('time').last()).toHaveAttribute('datetime', due)
       const open = page.getByRole('link', { name: 'Open thread ↗' })
       await expect(open).toHaveAttribute('href', thread)

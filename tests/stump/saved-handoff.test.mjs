@@ -179,20 +179,47 @@ test('a person’s hold keeps its reason and release cannot restore a withdrawn 
   assert.deepEqual([available.state, available.revision, available.delivery_reserved], ['draft', current.revision, false])
 
   // Starting from text still produces the unpinned preparation older installations have.
-  const original = await act(prepare, { action: 'prepare', ...target, text: words, lapse: 'expire', due_at: job.due_at })
+  const fromText = due_at => act(prepare, { action: 'prepare', ...target, text: words, lapse: 'expire', due_at })
+  const original = await fromText(job.due_at)
   await act(manage, { action: 'hold', handoff_id: original.id, reason, review_at: new Date(now + 60000).toISOString() }, 'member')
   const saved = await save({ id: original.item_id, revision: 1 }, words + ' The workshop opens on Friday.')
   const inspect = () => act(manage, { action: 'get', handoff_id: original.id }, 'member')
   const waiting = await inspect()
   assert.deepEqual([waiting.state, waiting.item_revision, waiting.current_item_revision, waiting.draft_text, waiting.step.may_post],
     ['held', null, 2, words, false])
+  assert.ok(waiting.withdrawal)
+  assert.deepEqual([waiting.hold.reason, waiting.hold.review_at, waiting.checked_revision], [reason, new Date(now + 60000).toISOString(), null])
   assert.equal((await draft(saved)).delivery_reserved, true)
+
+  // Another job is still open when Compose changes its words. Neither door
+  // may return the old pack, and reading the queue must not pin the new save.
+  const open = await fromText(new Date(now + 60000).toISOString())
+  const revised = await save({ id: open.item_id, revision: 1 }, words + ' The next batch is painted.')
+  const queue = (await agent(manage, { action: 'queue' })).result.structuredContent
+  const row = queue.items.find(entry => entry.id === open.id)
+  const get = () => act(manage, { action: 'get', handoff_id: open.id }, 'member')
+  const withdrawn = await get()
+  assert.ok(withdrawn.withdrawal)
+  assert.deepEqual([row.withdrawal, row.draft_text, row.link], [withdrawn.withdrawal, null, null])
+  assert.deepEqual([withdrawn.item_revision, withdrawn.current_item_revision, withdrawn.checked_revision, withdrawn.step.may_post, withdrawn.draft_text],
+    [null, 2, null, false, null])
+  assert.equal((await draft(revised)).delivery_reserved, true)
+  // If the first read is already past due, no second read should be needed.
+  const unread = await fromText(open.due_at)
+  await save({ id: unread.item_id, revision: 1 })
   now += 60001
+  assert.equal((await act(manage, { action: 'get', handoff_id: unread.id })).state, 'expired')
+  const lapsed = await get()
+  assert.deepEqual([lapsed.state, lapsed.history.at(-1).detail.trigger, lapsed.history.at(-1).detail.draft], ['expired', 'due', 'unknown_revision_kept'])
   const expired = await inspect()
   const { detail } = expired.history.at(-1)
   assert.deepEqual([expired.state, detail.trigger, detail.draft, detail.item_revision, detail.current_item_revision],
     ['expired', 'review_date', 'unknown_revision_kept', null, 2])
   await app.restart()
+  const availableAgain = await draft(revised)
+  assert.deepEqual([availableAgain.text, availableAgain.delivery_reserved, availableAgain.revisions], [revised.text, false, revised.revisions])
+  const next = await save(availableAgain)
+  assert.deepEqual([next.id, next.revision], [open.item_id, 3])
   const kept = await draft(saved)
   assert.deepEqual([kept.state, kept.revision, kept.text, kept.delivery_reserved], ['draft', 2, saved.text, false])
   assert.deepEqual(kept.history, saved.history)
@@ -209,6 +236,7 @@ test('a person’s hold keeps its reason and release cannot restore a withdrawn 
   assert.equal(beforeBrief.delivery_reserved, false)
   const brief = await act(prepare, request(current))
   assert.deepEqual([brief.route, brief.item_id], ['handoff_brief', null])
+  assert.deepEqual([brief.own_words_required, brief.withdrawal, brief.checked_revision, brief.step.may_post], [true, null, null, true])
   for (const copy of [await draft(), await desk()]) assert.deepEqual(copy, { ...beforeBrief, delivery_reserved: true })
   await skip(brief)
   assert.deepEqual(await draft(), beforeBrief)

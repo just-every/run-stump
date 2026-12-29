@@ -357,8 +357,17 @@ test('a growth receipt verifies Mastodon account identity and the permalink retu
 
   // The same words saved again do not establish which revision an unpinned job covered.
   const earlier = await prepare(forum, 'We packed the tools for the school visit.')
+  assert.deepEqual([earlier.item_revision, earlier.checked_revision, earlier.step.may_post], [null, 1, true])
+  assert.ok(earlier.link)
   const saved = ok(await app.action('owner', 'stump.drafts.revise', { action: 'save', item_id: earlier.item_id, expected_revision: 1, text: earlier.draft_text }))
-  const skipped = ok(await app.action('receipt-sam', 'stump.handoffs.manage', { action: 'skip', handoff_id: earlier.id, reason: 'No post confirmed.' }))
+  const manage = args => app.action('receipt-sam', 'stump.handoffs.manage', { handoff_id: earlier.id, ...args })
+  const withdrawnCopy = ok(await manage({ action: 'get' }))
+  assert.deepEqual([withdrawnCopy.item_revision, withdrawnCopy.current_item_revision, withdrawnCopy.checked_revision, withdrawnCopy.step.may_post],
+    [null, 2, null, false])
+  assert.ok(withdrawnCopy.withdrawal)
+  assert.deepEqual([withdrawnCopy.draft_text, withdrawnCopy.link, withdrawnCopy.media, withdrawnCopy.own_words_required], [null, null, [], false])
+  assert.equal((await manage({ action: 'edit', expected_revision: withdrawnCopy.revision, draft_text: 'Another version.' })).body.code, 'revision_conflict')
+  const skipped = ok(await manage({ action: 'skip', expected_revision: withdrawnCopy.revision, reason: 'The member confirmed nothing went out.' }))
   const kept = await draft(earlier)
   assert.deepEqual([kept.state, kept.revision, kept.delivery_reserved, kept.revisions], ['draft', 2, false, saved.revisions])
   assert.deepEqual([skipped.item_revision, skipped.current_item_revision], [null, 2])

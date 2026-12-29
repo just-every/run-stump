@@ -133,7 +133,8 @@ function PostingStep({ handoff }: { handoff: HandoffDetail }) {
     : handoff.thread_url ? 'Reply in the assigned thread' : 'Post in the assigned venue'
   return <section className="st-ho-card st-ho-step" aria-labelledby="posting-step">
     <h2 id="posting-step">{state === 'held' ? 'Posting step on hold' : 'Posting step'}</h2>
-    <p>{action}{state !== 'join_first' && !handoff.show_hn && handoff.own_words_required ? ' in your own words' : ''}.</p>
+    {handoff.withdrawal ? <p>Do not post from this hand-off.</p>
+      : <p>{action}{state !== 'join_first' && !handoff.show_hn && handoff.own_words_required ? ' in your own words' : ''}.</p>}
     <dl>
       <div><dt>Reason</dt><dd>{step.requirement?.reason ?? 'No member-only posting rule is recorded.'}
         {step.requirement?.source_url ? <>
@@ -324,7 +325,8 @@ function Work({ handoff, mine, viewer, editor, onChanged, onRead }: {
     {handoff.withdrawal ? <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pause" />Draft withdrawn</h2>
       {handoff.hold?.reason !== handoff.withdrawal ? <p>{handoff.withdrawal}</p> : null}
-      {working ? <p>Skip this hand-off with a reason. The newer draft stays in Compose.</p> : null}
+      {working ? <p>{mine ? 'If you already posted, record the link below.' : 'Ask the member to record the link if they already posted.'}
+        {' '}Only skip with a reason once you know nothing went out. The saved draft stays in Compose.</p> : null}
     </> : handoff.draft_text !== null ? <>
       <h2 className="st-panel-title" id="draft-title"><Disc icon="pencil" />Draft</h2>
       <p className="st-ho-voice">{draftedBy(handoff, viewer)}</p>
