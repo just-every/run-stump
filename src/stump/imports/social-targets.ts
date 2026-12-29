@@ -12,6 +12,7 @@ import type { Json } from '../../modules/import-kit/src/types.ts'
 import { importedEntrySql, removeImportedEntrySql } from '../ledger/imported.ts'
 import { PICTURE_ID } from '../drafting/imported-pictures.ts'
 import { IMPORT_HOLD_SQL } from '../items/state.ts'
+import { guardXPost, hootsuiteId, reportEntry, reportMarker, revealXReport, writeXReport } from './x-reports.ts'
 
 export type BufferKind = 'account' | 'slots' | 'ledger_entry' | 'item'
 export type Value = Record<string, Json>
@@ -48,8 +49,15 @@ const shape = (kind: string) => { if (!Object.hasOwn(SHAPES, kind)) throw new Er
 /** The native record a target names: the id its value carries. */
 export const nativeOf = (kind: BufferKind, value: Value) => String(kind === 'slots' ? value.account_id : value.id)
 
-const selectRows = (side: SocialImportTable, kind: BufferKind, where: string) =>
-  `SELECT i.target_id,i.kit_revision,i.value_json,${SHAPES[kind].marker} AS current,i.native_marker AS written FROM ${side} i JOIN ${SHAPES[kind].table} n ON n.${SHAPES[kind].key}=i.native_id WHERE i.kind='${kind}' ${where}`
+export function nativeRow(side: SocialImportTable, kind: BufferKind) {
+  const { table, key, marker } = SHAPES[kind], report = side === HOOTSUITE_IMPORT_TABLE
+  return { marker: report ? reportMarker('i.native_id', marker) : marker,
+    join: `FROM ${side} i JOIN ${table} n ON n.${key}=${report ? reportEntry('i.native_id') : 'i.native_id'}` }
+}
+const selectRows = (side: SocialImportTable, kind: BufferKind, where: string) => {
+  const { marker, join } = nativeRow(side, kind)
+  return `SELECT i.target_id,i.kit_revision,i.value_json,${marker} AS current,i.native_marker AS written ${join} WHERE i.kind='${kind}' ${where}`
+}
 interface Read { target_id: string; kit_revision: string; value_json: string; current: string; written: string }
 /** Unchanged rows carry the kit's applied revision; an edited one carries its native marker, so it never matches the applied snapshot. */
 const toRow = (destination: string, kind: BufferKind, row: Read): TargetRow => ({
@@ -153,11 +161,12 @@ function socialTargets(
       return undefined
     },
     matches(row, _destination, kind, id) {
-      const { table, key, marker } = targetShape(kind)
+      const { table, key } = targetShape(kind)
       if (!row) return kind === 'slots'
         ? sql(`NOT EXISTS(SELECT 1 FROM ${side} WHERE target_id=?)`, id)
         : sql(`NOT EXISTS(SELECT 1 FROM ${side} WHERE target_id=?) AND NOT EXISTS(SELECT 1 FROM ${table} WHERE ${key}=?)`, id, nativeId(id))
-      const join = `FROM ${side} i JOIN ${table} n ON n.${key}=i.native_id WHERE i.target_id=? AND i.kind='${kind}' AND i.value_json=?`
+      const { marker, join: native } = nativeRow(side, kind as BufferKind)
+      const join = `${native} WHERE i.target_id=? AND i.kind='${kind}' AND i.value_json=?`
       return row.revision.startsWith('edited:')
         ? sql(`EXISTS(SELECT 1 ${join} AND ${marker}=? AND ${marker}<>i.native_marker)`, id, canonicalJson(row.value), row.revision.slice('edited:'.length))
         : sql(`EXISTS(SELECT 1 ${join} AND i.kit_revision=? AND ${marker}=i.native_marker)`, id, canonicalJson(row.value), row.revision)
@@ -168,8 +177,9 @@ function socialTargets(
     write(row) {
       const kind = row.targetKind as BufferKind, value = row.value as Value
       targetShape(kind)
+      if (source === 'hootsuite' && typeof value.x_peer === 'string') return writeXReport(source, row, String(value.id), value.x_peer, String(value.network_id))
       const native = kind === 'account' ? writeAccount(value) : kind === 'slots' ? writeSlots(value) : kind === 'ledger_entry' ? writeEntry(value, source) : writeItem(value, source)
-      return [...native, sideWrite(side, kind, row, value)]
+      return [...source === 'hootsuite' ? [guardXPost(String(value.network_id), String(value.id))] : [], ...native, sideWrite(side, kind, row, value)]
     },
     remove(_destination, kind, id) {
       const { table, key } = targetShape(kind)
@@ -181,7 +191,8 @@ function socialTargets(
           ? ['stump_item_revisions', 'stump_item_history', 'stump_media'].map(child => sql(`DELETE FROM ${child} WHERE item_id=${native} AND ${held.sql}`, id, id))
             .concat(sql(`DELETE FROM stump_items WHERE id=${native} AND ${held.sql}`, id, id))
           : [sql(`DELETE FROM ${table} WHERE ${key}=${native} AND ${held.sql}`, id, id)]
-      return [...rows, sql(`DELETE FROM ${side} WHERE target_id=?`, id)]
+      return [...rows, ...(source === 'hootsuite' ? revealXReport('sprout-social', id) : []),
+        sql(`DELETE FROM ${side} WHERE target_id=?`, id)]
     },
     async list(db, destination) {
       const rows: TargetRow[] = []
@@ -215,7 +226,6 @@ function socialTargets(
   }
 }
 
-export const hootsuiteId = (targetId: string) => `hts_${sha256(targetId).slice(0, 24)}`
 export const bufferTargets = socialTargets(BUFFER_IMPORT_TABLE, 'buffer', BUFFER_TARGETS, ['account', 'slots', 'ledger_entry', 'item'], bufferId)
 export const postsTargets = socialTargets(BUFFER_IMPORT_TABLE, 'posts', POSTS_TARGETS, ['account', 'ledger_entry', 'item'], postsId)
 export const hootsuiteTargets = socialTargets(HOOTSUITE_IMPORT_TABLE, 'hootsuite', '', ['ledger_entry'], hootsuiteId)

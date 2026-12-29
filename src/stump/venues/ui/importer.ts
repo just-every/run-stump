@@ -32,11 +32,11 @@ export interface Plan {
   /** The file is the applied import itself: nothing to write. */
   applied?: boolean
   changes: Change[]
-  /** Rows of the file already in Stump as its own records: the import keeps them as they are. */
-  existing?: Array<{ kind: 'venue' | 'product' | 'entry'; source_id: string; id: string; name: string | null; reason: string }>
-  summary: { sourceRecords: number; created: number; updated: number; unchanged: number; gone: number; venues?: number; entries?: number; excluded?: number; omittedColumns?: string[]; skippedFiles?: string[]; fieldOmissions?: string[] }
+  /** Existing rows stay in place. Shared X posts can keep a second report's evidence. */
+  existing?: Array<{ kind: 'venue' | 'product' | 'entry'; source_id: string; id: string; name: string | null; reason: string; shared?: boolean }>
+  summary: { sourceRecords: number; created: number; shared?: number; previouslySkippedX?: string[]; updated: number; unchanged: number; gone: number; venues?: number; entries?: number; excluded?: number; omittedColumns?: string[]; skippedFiles?: string[]; fieldOmissions?: string[] }
   rejected: Array<{ kind: string; sourceId: string; reason: string }>
-  differences: { additions: string[]; replacements: string[]; unchanged: string[]; gone: string[]; conflicts: string[] }
+  differences: { additions: string[]; shared?: string[]; replacements: string[]; unchanged: string[]; gone: string[]; conflicts: string[] }
 }
 export interface Job { id: string; state: string; checkpoint?: number; total?: number }
 export interface Kept { kind: string; id: string; name: string | null; reason: 'edited' | 'in_use' }
@@ -71,9 +71,15 @@ export const undoPlan = (source: ImportSourceId, planId: string) => post<{ job: 
 export interface Settling { pictures?: { attached: number; waiting: number; failed: Array<{ item_id: string; url: string | null; reason: string }> }; checks_waiting?: number }
 export const settlePlan = (source: ImportSourceId, planId: string) => post<Settling>('status', source, { planId })
 export const reconcilePlan = (source: ImportSourceId, planId: string) =>
-  post<{ ok: boolean; counts: { nativeTargets: number }; sourceIds: Array<{ status: string }> }>('reconcile', source, { planId })
+  post<{ ok: boolean; counts: { nativeTargets: number; shared?: number }; sourceIds: Array<{ status: string }> }>('reconcile', source, { planId })
 export const reconcileImport = (source: ImportSourceId, planId: string) =>
-  post<{ ok: boolean; counts: { present: number; explained: number } }>('reconcile', source, { planId })
+  post<{ ok: boolean; counts: { present: number; explained: number; shared?: number } }>('reconcile', source, { planId })
 /** The source's applied import (the newest one, the head) and any reviewed plan still waiting. */
 interface PlanStatus { planId: string; fingerprint: string; job: Job | null }
 export const importStatus = (source: ImportSourceId) => post<{ head: PlanStatus | null; pending: PlanStatus | null }>('status', source, {})
+/** Only cancel the waiting review the owner saw. An approved import has its own Undo. */
+export async function cancelReview(source: ImportSourceId, planId: string) {
+  const { pending } = await importStatus(source)
+  if (pending?.planId !== planId || pending.job) throw new Error('This review changed. Reload to check the import.')
+  await undoPlan(source, planId)
+}

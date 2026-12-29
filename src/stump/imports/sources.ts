@@ -20,11 +20,13 @@ import { releaseSocialKept, socialKept } from './social-changes.ts'
 import { BUFFER_IMPORT_TABLE, HOOTSUITE_IMPORT_TABLE, bufferTargets, hootsuiteTargets, postsTargets } from './social-targets.ts'
 import { sproutSource } from './sprout.ts'
 import { SPROUT_DESTINATION, SPROUT_SOURCE, releaseSproutKept, sproutKept, sproutTargets } from './sprout-targets.ts'
+import type { XReview } from './x-recovery.ts'
 
 export interface ImportSource {
   destination: string
   targets: D1TargetAdapter
   source: ImportDoorRawSource
+  xReview?: XReview
   /** Counts and omissions the reader found in this upload, shown in the plan's summary. */
   summary(): Record<string, number | string[]> | null
   /** The rows the reader refused, with their reasons, when it read this upload. */

@@ -4,7 +4,9 @@ import { parseHootsuiteCsv } from '../lib/imports/hootsuite.ts'
 import { mapRecord, REJECTED_KIND, toRecords, type ImportRecord } from '../lib/imports/records.ts'
 import { ImportInputError } from '../lib/imports/types.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
-import { HOOTSUITE_IMPORT_TABLE, hootsuiteId, type Value } from './social-targets.ts'
+import { HOOTSUITE_IMPORT_TABLE, type Value } from './social-targets.ts'
+import { existingPost, findXPosts, hootsuiteId, sproutId, type XMatch } from './x-reports.ts'
+import { XReview, type XResolution } from './x-recovery.ts'
 
 export const HOOTSUITE_DESTINATION = 'stump-hootsuite'
 
@@ -13,8 +15,8 @@ export function hootsuiteSource(db: D1Database) {
   let failure: string | null = null
   let rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, Value>()
-  const existing = new Map<string, { source_id: string; id: string; name: string; reason: string }>()
-  const native = new Map<string, string>()
+  const existing = new Map<string, ReturnType<typeof existingPost>>()
+  const xReview = new XReview()
 
   const source: ImportDoorRawSource = {
     format: 'raw',
@@ -24,18 +26,14 @@ export function hootsuiteSource(db: D1Database) {
         if (record.kind === REJECTED_KIND) return mapRecord(record as ImportRecord)
         if (record.kind !== 'ledger_entry') return { effects: [], rejection: 'Unknown Hootsuite record.' }
         const post = record.payload as Value
-        const networkId = String(post.network_id), found = native.get(networkId)
-        if (found) {
-          const reason = 'This X post is already in the ledger. Stump kept the existing entry.'
-          existing.set(record.sourceId, { source_id: record.sourceId, id: found, name: networkId, reason })
-          return { effects: [], unmapped: [{ reason }] }
-        }
+        const networkId = String(post.network_id), found = existing.get(record.sourceId)
+        if (found && !found.shared) return { effects: [], unmapped: [{ reason: found.reason }] }
         const value = {
           ...post, id: hootsuiteId(record.sourceId), network: 'x', account_id: null,
           url: post.url ?? `https://x.com/i/web/status/${networkId}`,
         }
         mapped.set(`ledger_entry|${record.sourceId}`, value)
-        return { effects: [{ targetKind: 'ledger_entry', targetId: record.sourceId, value }] }
+        return { effects: [{ targetKind: 'ledger_entry', targetId: record.sourceId, value: { ...value, x_peer: sproutId('x', networkId) } }] }
       },
     },
     async readRaw(upload, limits) {
@@ -46,12 +44,21 @@ export function hootsuiteSource(db: D1Database) {
         failure = cause instanceof ImportInputError ? cause.message : 'Choose the Hootsuite X Post performance ZIP or CSV.'
         throw cause
       }
-      // Match existing posts in this installation, including those kept by a prior Undo.
-      const rows = await db.prepare(`SELECT n.id,n.network_id FROM stump_ledger n
-        WHERE n.network='x' AND n.network_id IN (SELECT value FROM json_each(?))
-        AND NOT EXISTS(SELECT 1 FROM ${HOOTSUITE_IMPORT_TABLE} i WHERE i.native_id=n.id)
-        ORDER BY n.id`).bind(JSON.stringify(read.rows.map(row => row.payload.network_id))).all<{ id: string; network_id: string }>()
-      for (const row of rows.results) native.set(row.network_id, row.id)
+      const prior = await db.prepare(`SELECT target_id,native_marker,value_json->>'$.x_peer' AS peer,
+        value_json->>'$.x_resolution' AS resolution FROM ${HOOTSUITE_IMPORT_TABLE}
+        WHERE target_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(read.rows.map(row => row.sourceId)))
+        .all<{ target_id: string; native_marker: string; peer: string | null; resolution: string | null }>()
+      const earlier = new Map(prior.results.map(row => [row.target_id, row]))
+      const native = new Map<string, XMatch>()
+      await findXPosts(db, 'sprout-social', read.rows.flatMap(row => earlier.has(row.sourceId) ? [] : [String(row.payload.network_id)]), native)
+      const facts = await xReview.resolve('hootsuite', upload.sha256, read.rows.map(({ sourceId, payload }) => {
+        const old = earlier.get(sourceId), id = String(payload.network_id)
+        const match = old?.native_marker === 'shared' && old.peer ? { id: old.peer, shared: true } : native.get(id)
+        if (match) existing.set(sourceId, existingPost(sourceId, id, match))
+        return { sourceId, networkId: id, peer: sproutId('x', id), known: !!old, occupied: match?.shared === false,
+          shared: !!match?.shared, saved: old?.resolution ? JSON.parse(old.resolution) as XResolution : undefined }
+      }))
+      for (const { sourceId, payload } of read.rows) if (facts.has(sourceId)) payload.x_resolution = facts.get(sourceId)!
       summary = { posts: read.rows.length, omittedColumns: read.omittedColumns, skippedFiles: read.skippedFiles }
       const records = toRecords(read)
       rejected = records.filter(record => record.kind === REJECTED_KIND)
@@ -60,7 +67,7 @@ export function hootsuiteSource(db: D1Database) {
     },
   }
   return {
-    source, summary: () => summary, rejected: () => rejected, failure: () => failure,
+    source, xReview, summary: () => summary, rejected: () => rejected, failure: () => failure,
     existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, HOOTSUITE_IMPORT_TABLE, rows, mapped),
   }
 }

@@ -6,6 +6,8 @@
 
 Stump reads English-language X post history and treats timestamps without a time zone as GMT. Blank or unavailable metrics stay empty. Review names columns such as author and tags that Stump leaves out. Re-uploading the same report keeps one entry per X post. If a ZIP contains multiple X post tables, upload each CSV separately. Bulk Composer schedules and reports from other networks are outside this import.
 
+If Sprout Social also reported these posts, see [X posts in two reports](/docs/ledger#x-posts-in-two-reports) for how Undo works and how to recover an older skipped post.
+
 ## Import Inbox history
 
 Erasing an engager by their identifier on the matching network removes their imported contact, conversations and linked messages. Stump withdraws affected CSVs and import snapshots. A later review refuses a file containing the erased identifier or a linked record ID. Exclude those rows from the next export.

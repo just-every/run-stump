@@ -36,6 +36,43 @@ link and a profile link count as the same address when both identify the same
 X status and the ID is unchanged. Other URLs must match exactly. Changing the
 campaign alone keeps the figures in use.
 
+## X posts in two reports
+
+When Hootsuite and Sprout Social report the same X post ID, Ledger counts it
+once. The first import supplies the entry. Apply the second report even if
+every post is already in Ledger to keep its evidence. Undoing the second
+leaves the first entry alone. If Undo removes the first entry, the other
+report supplies its own words, link, date and results. Stump keeps local
+corrections and never adds the two sets of figures together.
+
+Older imports may have skipped a shared post. Updating Stump leaves those
+imports and their receipts alone. To check an older installation, keep a
+backup and the original files, then follow these steps.
+
+1. In **Settings → Import**, finish any work in progress. Cancel a pending
+   review only if you mean to discard it. Review the **exact file from the
+   latest applied import** for the report you want to keep. An older file
+   can contain outdated figures even for a post that stayed in Ledger.
+2. Compare the previously skipped X IDs with both reports. Expect a shared
+   post if the first entry is still there, or a new post if a completed Undo
+   removed it. Other posts should have no updates. Apply this fresh review
+   only if the IDs and counts agree.
+3. Check the source, words and results in Ledger and its CSV export. Undoing
+   the repair returns to the previous state, including any gap. Stump will
+   not propose the same repair from the earlier receipt after that Undo.
+
+If the latest file omits the post, the evidence is incomplete, or someone
+edited, removed or erased it, stop. Compare the original reports, receipts
+and correction history on a separate copy of the matching backup. Keep
+deliberate removals and erasures in place. If two older entries already
+exist, check all affected posts and edits on the copy before deciding
+whether to undo the later import and review its file again. Stump never
+merges those entries automatically.
+
+Older versions can read Ledger but cannot verify a second report while it
+shares an entry. Use the updated version for imports and Undo. For rollback,
+use the pre-update version with its matching backup.
+
 ## Reports
 
 Open **Ledger → Reports** and choose a date and period. Weeks start Monday and months start on the first day, both in UTC. The report counts published posts, published replies and completed hand-offs once each, including posts that later came down. Group the figures by network, venue, person, product or campaign. Company-wide reports show current venues with no activity as zero counts. Posters see only their own ledger activity. **Export report CSV** downloads the totals and all five breakdowns for the period on screen. To restore the records that these figures come from, use the installation archive.

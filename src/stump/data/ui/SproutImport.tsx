@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { FilePick, PanelTitle, useLoaded } from '../../ui/kit.tsx'
-import { applyPlan, ImportError, importStatus, planFile, reconcilePlan, undoPlan, type Plan } from '../../venues/ui/importer.ts'
+import { applyPlan, cancelReview, ImportError, importStatus, planFile, reconcilePlan, undoPlan, type Plan } from '../../venues/ui/importer.ts'
 
 const SOURCE = 'sprout-social'
 const label = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
@@ -41,7 +41,8 @@ export function SproutImport() {
   async function reconcile(planId: string) {
     const result = await reconcilePlan(SOURCE, planId)
     const mismatches = result.sourceIds.filter(row => row.status === 'mismatched').length
-    const checked = `Verified ${label(result.counts.nativeTargets, 'post')} in Ledger.`
+    const saved = result.counts.shared ? ` Evidence saved for ${label(result.counts.shared, 'shared X post')}.` : ''
+    const checked = `Verified ${label(result.counts.nativeTargets, 'post')} in Ledger.${saved}`
     return result.ok ? checked : `${checked} ${label(mismatches, 'source row')} no longer matches the import.`
   }
 
@@ -65,7 +66,7 @@ export function SproutImport() {
     throw new Error('Undo is still in progress. Use Undo last import again to continue.')
   }
 
-  const canApply = plan && !plan.applied && (plan.summary.created > 0 || plan.summary.updated > 0)
+  const canApply = plan && !plan.applied && plan.summary.created + plan.summary.updated + (plan.summary.shared ?? 0) > 0
   const head = data?.head?.planId
   const pending = data?.pending
   const canResume = pending?.job && ['queued', 'applying', 'running', 'pending'].includes(pending.job.state)
@@ -75,8 +76,11 @@ export function SproutImport() {
     <p className="st-meta">Import published posts and their metrics from the Post Performance CSV. Set your Sprout reporting time zone to UTC before exporting.</p>
     {!plan ? <form className="st-spaced" onSubmit={review} aria-label="Sprout Social export">
       <div className="st-actions st-buffer-pick">
-        <FilePick name="file" label="Choose the Sprout Social CSV" short="Choose the CSV" accept=".csv,text/csv" named onChosen={setFileName} />
-        <button className="st-button primary" type="submit" disabled={busy || !fileName || !!canResume}>Review import</button>
+        {pending?.planId && !pending.job ? <button type="button" className="st-button" disabled={busy}
+          onClick={() => void run(async () => { await cancelReview(SOURCE, pending.planId); await refresh() })}>Cancel pending Sprout Social review</button> : <>
+          <FilePick name="file" label="Choose the Sprout Social CSV" short="Choose the CSV" accept=".csv,text/csv" named onChosen={setFileName} />
+          <button className="st-button primary" type="submit" disabled={busy || !fileName || !!canResume}>Review import</button>
+        </>}
       </div>
       {pending && canResume ? <div className="st-actions st-spaced">
         <button className="st-button primary" type="button" disabled={busy}
@@ -84,14 +88,18 @@ export function SproutImport() {
         <button className="st-button" type="button" disabled={busy}
           onClick={() => void run(() => undoLast(pending.planId))}>Undo unfinished import</button>
       </div> : null}
-      {head && !canResume ? <div className="st-actions st-spaced">
+      {head && !canResume && (!pending || pending.job) ? <div className="st-actions st-spaced">
         <button className="st-button" type="button" disabled={busy}
           onClick={() => void run(async () => setNotice(await reconcile(head)))}>Check imported posts</button>
         <button className="st-button" type="button" disabled={busy}
           onClick={() => void run(() => undoLast(head))}>Undo last Sprout Social import</button>
       </div> : null}
     </form> : <div className="st-spaced">
-      <p className="st-name">{canApply ? `${label(plan.summary.created, 'new post')} · ${label(plan.summary.updated, 'update')}` : 'No changes to apply.'}</p>
+      <p className="st-name">{canApply ? `${label(plan.summary.created, 'new post')} · ${label(plan.summary.updated, 'update')}` : 'No changes to apply.'}
+        {plan.summary.shared ? ` · ${label(plan.summary.shared, 'shared X post')}` : null}</p>
+      {plan.existing?.some(row => row.shared) ? <p className="st-meta">Ledger keeps the first entry for each shared X post.
+        {' '}If Undo removes it, Ledger uses the details and results saved from Sprout.</p> : null}
+      {plan.summary.previouslySkippedX ? <p className="st-meta">Check the previously skipped X post IDs against the latest Sprout report before applying. {plan.summary.previouslySkippedX.join(', ')}</p> : null}
       {plan.newPosts.length ? <><h3>New posts</h3><ul className="st-list">{plan.newPosts.map(post =>
         <li className="st-row" key={post.id}><div className="st-row-main">
           <div className="st-name">{post.name}</div>
@@ -117,7 +125,7 @@ export function SproutImport() {
         {canApply ? <button className="st-button primary" type="button" disabled={busy}
           onClick={() => void run(() => apply(plan))}>Apply import</button> : null}
         <button className="st-button" type="button" disabled={busy}
-          onClick={() => void run(async () => { if (!plan.applied) await undoPlan(SOURCE, plan.planId); setPlan(null) })}>{canApply ? 'Cancel' : 'Close'}</button>
+          onClick={() => void run(async () => { if (!plan.applied) await cancelReview(SOURCE, plan.planId); setPlan(null) })}>{canApply ? 'Cancel' : 'Close'}</button>
       </div>
     </div>}
     {busy ? <p className="st-meta" role="status">Working on the import…</p> : null}

@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun } from '../../ui/kit.tsx'
-import { applyPlan, ImportError, importStatus, planFile, reconcileImport, undoPlan, type Kept, type Plan } from '../../venues/ui/importer.ts'
+import { applyPlan, cancelReview, ImportError, importStatus, planFile, reconcileImport, undoPlan, type Kept, type Plan } from '../../venues/ui/importer.ts'
 
 const formats = {
   hootsuite: { label: 'Analytics · X Post performance', noun: 'post' },
@@ -41,7 +41,8 @@ function HootsuiteReport({ source }: { source: Source }) {
   const resuming = pending?.planId && pending.fingerprint && actionable(pending.job?.state)
     ? { planId: pending.planId, fingerprint: pending.fingerprint } : null
   const undoable = pending?.job?.state === 'undoing' ? pending : head
-  const applicable = plan && !plan.applied && plan.summary.created + plan.summary.updated > 0
+  const shared = plan?.existing?.filter(row => row.shared) ?? []
+  const applicable = plan && !plan.applied && plan.summary.created + plan.summary.updated + (plan.summary.shared ?? 0) > 0
 
   const explain = (cause: unknown): never => {
     if (cause instanceof ImportError && typeof cause.details.reason === 'string') throw new Error(cause.details.reason)
@@ -72,7 +73,9 @@ function HootsuiteReport({ source }: { source: Source }) {
     await run(async () => {
       const report = await reconcileImport(source, planId).catch(explain)
       if (!report.ok) throw new Error(`${destination} differs from this import. Review the imported records.`)
-      return `${destination} checked. ${count(report.counts.present, noun)} present. ${count(report.counts.explained, 'row')} accounted for separately.`
+      const paired = report.counts.shared ?? 0
+      const saved = paired ? ` Evidence saved for ${count(paired, 'shared X post')}.` : ''
+      return `${destination} checked. ${count(report.counts.present, noun)} present.${saved} ${count(report.counts.explained - paired, 'row')} accounted for separately.`
     }, text => text)
   }
 
@@ -96,18 +99,24 @@ function HootsuiteReport({ source }: { source: Source }) {
         : <>Choose the CSV downloaded from Inbox Exports. The owner can read it in <a href="/app/inbox?history=true">Hootsuite history</a>.</>}</p>
     {!plan ? <form onSubmit={review} className="st-spaced" aria-label="Hootsuite export">
       <div className="st-actions">
-        {resuming ? <button type="button" className="st-button primary" disabled={busy} onClick={() => void apply(resuming)}>Resume import</button> : <>
+        {posts && pending?.planId && !pending.job ? <button type="button" className="st-button" disabled={busy}
+          onClick={() => void run(async () => { await cancelReview(source, pending.planId); await refresh() })}>Cancel pending Hootsuite review</button>
+          : resuming ? <button type="button" className="st-button primary" disabled={busy} onClick={() => void apply(resuming)}>Resume import</button> : <>
           <FilePick name="file" label="Choose the Hootsuite export" accept={posts ? '.zip,.csv,application/zip,text/csv' : '.csv,text/csv'} named onChosen={setFilename} />
           <button className="st-button primary" type="submit" disabled={!filename || busy}>Review import</button>
         </>}
         {head?.planId && head.job?.state === 'completed' && !resuming ? <button type="button" className="st-button" disabled={busy}
           onClick={() => void reconcile(head.planId!)}>Check against {destination}</button> : null}
-        {undoable?.planId && ['completed', 'undoing'].includes(undoable.job?.state ?? '') && !resuming ? <button type="button" className="st-button" disabled={busy}
+        {undoable?.planId && ['completed', 'undoing'].includes(undoable.job?.state ?? '') && !resuming && !(posts && pending && !pending.job) ? <button type="button" className="st-button" disabled={busy}
           onClick={() => void undo(undoable.planId!)}>Undo last import</button> : null}
       </div>
     </form> : <div className="st-spaced">
-      <p className="st-name">{count(plan.summary.sourceRecords, 'source row')} · {applicable ? `${count(plan.summary.created, `new ${noun}`)} · ${count(plan.summary.updated, `updated ${noun}`)}` : 'No changes to apply.'}</p>
+      <p className="st-name">{count(plan.summary.sourceRecords, 'source row')} · {applicable ? `${count(plan.summary.created, `new ${noun}`)} · ${count(plan.summary.updated, `updated ${noun}`)}` : 'No changes to apply.'}
+        {plan.summary.shared ? ` · ${count(plan.summary.shared, 'shared X post')}` : null}</p>
       {plan.existing?.length ? <p className="st-meta">{count(plan.existing.length, 'post')} already in the ledger.</p> : null}
+      {plan.summary.previouslySkippedX ? <p className="st-meta">Check the previously skipped X post IDs against the latest Hootsuite report before applying. {plan.summary.previouslySkippedX.join(', ')}</p> : null}
+      {shared.length ? <p className="st-meta">Ledger keeps the first entry for {shared.slice(0, 10).map(row => row.name).join(', ')}{shared.length > 10 ? '…' : ''}.
+        {' '}If Undo removes it, Ledger uses the details and results saved from Hootsuite.</p> : null}
       {plan.summary.omittedColumns?.length ? <p className="st-meta">Columns excluded from Ledger: {plan.summary.omittedColumns.join(', ')}.</p> : null}
       {plan.summary.skippedFiles?.length ? <p className="st-meta">CSV files excluded from this import: {plan.summary.skippedFiles.join(', ')}.</p> : null}
       {plan.summary.fieldOmissions?.length ? <><h3>Unavailable fields</h3><ul className="st-list">
@@ -126,7 +135,7 @@ function HootsuiteReport({ source }: { source: Source }) {
         {applicable ? <button className="st-button primary" type="button" disabled={busy}
           onClick={() => void apply(plan)}>Apply import</button> : null}
         <button className="st-button" type="button" disabled={busy} onClick={() => void run(async () => {
-          if (!plan.applied) await undoPlan(source, plan.planId)
+          if (!plan.applied) await (posts ? cancelReview(source, plan.planId) : undoPlan(source, plan.planId))
           setPlan(null)
         })}>{applicable ? 'Cancel' : 'Close'}</button>
       </div>

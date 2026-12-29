@@ -19,6 +19,8 @@ import { queueGuard } from '../publish/dispatch.ts'
 import { applyRecords, undoRecords } from './bulk.ts'
 import { IMPORT_DOOR_KEY, IMPORT_LIMITS, type ImportRun, type KitAnswer, type KitVerb } from './review.ts'
 import { SOURCES } from './sources.ts'
+import { checkPendingX } from './x-recovery.ts'
+import { reconcilePosts } from './x-reports.ts'
 
 export interface ActionRun extends ImportRun {
   /** Keeps the file at the door, as a page does in parts, and answers its upload id. */
@@ -56,12 +58,17 @@ export async function actionRun(ctx: ActionContext, name: string): Promise<Actio
   }
 
   const verbs: Record<KitVerb, (request: DoorRequest, input: Record<string, unknown>) => Promise<unknown>> = {
-    plan, status, reconcile, apply: (request, input) => applyRecords(request, String(input.planId)), undo: (request, input) => undoRecords(request, String(input.planId)),
+    plan, status, reconcile: async (request, input) => reconcilePosts(ctx.db, name, await reconcile(request, input)),
+    apply: (request, input) => applyRecords(request, String(input.planId)), undo: (request, input) => undoRecords(request, String(input.planId)),
   }
   async function kit(verb: KitVerb, input: Record<string, unknown>): Promise<KitAnswer> {
     let request: DoorRequest | null = null
     try {
       request = await admit(verb, input.planId)
+      if (entry.xReview && verb === 'apply') {
+        const refusal = await checkPendingX({ db: ctx.db, name, kit }, input.planId)
+        if (refusal) return refusal
+      }
       const body = await verbs[verb](request, input) as Record<string, unknown>
       await authorized(request)
       return { ok: true, status: 200, body }

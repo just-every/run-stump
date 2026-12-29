@@ -40,7 +40,7 @@ async function bytesOf(given: { text?: string; gzip?: string }): Promise<Uint8Ar
   return bytes ?? wrong(over)
 }
 
-interface Planned { name: string; file: string | null; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number; changed?: string[] } } }
+interface Planned { name: string; file: string | null; job: string | null; state: string | null; checkpoint: number; total: number; summary: Record<string, unknown> & { planned?: { plan_id: string; created: number; updated: number; shared?: number; changed?: string[] } } }
 /** The plan a call names, with where its import stands. */
 async function planned(ctx: ActionContext, args: Args): Promise<Planned> {
   const row = await ctx.db.prepare(`SELECT p.namespace,j.id AS job,j.state,j.checkpoint,j.total,s.summary,(SELECT u.name FROM ik_door_uploads u WHERE u.installation_id=p.installation_id
@@ -78,15 +78,16 @@ const refusedRow = (row: Preview['rejected'][number]) => {
 }
 
 function preview(plan: Preview) {
-  const { warnings, ...counts } = plan.summary
+  const { warnings, previouslySkippedX, ...counts } = plan.summary
   // The tables keep a time as a number; every other time this door answers is an ISO date.
   const time = (field: string, value: unknown) => field === 'scheduled_at' && typeof value === 'number' ? new Date(value).toISOString() : value
   const changes = (plan.changes as Array<{ conflict?: boolean; fields?: Array<{ field: string; before: unknown; after: unknown }> }>)
     .map(row => row.fields ? { ...row, fields: row.fields.map(({ field, before, after }) => ({ field, before: time(field, before), after: time(field, after) })) } : row)
   const conflicts = changes.filter(row => row.conflict).length
-  const writes = Number(counts.created ?? 0) + Number(counts.updated ?? 0)
+  const writes = Number(counts.created ?? 0) + Number(counts.updated ?? 0) + Number(counts.shared ?? 0)
   return {
     plan_id: plan.planId, already_applied: plan.applied === true, counts: numbers(counts), warnings: warnings ?? [],
+    ...(Array.isArray(previouslySkippedX) ? { previously_skipped_x: some(previouslySkippedX, 100) } : {}),
     rejected: some(plan.rejected.map(refusedRow), 100), changes: { ...some(changes, 50), conflicts }, existing: some(plan.existing, 50),
     next: plan.applied ? 'Stump already holds everything in this file as the file has it. There is nothing to apply.'
       : writes ? `Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected${conflicts ? ', and which posts changed there but stay as they were edited here (conflict in changes): put those changes in by hand' : ''}. Then call import_apply with this plan_id.`
@@ -127,10 +128,12 @@ async function standing(run: ActionRun) {
   if (!head_id) return { source: run.name, pending: waiting, applied: null }
   const head = await job(head_id)
   if (head?.state !== 'completed') return { source: run.name, pending: waiting, applied: { plan_id: head_id, state: head?.state, records: { done: head?.checkpoint, total: head?.total } } }
-  const found = answered<{ sourceIds: Array<{ kind: string; sourceId: string; status: string; reason?: string }>; counts: { sourceRecords: number; present: number; explained: number; byKind: Record<string, number> } }>(await run.kit('reconcile', { planId: head_id }))
+  const found = answered<{ sourceIds: Array<{ kind: string; sourceId: string; status: string; reason?: string; shared?: boolean }>; counts: { sourceRecords: number; present: number; explained: number; shared?: number; byKind: Record<string, number> } }>(await run.kit('reconcile', { planId: head_id }))
+  const shared = found.counts.shared ?? 0
   return { source: run.name, pending: waiting, applied: {
-    plan_id: head_id, state: head.state, records: { file: found.counts.sourceRecords, as_imported: found.counts.present, left_out: found.counts.explained, by_kind: found.counts.byKind },
-    left_out: some(found.sourceIds.filter(row => row.status === 'explained').map(row => ({ kind: row.kind, source_id: row.sourceId, reason: row.reason })), 100),
+    plan_id: head_id, state: head.state, records: { file: found.counts.sourceRecords, as_imported: found.counts.present,
+      ...(shared ? { shared } : {}), left_out: found.counts.explained - shared, by_kind: found.counts.byKind },
+    left_out: some(found.sourceIds.filter(row => row.status === 'explained' && !row.shared).map(row => ({ kind: row.kind, source_id: row.sourceId, reason: row.reason })), 100),
     changed_since: some(found.sourceIds.filter(row => row.status === 'mismatched').map(row => ({ kind: row.kind, source_id: row.sourceId })), 100),
     ...await run.entry.settled?.(),
   } }
@@ -160,8 +163,9 @@ export const importTools: StumpTool[] = [{
       async summary(args, ctx) {
         const plan = await planned(ctx, args), from = PRODUCTS[plan.name]
         if (args.undo === true) return { target: { id: String(args.plan_id), name: `Take back the import from ${from}: ${plan.checkpoint} records` } }
-        const { created, updated, changed = [] } = plan.summary.planned ?? { created: 0, updated: 0 }
-        return { target: { id: String(args.plan_id), name: `Bring ${created} new and ${updated} changed records from ${from} into Stump` },
+        const { created, updated, shared = 0, changed = [] } = plan.summary.planned ?? { created: 0, updated: 0 }
+        const evidence = shared ? ` and save evidence for ${shared} shared X post${shared === 1 ? '' : 's'}` : ''
+        return { target: { id: String(args.plan_id), name: `Bring ${created - shared} new and ${updated} changed records from ${from} into Stump${evidence}` },
           items: [...plan.file ? [`File: ${plan.file}`] : [], ...Object.entries(numbers(plan.summary)).map(([key, value]) => `${COUNTED[key] ?? key.replace(/_/g, ' ')}: ${value}`), ...changed] }
       },
       async run(args, ctx) {

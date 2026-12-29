@@ -1,6 +1,6 @@
 import { classify, targetKey, type JsonObject } from '../lib/imports/index.ts'
 import type { Json } from '../../modules/import-kit/src/types.ts'
-import { nativeOf, SHAPES, type BufferKind, type SocialImportTable, type Value } from './social-targets.ts'
+import { nativeOf, nativeRow, SHAPES, type BufferKind, type SocialImportTable, type Value } from './social-targets.ts'
 
 export interface RowChange { kind: BufferKind; source_id: string; id: string; name: string | null; time_zone: string | null; conflict: boolean; cause: string | null; reason: string | null; fields: Array<{ field: string; before: unknown; after: unknown }> }
 export interface PlanRow { kind: string; sourceId: string; conflict: boolean; reason: string | null }
@@ -15,8 +15,8 @@ export async function socialRowChanges(db: D1Database, sideTable: SocialImportTa
   const out: RowChange[] = []
   for (const row of rows) {
     if (!Object.hasOwn(RECORDS, row.kind)) continue
-    const kind = RECORDS[row.kind]!, s = SHAPES[kind], incoming = mapped.get(`${kind}|${row.sourceId}`)
-    const side = await db.prepare(`SELECT i.native_id,i.value_json,(${s.marker})=i.native_marker AS unchanged FROM ${sideTable} i JOIN ${s.table} n ON n.${s.key}=i.native_id WHERE i.target_id=?`)
+    const kind = RECORDS[row.kind]!, { join, marker } = nativeRow(sideTable, kind), incoming = mapped.get(`${kind}|${row.sourceId}`)
+    const side = await db.prepare(`SELECT i.native_id,i.value_json,(${marker})=i.native_marker AS unchanged ${join} WHERE i.target_id=?`)
       .bind(row.sourceId).first<{ native_id: string; value_json: string; unchanged: number }>()
     const imported = side ? JSON.parse(side.value_json) as Value : null
     const current = imported && !side!.unchanged ? { ...imported, ...await nativeNow(db, kind, side!.native_id) } : imported

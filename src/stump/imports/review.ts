@@ -27,7 +27,7 @@ export interface ImportRun {
 export interface Preview {
   planId: string; fingerprint: string; bundleSha256: string; created: boolean; applied?: boolean
   summary: Record<string, number | string[]>; rejected: Array<{ kind: string; sourceId: string; reason: string }>
-  differences: Record<'additions' | 'replacements' | 'unchanged' | 'gone' | 'conflicts', string[]>
+  differences: Record<'additions' | 'replacements' | 'unchanged' | 'gone' | 'conflicts', string[]> & { shared?: string[] }
   changes: unknown[]; existing: unknown[]
 }
 
@@ -66,14 +66,28 @@ async function cancelUnapplied(run: ImportRun) {
  */
 export async function planImport(run: ImportRun, given: Record<string, unknown>): Promise<KitAnswer> {
   const { db, name, entry, kit } = run
-  await cancelUnapplied(run)
-  const { head_id } = await lineage(run)
-  let answer: KitAnswer, catchup = false
+  const x = entry.xReview
+  if (!x) await cancelUnapplied(run)
+  const { head_id, pending_id } = await lineage(run)
+  if (x) {
+    x.run = run
+    x.head = head_id ?? undefined
+  }
+  let answer: KitAnswer, catchup = !!x && given.catchup === true
   if (given.catchup === undefined && head_id) {
     answer = await kit('plan', { ...given, catchup: true }); catchup = true
     if (!answer.ok && answer.body.error === 'catchup_requires_baseline') { answer = await kit('plan', given); catchup = false }
   } else answer = await kit('plan', given)
+  // Let the kit screen refused uploads. Never cancel or reuse another
+  // review, even for the same bytes and even if it arrived during planning.
+  if (x && (answer.body.error === 'namespace_has_pending_import' || answer.ok && !answer.body.created && answer.body.planId === pending_id)) {
+    return refused('namespace_has_pending_import', 409, { planId: pending_id,
+      reason: 'A review is still pending for this source. Finish it or cancel it before reviewing another file.' })
+  }
   if (!answer.ok) {
+    if (x?.problem && answer.body.error === 'source_raw_reader_failed') {
+      return refused('x_report_review_required', 409, { reason: x.problem })
+    }
     // A refused venue list that names a journalist an erasure keeps out is refused for that, and goes.
     if (entry.destination === VENUE_DESTINATION && typeof given.uploadId === 'string' && await dropUploadNamingErased(db, IMPORT_DOOR_KEY, name, given.uploadId)) return refused('source_erased', 409)
     // The kit names only that the reader failed; the reader's own words say what the file should hold.
@@ -89,12 +103,17 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
   }
   // The kit can leave an erased person's records out and plan the rest. Here the rest may still speak of them in its own words, so the file is refused whole.
   if (answer.body.leftOut) {
-    await kit('undo', { planId: answer.body.planId })
+    if (!x || answer.body.created) await kit('undo', { planId: answer.body.planId })
     return refused('source_erased', 409, { reason: NAMES_ERASED })
   }
   const result = answer.body as unknown as Preview, d = result.differences, bundle = result.bundleSha256
   // Refused rows are the file's own; a changed row the import will not take is a conflict, listed with the changes.
   const keyed = (key: string) => { const [kind, sourceId] = JSON.parse(key) as [string, string]; return { kind, sourceId } }
+  if (x && (x.problem || !result.created || x.repairs.size && (!catchup || d.replacements.length || d.conflicts.length
+    || d.additions.length !== x.repairs.size || d.additions.some(key => !x.repairs.has(keyed(key).sourceId))))) {
+    if (result.created) await kit('undo', { planId: result.planId })
+    return refused('x_report_review_required', 409, { reason: x.problem ?? 'Review the latest report separately. A repair cannot replace other entries.' })
+  }
   const reasons = new Map(result.rejected.map(row => [`${row.kind}|${row.sourceId}`, row.reason]))
   result.rejected = entry.rejected() ?? result.rejected.filter(row => row.kind === REJECTED_KIND)
   const rows: PlanRow[] = [...d.replacements.map(key => ({ ...keyed(key), conflict: false })), ...d.conflicts.map(key => ({ ...keyed(key), conflict: true }))]
@@ -102,12 +121,28 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
   const additions = entry.includeAdditions ? d.additions.map(key => ({ ...keyed(key), conflict: false, reason: null })) : []
   result.changes = await entry.changes([...rows, ...additions])
   result.existing = entry.existing()
+  // The second report adds evidence, but no second Ledger post. Keep every
+  // write in the approval count, even for a file of entirely shared posts.
+  if ((name === 'hootsuite' || name === 'sprout-social') && result.existing.length) {
+    const existing = new Set((result.existing as { source_id: string; shared: boolean }[]).filter(row => row.shared).map(row => row.source_id))
+    const additions: string[] = [], shared: string[] = []
+    for (const key of d.additions) (existing.has(keyed(key).sourceId) ? shared : additions).push(key)
+    if (shared.length) {
+      result.differences = { ...d, additions, shared }
+      result.summary.created = additions.length
+      result.summary.shared = shared.length
+    }
+  }
   // What this plan would write, and the posts it changes, are kept beside the file's own counts, for whoever approves it later.
   const { planned: _planned, ...stored } = entry.summary() ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
+  const planned = { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length,
+    ...(x && catchup ? { x_fingerprint: result.fingerprint } : {}),
+    ...(result.summary.shared ? { shared: result.summary.shared } : {}), changed: changedPosts(result.changes) }
   await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')
-    .bind(name, bundle, JSON.stringify({ ...stored, planned: { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length, changed: changedPosts(result.changes) } })).run()
+    .bind(name, bundle, JSON.stringify({ ...stored, planned })).run()
   result.summary = { ...result.summary, ...stored }
-  if (entry.preview) Object.assign(result, entry.preview(d.additions.map(keyed)))
+  if (x?.repairs.size) result.summary.previouslySkippedX = [...x.repairs.values()]
+  if (entry.preview) Object.assign(result, entry.preview(result.differences.additions.map(keyed)))
   const nothing = !d.additions.length && !d.replacements.length && !rows.some(row => row.conflict)
   if (catchup && nothing) {
     // Nothing to write: drop this catch-up and answer the applied import's own plan.

@@ -46,11 +46,11 @@ test('Hootsuite and Sprout keep the first Ledger entry for the same X post in ei
     { first: 'hootsuite', second: 'sprout-social', created: [1, 2], ranking: [other, ['x', '7101', 110, 'hootsuite'], linkedin] },
     { first: 'sprout-social', second: 'hootsuite', created: [3, 0], ranking: [['x', '7101', 330, 'sprout-social'], other, linkedin] },
   ]) {
-    const app = await stump()
+    const app = await stump({ restartable: true })
     t.after(() => app.stop())
     await app.owner()
-    const review = async source => {
-      const { uploadId } = await upload(app, reports[source].join('\n'), 'Post Performance.csv', source)
+    const review = async (source, csv = reports[source].join('\n')) => {
+      const { uploadId } = await upload(app, csv, 'Post Performance.csv', source)
       return call(app, 'plan', { uploadId }, 200, source)
     }
     const initial = await review(first)
@@ -60,6 +60,8 @@ test('Hootsuite and Sprout keep the first Ledger entry for the same X post in ei
     const later = await review(second)
     assert.deepEqual([initial.summary.created, later.summary.created], created)
     assert.equal(later.summary.updated, 0)
+    assert.equal(later.summary.shared, 1)
+    assert.deepEqual([later.differences.additions.length, later.differences.shared.length], [created[1], 1])
     assert.deepEqual(later.existing.map(row => row.id), [original.id])
     assert.match(later.existing[0].name, /7101/)
     assert.match(later.existing[0].reason, /already in the ledger/i)
@@ -68,6 +70,10 @@ test('Hootsuite and Sprout keep the first Ledger entry for the same X post in ei
     await finish(app, 'apply', later, 'completed', second)
     const report = await call(app, 'reconcile', { planId: later.planId }, 200, second)
     assert.deepEqual([report.ok, report.counts.explained], [true, 1])
+    assert.deepEqual([report.counts.present, report.counts.nativeTargets, report.counts.shared], [created[1], created[1], 1])
+    const identical = await review(second)
+    assert.equal(identical.applied, true)
+    assert.deepEqual(identical.existing, later.existing)
     const all = await ledger(app)
     assert.equal(all.total, 3)
     assert.deepEqual(all.items.find(item => item.id === original.id), original)
@@ -76,7 +82,117 @@ test('Hootsuite and Sprout keep the first Ledger entry for the same X post in ei
     assert.deepEqual(ranked.items.map(item => [item.network, item.network_id, item.ranked.value, item.ranked.source]), ranking)
     await finish(app, 'undo', later, 'undone', second)
     assert.deepEqual(await ledger(app), before)
+
+    // This time withdraw the first report. The second one's account, link,
+    // date, words and measurements must stand on their own.
+    const sprout = second === 'sprout-social'
+    const url = 'https://twitter.com/FernDesk/status/7101'
+    const [header, , ...neighbors] = reports[second]
+    const file = [sprout ? header : header + ',Likes',
+      `2026-10-16,7101,X,FernDesk,${url},Later report,${sprout ? '330' : '110,0'}`, ...neighbors].join('\n')
+    const again = await review(second, file)
+    await finish(app, 'apply', again, 'completed', second)
+    const correction = file.replace(/Later report,\d+/, 'Corrected report,470')
+    const amended = await review(second, correction)
+    assert.deepEqual([amended.summary.created, amended.summary.updated, amended.changes[0].conflict], [0, 1, false])
+    const metrics = amended.changes[0].fields.find(field => field.field === (sprout ? 'Metrics' : 'results'))
+    assert.equal((sprout ? metrics.before : metrics.before.values).impressions, sprout ? 330 : 110)
+    await finish(app, 'apply', amended, 'completed', second)
+    await app.restart()
+    assert.deepEqual((await ledger(app)).items.find(item => item.id === original.id), original)
+    await finish(app, 'undo', initial, 'undone', first)
+    await app.restart()
+    const latest = (await ledger(app)).items.find(item => item.network === 'x' && item.network_id === '7101')
+    assert.deepEqual([latest.imported, latest.text, latest.results.values.impressions], [second, 'Corrected report', 470])
+    await finish(app, 'undo', amended, 'undone', second)
+    await app.restart()
+    const remaining = await ledger(app)
+    assert.equal(remaining.total, sprout ? 3 : 1)
+    const post = remaining.items.find(item => item.network === 'x' && item.network_id === '7101')
+    assert.deepEqual([post.imported, post.by, post.text, post.url, post.posted_at],
+      [second, sprout ? 'FernDesk · Sprout Social' : 'Hootsuite', 'Later report', url, '2026-10-16T00:00:00.000Z'])
+    assert.deepEqual(post.results, { source: second, read_at: null, values: sprout ? { impressions: 330 } : { impressions: 110, likes: 0 } })
+    const status = await call(app, 'reconcile', { planId: again.planId }, 200, second)
+    assert.deepEqual([status.ok, status.counts.present, status.counts.explained], [true, remaining.total, 0])
+    const repeat = await review(second, file)
+    assert.deepEqual([repeat.planId, repeat.applied, repeat.summary.unchanged, repeat.existing], [again.planId, true, remaining.total, []])
+    const { csv } = await ledger(app, { action: 'export_csv', network: 'x' })
+    assert.equal(csv.trim().split('\n').length, sprout ? 3 : 2)
+    assert.ok(csv.includes(url) && csv.includes('Later report') && csv.includes(`""source"":""${second}""`))
+    const byResult = await ledger(app, { action: 'search', rank_by: 'impressions' })
+    assert.deepEqual(byResult.items.map(item => [item.network, item.network_id, item.ranked.value, item.ranked.source]),
+      sprout ? [['x', '7101', 330, second], other, linkedin] : [['x', '7101', 110, second]])
+    const totals = await app.action('owner', 'stump.results.read', { action: 'report', period: 'week', date: '2026-10-16' })
+    assert.equal(totals.body.result.totals.posts, remaining.total)
+    const lines = totals.body.result.csv.trim().split('\n').map(line => line.split(','))
+    assert.equal(Number(lines.find(row => row[3] === 'total')[6]), remaining.total)
+    assert.equal(Number(lines.find(row => row[3] === 'network' && row[4] === 'x')[6]), sprout ? 2 : 1)
+
+    const updated = await review(second, correction)
+    assert.deepEqual([updated.summary.created, updated.summary.updated, updated.changes[0].conflict], [0, 1, false])
+    await finish(app, 'apply', updated, 'completed', second)
+    const changed = await ledger(app, { action: 'get', entry_id: post.id })
+    assert.deepEqual([changed.text, changed.results.values.impressions], ['Corrected report', 470])
+    await finish(app, 'undo', updated, 'undone', second)
+    assert.deepEqual((await ledger(app)).items.find(item => item.id === post.id), post)
+    await finish(app, 'undo', again, 'undone', second)
+    assert.equal((await ledger(app)).total, 0)
   }
+})
+
+test('Undo does not transfer a measurement to a blank report or remove a later Ledger correction', async t => {
+  const app = await stump({ restartable: true })
+  t.after(() => app.stop())
+  await app.owner()
+  const plan = async (source, csv) => {
+    const { uploadId } = await upload(app, csv, 'Post Performance.csv', source)
+    return call(app, 'plan', { uploadId }, 200, source)
+  }
+  const sprout = 'sprout-social'
+  const first = await plan(sprout, `Date,Post ID,Network,Profile,Link,Post,Likes\n2026-10-15,${postId},X,Fern,,First,80`)
+  await finish(app, 'apply', first, 'completed', sprout)
+  const blank = `Date,Post ID,Social Network,Message,Likes\n2026-10-15,${postId},X,Second,`
+  const second = await plan('hootsuite', blank)
+  await finish(app, 'apply', second, 'completed')
+  await finish(app, 'undo', first, 'undone', sprout)
+  await app.restart()
+  const [post] = (await ledger(app)).items
+  assert.deepEqual([post.network_id, post.url, post.results], [postId, `https://x.com/i/web/status/${postId}`, null])
+  const ranked = await ledger(app, { action: 'search', rank_by: 'reactions' })
+  assert.deepEqual([ranked.total, ranked.unmeasured], [0, 1])
+  const corrected = await app.action('owner', 'stump.ledger.correct', { action: 'correct', entry_id: post.id, text: 'Local words', note: 'Fixed the title' })
+  assert.equal(corrected.status, 200)
+  const conflict = await plan('hootsuite', blank + '0')
+  assert.equal(conflict.changes[0].conflict, true)
+  assert.equal((await call(app, 'undo', { planId: conflict.planId })).state, 'cancelled')
+  const undo = await finish(app, 'undo', second, 'undone')
+  assert.deepEqual(undo.kept.map(row => row.id), [post.id])
+  const kept = await ledger(app, { action: 'get', entry_id: post.id })
+  assert.deepEqual([kept.text, kept.results, kept.versions], ['Local words', null, corrected.body.result.versions])
+})
+
+test('a corrected X identity stops counting as a shared post and both reports can still be undone', async t => {
+  const app = await stump()
+  t.after(() => app.stop())
+  await app.owner()
+  const source = 'sprout-social'
+  const hootsuite = 'Date,Post ID,Social Network,Message,Likes\n2026-10-15,7101,X,First,80'
+  const sprout = 'Date,Post ID,Network,Profile,Link,Post,Likes\n2026-10-15,7101,X,Fern,,Second,100'
+  const first = await call(app, 'plan', { uploadId: (await upload(app, hootsuite)).uploadId })
+  await finish(app, 'apply', first, 'completed')
+  const review = async status => call(app, 'plan', { uploadId: (await upload(app, sprout, 'Sprout.csv', source)).uploadId }, status, source)
+  const second = await review(200)
+  await finish(app, 'apply', second, 'completed', source)
+  const [post] = (await ledger(app)).items
+  const corrected = await app.action('owner', 'stump.ledger.correct', { action: 'correct', entry_id: post.id,
+    note: 'Correct post identifier', network_id: '7800', url: 'https://x.com/fern/status/7800' })
+  assert.equal(corrected.status, 200)
+  const receipt = await call(app, 'reconcile', { planId: second.planId }, 200, source)
+  assert.deepEqual([receipt.ok, receipt.counts.nativeTargets, receipt.sourceIds[0].status], [false, 0, 'mismatched'])
+  assert.equal((await review(409)).error, 'x_report_review_required')
+  await finish(app, 'undo', first, 'undone')
+  await finish(app, 'undo', second, 'undone', source)
+  assert.deepEqual((await ledger(app)).items.map(post => post.network_id), ['7800'])
 })
 
 test('Hootsuite X Post performance imports published history once, reports skipped rows and isolates company ledgers', async t => {

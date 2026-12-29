@@ -4,6 +4,7 @@ import { canonicalJson } from '../../modules/import-kit/src/provenance/identity.
 import type { Json } from '../../modules/import-kit/src/types.ts'
 import type { SproutPost } from '../lib/imports/sprout.ts'
 import { importedEntrySql, removeImportedEntrySql } from '../ledger/imported.ts'
+import { guardXPost, reportEntry, reportMarker, revealXReport, sproutMarker, writeXReport } from './x-reports.ts'
 
 export const SPROUT_DESTINATION = 'stump-sprout-social'
 export const SPROUT_KIND = 'ledger_entry'
@@ -11,11 +12,9 @@ export const SPROUT_SOURCE = 'sprout-social'
 export const sproutBy = (post: SproutPost) => [post.author, post.profile, 'Sprout Social'].filter(Boolean).join(' · ')
 
 const sql = (statement: string, ...params: unknown[]) => ({ sql: statement, params })
-const join = 'FROM stump_sprout_imports i JOIN stump_ledger n ON n.id=i.entry_id'
+const join = `FROM stump_sprout_imports i JOIN stump_ledger n ON n.id=${reportEntry('i.entry_id')}`
 const managed = 'i.released=0'
-// A correction may add a note without changing the ledger row's timestamp.
-const marker = `n.updated_at||':'||n.state||':'||(n.legal_hold IS NOT NULL)||':'||
-  EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=n.id)`
+const marker = reportMarker('i.entry_id', sproutMarker)
 const currentRevision = `CASE WHEN (${marker})=i.native_marker THEN i.kit_revision ELSE 'edited:'||(${marker}) END`
 const select = `SELECT i.entry_id,i.value_json,i.kit_revision,i.native_marker,${marker} AS current ${join} WHERE ${managed}`
 interface Row { entry_id: string; value_json: string; kit_revision: string; native_marker: string; current: string }
@@ -65,12 +64,14 @@ export const sproutTargets: D1TargetAdapter = {
   },
   write(row) {
     scope(row.destination, row.targetKind)
-    const post = row.value as unknown as SproutPost
+    const post = row.value as unknown as SproutPost & { x_peer?: string }
+    if (post.x_peer) return writeXReport(SPROUT_SOURCE, row, row.targetId, post.x_peer, post.network_id)
     const results = Object.keys(post.metrics).length ? { source: SPROUT_SOURCE, values: post.metrics, read_at: null } : null
     return [
+      ...post.network === 'x' ? [guardXPost(post.network_id, row.targetId)] : [],
       ...importedEntrySql(row.targetId, { ...post, account_id: null, by: sproutBy(post), results, confirmation: null }, Date.now()),
       sql(`INSERT INTO stump_sprout_imports(entry_id,kit_revision,value_json,native_marker)
-        SELECT n.id,?,?,${marker} FROM stump_ledger n WHERE n.id=?
+        SELECT n.id,?,?,${sproutMarker} FROM stump_ledger n WHERE n.id=?
         ON CONFLICT(entry_id) DO UPDATE SET kit_revision=excluded.kit_revision,value_json=excluded.value_json,native_marker=excluded.native_marker`,
       row.revision, canonicalJson(row.value), row.targetId),
     ]
@@ -78,7 +79,8 @@ export const sproutTargets: D1TargetAdapter = {
   remove(destination, kind, id) {
     scope(destination, kind)
     const held = sql('EXISTS(SELECT 1 FROM stump_sprout_imports WHERE entry_id=? AND released=0)', id)
-    return [...removeImportedEntrySql(id, held), sql('DELETE FROM stump_sprout_imports WHERE entry_id=? AND released=0', id)]
+    return [...removeImportedEntrySql(id, held), ...revealXReport('hootsuite', id),
+      sql('DELETE FROM stump_sprout_imports WHERE entry_id=? AND released=0', id)]
   },
   async list(db, destination) {
     scope(destination)

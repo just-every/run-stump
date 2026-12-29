@@ -14,7 +14,11 @@ const sources = {
 export async function moveHootsuite(page, { origin, report, file, apply }) {
   if (!Object.hasOwn(sources, report)) throw new Error('Report must be posts, contacts, conversations, messages or users.')
   const source = sources[report], started = performance.now()
-  await page.goto(new URL('/app/settings/import', origin).href)
+  const visit = () => page.goto(new URL('/app/settings/import', origin).href)
+  if (report === 'posts') {
+    const { pending } = await next('status', visit)
+    if (pending) throw new Error('Finish or cancel the pending Hootsuite post import in Settings before running another review.')
+  } else await visit()
   const panel = page.getByRole('region', { name: 'Switch from Hootsuite' })
   await panel.getByLabel('Hootsuite report').selectOption(source)
   await panel.locator('input[type=file]').setInputFiles(file)
@@ -34,10 +38,13 @@ export async function moveHootsuite(page, { origin, report, file, apply }) {
 
   const plan = await next('plan', () => panel.getByRole('button', { name: 'Review import' }).click())
   const reviewedMs = Math.round(performance.now() - started)
-  const wrote = Boolean(apply && (plan.summary.created || plan.summary.updated) && !plan.applied)
+  const wrote = Boolean(apply && (plan.summary.created || plan.summary.updated || plan.summary.shared) && !plan.applied)
   if (wrote) {
     await panel.getByRole('button', { name: 'Apply import' }).click()
     await panel.getByRole('status').filter({ hasText: 'Import complete' }).waitFor()
+  } else if (report === 'posts' && plan.created) {
+    // The runner can approve only this run's review. Close its own dry run.
+    await next('undo', () => panel.getByRole('button', { name: /^(Cancel|Close)$/ }).click())
   }
 
   const { sourceRecords, created, updated, gone, fieldOmissions, omittedColumns, skippedFiles } = plan.summary
@@ -54,24 +61,26 @@ export async function moveHootsuite(page, { origin, report, file, apply }) {
     }
     // A repeat of an earlier subset reconciles against the currently applied head.
     // Its prior/gone rows can be in this file and its newest rows can be outside it.
-    const verified = new Map(receipt.sourceIds.map(row => [JSON.stringify([row.kind, row.sourceId]), row.status]))
+    const verified = new Map(receipt.sourceIds.map(row => [JSON.stringify([row.kind, row.sourceId]), row]))
     const skipped = new Set([
       ...plan.differences.conflicts,
       ...plan.rejected.map(row => JSON.stringify([row.kind, row.sourceId])),
-      ...existing.map(row => JSON.stringify(['ledger_entry', row.source_id])),
+      ...existing.filter(row => !row.shared).map(row => JSON.stringify(['ledger_entry', row.source_id])),
     ])
-    const carried = [...plan.differences.additions, ...plan.differences.replacements, ...plan.differences.unchanged]
+    const carried = [...plan.differences.additions, ...(plan.differences.shared ?? []), ...plan.differences.replacements, ...plan.differences.unchanged]
       .filter(key => !skipped.has(key))
     if (carried.length + skipped.size !== sourceRecords || carried.some(key => {
-      const status = verified.get(key)
-      return status !== 'present' && !(plan.applied && status === 'explained')
+      const row = verified.get(key)
+      return row?.status !== 'present' && !(row?.status === 'explained' && (row.shared || plan.applied))
     })) {
       throw new Error('Stump could not account for every row in the export.')
     }
-    reconciled = { present: carried.length, reportedNotCarried: skipped.size, priorSourceRowsAbsent: gone }
+    const shared = carried.filter(key => verified.get(key)?.shared).length
+    reconciled = { present: carried.length - shared, ...(shared ? { shared } : {}), reportedNotCarried: skipped.size, priorSourceRowsAbsent: gone }
   }
   return {
-    report, sourceRecords, created, updated, gone, alreadyApplied: Boolean(plan.applied), applied: wrote,
+    report, sourceRecords, created, updated, gone, shared: plan.summary.shared ?? 0, alreadyApplied: Boolean(plan.applied), applied: wrote,
+    ...(plan.summary.previouslySkippedX ? { previouslySkippedX: plan.summary.previouslySkippedX } : {}),
     unchanged: plan.differences.unchanged.filter(key => JSON.parse(key)[0] !== 'rejected').length,
     rejected: plan.rejected, conflicts: plan.changes.filter(change => change.conflict).map(({ source_id, reason }) => ({ source_id, reason })),
     fieldOmissions, omittedColumns, skippedFiles,
