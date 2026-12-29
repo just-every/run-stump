@@ -60,10 +60,10 @@ Open a network-confirmed post to see clicks and known preview hits on Stump shor
 
 With [Vane Stats access](/docs/stack), opening the entry reads visits that started with the post’s content tag across the site’s retained history. The optional signup figure counts visits reaching the named goal. One visit can include several clicks. A click may never produce a measured visit. Direct tagged links have no Stump click counter. Unavailable figures stay blank.
 
-A hand-off shows the visits and signups that arrived with the tag Stump prepared for it. Stump has not read the link the member posted, so when no visit has arrived the count stays blank until you check that link.
+For a hand-off, Stump checks the links in the text read back from the network or most recently supplied by the poster. A matching content tag can show zero measured visits. If the posted text has no matching tag, the entry gets no traffic credit from the prepared draft. Without either source of posted text, Stump checks the prepared tag and leaves a zero blank because the member may have posted a plain link.
 
 ## Signups
 
 The entry and CSV give the default [link label](/docs/links) assigned to the creative. A pasted short URL can carry another creative’s label. Open the post to check the tag found in the published links. Stump withholds individual traffic when several posts share a tag or the post has several known tags. A campaign report groups the confirmed sources under each actual label, even across posting weeks. [Compare the coverage](/docs/agents) before joining a signup or value report.
 
-Earlier items keep their original item-based labels. Hand-offs keep the first eight characters of the hand-off ID without hyphens. For older direct links Stump checks the original text against the current company domains. New posts retain the links recognized at network confirmation.
+Earlier items keep their original item-based labels. Hand-offs keep the first eight characters of the hand-off ID without hyphens. Stump checks direct links in hand-off text and older posts against the current company domains. New posts published by Stump retain the links recognized at network confirmation.

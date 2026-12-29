@@ -449,7 +449,7 @@
       "executable": false
     },
     "docs/agents.md": {
-      "sha256": "657090c0d7ff605bb9adad779ea5b9e1683547256f1a1a6b16a37d14c3b68fd2",
+      "sha256": "0755320b192b73d18c50b52a932b7207bd055a71a0c053b77129a70e71f74335",
       "executable": false
     },
     "docs/ai-provider.md": {
@@ -501,7 +501,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "f44bb69b86b9cf7dc71ca17cb703763b579928dee853d66b97fb814bc6eb674c",
+      "sha256": "ffb4e52c3b83778b56b3aecb95948ede38da36a39199457edb383131972497b3",
       "executable": false
     },
     "docs/links.md": {
@@ -4249,7 +4249,7 @@
       "executable": false
     },
     "src/routes/app.ledger.tsx": {
-      "sha256": "943b6b45b49f02196ef16a62d65e0d1a888467cddfd0de1fd4599ef1da759189",
+      "sha256": "4c4da4a1558c16c1b0d7548687182698d7149fbdaf877d2f107aae9ab6050394",
       "executable": false
     },
     "src/routes/app.listening.tsx": {
@@ -5029,7 +5029,7 @@
       "executable": false
     },
     "src/stump/ledger/campaign-results.ts": {
-      "sha256": "bb42f573fb686e44eb66b5cf558b10a4100e8d8daa304f375b34870a5b2d9d5a",
+      "sha256": "1b0590beb9bf4ec2bd4a4a438a7d03c8b44e9a5845675f52cbce75b27e774716",
       "executable": false
     },
     "src/stump/ledger/campaign.ts": {
@@ -5097,7 +5097,7 @@
       "executable": false
     },
     "src/stump/ledger/traffic.ts": {
-      "sha256": "8af28fee1f5ca98dd998389967e9570a7accce8fb94b0edef7b75d3a91d46788",
+      "sha256": "21945a91abb16d400f329e2bfeb62faf17be34f9265bde49dd16c1abb658e52d",
       "executable": false
     },
     "src/stump/ledger/words.ts": {
@@ -6649,7 +6649,7 @@
       "executable": false
     },
     "tests/stump/reports.test.mjs": {
-      "sha256": "8c22e2f53c1da18bba2907d24b89029da830f0f193df2b5c79699872af906b3f",
+      "sha256": "31beaf00eead797b54305b872fe6fad9caa7c2eb232011ec887fdf45adbf7f52",
       "executable": false
     },
     "tests/stump/review-links.test.mjs": {
