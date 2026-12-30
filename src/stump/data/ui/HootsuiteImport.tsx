@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { FigureChanges } from './Figures.tsx'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun } from '../../ui/kit.tsx'
 import { applyPlan, cancelReview, ImportError, importStatus, planFile, reconcileImport, undoPlan, type Kept, type Plan } from '../../venues/ui/importer.ts'
 
@@ -126,7 +127,9 @@ function HootsuiteReport({ source }: { source: Source }) {
         <div className="st-row-main" style={{ overflowWrap: 'anywhere' }}>{change.name || change.source_id}
           {change.conflict ? <p className="st-meta">{change.reason ?? 'Stump will keep the current entry.'}</p> : <dl>
             {change.fields.map(field => <div key={field.field}><dt>{field.field.replaceAll('_', ' ')}</dt>
-              <dd style={{ whiteSpace: 'pre-wrap' }}>{show(field.before)} → {show(field.after)}</dd></div>)}
+              <dd style={{ whiteSpace: 'pre-wrap' }}>{posts && field.field === 'results'
+                ? <FigureChanges before={field.before as never} after={field.after as never} />
+                : <>{show(field.before)} → {show(field.after)}</>}</dd></div>)}
           </dl>}
         </div>
       </li>)}</ul></> : null}

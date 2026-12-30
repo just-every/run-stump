@@ -5,7 +5,7 @@ import { REJECTED_KIND } from '../lib/imports/index.ts'
 import { readSproutReport, type SproutPost } from '../lib/imports/sprout.ts'
 import type { PlanRow } from '../venues/import/changes.ts'
 import { SPROUT_KIND, sproutBy } from './sprout-targets.ts'
-import { existingPost, findXPosts, hootsuiteId, sproutId, type XMatch } from './x-reports.ts'
+import { existingPost, findXPosts, hootsuiteId, laterFigures, sproutId, type Figures, type XMatch } from './x-reports.ts'
 import { XReview, type XResolution } from './x-recovery.ts'
 
 type ImportedPost = SproutPost & { x_peer?: string; x_resolution?: XResolution }
@@ -83,8 +83,9 @@ export function sproutSource(db: D1Database) {
             reason: 'Kept in Ledger after Undo because it was edited in Stump.' })
           // A later export can select fewer metrics. Keep the known values
           // where the new file has no observation, including blank cells.
-          const payload = earlier ? { ...post, author: post.author ?? earlier.author, url: post.url ?? earlier.url,
-            metrics: { ...earlier.metrics, ...post.metrics } } : { ...post }
+          const figures = laterFigures(earlier && { values: earlier.metrics, from_earlier_report: earlier.from_earlier_report }, post.metrics)
+          const payload = { ...post, author: post.author ?? earlier?.author ?? null, url: post.url ?? earlier?.url ?? null, metrics: figures?.values ?? {},
+            ...(figures?.from_earlier_report ? { from_earlier_report: figures.from_earlier_report } : {}) }
           const fact = facts.get(id)
           return { kind: SPROUT_KIND, sourceId: id, payload: fact ? { ...payload, x_resolution: fact } : payload }
         }),
@@ -105,16 +106,20 @@ export function sproutSource(db: D1Database) {
       const prior = shared.get(row.sourceId)
       const current = prior ? { ...prior, by_label: sproutBy(prior), results: null } : currentById.get(row.sourceId)
       const timestamp = (ms: number) => new Date(ms).toISOString()
+      const saved: Partial<Figures> = prior ? { values: prior.metrics, from_earlier_report: prior.from_earlier_report }
+        : current?.results ? JSON.parse(current.results) as Figures : {}
+      const relabelled = canonicalJson(saved.from_earlier_report ?? []) !== canonicalJson(incoming?.from_earlier_report ?? [])
       const fields = current && incoming ? [
         { field: 'Post', before: current.text, after: incoming.text },
         { field: 'Link', before: current.url, after: incoming.url },
         { field: 'Post ID', before: current.network_id, after: incoming.network_id },
         { field: 'Published by', before: current.by_label, after: sproutBy(incoming) },
         { field: 'Date', before: timestamp(current.posted_at), after: timestamp(incoming.posted_at) },
-        { field: 'Metrics', before: prior?.metrics ?? (current.results ? (JSON.parse(current.results) as { values: unknown }).values : {}), after: incoming.metrics },
-      ].filter(field => canonicalJson(field.before) !== canonicalJson(field.after)) : []
+        { field: 'Metrics', before: saved.values ?? {}, after: incoming.metrics },
+      ].filter(field => canonicalJson(field.before) !== canonicalJson(field.after) || field.field === 'Metrics' && relabelled) : []
       return { kind: 'entry', source_id: row.sourceId, id: row.sourceId, name: incoming ? nameOf(incoming) : current?.text?.slice(0, 80) ?? null,
-        conflict: row.conflict, cause: null, reason: row.reason, fields }
+        conflict: row.conflict, cause: null, reason: row.reason, fields,
+        ...(incoming?.from_earlier_report ? { from_earlier_report: incoming.from_earlier_report } : {}) }
     })
   }
 

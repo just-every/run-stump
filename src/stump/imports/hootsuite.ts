@@ -1,11 +1,12 @@
 import { unzipSync } from 'fflate'
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
+import type { Json } from '../../modules/import-kit/src/types.ts'
 import { parseHootsuiteCsv } from '../lib/imports/hootsuite.ts'
 import { mapRecord, REJECTED_KIND, toRecords, type ImportRecord } from '../lib/imports/records.ts'
 import { ImportInputError } from '../lib/imports/types.ts'
 import { socialRowChanges, type PlanRow } from './social-changes.ts'
 import { HOOTSUITE_IMPORT_TABLE, type Value } from './social-targets.ts'
-import { existingPost, findXPosts, hootsuiteId, sproutId, type XMatch } from './x-reports.ts'
+import { existingPost, findXPosts, hootsuiteId, laterFigures, sproutId, type Figures, type XMatch } from './x-reports.ts'
 import { XReview, type XResolution } from './x-recovery.ts'
 
 export const HOOTSUITE_DESTINATION = 'stump-hootsuite'
@@ -45,9 +46,9 @@ export function hootsuiteSource(db: D1Database) {
         throw cause
       }
       const prior = await db.prepare(`SELECT target_id,native_marker,value_json->>'$.x_peer' AS peer,
-        value_json->>'$.x_resolution' AS resolution FROM ${HOOTSUITE_IMPORT_TABLE}
+        value_json->>'$.x_resolution' AS resolution,value_json->>'$.results' AS results FROM ${HOOTSUITE_IMPORT_TABLE}
         WHERE target_id IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(read.rows.map(row => row.sourceId)))
-        .all<{ target_id: string; native_marker: string; peer: string | null; resolution: string | null }>()
+        .all<{ target_id: string; native_marker: string; peer: string | null; resolution: string | null; results: string | null }>()
       const earlier = new Map(prior.results.map(row => [row.target_id, row]))
       const native = new Map<string, XMatch>()
       await findXPosts(db, 'sprout-social', read.rows.flatMap(row => earlier.has(row.sourceId) ? [] : [String(row.payload.network_id)]), native)
@@ -58,7 +59,11 @@ export function hootsuiteSource(db: D1Database) {
         return { sourceId, networkId: id, peer: sproutId('x', id), known: !!old, occupied: match?.shared === false,
           shared: !!match?.shared, saved: old?.resolution ? JSON.parse(old.resolution) as XResolution : undefined }
       }))
-      for (const { sourceId, payload } of read.rows) if (facts.has(sourceId)) payload.x_resolution = facts.get(sourceId)!
+      for (const { sourceId, payload } of read.rows) {
+        if (facts.has(sourceId)) payload.x_resolution = facts.get(sourceId)!
+        const saved = earlier.get(sourceId)?.results
+        if (saved) payload.results = laterFigures(JSON.parse(saved) as Figures, (payload.results as Figures | null)?.values ?? {}) as unknown as Json
+      }
       summary = { posts: read.rows.length, omittedColumns: read.omittedColumns, skippedFiles: read.skippedFiles }
       const records = toRecords(read)
       rejected = records.filter(record => record.kind === REJECTED_KIND)

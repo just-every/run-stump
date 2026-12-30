@@ -9,6 +9,22 @@ export const hootsuiteId = (targetId: string) => `hts_${sha256(targetId).slice(0
 export const sproutId = (network: string, id: string) => `sprout_${sha256(canonicalJson([network, id])).slice(0, 32)}`
 
 type Report = 'hootsuite' | 'sprout-social'
+/** One report's figures. The named ones were in an earlier file and are missing from the latest. */
+export interface Figures { values: Record<string, number>; from_earlier_report?: string[] }
+
+/** A later file replaces the figures it holds, zeros and lower numbers included.
+ * One it leaves blank or has no column for stays as saved and is named, since a
+ * kept rate can sit beside newer counts. A file that changes no figure adds no
+ * names: reviewing the applied file again must stay unchanged, also where an
+ * older version merged Sprout's figures without naming them. */
+export function laterFigures(saved: Figures | null | undefined, report: Record<string, number>): Figures | null {
+  const values = { ...saved?.values, ...report }
+  if (!Object.keys(values).length) return null
+  const kept = Object.keys(saved?.values ?? {}).filter(name => !Object.hasOwn(report, name)).sort()
+  const same = canonicalJson(values) === canonicalJson(saved?.values ?? {})
+  return kept.length && !(same && !saved?.from_earlier_report) ? { values, from_earlier_report: kept } : { values }
+}
+
 export interface XMatch { id: string; shared: boolean }
 
 export function existingPost(source_id: string, networkId: string, match: XMatch) {
@@ -21,8 +37,8 @@ export function existingPost(source_id: string, networkId: string, match: XMatch
 export const sproutMarker = `n.updated_at||':'||n.state||':'||(n.legal_hold IS NOT NULL)||':'||
   EXISTS(SELECT 1 FROM stump_ledger_versions v WHERE v.entry_id=n.id)`
 const reports = {
-  hootsuite: { table: 'stump_hootsuite_imports', key: 'native_id', marker: "n.updated_at||''", metrics: '$.results.values', by: "'Hootsuite'" },
-  'sprout-social': { table: 'stump_sprout_imports', key: 'entry_id', marker: sproutMarker, metrics: '$.metrics',
+  hootsuite: { table: 'stump_hootsuite_imports', key: 'native_id', marker: "n.updated_at||''", metrics: '$.results.values', earlier: '$.results.from_earlier_report', by: "'Hootsuite'" },
+  'sprout-social': { table: 'stump_sprout_imports', key: 'entry_id', marker: sproutMarker, metrics: '$.metrics', earlier: '$.from_earlier_report',
     by: "concat_ws(' · ',i.value_json->>'$.author',i.value_json->>'$.profile','Sprout Social')" },
 }
 
@@ -57,16 +73,18 @@ export function guardXPost(networkId: string, id: string, peer = id) {
   id, peer, networkId, id, peer, networkId))
 }
 
-/** Read just the selected report's own evidence in the same batch as its marker. */
+/** Read just the selected report's own evidence in the same batch as its marker.
+ * The patch leaves from_earlier_report out where the report has none. */
 function record(source: Report, where: string, params: string[], replace: boolean) {
-  const { table, key, metrics, by, marker } = reports[source]
+  const { table, key, metrics, earlier, by, marker } = reports[source]
   const now = Date.now()
   return [
     ...replace ? [] : [guard(sql(`NOT EXISTS(SELECT 1 FROM ${table} i JOIN stump_ledger n
       ON n.network='x' AND n.network_id=i.value_json->>'$.network_id' WHERE ${where})`, ...params))],
     importedEntryFrom(sql(`SELECT i.${key},i.value_json->>'$.url','x',i.value_json->>'$.network_id',NULL,${by},
         i.value_json->>'$.text',NULL,i.value_json->>'$.posted_at',
-        CASE WHEN i.value_json->'${metrics}'<>'{}' THEN json_object('source',?,'values',i.value_json->'${metrics}','read_at',NULL) END,
+        CASE WHEN i.value_json->'${metrics}'<>'{}' THEN
+          json_patch(json_object('source',?,'values',i.value_json->'${metrics}','read_at',NULL),json_object('from_earlier_report',i.value_json->'${earlier}')) END,
         NULL,?,?,'published','posted' FROM ${table} i WHERE ${where}`, source, now, now, ...params), replace),
     sql(`UPDATE ${table} AS i SET native_marker=(SELECT ${marker} FROM stump_ledger n WHERE n.id=i.${key}) WHERE ${where}`, ...params),
   ]

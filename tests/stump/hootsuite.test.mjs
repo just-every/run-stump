@@ -133,6 +133,26 @@ test('Hootsuite and Sprout keep the first Ledger entry for the same X post in ei
     await finish(app, 'apply', updated, 'completed', second)
     const changed = await ledger(app, { action: 'get', entry_id: post.id })
     assert.deepEqual([changed.text, changed.results.values.impressions], ['Corrected report', 470])
+    // A newer report that leaves a figure out keeps it and names it. A zero really in the report wins.
+    const figures = async (columns, cells) => {
+      const partial = await review(second, [[sprout ? 'Date,Post ID,Network,Profile,Link,Post' : 'Date,Post ID,Social Network,Profile,Post URL,Message', ...columns].join(),
+        [`2026-10-16,7101,X,FernDesk,${url},Corrected report`, ...cells].join()].join('\n'))
+      if (partial.summary.updated) await finish(app, 'apply', partial, 'completed', second)
+      const { results } = await ledger(app, { action: 'get', entry_id: post.id })
+      const top = (await ledger(app, { action: 'search', rank_by: 'impressions', network: 'x' })).items.find(item => item.id === post.id).ranked
+      return { partial, results, top }
+    }
+    const left = await figures(['Impressions', 'Likes'], ['', '30'])
+    assert.deepEqual(left.results, { source: second, read_at: null, values: { impressions: 470, likes: 30 }, from_earlier_report: ['impressions'] })
+    assert.deepEqual([left.top.value, left.top.from_earlier_report], [470, true])
+    assert.deepEqual((await figures(['Likes'], ['30'])).partial.summary.updated, 0)
+    const zero = await figures(['Impressions', 'Likes'], ['0', '-'])
+    assert.deepEqual(zero.results, { source: second, read_at: null, values: { impressions: 0, likes: 30 }, from_earlier_report: ['likes'] })
+    assert.deepEqual([zero.top.value, zero.top.from_earlier_report], [0, undefined])
+    await finish(app, 'undo', zero.partial, 'undone', second)
+    assert.deepEqual((await ledger(app, { action: 'get', entry_id: post.id })).results, left.results)
+    await finish(app, 'undo', left.partial, 'undone', second)
+    assert.deepEqual((await ledger(app, { action: 'get', entry_id: post.id })).results, changed.results)
     await finish(app, 'undo', updated, 'undone', second)
     assert.deepEqual((await ledger(app)).items.find(item => item.id === post.id), post)
     await finish(app, 'undo', again, 'undone', second)

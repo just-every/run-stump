@@ -159,7 +159,9 @@ test('an All Metrics CSV keeps documented metrics and explains unsaved fields an
     field: 'Metrics', before: metrics, after: { ...metrics, full_video_views: 1000 },
   }])
   await finish(app, 'apply', narrower, 'completed')
-  assert.deepEqual((await ledger(app))[0].results.values, { ...metrics, full_video_views: 1000 })
+  const [{ results }] = await ledger(app)
+  assert.deepEqual(results.values, { ...metrics, full_video_views: 1000 })
+  assert.deepEqual(results.from_earlier_report, ['advocacy_story_views', 'dislikes', 'engagement_rate_per_impression'])
   await finish(app, 'undo', narrower, 'undone')
 
   const dark = await door(app, 'plan', { uploadId: await upload(app, Buffer.from(

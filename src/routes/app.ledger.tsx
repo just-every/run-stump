@@ -201,6 +201,7 @@ function Detail({ entry, mayCorrect, admin, person, onChange, onVenue, onPerson 
       <dl>{Object.entries(entry.results.values).map(([metric, value]) => <div key={metric}>
         <dt>{metric.replaceAll('_', ' ')}</dt><dd>{value.toLocaleString()}{(entry.results?.source === 'hootsuite' && metric === 'engagement_rate') || metric === 'engagement_rate_per_impression' ? '%' : ''}</dd>
       </div>)}</dl>
+      {entry.results.from_earlier_report ? <p className="st-meta">The latest report left out {entry.results.from_earlier_report.map(metric => metric.replaceAll('_', ' ')).join(', ')}. {entry.results.from_earlier_report.length === 1 ? 'That figure is' : 'Those figures are'} from an earlier report and may not match the newer ones.</p> : null}
     </div> : null}
     {removal ? <p className="st-error">Removed by the venue: {removal.reason}</p> : null}
     {hold ? <p className="st-note">Legal hold: {hold.reason}</p> : null}

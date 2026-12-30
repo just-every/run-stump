@@ -5,7 +5,7 @@ export interface ImportedPost {
   /** Who published it, as the ledger shows it: the tool, since Stump cannot know which person pressed send there. */
   by: string
   confirmation: 'network' | null
-  results: { source: string; values: Record<string, number>; read_at: number | null } | null
+  results: { source: string; values: Record<string, number>; read_at: number | null; from_earlier_report?: string[] } | null
 }
 
 /** A reviewed replacement can update its own entry. Revealing a second

@@ -151,8 +151,9 @@ export interface LedgerEntry {
   revision: number | null
   posted_at: string | null
   charge_usd: number | null
-  /** Results the entry arrived with from the tool it was imported from (Buffer's statistics): {source, values, read_at}. */
-  results: { source: string; values: Record<string, number>; read_at: string | null } | null
+  /** Results the entry arrived with from the tool it was imported from (Buffer's statistics): {source, values, read_at}.
+   * from_earlier_report names the values the tool's latest report left out, kept from an earlier one. */
+  results: { source: string; values: Record<string, number>; read_at: string | null; from_earlier_report?: string[] } | null
   /** The tool the entry was imported from ('buffer', 'hootsuite', 'sprout-social', or the name its posts file gives); null for a post recorded in Stump. */
   imported: string | null
   approved_by: unknown
@@ -178,8 +179,9 @@ export function hasPublicPerformance(entry: LedgerEntry): entry is LedgerEntry &
 }
 
 function importedResults(value: unknown): LedgerEntry['results'] {
-  const results = json(value) as { source: string; values: Record<string, number>; read_at: number | null } | null
-  return results ? { source: results.source, values: results.values, read_at: iso(results.read_at) } : null
+  const results = json(value) as { source: string; values: Record<string, number>; read_at: number | null; from_earlier_report?: string[] } | null
+  return results ? { source: results.source, values: results.values, read_at: iso(results.read_at),
+    ...(results.from_earlier_report ? { from_earlier_report: results.from_earlier_report } : {}) } : null
 }
 
 /** The utm_content the posting path tagged the entry's links with, so analytics rows keyed on it join to the entry; none for an imported post. */

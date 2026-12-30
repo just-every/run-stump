@@ -19,8 +19,8 @@ export type Metric = keyof typeof METRICS
 
 interface Ranked { id: string; value: number; recorded_as: string; source: string; read_at: number | null }
 export interface RankedEntry extends LedgerEntry {
-  /** The number it is ranked on: the name its source gives it, who read it ('stump' or the imported tool) and when. */
-  ranked: { metric: Metric; value: number; recorded_as: string; source: string; read_at: string | null }
+  /** The number it is ranked on: the name its source gives it, who read it ('stump' or the imported tool) and when. from_earlier_report: the tool's latest report left it out. */
+  ranked: { metric: Metric; value: number; recorded_as: string; source: string; read_at: string | null; from_earlier_report?: true }
 }
 
 /** Collected X and LinkedIn snapshots are for whom stump.engagement.read shows them: owners, admins and editors, and an agent with its scope. */
@@ -65,7 +65,8 @@ export async function rankedPage(args: Args, ctx: ActionContext) {
   const entries = new Map((await pageOf(ctx, { where: 'WHERE id IN (SELECT value FROM json_each(?))', args: [JSON.stringify(order.map(row => row.id))] }, order.length, 0)).map(entry => [entry.id, entry]))
   const items = order.flatMap(({ id, value, recorded_as, source, read_at }): RankedEntry[] => {
     const entry = entries.get(id)
-    return entry ? [{ ...entry, ranked: { metric, value, recorded_as, source, read_at: read_at === null ? null : new Date(read_at).toISOString() } }] : []
+    const kept = source === entry?.results?.source && entry.results.from_earlier_report?.includes(recorded_as)
+    return entry ? [{ ...entry, ranked: { metric, value, recorded_as, source, read_at: read_at === null ? null : new Date(read_at).toISOString(), ...(kept ? { from_earlier_report: true } : {}) } }] : []
   })
   return { items, total: ranked, unmeasured: matching - ranked, rank_by: metric,
     ...(collected ? {} : { left_out: 'Results collected with stump.engagement.read are not counted here: they need an owner, admin or editor, and for an agent the scope stump:engagement. A post in unmeasured may have one.' }) }

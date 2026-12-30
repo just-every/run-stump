@@ -4,12 +4,13 @@
 2. Sign in as the Stump owner and open **Settings → Import** (`/app/import`). Choose the downloaded ZIP or its post-level CSV under **Switch from Hootsuite**. The table needs **Post ID**, **Date**, and **Message**. Review the counts, changes, skipped rows and any excluded columns or CSV files, then select **Apply import**.
 3. Open **Ledger** to see each post's message, date, X link, and imported metrics. Ledger CSV includes the imported results. On the import screen, **Check against Ledger** reconciles the latest batch and **Undo last import** reverses it while keeping entries edited in Stump.
 
-Stump reads English-language X post history and treats timestamps without a time zone as GMT. Blank or unavailable metrics stay empty. Review names columns such as author and tags that Stump leaves out. Re-uploading the same report keeps one entry per X post. If a ZIP contains multiple X post tables, upload each CSV separately. Bulk Composer schedules and reports from other networks are outside this import.
+Stump reads English-language X post history and treats timestamps without a time zone as GMT. Blank or unavailable metrics stay empty for a new post. If a later report leaves out a figure Stump already has, with an empty cell, a dash or no such column, the saved figure stays and review lists it as kept from an earlier report. A zero or a lower number in the later report replaces it. Review names columns such as author and tags that Stump leaves out. Re-uploading the same report keeps one entry per X post. If a ZIP contains multiple X post tables, upload each CSV separately. Bulk Composer schedules and reports from other networks are outside this import.
 
 If Sprout Social also reports the same X post, check the shared IDs and apply
 the second report to keep its evidence. Ledger shows the first entry once.
 If Undo removes it, the surviving report supplies its own words and results.
-Older duplicates stay in place. For an older skipped post, review only the
+Older duplicates stay in place. If a Hootsuite import on v0.1.78 or earlier
+removed figures its report left out, see [Restore missing figures](/docs/ledger#restore-missing-hootsuite-figures). For an older skipped post, review only the
 identical file from the latest applied import you’re keeping. Check the
 [previously skipped IDs](/docs/ledger#x-posts-in-two-reports) and any completed
 withdrawal before applying a fresh review. Keep edits, removals and erasures.

@@ -66,7 +66,8 @@ export const sproutTargets: D1TargetAdapter = {
     scope(row.destination, row.targetKind)
     const post = row.value as unknown as SproutPost & { x_peer?: string }
     if (post.x_peer) return writeXReport(SPROUT_SOURCE, row, row.targetId, post.x_peer, post.network_id)
-    const results = Object.keys(post.metrics).length ? { source: SPROUT_SOURCE, values: post.metrics, read_at: null } : null
+    const results = Object.keys(post.metrics).length ? { source: SPROUT_SOURCE, values: post.metrics, read_at: null,
+      ...(post.from_earlier_report ? { from_earlier_report: post.from_earlier_report } : {}) } : null
     return [
       ...post.network === 'x' ? [guardXPost(post.network_id, row.targetId)] : [],
       ...importedEntrySql(row.targetId, { ...post, account_id: null, by: sproutBy(post), results, confirmation: null }, Date.now()),

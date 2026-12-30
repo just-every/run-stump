@@ -25,7 +25,7 @@ To correct a wrong post, mark its entry removed, then post the corrected version
 
 Search every entry by text or by its assigned `utm_content`, and filter by network, person, campaign, route and state. To see one venue's posts, open one of its entries; an agent can also filter by product. Each venue and each person has a history, newest first. Any filtered view exports as CSV, with each venue, account and product named beside its id. In the CSV, a field that begins with = + - or @ carries a leading apostrophe, so a spreadsheet opens it as the words that were posted, never as a formula.
 
-An imported entry names the tool it came from in `imported`. Through MCP and the action API, `rank_by` puts the best posts of an account and period first. It takes `impressions`, `reach`, `engagements`, `engagement_rate`, `reactions`, `comments`, `reposts`, `quotes`, `saves`, `link_clicks` or `video_views`. Networks name the same result differently, so `reactions` includes likes, `comments` includes replies and `reposts` includes shares. Each post uses its newest reading, imported or Stump's own, and says which name, source and date it has. A post without that number is counted in `unmeasured`, never ranked as zero. Results collected with `stump.engagement.read` count only for whom that tool shows them; for anyone else `left_out` says so.
+An imported entry names the tool it came from in `imported`. Through MCP and the action API, `rank_by` puts the best posts of an account and period first. It takes `impressions`, `reach`, `engagements`, `engagement_rate`, `reactions`, `comments`, `reposts`, `quotes`, `saves`, `link_clicks` or `video_views`. Networks name the same result differently, so `reactions` includes likes, `comments` includes replies and `reposts` includes shares. Each post uses its newest reading, imported or Stump's own, and says which name, source and date it has. `from_earlier_report` marks a Hootsuite or Sprout Social figure that the latest report left out. A post without that number is counted in `unmeasured`, never ranked as zero. Results collected with `stump.engagement.read` count only for whom that tool shows them; for anyone else `left_out` says so.
 
 A report from another tool describes the post at the address in the file.
 If you correct an entry to point to another post, Stump keeps the imported
@@ -35,6 +35,28 @@ network ID and URL. Restoring both restores the ranking. On X, a generated
 link and a profile link count as the same address when both identify the same
 X status and the ID is unchanged. Other URLs must match exactly. Changing the
 campaign alone keeps the figures in use.
+
+## Figures a later report leaves out
+
+A later Hootsuite or Sprout Social report replaces the figures it holds, zeros
+and lower numbers included. A figure it leaves out stays as saved. When the
+report changes another figure, the entry lists the kept ones in
+`results.from_earlier_report`, also in the CSV export. Read a kept engagement
+rate as the rate of the earlier report. It was not worked out from newer
+impressions beside it. Reports imported on v0.1.78 or earlier carry no such list.
+
+### Restore missing Hootsuite figures
+
+On v0.1.78 or earlier, a Hootsuite report with an empty cell, a dash or no
+column for a figure removed the saved one. Updating Stump does not bring it
+back. If that report was the last Hootsuite import, choose **Undo last import**,
+then review and apply the same file again. Otherwise review and apply the
+earlier report that has the figure, then the newest report. Check each review
+first: an earlier report also puts back its own older figures and words until
+you apply the newest one.
+
+A Hootsuite review that updates posts and was still waiting when you updated
+Stump is refused at **Apply import**. Cancel it and review the file again.
 
 ## X posts in two reports
 

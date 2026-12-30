@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react'
+import { FigureChanges } from './Figures.tsx'
 import { FilePick, PanelTitle, useLoaded } from '../../ui/kit.tsx'
 import { applyPlan, cancelReview, ImportError, importStatus, planFile, reconcilePlan, undoPlan, type Plan } from '../../venues/ui/importer.ts'
 
@@ -119,7 +120,10 @@ export function SproutImport() {
         <li className="st-row" key={change.source_id}><div className="st-row-main">
           <div className="st-name">{change.name ?? change.id}</div>
           {change.conflict ? <div className="st-meta">Edited in Stump. The edit stays.</div>
-            : <ul>{change.fields.map(field => <li key={field.field}>{field.field} from {display(field.before)} to {display(field.after)}</li>)}</ul>}
+            : <ul>{change.fields.map(field => <li key={field.field}>{field.field}{field.field === 'Metrics'
+              ? <FigureChanges before={{ values: field.before as Record<string, number> }}
+                after={{ values: field.after as Record<string, number>, from_earlier_report: change.from_earlier_report }} />
+              : <> from {display(field.before)} to {display(field.after)}</>}</li>)}</ul>}
         </div></li>)}</ul></> : null}
       <div className="st-actions st-spaced">
         {canApply ? <button className="st-button primary" type="button" disabled={busy}

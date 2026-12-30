@@ -43,6 +43,8 @@ export interface SproutPost {
   text: string
   posted_at: number
   metrics: Record<string, number>
+  /** Metrics kept from an earlier file, since the latest one leaves them out. */
+  from_earlier_report?: string[]
 }
 
 /** Sprout uses the reporting user's time zone. The upload instructions specify UTC for offsetless dates. */

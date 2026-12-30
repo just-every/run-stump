@@ -26,6 +26,8 @@ function base64(bytes: Uint8Array) {
 export interface Change {
   kind: 'venue' | 'product' | 'entry' | 'contact' | 'conversation' | 'message'; source_id: string; id: string; name: string | null
   conflict: boolean; cause: string | null; reason: string | null; fields: Array<{ field: string; before: unknown; after: unknown }>
+  /** Metrics the later file leaves out, kept from an earlier one. */
+  from_earlier_report?: string[]
 }
 export interface Plan {
   planId: string; fingerprint: string; created: boolean
