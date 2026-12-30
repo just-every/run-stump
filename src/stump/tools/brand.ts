@@ -165,7 +165,7 @@ export const brandTools: StumpTool[] = [{
       async run(args, ctx) {
         const given = String(args.url).trim()
         const page = await readSource(ctx.env, /^https?:\/\//i.test(given) ? given : `https://${given}`, ctx.now(), ctx.confirmRead)
-        const name = page.title?.split(/\s+[|·•–—:-]\s+/)[0]?.trim() || null
+        const name = page.title?.split(/(?:\s+[|·•–—-]|:)\s+/)[0]?.trim() || null
         // The company's own pages say what its posts may claim, so their words come back too. Another site's do not: reading
         // those is the venue tool's, where company policy decides on the address.
         const own = isOwnUrl(page.url, (await readRules(ctx.db))?.own_domains ?? [])

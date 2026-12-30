@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.1.80 — 2026-12-30
+
+**Keep typing while Stump reads your site.** During setup for runeditrun.com on v0.1.79, the marketing lead typed Run Edit Run and Dial straight away, then saw both names replaced by “Run Edit Run: open source business tools your agent can run” and marked Saved.
+
+Stump now fills only names you leave untouched. A colon followed by a space separates the suggested name from the rest of the title, so this site suggests Run Edit Run. Type a different product name and press Tab. Stump keeps the site link with that product, even if the site answers after you leave the field.
+
+**Check earlier saves.** The update leaves them as they are. Look in **Settings → Brand** for a product named after the page title. If you have one product and one company name, open `/app/setup`, correct each wrong name, press Tab and wait for its saved tick. Reload to check. If you left both fields before the site answered, an older version could save a second product. Check the links and claims with the owner before changing either record.
+
+**Updating from v0.1.79.** Back up first, switch the Worker and its assets together and refresh open tabs. Keep rer 0.2.282, frozen dependencies and migration 0779. There is no new migration. For local inspection only, use signed v0.1.79 with its own assets on an isolated, read-only copy of current stores and erasure history. The overwrite returns there. Never restore an old backup over current records or replay work.
+
+**Import limits remain.** Buffer and posts files replace a post’s whole set of figures. Include every figure each time. A Hootsuite report without Post URL can replace a profile link with a general link to the post. An owner approving an agent’s import sees counts alone. Earlier losses and duplicates still need review.
+
+Checks used a delayed local page at desktop and phone widths. There are no known money faults. X charges are estimates and can differ from the bill.
+
+See [check setup names and return to v0.1.79](https://github.com/just-every/run-stump/blob/v0.1.80/docs/adapt-stump.md#check-setup-names-when-updating-from-v0179), [earlier updates](https://github.com/just-every/run-stump/blob/v0.1.80/OPERATIONS.md#update-a-local-installation) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.80/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.79 — 2026-12-30
 
 **A later Hootsuite report no longer erases figures it leaves out.** On v0.1.78 and earlier, an empty cell, a dash or no column for a figure removed the saved one. The figures at risk are any a report can hold, such as impressions, engagements, engagement rate, likes and link clicks. The post could drop out of rankings. An owner approving an agent’s import saw only how many records would change. Stump now keeps the saved figure and names it as from an earlier report. A zero or a lower number that is in the newer report still replaces it.

@@ -328,6 +328,39 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Check setup names when updating from v0.1.79
+
+You can type while Stump reads **Company site**. It suggests a name for
+each untouched, empty field. Check the suggestion, especially if the title
+contains a colon followed by a space. Stump uses the part before it.
+Leave each edited field and wait for the tick beside the intended name.
+
+1. Follow the [local update steps](../OPERATIONS.md#update-a-local-installation).
+   Keep the current records, erasure history and settings. Switch the Worker
+   and assets together, then refresh open tabs so the old form cannot save.
+2. Check **Settings → Brand** for products named after a page title. A late
+   site reply could also have created a second product. Nothing is renamed,
+   merged or removed by this update.
+3. With one company name and one product, open `/app/setup`, correct each
+   wrong name and press Tab after each change. Wait for the saved names,
+   reload and check the names and the product link in Brand.
+4. With multiple products or company names, check with the owner first.
+   Setup shows the first product by name. A company edit replaces the list
+   of company names. Use `stump.brand.manage` with `product_list` to check
+   IDs, names and URLs. Match claims and drafts to the right product before
+   any correction. Use `product_update` with the confirmed ID or
+   `company_update` with the complete approved list. Leave uncertain
+   duplicates in place.
+
+**Return to signed v0.1.79 for local inspection only.** Stop writers, jobs,
+agents, timers and retries. Drain writes and back up. Pair that Worker with
+its own assets on an isolated, read-only copy of current stores and erasure
+history. Compare the saved names and links. Do not fill in setup there.
+A late answer can overwrite names again. Discard the copy and repair
+forward. Never restore an older backup over current data or replay requests.
+For [hosted recovery](../OPERATIONS.md#hosted-worker-recovery), follow the
+hosted procedure.
+
 ## Check Hootsuite figures when updating from v0.1.78
 
 On v0.1.78 or earlier, a later Hootsuite report with an empty cell, a dash or

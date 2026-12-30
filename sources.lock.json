@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "ccdb5149e09e52cfd80fe8b89ad0f0944b76e96b8f594d83646e3bc83ea846d9",
+      "sha256": "41819ab76d820700cfc8bf009519ced61510a33c06c16f66c0620409b9f99c67",
       "executable": false
     },
     "CLAUDE.md": {
@@ -445,7 +445,7 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "cec0fb2e857cfa6806a6e5946424018b250b541a35d668f3c9e7753367cecc92",
+      "sha256": "5ff3b7542dcd0303df02a72f591e9badba94086a92faed9bdbc63c77045f3514",
       "executable": false
     },
     "docs/agents.md": {
@@ -1049,11 +1049,11 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "cc1280cdd4066921c8425c1c7fef1701d5dd7f3c6dc75c963d9c4204d2769629",
+      "sha256": "05b3739ad9d6b06ba7d4dce7f687b7d65fc959b5ea7b7d1e53cfe8926f44602b",
       "executable": false
     },
     "package.json": {
-      "sha256": "bcf5594b130ce00eda9bf4baef738946d04625371343e9859fa8ca133a6e19d1",
+      "sha256": "f93cc5dc7443fed25f7b3eb6e14fc2df257590f16ff4791ea7e0dcbe0fa06ca2",
       "executable": false
     },
     "packaging.json": {
@@ -1197,7 +1197,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "eb4ed91a6761edebf59dd4620495015fbb2e0f769d18178f09ef39dd58f3178d",
+      "sha256": "b328d9474fb59a4083b28086c5acfff3773300a79ded41e487afc9582ded3c6a",
       "executable": false
     },
     "rer-project.json": {
@@ -1417,7 +1417,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "163ab36265d10fad1e028f923912fcd747e70c6b66e5336e78f07d94457bfdf7",
+      "sha256": "c0abc93541f0678663c99a323fe374548320cd76e92ea82a9b300741b7add33e",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4289,7 +4289,7 @@
       "executable": false
     },
     "src/routes/app.setup.tsx": {
-      "sha256": "6a85d9630c191e689e44436eb06923f5e8ea93269f7cc97b15a5da42f2e3a214",
+      "sha256": "d1cfcfc252b8076a06fae964e2df7a36f0936630044cfe62b0e9f2f5283e5330",
       "executable": false
     },
     "src/routes/app.tsx": {
@@ -5965,7 +5965,7 @@
       "executable": false
     },
     "src/stump/tools/brand.ts": {
-      "sha256": "61fe4b7955a314ff8262fe58978ec3f3e6522fdbc56dfc6871aa7aec0cc0f345",
+      "sha256": "8ca551e04a6bc8e02ee626827b1c21884b5d1d95b57b203e46e7c5c94f4e66bf",
       "executable": false
     },
     "src/stump/tools/calendar.ts": {

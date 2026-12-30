@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { HydrationUnit } from '../base/hydration/unit'
 import branding from '../branding.json'
 import { me, runAction } from '../stump/ui/api.ts'
@@ -41,23 +41,55 @@ function SetupPage() {
   // The company site is kept as the company's own domain (Settings · Connections, Link tags), so setup shows it when it reopens.
   const [typed, setSite] = useState<string | null>(null)
   const site = typed ?? data?.links.own_domains[0] ?? ''
-  const [names, setNames] = useState<{ company: string; product: string } | null>(null)
   const [siteNote, setSiteNote] = useState<string | null>(null)
-  const product = data?.products[0] ?? null
-  const company = names?.company ?? data?.company ?? ''
-  const productName = names?.product ?? product?.name ?? ''
-
-  async function saveCompany(value: string) {
-    if (!value || value === data?.company) return
-    if (await run(() => runAction('stump.brand.manage', { action: 'company_update', company_names: [value], idempotency_key: key() }))) { saved(); await refresh() }
+  const siteEdit = useRef(0)
+  const siteUrl = useRef<string | undefined>(undefined)
+  // An edit counts from the first keystroke, even if the person clears the field.
+  // The pending site read needs the latest edits, including ones still in focus.
+  const edits = useRef<{ company?: string; product?: string }>({})
+  const [names, setNames] = useState(edits.current)
+  function edit(field: 'company' | 'product', value: string) {
+    edits.current = { ...edits.current, [field]: value }
+    setNames(edits.current)
   }
-  async function saveProduct(value: string, url?: string) {
-    if (!value || (value === product?.name && !url)) return
-    const urls = url ? [...new Set([...(product?.urls ?? []), url])] : undefined
-    const done = await run(() => product
-      ? runAction('stump.brand.manage', { action: 'product_update', product_id: product.id, name: value, ...(urls ? { urls } : {}), idempotency_key: key() })
-      : runAction('stump.brand.manage', { action: 'product_create', name: value, ...(urls ? { urls } : {}), idempotency_key: key() }))
-    if (done) { saved(); await refresh() }
+  const product = data?.products[0] ?? null
+  const company = names.company ?? data?.company ?? ''
+  const productName = names.product ?? product?.name ?? ''
+
+  // Serialize writes to each record. A blur can follow a suggestion before its
+  // save returns, and a product creation must supply the ID for the next write.
+  const companyWrites = useRef(Promise.resolve())
+  const lastCompany = useRef<string | null>(null)
+  function saveCompany(value: string) {
+    companyWrites.current = companyWrites.current.then(async () => {
+      if (!value || value === (lastCompany.current ?? data?.company)) return
+      if (await run(() => runAction('stump.brand.manage', { action: 'company_update', company_names: [value], idempotency_key: key() }))) {
+        lastCompany.current = value
+        saved()
+        await refresh()
+      }
+    })
+  }
+  const productWrites = useRef(Promise.resolve())
+  const lastProduct = useRef<Product | null>(null)
+  function saveProduct(value?: string) {
+    productWrites.current = productWrites.current.then(async () => {
+      const current = lastProduct.current ?? product
+      const url = siteUrl.current
+      const urls = url && !current?.urls.includes(url) ? [...(current?.urls ?? []), url] : undefined
+      const name = value && value !== current?.name ? value : undefined
+      // If the name is still being typed, attach the URL alone or keep it for blur.
+      if (!name && (!current || !urls)) return
+      const done = await run(() => runAction<Product>('stump.brand.manage', {
+        ...(current ? { action: 'product_update', product_id: current.id } : { action: 'product_create' }),
+        name, urls, idempotency_key: key(),
+      }))
+      if (done) {
+        lastProduct.current = done
+        saved()
+        await refresh()
+      }
+    })
   }
   async function saveDomain(domain: string) {
     const rules = data?.links
@@ -70,15 +102,21 @@ function SetupPage() {
     if (!site.trim() || typed === null) return
     const domain = domainOf(site.trim())
     if (!domain) return
-    if (await saveDomain(domain)) { saved(); setSite(null); await refresh() }
+    const revision = siteEdit.current
+    if (await saveDomain(domain)) {
+      saved()
+      await refresh()
+      if (revision === siteEdit.current) setSite(null)
+    }
+    if (revision !== siteEdit.current) return
     // A site Stump cannot read leaves the names to the owner: a quiet line says so, never a refusal code.
     setSiteNote(null)
     const read = await runAction<{ url: string; name: string | null }>('stump.brand.manage', { action: 'site_read', url: site.trim() }).catch(() => null)
+    if (revision !== siteEdit.current) return
     if (!read?.name) { setSiteNote(`${branding.name} could not read ${domain}. Type the names below.`); return }
-    const next = { company: data?.company || read.name, product: product?.name || read.name }
-    setNames(next)
-    if (!data?.company) await saveCompany(next.company)
-    await saveProduct(next.product, read.url)
+    siteUrl.current = read.url
+    if (!data?.company && edits.current.company === undefined) saveCompany(read.name)
+    saveProduct(!product && edits.current.product === undefined ? read.name : undefined)
   }
 
   return <HydrationUnit>
@@ -96,13 +134,14 @@ function SetupPage() {
               {/* URL first (L5): the site fills the names below, which stay editable. */}
               <label className="st-field">Company site
                 <input disabled={!data} value={site} placeholder="yourcompany.com" inputMode="url" autoComplete="url" maxLength={2048}
-                  onChange={event => setSite(event.target.value)} onBlur={() => void readSite()} onKeyDown={event => { if (event.key === 'Enter') void readSite() }} />
+                  onChange={event => { siteEdit.current++; setSite(event.target.value) }} onBlur={() => void readSite()}
+                  onKeyDown={event => { if (event.key === 'Enter') event.currentTarget.blur() }} />
               </label>
               {siteNote ? <p className="st-setup-note">{siteNote}</p> : null}
               <label className="st-field">Company name
-                <input disabled={!data} key={`c-${company}`} defaultValue={company} maxLength={120} autoComplete="organization" onBlur={event => void saveCompany(event.target.value.trim())} />
+                <input disabled={!data} value={company} onChange={event => edit('company', event.target.value)} maxLength={120} autoComplete="organization" onBlur={event => saveCompany(event.target.value.trim())} />
               </label>
-              {data?.company ? <Stored>{data.company} saved</Stored> : null}
+              {data?.company && company.trim() === data.company ? <Stored>{data.company} saved</Stored> : null}
             </div>
           </li>
           <li>
@@ -110,9 +149,9 @@ function SetupPage() {
             <div className="st-setup-fields">
               <h2>Product</h2>
               <label className="st-field">Product name
-                <input disabled={!data} key={`p-${productName}`} defaultValue={productName} maxLength={120} onBlur={event => void saveProduct(event.target.value.trim())} />
+                <input disabled={!data} value={productName} onChange={event => edit('product', event.target.value)} maxLength={120} onBlur={event => saveProduct(event.target.value.trim())} />
               </label>
-              {product ? <Stored>{product.name} saved</Stored> : null}
+              {product && productName.trim() === product.name ? <Stored>{product.name} saved</Stored> : null}
             </div>
           </li>
           <li>
@@ -143,7 +182,7 @@ function SetupPage() {
         </ol>
         <div className="st-setup-foot">
           <Outcome message={message?.error ? message : null} />
-          <Saved shown={shown && !busy} />
+          <Saved shown={shown && !busy && company.trim() === (data?.company ?? '') && productName.trim() === (product?.name ?? '')} />
           <a className="st-button primary large" href="/app">Open Today <Icon name="arrowRight" /></a>
         </div>
       </section>

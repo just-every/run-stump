@@ -65,6 +65,9 @@ Take a new backup before every update, and after every erasure of a person.
 
 ## Update a local installation
 
+**Updating from v0.1.79?** [Check setup names](docs/adapt-stump.md#check-setup-names-when-updating-from-v0179)
+after refreshing your tabs. Earlier saves stay as they were.
+
 **Updating from v0.1.78?** Check [Hootsuite figures](docs/adapt-stump.md#check-hootsuite-figures-when-updating-from-v0178)
 a later report may have erased. The update does not bring them back.
 
@@ -109,6 +112,9 @@ requests on the new version with its own assets.
 If the start is interrupted, run it again: finished migrations are not repeated.
 
 ## Go back to the version before
+
+**For v0.1.80 to signed v0.1.79**, use an [isolated, read-only copy](docs/adapt-stump.md#check-setup-names-when-updating-from-v0179)
+for local inspection only. Do not enter a company site there.
 
 **For v0.1.79 to signed v0.1.78, follow the [specific return steps](docs/adapt-stump.md#go-back-from-v0179-to-v0178).**
 Use v0.1.78 only to inspect an isolated, read-only copy of the current
