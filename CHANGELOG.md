@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.79 — 2026-12-30
+
+**A later Hootsuite report no longer erases figures it leaves out.** On v0.1.78 and earlier, an empty cell, a dash or no column for a figure removed the saved one. The figures at risk are any a report can hold, such as impressions, engagements, engagement rate, likes and link clicks. The post could drop out of rankings. An owner approving an agent’s import saw only how many records would change. Stump now keeps the saved figure and names it as from an earlier report. A zero or a lower number that is in the newer report still replaces it.
+
+**Figures already erased are not repaired by this update.** Undo of the import that erased them restores them. If it was the last Hootsuite import, choose **Undo last import**, then review and apply the same file again. Otherwise import the earlier report that has the figures, then the newest one.
+
+**See which figures are older.** Review shows each change in words and lists what it keeps. The Ledger entry, rankings read by an agent and the results column of the Ledger CSV name those figures too. An older engagement rate can sit beside newer counts. It is the rate Hootsuite reported earlier, not one Stump worked out. Sprout Social imports already kept such figures and now name them as well.
+
+**Before updating,** finish any Hootsuite import that has started, because it completes as it was reviewed. A Hootsuite review that updates posts and is still waiting is refused after the update, even if the owner then approves an agent’s earlier request. Nothing changes. Cancel it and review the file again. Switch the Worker and assets together. Keep rer 0.2.282, frozen dependencies and migration 0779. There is no new migration.
+
+**Still open.** Buffer files and posts files from other tools still replace a post’s whole set of figures, so send every figure each time. A Hootsuite report without Post URL still replaces a saved profile link with a general link to the same X post. An owner’s approval of an agent’s import still shows counts, not each figure.
+
+**For local inspection only,** pair signed v0.1.78 with its own assets on an isolated, read-only copy of current stores and erasure history. The loss returns there. A Hootsuite report applied on v0.1.78 again erases figures it leaves out, and Undo of that import brings them back. Never restore an old backup over current records or replay work. If unsure, repair forward.
+
+Checks used fictional offline reports, desktop and phone views and signed v0.1.78 on the same stores. No live Hootsuite or Sprout Social export was used.
+
+There are no known money faults. X charges shown in Stump are estimates from your price table and can differ from the bill.
+
+See [figures a later report leaves out](https://github.com/just-every/run-stump/blob/v0.1.79/docs/ledger.md#figures-a-later-report-leaves-out), [restore missing figures](https://github.com/just-every/run-stump/blob/v0.1.79/docs/ledger.md#restore-missing-hootsuite-figures), [update from v0.1.78](https://github.com/just-every/run-stump/blob/v0.1.79/docs/adapt-stump.md#check-hootsuite-figures-when-updating-from-v0178), [local return](https://github.com/just-every/run-stump/blob/v0.1.79/docs/adapt-stump.md#go-back-from-v0179-to-v0178) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.79/OPERATIONS.md#hosted-worker-recovery). From v0.1.77 or earlier, follow the [earlier steps](https://github.com/just-every/run-stump/blob/v0.1.79/OPERATIONS.md#update-a-local-installation) first.
+
 ## 0.1.78 — 2026-12-29
 
 **One X post, one Ledger entry.** On v0.1.77, importing Sprout Social after Hootsuite could count the same post twice. In either order, Stump now matches the X post ID and shows the first report’s words and figures. Review and apply the second report even if it contains only shared posts. Stump saves its evidence separately. If Undo removes the first entry, the other report supplies its own words, date, link and results. Undoing the second import leaves the first entry in place.

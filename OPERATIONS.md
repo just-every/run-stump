@@ -65,6 +65,9 @@ Take a new backup before every update, and after every erasure of a person.
 
 ## Update a local installation
 
+**Updating from v0.1.78?** Check [Hootsuite figures](docs/adapt-stump.md#check-hootsuite-figures-when-updating-from-v0178)
+a later report may have erased. The update does not bring them back.
+
 **Updating from v0.1.77?** Check [mixed X imports](docs/adapt-stump.md#check-mixed-x-imports-when-updating-from-v0177)
 and [held venue posts](docs/adapt-stump.md#check-held-venue-posts-when-updating-from-v0177).
 Existing duplicates stay until you reconcile them.
@@ -106,6 +109,11 @@ requests on the new version with its own assets.
 If the start is interrupted, run it again: finished migrations are not repeated.
 
 ## Go back to the version before
+
+**For v0.1.79 to signed v0.1.78, follow the [specific return steps](docs/adapt-stump.md#go-back-from-v0179-to-v0178).**
+Use v0.1.78 only to inspect an isolated, read-only copy of the current
+stores. A Hootsuite report applied there again erases figures it leaves out.
+Undo of that import brings them back.
 
 **For v0.1.78 to signed v0.1.77, follow the [specific return steps](docs/adapt-stump.md#go-back-from-v0178-to-v0177).**
 Use v0.1.77 with its matching assets for isolated, read-only inspection of

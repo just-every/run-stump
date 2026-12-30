@@ -56,7 +56,10 @@ first: an earlier report also puts back its own older figures and words until
 you apply the newest one.
 
 A Hootsuite review that updates posts and was still waiting when you updated
-Stump is refused at **Apply import**. Cancel it and review the file again.
+Stump is refused at **Apply import**, also when the owner approves an agent's
+earlier request. Nothing changes. Cancel it and review the file again. An
+import already started on the older version finishes as it was reviewed there,
+so finish it before you update and then check its figures.
 
 ## X posts in two reports
 

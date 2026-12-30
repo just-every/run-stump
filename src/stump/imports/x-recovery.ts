@@ -24,12 +24,13 @@ const uncertain = 'Stump could not verify the earlier X post and its withdrawal.
 export async function checkPendingX(run: Pick<ImportRun, 'db' | 'name' | 'kit'>, id: unknown): Promise<KitAnswer | null> {
   if (typeof id !== 'string') return null
   // Up to v0.1.78 a Hootsuite review replaced a post's whole reading, so it can
-  // still remove figures its report leaves out.
+  // still remove figures its report leaves out. The summary is kept per file.
+  // Only one written for this very plan can clear it. Early versions wrote none.
   if (run.name === 'hootsuite' && await run.db.prepare(`SELECT 1 FROM ik_door_plans p JOIN ik_door_namespaces n ON n.pending_id=p.id
-    JOIN stump_import_summaries s ON s.namespace=p.namespace AND s.bundle_sha256=p.bundle_sha256
-    WHERE p.installation_id=? AND p.namespace=? AND p.id=? AND p.job_id IS NULL
+    LEFT JOIN stump_import_summaries s ON s.namespace=p.namespace AND s.bundle_sha256=p.bundle_sha256 AND s.summary->>'$.planned.plan_id'=p.id
+    WHERE p.installation_id=? AND p.namespace=? AND p.id=? AND p.previous_id IS NOT NULL AND p.job_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM ik_jobs WHERE operation_key='door:'||p.id)
-      AND s.summary->>'$.planned.updated'>0 AND s.summary->>'$.planned.keeps_figures' IS NULL`)
+      AND s.summary->>'$.planned.updated' IS NOT 0 AND s.summary->>'$.planned.keeps_figures' IS NULL`)
     .bind(IMPORT_DOOR_KEY, run.name, id).first()) {
     return { ok: false, status: 409, body: { error: 'x_report_review_required', details: {
       reason: 'This review predates keeping the figures a later report leaves out. Cancel the pending review and review the file again.',

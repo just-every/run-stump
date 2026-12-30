@@ -413,7 +413,7 @@
       "executable": false
     },
     "CHANGELOG.md": {
-      "sha256": "f47b957e5756d146d5fe2219696632c9b60c2572bfd6f25924b4ed136f0ec046",
+      "sha256": "ccdb5149e09e52cfd80fe8b89ad0f0944b76e96b8f594d83646e3bc83ea846d9",
       "executable": false
     },
     "CLAUDE.md": {
@@ -445,7 +445,7 @@
       "executable": false
     },
     "docs/adapt-stump.md": {
-      "sha256": "b6a0e9b2db366fbc99f44777b23093a7012bb66631152af36cc5506c24ff040f",
+      "sha256": "cec0fb2e857cfa6806a6e5946424018b250b541a35d668f3c9e7753367cecc92",
       "executable": false
     },
     "docs/agents.md": {
@@ -501,7 +501,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "d877308fd2a32bd9b95b696fc83d31133d74af70545c38c4379a00b959d05fa4",
+      "sha256": "0a29186cde92d5852cc7de28b8082b6732c937f3cc8db05ad5eb2e3aa589e40e",
       "executable": false
     },
     "docs/links.md": {
@@ -1049,11 +1049,11 @@
       "executable": false
     },
     "OPERATIONS.md": {
-      "sha256": "a54e3236f0564de795e34938f3645cfb596b75f25230b4a7e7346382deae191e",
+      "sha256": "cc1280cdd4066921c8425c1c7fef1701d5dd7f3c6dc75c963d9c4204d2769629",
       "executable": false
     },
     "package.json": {
-      "sha256": "247f81d01f97d1f904f66d1baf5d0010349a660639401ccf31b042e545a20020",
+      "sha256": "bcf5594b130ce00eda9bf4baef738946d04625371343e9859fa8ca133a6e19d1",
       "executable": false
     },
     "packaging.json": {
@@ -1197,7 +1197,7 @@
       "executable": false
     },
     "RELEASE.json": {
-      "sha256": "e0736608197ec07203324070b1af16ad949e45ba85b97b8f1fc426dec5021408",
+      "sha256": "eb4ed91a6761edebf59dd4620495015fbb2e0f769d18178f09ef39dd58f3178d",
       "executable": false
     },
     "rer-project.json": {
@@ -1417,7 +1417,7 @@
       "executable": false
     },
     "seed.json": {
-      "sha256": "89656d87bca88c1b3b347563938c373e0618be19b57fb7f60895849f17182b46",
+      "sha256": "163ab36265d10fad1e028f923912fcd747e70c6b66e5336e78f07d94457bfdf7",
       "executable": false
     },
     "src/auth.server.ts": {
@@ -4985,7 +4985,7 @@
       "executable": false
     },
     "src/stump/imports/x-recovery.ts": {
-      "sha256": "56b16f278b6cd0373e0bf6b46940967859f0e12060ea8382faedd5f980f00613",
+      "sha256": "1e9e92b5689c989ae7dc972b741b2447f67e28f5c9e04435ef1cab53996cddef",
       "executable": false
     },
     "src/stump/imports/x-reports.ts": {

@@ -328,6 +328,48 @@ Return under isolation, compare retained evidence, check current authority
 and obtain owner approval before reopening. No replay, backfill, rescaling
 or reissue is required or safe.
 
+## Check Hootsuite figures when updating from v0.1.78
+
+On v0.1.78 or earlier, a later Hootsuite report with an empty cell, a dash or
+no column for a figure erased the saved one. The post could drop out of
+rankings. An owner approving an agent's import saw only how many records
+change. Stump now keeps the saved figure and names it as from an earlier
+report. The update does not bring back figures already erased.
+
+1. Before updating, finish a Hootsuite import that has started. Cancel a
+   waiting review that updates posts if its owner agrees. After the update
+   Stump refuses it, also if the owner approves an agent's earlier request.
+   Review the file again instead.
+2. Stop writers and [back up](../OPERATIONS.md#back-up). Follow the [local
+   update steps](../OPERATIONS.md#update-a-local-installation) with rer
+   0.2.282 and frozen dependencies. No new migration is needed.
+3. Find posts that lost figures. Rank Ledger by impressions through an agent
+   and read `unmeasured`, or compare the Ledger CSV with your Hootsuite files.
+4. If the report that erased them was the last Hootsuite import, choose
+   **Undo last import**. Its figures come back. Review and apply the same file
+   again. Otherwise follow [Restore missing Hootsuite
+   figures](ledger.md#restore-missing-hootsuite-figures).
+5. Read a kept engagement rate as the rate of its earlier report. Agents can
+   check `results.from_earlier_report`.
+
+## Go back from v0.1.79 to v0.1.78
+
+**Local inspection only.** The loss returns on v0.1.78. A Hootsuite report
+applied there erases every saved figure it leaves out. Reviewing the last
+applied file again there offers the same loss. **Undo last import** of that
+import brings the figures back, on either version.
+
+1. Stop clients, writers, agents, jobs, timers, retries and queue reads.
+   Drain writes, back up and keep the current stores and erasure history.
+2. Pair signed v0.1.78 with its own assets on an isolated, read-only copy of
+   those current stores. It reads the same figures without saying which come
+   from an earlier report.
+3. Import, approve and undo nothing there. Never restore an older backup over
+   current records or replay a request. Discard the copy and repair forward.
+
+For hosted installations follow only [Hosted Worker
+recovery](../OPERATIONS.md#hosted-worker-recovery).
+
 ## Check mixed X imports when updating from v0.1.77
 
 On v0.1.77, importing Sprout Social after Hootsuite could duplicate an X
