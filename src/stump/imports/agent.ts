@@ -17,9 +17,8 @@ import type { ActionContext } from '../actions/types.ts'
 import { IMPORT_ALLOWED } from '../agent-door/credentials.ts'
 import { queueGuard } from '../publish/dispatch.ts'
 import { applyRecords, undoRecords } from './bulk.ts'
-import { IMPORT_DOOR_KEY, IMPORT_LIMITS, type ImportRun, type KitAnswer, type KitVerb } from './review.ts'
+import { checkPending, IMPORT_DOOR_KEY, IMPORT_LIMITS, type ImportRun, type KitAnswer, type KitVerb } from './review.ts'
 import { SOURCES } from './sources.ts'
-import { checkPendingX } from './x-recovery.ts'
 import { reconcilePosts } from './x-reports.ts'
 
 export interface ActionRun extends ImportRun {
@@ -65,8 +64,8 @@ export async function actionRun(ctx: ActionContext, name: string): Promise<Actio
     let request: DoorRequest | null = null
     try {
       request = await admit(verb, input.planId)
-      if (entry.xReview && verb === 'apply') {
-        const refusal = await checkPendingX({ db: ctx.db, name, kit }, input.planId)
+      if (verb === 'apply') {
+        const refusal = await checkPending({ db: ctx.db, name, entry, kit }, input.planId)
         if (refusal) return refusal
       }
       const body = await verbs[verb](request, input) as Record<string, unknown>

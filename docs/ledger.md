@@ -38,26 +38,31 @@ campaign alone keeps the figures in use.
 
 ## Figures a later report leaves out
 
-A later Hootsuite or Sprout Social report replaces the figures it holds, zeros
-and lower numbers included. A figure it leaves out stays as saved. When the
+A later Hootsuite or Sprout Social report, Buffer file or [posts
+file](/docs/switch-from-metricool) replaces the figures it holds, zeros and
+lower numbers included. Buffer writes 0 where it has no number, so its 0 counts
+as left out. A figure it leaves out stays as saved. When the
 report changes another figure, the entry lists the kept ones in
 `results.from_earlier_report`, also in the CSV export. Read a kept engagement
 rate as the rate of the earlier report. It was not worked out from newer
-impressions beside it. Reports imported on v0.1.78 or earlier carry no such list.
+impressions beside it. Reports imported on v0.1.78 or earlier carry no such
+list, nor do Buffer and posts files imported on v0.1.80 or earlier.
 
 ### Restore missing Hootsuite figures
 
 On v0.1.78 or earlier, a Hootsuite report with an empty cell, a dash or no
-column for a figure removed the saved one. Updating Stump does not bring it
-back. If that report was the last Hootsuite import, choose **Undo last import**,
-then review and apply the same file again. Otherwise review and apply the
+column for a figure removed the saved one. On v0.1.80 or earlier, so did a
+Buffer file or a posts file without the figure. Updating Stump does not bring it
+back. If that file was the source's last import, choose **Undo last import** (for
+a posts file, an agent calls `import_apply` with `undo` true), then review and
+apply the same file again. Otherwise review and apply the
 earlier report that has the figure, then the newest report. Check each review
 first: an earlier report also puts back its own older figures and words until
 you apply the newest one.
 
-A Hootsuite review that updates posts and was still waiting when you updated
-Stump is refused at **Apply import**, also when the owner approves an agent's
-earlier request. Nothing changes. Cancel it and review the file again. An
+A review that updates records and was still waiting when you updated Stump from
+such a version is refused at **Apply import**, also when the owner approves an
+agent's earlier request. Nothing changes. Cancel it and review the file again. An
 import already started on the older version finishes as it was reviewed there,
 so finish it before you update and then check its figures.
 

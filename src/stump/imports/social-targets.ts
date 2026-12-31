@@ -12,6 +12,7 @@ import type { Json } from '../../modules/import-kit/src/types.ts'
 import { importedEntrySql, removeImportedEntrySql } from '../ledger/imported.ts'
 import { PICTURE_ID } from '../drafting/imported-pictures.ts'
 import { IMPORT_HOLD_SQL } from '../items/state.ts'
+import type { Figures } from './figures.ts'
 import { guardXPost, hootsuiteId, reportEntry, reportMarker, revealXReport, writeXReport } from './x-reports.ts'
 
 export type BufferKind = 'account' | 'slots' | 'ledger_entry' | 'item'
@@ -78,14 +79,14 @@ function writeSlots(value: Value): D1Sql[] {
   value.account_id, value.time_zone, JSON.stringify(value.slots), value.created_by)]
 }
 function writeEntry(value: Value, source: SocialSource): D1Sql[] {
-  const results = value.results as { values: Record<string, number>; read_at?: number } | null
+  const results = value.results as (Figures & { read_at?: number }) | null
   return importedEntrySql(String(value.id), {
     network: String(value.network), account_id: value.account_id as string | null, url: value.url as string | null, network_id: value.network_id as string | null, text: String(value.text),
     posted_at: Number(value.posted_at), by: typeof value.by === 'string' ? value.by : source === 'buffer' ? 'Buffer' : 'Hootsuite',
     // The network itself never confirmed an entry a posts file lists.
     confirmation: source === 'buffer' && value.confirmation !== null ? 'network' : null, campaign: (value.campaign as string | undefined) ?? null,
     // A posts file names the tool it was written from, and every record keeps that name.
-    results: results ? { source: source === 'posts' ? String(value.from) : source, values: results.values, read_at: results.read_at ?? null } : null,
+    results: results ? { source: source === 'posts' ? String(value.from) : source, values: results.values, read_at: results.read_at ?? null, ...(results.from_earlier_report ? { from_earlier_report: results.from_earlier_report } : {}) } : null,
   }, Date.now()).map(statement => sql(statement.sql, ...statement.params))
 }
 function writeItem(value: Value, source: SocialSource): D1Sql[] {

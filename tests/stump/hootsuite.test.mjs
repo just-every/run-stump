@@ -331,14 +331,17 @@ test('Hootsuite review reports excluded columns and preserves the source URL and
   assert.match(csv.split('\n')[0], /,results$/u)
   assert.ok(csv.includes('""detail_expands"":9'))
 
-  const updatedReport = report.replace(',9,7,3.25%', ',19,7,3.25%')
+  // A report without Post URL keeps the link the earlier one gave.
+  const updatedReport = ['Date,Message,Post ID,Social Network,Post detail expands,Post key interactions,Engagement rate',
+    `10/13/2026 9:05 AM,Historical post,${postId},X,19,7,3.25%`].join('\n')
   const update = await call(app, 'plan', { uploadId: (await upload(app, updatedReport)).uploadId })
   assert.equal(update.summary.updated, 1)
   const results = update.changes[0].fields.find(field => field.field === 'results')
   assert.equal(results.before.values.detail_expands, 9)
   assert.equal(results.after.values.detail_expands, 19)
   await finish(app, 'apply', update, 'completed')
-  assert.equal((await ledger(app)).items[0].results.values.detail_expands, 19)
+  const [kept] = (await ledger(app)).items
+  assert.deepEqual([kept.results.values.detail_expands, kept.url], [19, url])
   await finish(app, 'undo', update, 'undone')
   assert.equal((await ledger(app)).items[0].results.values.detail_expands, 9)
 

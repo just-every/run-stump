@@ -219,11 +219,14 @@ test('a move from what a Buffer customer can get: pictures and threads arrive, a
   assert.deepEqual(history.map(row => row.imported), ['buffer', 'buffer'], 'an imported post without results is marked too')
 
   // Someone presses "share now" in Buffer before its queue is emptied, and someone approves the waiting post there: the next file shows both.
-  const wentOut = (row, link) => ({ ...row, status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: link }), history1 = [...sent, wentOut(open[0], 'https://bsky.app/profile/hall.example/post/3kbbb')]
+  const wentOut = (row, link) => ({ ...row, status: 'sent', sentAt: '2026-10-21T09:00:00.000Z', externalLink: link }), history1 = [{ ...sent[0], metrics: [{ type: 'reactions', value: 0 }, { type: 'comments', value: 2 }] }, sent[1], wentOut(open[0], 'https://bsky.app/profile/hall.example/post/3kbbb')]
   const queue1 = open.slice(1).map(row => row.id === 'g4' ? { ...row, status: 'scheduled' } : row)
   const later = (await plan(file(queue1, history1))).body
   assert.deepEqual(later.existing.map(row => [row.kind, row.id]), [['item', waiting.id]], 'an approved draft is the post Stump already has, not a second one')
   await until('apply', later, ['completed'])
+  // The reactions this file does not give stay, ranked and named as an earlier file's.
+  const measured = (await best('reactions')).items[0]
+  assert.deepEqual([measured.results.values, measured.results.from_earlier_report, measured.ranked.value, measured.ranked.from_earlier_report], [{ reactions: 12, comments: 2 }, ['reactions'], 12, true])
   assert.equal((await act('stump.drafts.revise', { action: 'list', q: 'may this go out' })).total, 1)
   // Buffer can still send a draft or a post waiting for approval, so it waits for the same confirmation as the queued ones.
   assert.equal(waiting.hold.kind, 'import')
@@ -348,7 +351,8 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.ok(!wrong.warnings?.some(note => note.includes('Maureen')), JSON.stringify(wrong.warnings))
 
   // The old tool goes on: the soup changes, Maureen's post is deleted there, and the quiz goes out from there.
-  const late = await preview(file([...past, { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
+  // Its report on last year's post now has another column, and none for the likes.
+  const late = await preview(file([{ ...past[0], results: { reposts: 9 } }, past[1], { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
   assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])
   assert.ok(late.warnings.some(note => note.includes('Maureen')), 'a post the file no longer lists is named')
   const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
@@ -363,6 +367,8 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.deepEqual((await app.json('owner', '/agents/api/approvals/' + change.result._meta['com.runeditrun/approval'].id)).body.approval.summary.items.filter(line => /^Changes/.test(line)), ['Changes "Cafe drill: soup is carrot.": new words'], 'the owner reads which posts a later file changes')
   await policy(document.rules)
   await apply(late.plan_id)
+  const seal = (await call('stump.ledger.search', { action: 'search', q: 'the seal is back' })).items[0].results
+  assert.deepEqual([seal.values, seal.from_earlier_report], [{ likes: 114, reposts: 9 }, ['likes']], 'a number the later file leaves out stays, and says so')
   await call('stump.drafts.revise', { action: 'discard', item_id: item('q2').id })
   const ids = [item('q1').id, item('q3').id, draft.id], release = { action: 'release_import', item_ids: ids, confirm_source_cleared: true }
   const early = await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: ids[0], account_id: item('q1').account_id, at: item('q1').scheduled_at })

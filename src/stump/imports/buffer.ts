@@ -12,12 +12,14 @@
 // has on the same network and handle is kept as it is, and the file's posts
 // attach to it.
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
+import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
 import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePostsFile, queuedTargetId, REJECTED_KIND, sentTargetId, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type ParsedPosts, type RejectedRow } from '../lib/imports/index.ts'
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { postKey, postsDraftId, postsQueuedId, postsSentId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
+import { laterFigures, type Figures } from './figures.ts'
 import { OPENING, pastWaiting, plannedAgain } from './past-waiting.ts'
 import { postPlaces } from './post-places.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
@@ -69,6 +71,25 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
   const places = new Map(placed.flatMap(row => postPlaces(row.account_id, row.network, row.network_id, row.url).map(place => [place, row.id] as const)))
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
   return { ours, accounts, slotted, items, entries, places }
+}
+
+/** The figures an earlier file gave a sent post stay where this one leaves them out. */
+async function keepFigures(db: D1Database, sent: ImportRow[]) {
+  const saved = new Map<string, Figures & { read_at?: number }>()
+  for (const ids of jsonChunks(sent.map(row => row.sourceId))) {
+    const { results } = await db.prepare(`SELECT target_id,value_json->>'$.results' AS results FROM ${BUFFER_IMPORT_TABLE}
+      WHERE kind='ledger_entry' AND value_json->>'$.results' IS NOT NULL AND target_id IN (SELECT value FROM json_each(?))`).bind(ids).all<{ target_id: string; results: string }>()
+    for (const row of results) saved.set(row.target_id, JSON.parse(row.results))
+  }
+  for (const { sourceId, payload } of sent) {
+    const earlier = saved.get(sourceId), report = payload.results as Record<string, number>
+    if (!earlier) continue
+    const { values, from_earlier_report } = laterFigures(earlier, report)!
+    // A file with no figure for the post read nothing: the reading is still the earlier one, with its time.
+    if (!Object.keys(report).length && (earlier.read_at || payload.results_read_at)) payload.results_read_at = earlier.read_at ? new Date(earlier.read_at).toISOString() : null
+    payload.results = values
+    if (from_earlier_report) payload.from_earlier_report = from_earlier_report
+  }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
@@ -180,7 +201,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     const values = (p.results ?? {}) as Record<string, number>
     return effect('ledger_entry', record, {
       id: nativeId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
-      text: p.text!, posted_at: Date.parse(String(p.posted_at)), results: Object.keys(values).length ? { values, ...(p.results_read_at ? { read_at: Date.parse(String(p.results_read_at)) } : {}) } : null,
+      text: p.text!, posted_at: Date.parse(String(p.posted_at)), results: Object.keys(values).length ? { values, ...(p.results_read_at ? { read_at: Date.parse(String(p.results_read_at)) } : {}), ...(p.from_earlier_report ? { from_earlier_report: p.from_earlier_report } : {}) } : null,
       ...(p.confirmed === false ? { confirmation: null } : {}), ...(p.by && p.by !== 'Buffer' ? { by: p.by } : {}), ...(p.campaign ? { campaign: p.campaign } : {}), ...(p.from ? { from: p.from } : {}),
     })
   }
@@ -240,12 +261,13 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
         return { effects: [], rejection: `unknown record kind "${record.kind}"` }
       },
     },
-    readRaw(upload) {
+    async readRaw(upload) {
       let parsed: ParsedBuffer | ParsedPosts
       try { parsed = format.read(new TextDecoder('utf-8', { fatal: true }).decode(upload.bytes)) }
       catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
       if ('from' in parsed) tool = parsed.from
       const read = 'from' in parsed ? parsed : supportedOnly(parsed), idsOf = (row: ImportRow) => format.pending(row.sourceId.slice(row.sourceId.indexOf(':') + 1)).map(nativeId)
+      await keepFigures(db, read.rows.filter(row => row.kind === 'sent'))
       const planned = new Set(read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(idsOf))
       const names = read.rows.filter(row => row.kind === 'channel' && NAMED.includes(String(row.payload.network))).map(row => nameKey(String(row.payload.network), String(row.payload.handle)))
       for (const [index, name] of names.entries()) if (names.indexOf(name) !== index) shared.add(name)

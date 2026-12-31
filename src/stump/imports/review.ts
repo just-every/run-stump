@@ -10,6 +10,7 @@ import { BRAND24_DESTINATION } from './brand24-targets.ts'
 import { changedPosts } from './changed-posts.ts'
 import { IMPORT_DOOR_KEY } from './door-key.ts'
 import type { ImportSource } from './sources.ts'
+import { checkPendingX } from './x-recovery.ts'
 
 /** The permanent door key for settings, lineage and history. Never change it. */
 export { IMPORT_DOOR_KEY }
@@ -55,6 +56,33 @@ async function cancelUnapplied(run: ImportRun) {
   if (!pending_id) return
   const started = await run.db.prepare(`SELECT 1 FROM ik_door_plans p WHERE p.id=? AND (p.job_id IS NOT NULL OR EXISTS(SELECT 1 FROM ik_jobs j WHERE j.operation_key='door:'||p.id))`).bind(pending_id).first()
   if (!started) await run.kit('undo', { planId: pending_id })
+}
+
+/** The sources whose later file once replaced a post's whole reading: Hootsuite up to v0.1.78, Buffer and a posts file up to v0.1.80. */
+const KEEPS_FIGURES = ['hootsuite', 'buffer', 'posts']
+
+/**
+ * A review made by such a version and still waiting can remove figures its file
+ * leaves out. The summary is kept per file, so only one written for this very
+ * plan can clear it, and early versions wrote none. A job that has started goes
+ * on under its own approval.
+ */
+async function outdated({ db, name }: Pick<ImportRun, 'db' | 'name'>, planId: string): Promise<KitAnswer | null> {
+  if (!KEEPS_FIGURES.includes(name)) return null
+  const found = await db.prepare(`SELECT 1 FROM ik_door_plans p JOIN ik_door_namespaces n ON n.pending_id=p.id
+    LEFT JOIN stump_import_summaries s ON s.namespace=p.namespace AND s.bundle_sha256=p.bundle_sha256 AND s.summary->>'$.planned.plan_id'=p.id
+    WHERE p.installation_id=? AND p.namespace=? AND p.id=? AND p.previous_id IS NOT NULL AND p.job_id IS NULL
+      AND NOT EXISTS(SELECT 1 FROM ik_jobs WHERE operation_key='door:'||p.id)
+      AND s.summary->>'$.planned.updated' IS NOT 0 AND s.summary->>'$.planned.keeps_figures' IS NULL`)
+    .bind(IMPORT_DOOR_KEY, name, planId).first()
+  return found ? refused(name === 'hootsuite' ? 'x_report_review_required' : 'import_review_required', 409, {
+    reason: 'This review predates keeping the figures a later report leaves out. Cancel the pending review and review the file again.' }) : null
+}
+
+/** Why a reviewed plan nobody started can no longer be applied as it was reviewed, or null when it can. */
+export async function checkPending(run: Pick<ImportRun, 'db' | 'name' | 'entry' | 'kit'>, planId: unknown): Promise<KitAnswer | null> {
+  if (typeof planId !== 'string') return null
+  return await outdated(run, planId) ?? (run.entry.xReview ? checkPendingX(run, planId) : null)
 }
 
 /**
@@ -136,7 +164,7 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
   // What this plan would write, and the posts it changes, are kept beside the file's own counts, for whoever approves it later.
   const { planned: _planned, ...stored } = entry.summary() ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
   const planned = { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length,
-    ...(x && catchup ? { x_fingerprint: result.fingerprint } : {}), ...(name === 'hootsuite' ? { keeps_figures: true } : {}),
+    ...(x && catchup ? { x_fingerprint: result.fingerprint } : {}), ...(KEEPS_FIGURES.includes(name) ? { keeps_figures: true } : {}),
     ...(result.summary.shared ? { shared: result.summary.shared } : {}), changed: changedPosts(result.changes) }
   await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')
     .bind(name, bundle, JSON.stringify({ ...stored, planned })).run()

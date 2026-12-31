@@ -9,9 +9,8 @@ import { operatorAuth, runtimeBindings } from '../../auth.server'
 import type { StumpEnv } from '../env.ts'
 import { readCapped } from '../http/body.ts'
 import { resolvePerson } from '../people/store.ts'
-import { forgetUpload, IMPORT_DOOR_KEY, IMPORT_LIMITS, lineage, planImport, undoImport, type ImportRun, type KitAnswer } from './review.ts'
+import { checkPending, forgetUpload, IMPORT_DOOR_KEY, IMPORT_LIMITS, lineage, planImport, undoImport, type ImportRun, type KitAnswer } from './review.ts'
 import { SOURCES } from './sources.ts'
-import { checkPendingX } from './x-recovery.ts'
 import { reconcilePosts } from './x-reports.ts'
 
 const PREFIX = '/api/operator/import/'
@@ -67,8 +66,8 @@ export async function importDoorResponse(request: Request, original: StumpEnv): 
 
   if (action === 'plan' && input) return answer(await planImport(run, input))
   if (action === 'undo' && input) return answer(await undoImport(run, input))
-  if (entry.xReview && action === 'apply' && input) {
-    const refusal = await checkPendingX(run, input.planId)
+  if (action === 'apply' && input) {
+    const refusal = await checkPending(run, input.planId)
     if (refusal) return answer(refusal)
   }
   if (action === 'status' && request.method === 'POST' && input && input.planId === undefined && Object.keys(input).length === 0) return waiting()

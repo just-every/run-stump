@@ -241,8 +241,9 @@ function sentRow(update: unknown, profileId: string, channel: { network: string;
   let url = typeof u.service_link === 'string' && isHttpUrl(u.service_link) ? u.service_link.trim() : null;
   if (!url && channel.network === 'x' && networkId && /^\d+$/.test(networkId)) url = `https://x.com/i/status/${networkId}`;
   if (!url) warnings.push({ code: 'no_permalink', message: `Sent post ${id} has no link on its network; it is imported without one.`, id });
+  // As in ./buffer-graphql.ts: Buffer writes 0 where the network reported nothing, so a 0 is unknown and is left out.
   const results: JsonObject = {};
-  if (isObj(u.statistics)) for (const [key, v] of Object.entries(u.statistics)) if (typeof v === 'number' && Number.isFinite(v) && v >= 0) results[key] = v;
+  if (isObj(u.statistics)) for (const [key, v] of Object.entries(u.statistics)) if (typeof v === 'number' && Number.isFinite(v) && v > 0) results[key] = v;
   return {
     updateId: id,
     row: {

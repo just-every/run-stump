@@ -37,7 +37,7 @@ These do not come across. The dry run names what the file shows; a picture's siz
 - **Pictures of posts already sent.** The history keeps the text, link and results. The picture stays on the network.
 - **Ideas**, and **notes in Buffer's newer Notes panel**, which its posts query does not return. Copy what you still want by hand.
 
-Buffer writes 0 where a network reported no number. Stump leaves those out, so a missing result means unknown.
+Buffer writes 0 where a network reported no number. Stump leaves those out, so a missing result means unknown. If a later file has no number for a result Stump already holds, the saved one stays and the ledger says it comes [from an earlier report](/docs/ledger#figures-a-later-report-leaves-out).
 
 ## Move in this order
 

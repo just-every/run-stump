@@ -5,7 +5,8 @@ import { REJECTED_KIND } from '../lib/imports/index.ts'
 import { readSproutReport, type SproutPost } from '../lib/imports/sprout.ts'
 import type { PlanRow } from '../venues/import/changes.ts'
 import { SPROUT_KIND, sproutBy } from './sprout-targets.ts'
-import { existingPost, findXPosts, hootsuiteId, laterFigures, sproutId, type Figures, type XMatch } from './x-reports.ts'
+import { laterFigures, type Figures } from './figures.ts'
+import { existingPost, findXPosts, hootsuiteId, sproutId, type XMatch } from './x-reports.ts'
 import { XReview, type XResolution } from './x-recovery.ts'
 
 type ImportedPost = SproutPost & { x_peer?: string; x_resolution?: XResolution }

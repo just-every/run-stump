@@ -361,6 +361,27 @@ forward. Never restore an older backup over current data or replay requests.
 For [hosted recovery](../OPERATIONS.md#hosted-worker-recovery), follow the
 hosted procedure.
 
+## Check Buffer and posts files when updating from v0.1.80
+
+On v0.1.80 or earlier, a later Buffer file or posts file (Metricool, Later and
+other tools) replaced all figures of a post. One it left out was erased, and the
+post could drop out of rankings. Stump now keeps it and names it as from an
+earlier report. The update does not bring back figures already erased.
+
+1. Before updating, finish a Buffer or posts import that has started. One still
+   waiting for its owner and updating records is refused after the update. Plan
+   the file again instead.
+2. Stop writers and [back up](../OPERATIONS.md#back-up). Follow the [local
+   update steps](../OPERATIONS.md#update-a-local-installation). No new migration
+   is needed.
+3. Find posts that lost figures and bring them back as in [Restore missing
+   figures](ledger.md#restore-missing-hootsuite-figures).
+4. A Hootsuite report without **Post URL** replaced a saved profile link with a
+   general link to the same post. A later report with **Post URL** restores it.
+
+v0.1.80 reads the kept figures and their names, and can undo the import that
+kept them. A later file applied there erases figures again.
+
 ## Check Hootsuite figures when updating from v0.1.78
 
 On v0.1.78 or earlier, a later Hootsuite report with an empty cell, a dash or
