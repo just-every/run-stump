@@ -3,16 +3,17 @@
 // posts, and which stay because the file has none. A large file gets a few lines;
 // Settings → Import lists every change of a plan that waits (pending.ts).
 import type { Figures } from './figures.ts'
-import { figureChange, figureName } from './figure-words.ts'
+import type { AccountCorrection } from './earlier-posts.ts'
+import { figureAmount, figureChange, figureName } from './figure-words.ts'
 
-export interface PastPost { kind: string; name: string | null; conflict: boolean; fields: Array<{ field: string; before: unknown; after: unknown }>; from_earlier_report?: string[] }
+export interface PastPost { kind: string; name: string | null; conflict: boolean; fields: Array<{ field: string; before: unknown; after: unknown }>; from_earlier_report?: string[]; account_change?: AccountCorrection }
 
 const METRICS = 10, POSTS = 5
 /** A longer line would be shown as words the request publishes. */
 const LINE = 160
 const posts = (count: number) => `${count.toLocaleString('en-US')} ${count === 1 ? 'post' : 'posts'}`
 /** Sprout's review names its fields in words, the other sources use the record's own. */
-const FIELDS: Record<string, string> = { text: 'words', Post: 'words', url: 'link', Link: 'link', posted_at: 'date', Date: 'date', campaign: 'campaign', by: 'author', 'Published by': 'author' }
+const FIELDS: Record<string, string> = { text: 'words', Post: 'words', url: 'link', Link: 'link', posted_at: 'date', Date: 'date', campaign: 'campaign', by: 'author', 'Published by': 'author', account_id: 'account', account_target: 'account', history_account: 'account' }
 
 /** A post's figures before and after, however its source names the field. */
 function reading({ fields, from_earlier_report }: PastPost): { before: Figures['values']; after: Figures['values']; kept: string[] } | null {
@@ -28,6 +29,7 @@ const WAYS: Array<[Way, (count: number) => string]> = [['gone', count => `remove
 
 export function changedFigures(changes: PastPost[]): string[] {
   const past = changes.filter(row => row.kind === 'ledger_entry' || row.kind === 'entry'), edited = past.filter(row => row.conflict).length
+  const moves = past.flatMap(row => row.account_change ?? [])
   const metrics = new Map<string, Record<Way, number>>(), kept = new Map<string, number>(), others = new Map<string, number>()
   const changed: Array<{ name: string; ways: Set<Way>; figures: string[] }> = []
   let same = 0
@@ -58,6 +60,8 @@ export function changedFigures(changes: PastPost[]): string[] {
   }
   const more = [changed.length > shown.length ? `${posts(changed.length - shown.length)} more with new figures.` : '', metrics.size > METRICS ? `${metrics.size - METRICS} more kinds of figure change.` : ''].filter(Boolean)
   return [
+    ...moves.slice(0, POSTS).flatMap(accountChange),
+    ...(moves.length > POSTS ? [`Account corrections on ${posts(moves.length - POSTS)} more.`] : []),
     ...named.slice(0, METRICS).map(([metric, tally]) => `Saved ${figureName(metric)}: ${WAYS.filter(([way]) => tally[way]).map(([way, words]) => words(tally[way])).join(', ')}`),
     ...(metrics.size && ![...metrics.values()].some(tally => tally.gone) ? ['No saved figure is removed.'] : []),
     ...wrapped('Not in this file, so kept from an earlier one: ', list(kept, figureName)),
@@ -68,6 +72,13 @@ export function changedFigures(changes: PastPost[]): string[] {
     ...(edited ? [`Edited in Stump, so left as they are: ${posts(edited)}`] : []),
     ...(past.length ? ['Settings → Import lists every change of this file before you answer.'] : []),
   ]
+}
+
+function accountChange({ id, before, after, kept }: AccountCorrection): string[] {
+  const short = (name: string) => name.length > 36 ? name.slice(0, 35) + '…' : name
+  const figures = Object.entries(kept).map(([metric, value]) => `${figureName(metric)} ${figureAmount(metric, value)}`)
+  return [`Sent post "${short(id)}" changes account from "${short(before)}" to "${short(after)}".`,
+    ...(figures.length ? [fitted('Keeps earlier figures including ', figures)] : [])]
 }
 
 /** As much of a list as one line holds, and how much more there is. */

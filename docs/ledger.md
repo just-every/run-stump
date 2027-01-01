@@ -51,15 +51,42 @@ list, nor do Buffer and posts files imported on v0.1.80 or earlier.
 ### A link a later file leaves out
 
 A later Hootsuite report, Buffer file or posts file without a post's link keeps
-the saved one. Buffer and posts files keep the network ID too. A link or ID in
-the file replaces the saved one. If the file gives only one of the two and it
-names a different address, Stump leaves the other empty instead of pairing it
-with the old one.
+the saved one. Buffer and posts files keep the network ID too. If a Buffer file
+gives only one of the two and it names a different address, Stump leaves the
+other empty.
 
-In a posts file you choose each post's `id`, so never use one again for another
-post. Stump carries over figures, link and network ID only on the same network
-and when the post has the same time to the minute, or the same words within a
-day. A link and network ID also need the same account.
+### When a posts file uses a sent post's ID again
+
+Give every post from one tool its own lasting `id` across all accounts. If two
+shops post the same words at the same time, use two IDs such as `north-42` and
+`south-42`. Keep those IDs in later files. If only the first shop reports 900
+impressions, only its post ranks. The other counts as `unmeasured`.
+
+If Stump cannot match a sent post to the entry under its ID, **preview stops
+the whole file**. The original entry, its figures and its campaign stay
+together. Check the ID and accounts named in the refusal, then preview again.
+
+- For a different post, keep the original ID on the original post. Give the
+  new one an unused ID and supply only its own figures and address.
+- For a correction on the same account, keep the account ID even if its handle
+  changes. Without a matching address, Stump accepts times less than a minute
+  apart, or the same words less than a day apart. For history such as TikTok,
+  Stump uses the file's account ID. Entries imported on v0.1.81 or earlier
+  have only the author's label. If that label changes, supply the matching
+  post address as you would for an account correction.
+- To correct the account, include the same permanent post `url` or
+  `network_id`. The network must be the same and the addresses must agree.
+  Stump recognizes different X links to the same status. The preview and the
+  owner's approval name account corrections and show examples of saved figures
+  that follow the post. Check **Settings → Import** for all changed fields.
+
+On v0.1.81 or earlier a reused ID could replace another account's entry.
+Updating leaves applied imports intact. If the affected file was the latest
+posts import, undo it with `import_apply` and `undo` true, check the original
+entry and preview the corrected file. Finish any started import before
+updating. If an older review includes sent posts and updates records, Stump
+refuses to start it even when the owner approves a waiting request. Cancel the
+review and preview the file again.
 
 ### Restore missing Hootsuite figures
 

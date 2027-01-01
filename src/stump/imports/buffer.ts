@@ -18,7 +18,7 @@ import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePos
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { postKey, postsDraftId, postsQueuedId, postsSentId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
-import { keepEarlier } from './earlier-posts.ts'
+import { keepEarlier, type AccountCorrection } from './earlier-posts.ts'
 import { OPENING, pastWaiting, plannedAgain } from './past-waiting.ts'
 import { postPlaces } from './post-places.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
@@ -124,6 +124,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
   let tool = 'Buffer'
   let summary: BufferSummary & { warnings?: string[] } | null = null, failure: string | null = null, rejected: Array<{ kind: string; sourceId: string; reason: string }> | null = null
   const mapped = new Map<string, Value>()
+  let corrections = new Map<string, AccountCorrection>()
   const existing = new Map<string, Existing>()
   // Each channel's account in this request: the file's own (with its target) or one Stump already has.
   const accountFor = new Map<string, { id: string; target: string | null; slotted: boolean }>()
@@ -181,6 +182,7 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
     const values = (p.results ?? {}) as Record<string, number>
     return effect('ledger_entry', record, {
       id: nativeId(record.sourceId), account_id: account.id, account_target: account.target, network: p.network!, url: p.url ?? null, network_id: p.network_id ?? null,
+      ...(p.history_account ? { history_account: p.history_account } : {}),
       text: p.text!, posted_at: Date.parse(String(p.posted_at)), results: Object.keys(values).length ? { values, ...(p.results_read_at ? { read_at: Date.parse(String(p.results_read_at)) } : {}), ...(p.from_earlier_report ? { from_earlier_report: p.from_earlier_report } : {}) } : null,
       ...(p.confirmed === false ? { confirmation: null } : {}), ...(p.by && p.by !== 'Buffer' ? { by: p.by } : {}), ...(p.campaign ? { campaign: p.campaign } : {}), ...(p.from ? { from: p.from } : {}),
     })
@@ -257,7 +259,9 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
         // A name says which account it is only where its id does not: two shops can carry one name.
         return [row.sourceId, { account_id: held?.id ?? nativeId(row.sourceId), handle: held || state.ours.has(row.sourceId) || shared.has(nameKey(network, handle)) ? null : handle }]
       }))
-      const sent = read.rows.filter(row => row.kind === 'sent'), { links } = await keepEarlier(db, sent, channel => accounts.get(channel)?.account_id ?? null)
+      const sent = read.rows.filter(row => row.kind === 'sent'), { links, problem, corrections: moves } = await keepEarlier(db, sent, channel => accounts.get(channel)?.account_id ?? null)
+      if (problem) { failure = problem; throw new ImportInputError('bad_format', problem) }
+      corrections = moves
       // A post that keeps its earlier link has one, so only the others are named as without.
       const warnings = links && sent.every(row => row.payload.url) ? parsed.warnings.filter(warning => warning.code !== 'no_permalink') : parsed.warnings
       const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
@@ -287,7 +291,11 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       return [...ordered, ...refusedRows as ParsedRecord[]]
     },
   }
-  return { source, summary: () => summary as Record<string, number | string[]> | null, rejected: () => rejected, failure: () => failure, existing: () => [...existing.values()], changes: (rows: PlanRow[]) => socialRowChanges(db, BUFFER_IMPORT_TABLE, rows, mapped) }
+  async function changes(rows: PlanRow[]) {
+    const changes = await socialRowChanges(db, BUFFER_IMPORT_TABLE, rows, mapped)
+    return changes.map(row => !row.conflict && corrections.has(row.source_id) ? { ...row, account_change: corrections.get(row.source_id) } : row)
+  }
+  return { source, summary: () => summary as Record<string, number | string[]> | null, rejected: () => rejected, failure: () => failure, existing: () => [...existing.values()], changes }
 }
 
 /** How many waiting posts one call checks: each check reads the calendar around it. */

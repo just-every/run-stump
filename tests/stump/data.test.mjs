@@ -320,12 +320,13 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   const agent = (await app.json('owner', '/app/api/agent-credentials', { name: 'Cafe mover' })).body
   await app.json('owner', `/app/api/agent-credentials/${agent.client_id}/import`, { allowed: true })
   const call = async (tool, args) => { const answer = await app.mcp(agent.token, tool, args); assert.ok(answer.result?.structuredContent, JSON.stringify(answer)); return answer.result.structuredContent }
-  const preview = file => call('stump.data.import', { action: 'import_plan', source: 'posts', file: { name: 'posts.json', text: JSON.stringify(file) } })
+  const proposal = file => ({ action: 'import_plan', source: 'posts', file: { name: 'posts.json', text: JSON.stringify(file) } })
+  const preview = file => call('stump.data.import', proposal(file))
   const apply = async plan_id => { let moved; do moved = await call('stump.data.import', { action: 'import_apply', plan_id }); while (!moved.done); return moved }
   const day = new Date((next + 86_400 * 9) * 1000).toISOString().slice(0, 10), queued = (id, text, more = {}) => ({ id, account: 'blue', status: 'scheduled', text, at: `${day}T08:30`, ...more })
   const file = posts => ({ format: 'stump-posts', from: 'Metricool', time_zone: 'Asia/Kolkata', accounts: [{ id: 'blue', network: 'bluesky', handle: 'cafe.example' }, { id: 'clips', network: 'tiktok', handle: 'cafe' }], posts })
   const past = [{ id: 's1', account: 'blue', status: 'sent', text: 'Cafe drill: the seal is back.', at: '2026-01-14T09:00:00Z', url: 'https://bsky.app/profile/cafe.example/post/3kseal', results: { likes: 114, reposts: null }, pictures: [{ url: 'https://buffer-media.example.test/hall.png', alt: 'The seal' }] },
-    { id: 's2', account: 'clips', status: 'sent', text: 'Cafe drill: low tide, high cake.', at: '2026-01-15T09:00:00Z' }]
+    { id: 's2', account: 'clips', status: 'sent', text: 'Cafe drill: low tide, high cake.', at: '2026-01-15T09:00:00Z', url: 'https://www.tiktok.com/@cafe/video/123' }]
   const queue = [queued('q1', 'Cafe drill: soup is tomato.', { pictures: [{ url: 'https://buffer-media.example.test/hall.png', alt: 'A bowl' }], campaign: 'soup' }), queued('q2', 'Cafe drill: thank you, Maureen.'), queued('q3', 'Cafe drill: quiz night.'),
     { ...queued('d1', 'Cafe drill: meet Priti.', { note: 'Ask Priti first' }), status: 'draft' }, { ...queued('i1', 'Cafe drill: latte art.'), account: 'clips' }]
 
@@ -344,6 +345,22 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.deepEqual([item('q1').campaign, (await call('stump.drafts.revise', { action: 'get', item_id: item('q1').id })).media.map(row => row.alt)], ['soup', ['A bowl']])
   const history = (await call('stump.ledger.search', { action: 'search', q: 'Cafe drill' })).items
   assert.deepEqual(history.map(row => [row.imported, row.confirmation, row.results?.values ?? null]).sort(), [['Metricool', null, null], ['Metricool', null, { likes: 114 }]].sort(), 'a number the old tool did not give is not shown as 0')
+
+  // The second cafe used the same words at the same time. Its posts each need their own lasting id.
+  const second = posts => ({ ...file(posts), accounts: [{ id: 'second', network: 'bluesky', handle: 'other.example' }, { id: 'videos', network: 'tiktok', handle: 'other' }] })
+  const copies = past.map(({ id, status, text, at }, i) => ({ id, status, text, at, account: i ? 'videos' : 'second' }))
+  for (const copy of copies) {
+    const { error } = await app.mcp(agent.token, 'stump.data.import', proposal(second([copy])))
+    assert.equal(error?.code, 'import_refused')
+    assert.ok(error.reason.includes(copy.id) && error.reason.includes(copy.account) && /lasting ID/.test(error.reason))
+  }
+  const separate = await preview(second(copies.map(post => ({ ...post, id: 'second-' + post.id }))))
+  await apply(separate.plan_id)
+  const ranked = await call('stump.ledger.search', { action: 'search', q: 'Cafe drill', rank_by: 'reactions' })
+  assert.deepEqual([ranked.total, ranked.unmeasured, ranked.items[0].url, ranked.items[0].ranked.value], [1, 3, past[0].url, 114])
+  const clips = await call('stump.ledger.search', { action: 'search', q: 'low tide, high cake' })
+  assert.deepEqual(clips.items.map(post => [post.by, post.url]).sort(), [['Metricool (cafe)', past[1].url], ['Metricool (other)', null]])
+  assert.equal((await call('stump.data.import', { action: 'import_apply', plan_id: separate.plan_id, undo: true })).state, 'undone')
 
   // A post the next file gets wrong is still in the file: it is refused with its reason, and nobody is told to drop it.
   const wrong = await preview(file([...past, queue[0], { ...queue[1], first_comment: 'Order here' }, ...queue.slice(2)]))

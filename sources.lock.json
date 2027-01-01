@@ -501,7 +501,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "87800ed10c7da8bc290723c3f15802b785b056d43033387c418aea2310aa4aa5",
+      "sha256": "f2533c3a873e36aded884dca47b017e05642a3564c9a035c1fc061b090020b98",
       "executable": false
     },
     "docs/links.md": {
@@ -4905,7 +4905,7 @@
       "executable": false
     },
     "src/stump/imports/buffer.ts": {
-      "sha256": "ac7640c91e700d05ad91ecad1aee9bbf621bdd2e96546d1589efed2f18155807",
+      "sha256": "e012bdbcc94180ee17a0ec542f6f3b6bc698526418b62c598cd6ac4b6378b4fe",
       "executable": false
     },
     "src/stump/imports/bulk.ts": {
@@ -4913,7 +4913,7 @@
       "executable": false
     },
     "src/stump/imports/changed-figures.ts": {
-      "sha256": "2bd8c54093b9a681cfdc7dd75af22a2244cbda8398db12406c809b366574072c",
+      "sha256": "2684df5f350bf5c03580677b6d64e18423e71cfc2ed6af8405e9e98b87293140",
       "executable": false
     },
     "src/stump/imports/changed-posts.ts": {
@@ -4929,7 +4929,7 @@
       "executable": false
     },
     "src/stump/imports/earlier-posts.ts": {
-      "sha256": "83366da64ea3a0448275b775d04bbe5d43e0f100a1fda655dc501209c9766fab",
+      "sha256": "4f528be69bed5e9c4c6f90e2c38f153605504d1c25eef2b850697a4d25963a7f",
       "executable": false
     },
     "src/stump/imports/figure-words.ts": {
@@ -4985,7 +4985,7 @@
       "executable": false
     },
     "src/stump/imports/review.ts": {
-      "sha256": "62c5c762eaef7d0cd9ef85b72a305fdf79162bf3a77acb09082a7e3bae60fa82",
+      "sha256": "1831aa46186b9f16e51ed8072072e85b316fc4ef071ded1c6574f1d39792dd9d",
       "executable": false
     },
     "src/stump/imports/social-changes.ts": {
@@ -5401,7 +5401,7 @@
       "executable": false
     },
     "src/stump/lib/imports/posts.ts": {
-      "sha256": "00c27f0743689fb1da6e519b1a9a4c3b96aa9b0e2e5da13c6da8174e262193aa",
+      "sha256": "d53833ecbed7a2d6474886a82ae32c9ccc31615ced26f30441aa62fe80b7dcee",
       "executable": false
     },
     "src/stump/lib/imports/README.md": {
@@ -6445,7 +6445,7 @@
       "executable": false
     },
     "tests/stump/data.test.mjs": {
-      "sha256": "57664d7f0f98663e411f736589e7535c17eaae29c4c2b2e0ca3ab4e3333814aa",
+      "sha256": "c8f719ffc690e3adcdf017d991292c603008b39b2ff70e7341719a9aaba46778",
       "executable": false
     },
     "tests/stump/discourse-edge.mjs": {

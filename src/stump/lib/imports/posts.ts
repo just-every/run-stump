@@ -82,7 +82,7 @@ export function parsePostsFile(input: string, readTime: (at: string, zone: strin
     const id = isObj(value) ? short(value.id, 200) : null, label = id ?? `posts[${index}]`;
     if (!isObj(value) || !id) return reject(label, 'post', 'the post has no id. Give each post one that stays the same in every later file, so a change to it is seen as a change');
     const status = value.status, kind = status === 'scheduled' ? 'queued' : String(status);
-    if (seen.has(id)) return reject(label, 'post', 'another post in the file has this id');
+    if (seen.has(id)) return reject(label, 'post', 'another post in the file has this id. Give each post its own lasting ID and use it in every later file');
     seen.add(id);
     if (status !== 'sent' && status !== 'scheduled' && status !== 'draft') return reject(label, 'post', 'status must be scheduled, draft or sent');
     const account = accounts.get(String(value.account)), problems: string[] = [];
@@ -123,6 +123,8 @@ export function parsePostsFile(input: string, readTime: (at: string, zone: strin
       if (pictures.length || note || text(value.content_warning)) bare.push(id);
       sent.push({ kind: 'sent', sourceId: postsSentId(postKey(from, id)), payload: {
         network: account.network, channel_key: account.publishes ? postsChannelId(postKey(from, String(value.account))) : null, url: web(value.url), network_id: short(value.network_id, 300), text: body, posted_at: iso(at!),
+        // A history-only author has no Stump account. Keep the file's lasting ID across handle changes.
+        ...(!account.publishes ? { history_account: String(value.account) } : {}),
         results, results_read_at: read === null ? null : iso(read), by: account.publishes ? from : `${from} (${account.handle})`, campaign, from } });
       return;
     }
