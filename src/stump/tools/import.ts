@@ -4,6 +4,7 @@ import type { ActionContext, Args, StumpTool } from '../actions/types.ts'
 import { readCapped } from '../http/body.ts'
 import { actionRun, answered, type ActionRun } from '../imports/agent.ts'
 import { IMPORT_DOOR_KEY, IMPORT_LIMITS, lineage, planImport, undoImport, type Preview } from '../imports/review.ts'
+import { plannedChanges, waitingPlans } from '../imports/pending.ts'
 import { OWNER } from '../people/roles.ts'
 
 // stump.data.import: a move from another tool, previewed, applied, read back and undone (STUMP-IMPORT-001).
@@ -12,7 +13,7 @@ import { OWNER } from '../people/roles.ts'
 const PRODUCTS: Record<string, string> = { buffer: 'Buffer', posts: 'a posts file', hootsuite: 'Hootsuite', 'sprout-social': 'Sprout Social', 'venues-csv': 'a venue list', 'outreach-md': 'an outreach list' }
 const MAX_ARGUMENT = 2_500_000
 const source = { type: 'string' as const, enum: Object.keys(PRODUCTS), description: 'What the file comes from. posts is for every tool not named here (Metricool, Later, a spreadsheet, an X archive): you write one JSON file from what that tool gives, {"format":"stump-posts","from":"Metricool","time_zone":"Europe/London","accounts":[{"id","network","handle"}],"posts":[{"id","account","status":"scheduled, draft or sent","text","at","pictures":[{"url","alt"}],"campaign","note","url","results":{"likes":12}}]}. Its records carry the name in from. Send the whole file again after late changes, with the same ids. docs/switch-from-metricool.md has every field and the order of a move.' }
-const plan_id = { type: 'string' as const, minLength: 1, maxLength: 64, description: 'From import_plan, or import_status.' }
+const plan_id = { type: 'string' as const, minLength: 1, maxLength: 64, description: 'From import_plan, or import_status. For import_review: a plan that waits; left out, the answer lists the plans that wait.' }
 const file = {
   type: 'object' as const, additionalProperties: false, required: ['name'],
   description: 'The export with its name, as text, or as gzip when it is long. One of the two.',
@@ -90,7 +91,7 @@ function preview(plan: Preview) {
     ...(Array.isArray(previouslySkippedX) ? { previously_skipped_x: some(previouslySkippedX, 100) } : {}),
     rejected: some(plan.rejected.map(refusedRow), 100), changes: { ...some(changes, 50), conflicts }, existing: some(plan.existing, 50),
     next: plan.applied ? 'Stump already holds everything in this file as the file has it. There is nothing to apply.'
-      : writes ? `Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected${conflicts ? ', and which posts changed there but stay as they were edited here (conflict in changes): put those changes in by hand' : ''}. Then call import_apply with this plan_id.`
+      : writes ? `Nothing is written yet. Compare the counts with the old product, and tell the owner what is rejected${conflicts ? ', and which posts changed there but stay as they were edited here (conflict in changes): put those changes in by hand' : ''}${changes.length > 50 ? '. changes has the first 50: import_review pages through what the plan would write' : ''}. Then call import_apply with this plan_id.`
         : 'This file would write nothing. Read rejected, changes and existing for why.',
   }
 }
@@ -141,7 +142,7 @@ async function standing(run: ActionRun) {
 
 export const importTools: StumpTool[] = [{
   name: 'stump.data.import', title: 'Move in from another tool',
-  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. A tool without a source of its own, such as Metricool or Later, comes in with source posts. Queued posts and drafts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
+  description: 'Bring another tool\'s accounts, past posts with their results, queue and drafts into Stump. import_plan previews a file and writes nothing. import_review lists every change of a plan that waits. import_apply writes the plan, or takes it back with undo true. import_status reads back what Stump holds. A tool without a source of its own, such as Metricool or Later, comes in with source posts. Queued posts and drafts arrive held, and go out only after the owner records that the old queue is empty (Settings → Import) and stump.calendar.plan release_import. The owner allows imports for each agent in Settings → Agents.',
   scope: 'stump:import', classes: ['standard', 'sensitive', 'destructive'], clauses: ['STUMP-IMPORT-001', 'STUMP-IMPORT-003', 'STUMP-IMPORT-005', 'STUMP-IMPORT-010', 'STUMP-VENUE-004'],
   // Names and reasons in the answers are the file's own words.
   untrusted: true,
@@ -155,6 +156,18 @@ export const importTools: StumpTool[] = [{
         const run = await actionRun(ctx, String(args.source))
         const uploadId = await run.upload(given.name.trim() || 'export', bytes)
         return preview(answered<Preview>(await planImport(run, { uploadId })))
+      },
+    },
+    import_review: {
+      roles: OWNER, read: true, properties: { plan_id, offset: { type: 'integer', minimum: 0, maximum: IMPORT_LIMITS.maxRecords, description: 'next_offset of the page before.' } },
+      classify: () => [{ class: 'standard', facts: { measure: 1 } }],
+      async run(args, ctx) {
+        if (args.plan_id === undefined) return { waiting: await waitingPlans(ctx.db, Object.keys(PRODUCTS)) }
+        const plan = await planned(ctx, args)
+        // Once it is being written, Stump's records already hold part of it, and there is no before and after to show.
+        if (plan.job) return refuse('import_refused', { cause: 'import_started', plan_id: args.plan_id, state: plan.state, reason: 'This import has started. Read import_status for where it stands.' })
+        const run = await actionRun(ctx, plan.name)
+        return { plan_id: args.plan_id, source: plan.name, file: plan.file, ...await plannedChanges(ctx.db, run.entry, await run.reviewed(String(args.plan_id)), Number(args.offset ?? 0)) }
       },
     },
     import_apply: {

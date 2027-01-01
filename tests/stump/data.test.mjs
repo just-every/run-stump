@@ -364,7 +364,13 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.deepEqual((await window(31)).result.structuredContent, { duplicate_window_days: 31 })
   await policy([...document.rules, { id: 'ask', class: 'sensitive', do: 'approval', approver: ['role:owner'], wait: 'P1D' }])
   const change = await app.mcp(agent.token, 'stump.data.import', { action: 'import_apply', plan_id: late.plan_id })
-  assert.deepEqual((await app.json('owner', '/agents/api/approvals/' + change.result._meta['com.runeditrun/approval'].id)).body.approval.summary.items.filter(line => /^Changes/.test(line)), ['Changes "Cafe drill: soup is carrot.": new words'], 'the owner reads which posts a later file changes')
+  const { items: told } = (await app.json('owner', '/agents/api/approvals/' + change.result._meta['com.runeditrun/approval'].id)).body.approval.summary
+  assert.deepEqual(told.filter(line => /^Changes/.test(line)), ['Changes "Cafe drill: soup is carrot.": new words'], 'the owner reads which posts a later file changes')
+  assert.ok(['reposts', 'likes'].every(figure => told.some(line => line.includes(figure))), 'and which saved figures change or stay: ' + JSON.stringify(told))
+  const plans = (await call('stump.data.import', { action: 'import_review' })).waiting, review = await call('stump.data.import', { action: 'import_review', plan_id: late.plan_id })
+  assert.deepEqual(plans.map(row => row.plan_id), [late.plan_id], 'the plan that waits is listed')
+  const figures = review.items.find(row => row.name.includes('the seal is back')).fields.find(row => row.field === 'results')
+  assert.deepEqual([figures.before.values, figures.after.values, figures.after.from_earlier_report], [{ likes: 114 }, { likes: 114, reposts: 9 }, ['likes']], 'every change can be read before the yes')
   await policy(document.rules)
   await apply(late.plan_id)
   const seal = (await call('stump.ledger.search', { action: 'search', q: 'the seal is back' })).items[0].results

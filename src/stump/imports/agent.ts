@@ -8,8 +8,8 @@ import { reconcile, status } from '../../modules/import-kit/src/door/jobs.ts'
 import { sizeLimitError } from '../../modules/import-kit/src/door/limits.ts'
 import { plan } from '../../modules/import-kit/src/door/planning.ts'
 import { DoorError } from '../../modules/import-kit/src/door/protocol.ts'
-import { authorized, doorFence, erasedSince, erasures, schemaCurrent } from '../../modules/import-kit/src/door/store.ts'
-import type { DoorRequest } from '../../modules/import-kit/src/door/types.ts'
+import { authorized, doorFence, erasedSince, erasures, loadSnapshot, planRow, schemaCurrent } from '../../modules/import-kit/src/door/store.ts'
+import type { DoorRequest, DoorSnapshot } from '../../modules/import-kit/src/door/types.ts'
 import { CHUNK_BYTES, uploads } from '../../modules/import-kit/src/door/uploads.ts'
 import { sha256 } from '../../modules/import-kit/src/provenance/identity.ts'
 import { refuse } from '../actions/refusals.ts'
@@ -24,6 +24,8 @@ import { reconcilePosts } from './x-reports.ts'
 export interface ActionRun extends ImportRun {
   /** Keeps the file at the door, as a page does in parts, and answers its upload id. */
   upload(name: string, bytes: Uint8Array): Promise<string>
+  /** A reviewed plan as it is stored, read and nothing else. */
+  reviewed(planId: string): Promise<DoorSnapshot>
 }
 
 /** Who may write this import now: the owner, and for an agent its live credential, the owner's leave to import, Pause and the policy it was admitted under. */
@@ -96,7 +98,12 @@ export async function actionRun(ctx: ActionContext, name: string): Promise<Actio
     return uploadId!
   }
 
-  return { db: ctx.db, name, entry, authority, kit, upload: (file, bytes) => upload(file, bytes).catch(async error => answered(await failed(error, null)) as never) }
+  async function reviewed(planId: string): Promise<DoorSnapshot> {
+    const request = await admit('status')
+    return loadSnapshot(request, await planRow(request, planId))
+  }
+
+  return { db: ctx.db, name, entry, authority, kit, reviewed: planId => reviewed(planId).catch(async error => answered(await failed(error, null)) as never), upload: (file, bytes) => upload(file, bytes).catch(async error => answered(await failed(error, null)) as never) }
 }
 
 /** The kit's answer, or its refusal in the words both doors give an agent. */

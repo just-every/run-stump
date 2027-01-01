@@ -239,6 +239,7 @@ export const stumpAnswers = {
     next: f.cause === 'plan_not_found' ? 'A later import_plan of the same source replaces a plan nobody applied. Read import_status, or plan the file again and use the new plan_id.'
       : f.cause === 'namespace_has_pending_import' ? 'An earlier import of this source is only partly written. Read its plan_id with import_status, then finish it with import_apply, or take it back with undo true.'
       : f.cause === 'import_taken_back' ? 'This import was taken back, or is being taken back. Finish that with undo true if import_status shows it, then plan the file again and apply the new plan_id.'
+      : f.cause === 'import_review_required' ? 'Nothing was written. Plan the same file again with import_plan and apply the new plan_id.'
       : f.cause === 'import_superseded' ? `Take back the newer import first${f.plan_id ? ` (plan_id ${text(f.plan_id)})` : ''}, then this one.`
       : f.cause === 'owner_required' ? 'Access changed while this ran, and nothing of this call was written. Check that agents are on and that the owner still allows imports, then call again with a new idempotency_key.'
       : f.requiresNewPlan ? 'Nothing of this call was written. Take the import back with undo true, then plan the file again.'

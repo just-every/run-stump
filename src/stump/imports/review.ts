@@ -7,6 +7,7 @@ import { REJECTED_KIND } from '../lib/imports/index.ts'
 import type { PlanRow } from '../venues/import/changes.ts'
 import { VENUE_DESTINATION } from '../venues/import/source.ts'
 import { BRAND24_DESTINATION } from './brand24-targets.ts'
+import { changedFigures, type PastPost } from './changed-figures.ts'
 import { changedPosts } from './changed-posts.ts'
 import { IMPORT_DOOR_KEY } from './door-key.ts'
 import type { ImportSource } from './sources.ts'
@@ -161,11 +162,12 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
       result.summary.shared = shared.length
     }
   }
-  // What this plan would write, and the posts it changes, are kept beside the file's own counts, for whoever approves it later.
+  // What this plan would write, and the figures and posts it changes, are kept beside the file's own counts, for whoever approves it later.
   const { planned: _planned, ...stored } = entry.summary() ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
   const planned = { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length,
     ...(x && catchup ? { x_fingerprint: result.fingerprint } : {}), ...(KEEPS_FIGURES.includes(name) ? { keeps_figures: true } : {}),
-    ...(result.summary.shared ? { shared: result.summary.shared } : {}), changed: changedPosts(result.changes) }
+    ...(result.summary.shared ? { shared: result.summary.shared } : {}), 
+    changed: [...entry.destination === VENUE_DESTINATION ? [] : changedFigures(result.changes as PastPost[]), ...changedPosts(result.changes)] }
   await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')
     .bind(name, bundle, JSON.stringify({ ...stored, planned })).run()
   result.summary = { ...result.summary, ...stored }

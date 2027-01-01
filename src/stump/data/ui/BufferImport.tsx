@@ -3,6 +3,7 @@ import branding from '../../../branding.json'
 import { RELEASE_AT_ONCE } from '../../imports/release.ts'
 import { runAction } from '../../ui/api.ts'
 import { FilePick, Outcome, PanelTitle, useLoaded, useRun, when } from '../../ui/kit.tsx'
+import { FieldChanges } from './FieldChanges.tsx'
 import { applyPlan, ImportError, planFile, settlePlan, undoPlan, type Kept, type Plan, type Settling } from '../../venues/ui/importer.ts'
 
 // Switching from Buffer (STUMP-IMPORT-001): the answers of Buffer's API, their
@@ -106,7 +107,7 @@ export function BufferImport() {
       {plan.existing?.length ? <><h3>Already in {branding.name}</h3><ul className="st-list">{plan.existing.map(row => <li className="st-row" key={row.source_id}>
         <span className="st-row-main">{row.name ?? row.id}<div className="st-meta">{row.reason}</div></span></li>)}</ul></> : null}
       {plan.changes.length ? <><h3>Changed since the last import</h3><ul className="st-list">{plan.changes.map(change => <li className="st-row" key={change.source_id}>
-        <span className="st-row-main" style={{ overflowWrap: 'anywhere' }}>{change.name ?? change.id}<div className="st-meta">{change.conflict ? 'Edited in Stump; your edit stays' : change.fields.map(field => field.field).join(', ')}</div></span></li>)}</ul></> : null}
+        <span className="st-row-main" style={{ overflowWrap: 'anywhere' }}>{change.name ?? change.id}<div className="st-meta">{change.conflict ? 'Edited in Stump; your edit stays' : <FieldChanges fields={change.fields} />}</div></span></li>)}</ul></> : null}
       {plan.rejected.length ? <><h3>Not imported</h3><ul className="st-list">{plan.rejected.map(row => <li className="st-row" key={row.sourceId}>
         <span className="st-row-main"><span className="st-meta">{row.reason}</span></span></li>)}</ul></> : null}
       <div className="st-actions st-spaced">
