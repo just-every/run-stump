@@ -351,8 +351,8 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.ok(!wrong.warnings?.some(note => note.includes('Maureen')), JSON.stringify(wrong.warnings))
 
   // The old tool goes on: the soup changes, Maureen's post is deleted there, and the quiz goes out from there.
-  // Its report on last year's post now has another column, and none for the likes.
-  const late = await preview(file([{ ...past[0], results: { reposts: 9 } }, past[1], { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
+  // Its report on last year's post now has another column, and none for the likes or the link.
+  const late = await preview(file([{ ...past[0], url: null, results: { reposts: 9 } }, past[1], { ...queue[0], text: 'Cafe drill: soup is carrot.' }, { ...queue[2], status: 'sent', at: '2026-10-21T09:00:00Z' }, queue[3], queue[4]]))
   assert.deepEqual([late.counts.created, late.changes.conflicts], [1, 0])
   assert.ok(late.warnings.some(note => note.includes('Maureen')), 'a post the file no longer lists is named')
   const policy = async rules => assert.equal((await app.json('owner', '/agents/api/policy', { document: { ...document, rules } }, 'PUT')).status, 200)
@@ -373,8 +373,8 @@ test('an agent moves a company in from a tool without a reader of its own: its n
   assert.deepEqual([figures.before.values, figures.after.values, figures.after.from_earlier_report], [{ likes: 114 }, { likes: 114, reposts: 9 }, ['likes']], 'every change can be read before the yes')
   await policy(document.rules)
   await apply(late.plan_id)
-  const seal = (await call('stump.ledger.search', { action: 'search', q: 'the seal is back' })).items[0].results
-  assert.deepEqual([seal.values, seal.from_earlier_report], [{ likes: 114, reposts: 9 }, ['likes']], 'a number the later file leaves out stays, and says so')
+  const seal = (await call('stump.ledger.search', { action: 'search', q: 'the seal is back' })).items[0]
+  assert.deepEqual([seal.results.values, seal.results.from_earlier_report, seal.url], [{ likes: 114, reposts: 9 }, ['likes'], past[0].url], 'a number or link the later file leaves out stays, and the number says so')
   await call('stump.drafts.revise', { action: 'discard', item_id: item('q2').id })
   const ids = [item('q1').id, item('q3').id, draft.id], release = { action: 'release_import', item_ids: ids, confirm_source_cleared: true }
   const early = await app.mcp(agent.token, 'stump.items.schedule', { action: 'schedule', item_id: ids[0], account_id: item('q1').account_id, at: item('q1').scheduled_at })

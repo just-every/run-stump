@@ -65,6 +65,9 @@ Take a new backup before every update, and after every erasure of a person.
 
 ## Update a local installation
 
+**Updating from v0.1.80?** Check [Buffer and posts files](docs/adapt-stump.md#check-buffer-and-posts-files-when-updating-from-v0180)
+that may have erased figures or links. The update does not bring them back.
+
 **Updating from v0.1.79?** [Check setup names](docs/adapt-stump.md#check-setup-names-when-updating-from-v0179)
 after refreshing your tabs. Earlier saves stay as they were.
 
@@ -112,6 +115,11 @@ requests on the new version with its own assets.
 If the start is interrupted, run it again: finished migrations are not repeated.
 
 ## Go back to the version before
+
+**For v0.1.81 to signed v0.1.80**, keep the same current stores and follow the
+[return steps](docs/adapt-stump.md#go-back-from-v0181-to-v0180). Apply no
+Buffer or posts file there, which erases what it leaves out, and no Hootsuite
+report, which can replace a saved link.
 
 **For v0.1.80 to signed v0.1.79**, use an [isolated, read-only copy](docs/adapt-stump.md#check-setup-names-when-updating-from-v0179)
 for local inspection only. Do not enter a company site there.

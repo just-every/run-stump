@@ -366,7 +366,8 @@ hosted procedure.
 On v0.1.80 or earlier, a later Buffer file or posts file (Metricool, Later and
 other tools) replaced all figures of a post. One it left out was erased, and the
 post could drop out of rankings. Stump now keeps it and names it as from an
-earlier report. The update does not bring back figures already erased.
+earlier report. A post's link and network ID, which such a file also cleared,
+stay too. The update does not bring back figures or links already erased.
 
 1. Before updating, finish a Buffer or posts import that has started. One still
    waiting for its owner and updating records is refused after the update. Plan
@@ -376,11 +377,27 @@ earlier report. The update does not bring back figures already erased.
    is needed.
 3. Find posts that lost figures and bring them back as in [Restore missing
    figures](ledger.md#restore-missing-hootsuite-figures).
-4. A Hootsuite report without **Post URL** replaced a saved profile link with a
+4. Find Buffer and posts entries without a link in the Ledger CSV. Undo of the
+   import that cleared it restores it, or a later file that has the link.
+5. A Hootsuite report without **Post URL** replaced a saved profile link with a
    general link to the same post. A later report with **Post URL** restores it.
 
-v0.1.80 reads the kept figures and their names, and can undo the import that
-kept them. A later file applied there erases figures again.
+## Go back from v0.1.81 to v0.1.80
+
+The loss returns on v0.1.80 for every file applied there: a Buffer or posts file
+erases figures, links and network IDs it leaves out, and a Hootsuite report
+without **Post URL** replaces a saved link. The approval shows counts again.
+
+1. Stop writers, agents, jobs, timers and retries, drain writes and back up.
+2. Switch the Worker and its assets together to signed v0.1.80, on the same
+   current stores. There is no migration to reverse. Never restore an older
+   backup over current records and never replay work.
+3. v0.1.80 reads the kept figures, their names and the kept links, and can undo
+   an import v0.1.81 wrote.
+4. Apply no Hootsuite, Buffer or posts file there. Cancel a review that waits,
+   return to v0.1.81 and review the file again.
+
+For a hosted Stump follow [hosted recovery](../OPERATIONS.md#hosted-worker-recovery).
 
 ## Check Hootsuite figures when updating from v0.1.78
 

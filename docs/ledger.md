@@ -48,6 +48,19 @@ rate as the rate of the earlier report. It was not worked out from newer
 impressions beside it. Reports imported on v0.1.78 or earlier carry no such
 list, nor do Buffer and posts files imported on v0.1.80 or earlier.
 
+### A link a later file leaves out
+
+A later Hootsuite report, Buffer file or posts file without a post's link keeps
+the saved one. Buffer and posts files keep the network ID too. A link or ID in
+the file replaces the saved one. If the file gives only one of the two and it
+names a different address, Stump leaves the other empty instead of pairing it
+with the old one.
+
+In a posts file you choose each post's `id`, so never use one again for another
+post. Stump carries over figures, link and network ID only on the same network
+and when the post has the same time to the minute, or the same words within a
+day. A link and network ID also need the same account.
+
 ### Restore missing Hootsuite figures
 
 On v0.1.78 or earlier, a Hootsuite report with an empty cell, a dash or no

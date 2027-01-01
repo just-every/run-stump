@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.81 — 2027-01-01
+
+**A later Buffer or posts file no longer erases what it leaves out.** Up to v0.1.80, a later Buffer file, or a posts file made from Metricool, Later or another tool, removed every saved figure it had no number for, and the post’s link and network ID if they were missing. The post could drop out of rankings. They now stay. A kept figure is marked as from an earlier report in review, the Ledger entry, rankings and the CSV. A number, link or ID that is in the file still replaces the saved one. In Buffer files 0 means no number, now also in Buffer’s old format.
+
+**A Hootsuite report without Post URL keeps the saved link.** Up to v0.1.80 it replaced the link with X’s general one.
+
+**An approval says what changes.** When an agent’s import waits for the owner, the request now says which saved figures go up, down or away, for how many posts, with examples. **Settings → Import → Waiting to be applied** lists every change. An agent reads the same list with the new read-only `import_review`.
+
+**Figures and links already replaced do not come back by updating.** Undo that import, then review and apply the file again. If it can no longer be undone, import the earlier file, then the newest one.
+
+**Before updating from v0.1.80,** finish any import that has started, because it completes as it was reviewed. A Buffer or posts review that changes records and still waits is refused after the update, also one that would lose nothing. Nothing changes. Review the file again. Cancel a waiting Hootsuite review too: it can still replace a link. Back up, switch the Worker and its assets together and refresh open tabs. Keep rer 0.2.282, frozen dependencies and migration 0779. There is no new migration.
+
+**Going back.** Signed v0.1.80 with its own assets works on the same current stores. It reads what v0.1.81 wrote and can undo it. The old loss returns there for later files, so apply none. Never restore an old backup over current records or replay work.
+
+**Still open.** “Earlier report” does not say which one. Stump treats a post’s ID in a posts file as lasting, so never use one again for another post. Figures and links carry over only on the same network, when the post has the same time to the minute or the same words within a day. Once an import has started, its full list of changes is no longer shown. An agent in Claude Code without a person present can get an error instead of the approval link when its request waits for the owner. Nothing is written without the owner’s yes, and the request is in Stump. Names replaced during setup on v0.1.79 or earlier still need a check in **Settings → Brand**.
+
+Checks used fictional offline files, desktop and phone views and v0.1.80 on the same stores. No live export was used. There are no known money faults. X charges are estimates and can differ from the bill.
+
+See [figures](https://github.com/just-every/run-stump/blob/v0.1.81/docs/ledger.md#figures-a-later-report-leaves-out) and [links](https://github.com/just-every/run-stump/blob/v0.1.81/docs/ledger.md#a-link-a-later-file-leaves-out) a later file leaves out, [update from v0.1.80](https://github.com/just-every/run-stump/blob/v0.1.81/docs/adapt-stump.md#check-buffer-and-posts-files-when-updating-from-v0180), [go back to v0.1.80](https://github.com/just-every/run-stump/blob/v0.1.81/docs/adapt-stump.md#go-back-from-v0181-to-v0180), [earlier updates](https://github.com/just-every/run-stump/blob/v0.1.81/OPERATIONS.md#update-a-local-installation) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.81/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.80 — 2026-12-30
 
 **Keep typing while Stump reads your site.** During setup for runeditrun.com on v0.1.79, the marketing lead typed Run Edit Run and Dial straight away, then saw both names replaced by “Run Edit Run: open source business tools your agent can run” and marked Saved.

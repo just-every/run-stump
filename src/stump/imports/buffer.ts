@@ -12,14 +12,13 @@
 // has on the same network and handle is kept as it is, and the file's posts
 // attach to it.
 import type { ImportDoorRawSource } from '../../modules/import-kit/src/door/types.ts'
-import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
 import type { Json, MappingResult, ParsedRecord, SourceRecord } from '../../modules/import-kit/src/types.ts'
 import { recheckItems } from '../data/recheck.ts'
 import { draftTargetId, ImportInputError, mapRecord, parseBufferBundle, parsePostsFile, queuedTargetId, REJECTED_KIND, sentTargetId, toRecords, type BufferSummary, type ImportRow, type ImportWarning, type ParsedBuffer, type ParsedPosts, type RejectedRow } from '../lib/imports/index.ts'
 import { NAMED, PUBLISHED } from '../lib/imports/buffer-graphql.ts'
 import { postKey, postsDraftId, postsQueuedId, postsSentId, toolKey } from '../lib/imports/posts.ts'
 import { onSlot, parseAt, validZone, type Slot, type Weekday } from '../publish/time.ts'
-import { laterFigures, type Figures } from './figures.ts'
+import { keepEarlier } from './earlier-posts.ts'
 import { OPENING, pastWaiting, plannedAgain } from './past-waiting.ts'
 import { postPlaces } from './post-places.ts'
 import { BUFFER_IMPORT_TABLE, BUFFER_TARGETS, bufferId, POSTS_TARGETS, postsId, type BufferKind, type Value } from './social-targets.ts'
@@ -71,25 +70,6 @@ async function known(db: D1Database, { scope, idPrefix }: Format) {
   const places = new Map(placed.flatMap(row => postPlaces(row.account_id, row.network, row.network_id, row.url).map(place => [place, row.id] as const)))
   const slotted = new Set((await db.prepare('SELECT account_id FROM stump_queue_slots').all<{ account_id: string }>()).results.map(row => row.account_id))
   return { ours, accounts, slotted, items, entries, places }
-}
-
-/** The figures an earlier file gave a sent post stay where this one leaves them out. */
-async function keepFigures(db: D1Database, sent: ImportRow[]) {
-  const saved = new Map<string, Figures & { read_at?: number }>()
-  for (const ids of jsonChunks(sent.map(row => row.sourceId))) {
-    const { results } = await db.prepare(`SELECT target_id,value_json->>'$.results' AS results FROM ${BUFFER_IMPORT_TABLE}
-      WHERE kind='ledger_entry' AND value_json->>'$.results' IS NOT NULL AND target_id IN (SELECT value FROM json_each(?))`).bind(ids).all<{ target_id: string; results: string }>()
-    for (const row of results) saved.set(row.target_id, JSON.parse(row.results))
-  }
-  for (const { sourceId, payload } of sent) {
-    const earlier = saved.get(sourceId), report = payload.results as Record<string, number>
-    if (!earlier) continue
-    const { values, from_earlier_report } = laterFigures(earlier, report)!
-    // A file with no figure for the post read nothing: the reading is still the earlier one, with its time.
-    if (!Object.keys(report).length && (earlier.read_at || payload.results_read_at)) payload.results_read_at = earlier.read_at ? new Date(earlier.read_at).toISOString() : null
-    payload.results = values
-    if (from_earlier_report) payload.from_earlier_report = from_earlier_report
-  }
 }
 
 /** The handle as each network names it: an atproto handle or X username has no '@' (LinkedIn and Facebook give names). */
@@ -267,7 +247,6 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
       catch (error) { failure = error instanceof ImportInputError ? error.message : 'The file is not UTF-8 text.'; throw error }
       if ('from' in parsed) tool = parsed.from
       const read = 'from' in parsed ? parsed : supportedOnly(parsed), idsOf = (row: ImportRow) => format.pending(row.sourceId.slice(row.sourceId.indexOf(':') + 1)).map(nativeId)
-      await keepFigures(db, read.rows.filter(row => row.kind === 'sent'))
       const planned = new Set(read.rows.filter(row => row.kind === 'queued' || row.kind === 'buffer_draft').flatMap(idsOf))
       const names = read.rows.filter(row => row.kind === 'channel' && NAMED.includes(String(row.payload.network))).map(row => nameKey(String(row.payload.network), String(row.payload.handle)))
       for (const [index, name] of names.entries()) if (names.indexOf(name) !== index) shared.add(name)
@@ -278,9 +257,12 @@ export async function bufferSource(db: D1Database, ownerId: string, name: 'buffe
         // A name says which account it is only where its id does not: two shops can carry one name.
         return [row.sourceId, { account_id: held?.id ?? nativeId(row.sourceId), handle: held || state.ours.has(row.sourceId) || shared.has(nameKey(network, handle)) ? null : handle }]
       }))
+      const sent = read.rows.filter(row => row.kind === 'sent'), { links } = await keepEarlier(db, sent, channel => accounts.get(channel)?.account_id ?? null)
+      // A post that keeps its earlier link has one, so only the others are named as without.
+      const warnings = links && sent.every(row => row.payload.url) ? parsed.warnings.filter(warning => warning.code !== 'no_permalink') : parsed.warnings
       const fresh = read.rows.filter(row => row.kind === 'queued' && !idsOf(row).some(id => state.items.has(id)))
         .map(({ payload }) => ({ words: String((payload.parts as string[] | undefined)?.[0] ?? payload.text), network: String(payload.network), account_id: null, handle: null, ...accounts.get(String(payload.channel_key)), at: typeof payload.scheduled_at === 'string' ? payload.scheduled_at : null }))
-      const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...plannedAgain(fresh, planned, state.items, tool), ...pastWaiting([...planned], state.items, tool), ...notesOf(parsed.warnings)]
+      const notes = [...unlisted(read, 'from' in parsed ? parsed.from : null), ...plannedAgain(fresh, planned, state.items, tool), ...pastWaiting([...planned], state.items, tool), ...(links ? [`${links} sent ${links === 1 ? 'post has' : 'posts have'} no link of ${links === 1 ? 'its' : 'their'} own in this file and ${links === 1 ? 'keeps' : 'keep'} the one from an earlier file.`] : []), ...notesOf(warnings)]
       for (const name of shared) if (state.accounts.has(name)) notes.unshift(`Two of ${tool}'s channels are called "${name.slice(name.indexOf('|') + 1)}", as an account Stump already has is, and the file does not say which one that is. Each arrives as an account of its own that waits for its owner to connect it.`)
       summary = { ...read.summary, ...(notes.length ? { warnings: notes } : {}) }
       // Slots travel as one schedule per channel; the channel's other rows follow it.

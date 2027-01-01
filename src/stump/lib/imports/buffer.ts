@@ -38,6 +38,8 @@ const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'];
 export const channelTargetId = (profileId: string) => `buffer-channel:${profileId}`;
 export const slotTargetId = (profileId: string, day: string, time: string) => `buffer-slot:${profileId}:${day}:${time}`;
 export const sentTargetId = (updateId: string) => `buffer-sent:${updateId}`;
+/** X opens a post by its ID alone. A post whose file gives no link gets this one. */
+export const anyXLink = (networkId: string) => `https://x.com/i/status/${networkId}`;
 export const queuedTargetId = (updateId: string) => `buffer-queued:${updateId}`;
 export const draftTargetId = (updateId: string) => `buffer-draft:${updateId}`;
 
@@ -239,7 +241,7 @@ function sentRow(update: unknown, profileId: string, channel: { network: string;
   if (errors.length) { reject(rejected, id, 'sent', errors); return null; }
   const networkId = idOf(u.service_update_id);
   let url = typeof u.service_link === 'string' && isHttpUrl(u.service_link) ? u.service_link.trim() : null;
-  if (!url && channel.network === 'x' && networkId && /^\d+$/.test(networkId)) url = `https://x.com/i/status/${networkId}`;
+  if (!url && channel.network === 'x' && networkId && /^\d+$/.test(networkId)) url = anyXLink(networkId);
   if (!url) warnings.push({ code: 'no_permalink', message: `Sent post ${id} has no link on its network; it is imported without one.`, id });
   // As in ./buffer-graphql.ts: Buffer writes 0 where the network reported nothing, so a 0 is unknown and is left out.
   const results: JsonObject = {};
