@@ -6417,7 +6417,7 @@
       "executable": false
     },
     "tests/stump/calendar.test.mjs": {
-      "sha256": "f3ca0e90ea821d3997f2940b3e196c82f90dc5d4f29ab1b78b076a50c73078d1",
+      "sha256": "37d47ae8f4ed8bd6d1624d01bba786d176ff86b39a61f2596a7a462a1fa662f4",
       "executable": false
     },
     "tests/stump/campaigns.test.mjs": {

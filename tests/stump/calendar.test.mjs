@@ -321,14 +321,17 @@ for (const width of [1440, 390]) {
       return { at: item.scheduled_at, history: item.history }
     }
     async function move(at) {
+      // On a phone the two days can be more than a screen apart: pick the card up first, then bring its new day into view.
       await card.scrollIntoViewIfNeeded()
-      await target(at).scrollIntoViewIfNeeded()
-      const source = await card.boundingBox(), destination = await target(at).boundingBox()
-      assert.ok(source && destination)
+      const source = await card.boundingBox()
+      assert.ok(source)
       const x = source.x + source.width / 2, y = source.y + source.height / 2
       await page.mouse.move(x, y)
       await page.mouse.down()
       await page.mouse.move(x + 10, y)
+      await target(at).scrollIntoViewIfNeeded()
+      const destination = await target(at).boundingBox()
+      assert.ok(destination)
       await page.mouse.move(destination.x + 10, destination.y + 10, { steps: 8 })
       await page.mouse.move(destination.x + 12, destination.y + 10)
       await page.mouse.up()
