@@ -1,6 +1,7 @@
 // What an earlier Buffer or posts file said of a past post stays where a later
 // file leaves it out: its figures, its link and its ID on the network.
 import { jsonChunks } from '../../modules/import-kit/src/d1/sets.ts'
+import { parseAtUri } from '../lib/bluesky/post.ts'
 import { anyXLink } from '../lib/imports/buffer.ts'
 import { xPostId } from '../lib/imports/hootsuite.ts'
 import type { ImportRow } from '../lib/imports/index.ts'
@@ -45,6 +46,9 @@ function identityProblem(saved: Saved, row: ImportRow['payload'], given: Address
   const ids = new Set([saved.network_id, given.network_id, before, after].filter(Boolean))
   if (ids.size > 1 || saved.network === 'bluesky' && !compatible(saved.network, saved, given)) return 'The post IDs disagree.'
   if (saved.url && given.url) return saved.url === given.url || before && before === after ? null : 'The post links disagree.'
+  if (saved.network === 'bluesky' && !authorMatches && saved.network_id && given.network_id) {
+    return parseAtUri(saved.network_id)?.collection === 'app.bsky.feed.post' ? null : 'A Bluesky record key identifies a post only within one profile.'
+  }
   if ((saved.network_id || before) && (given.network_id || after)) return null
   if (saved.network === 'x' && !compatible(saved.network, saved, given)) return 'The link and X status ID do not match.'
   if (!authorMatches) return 'The accounts differ and there is no matching post address.'
@@ -62,7 +66,10 @@ function accounts(saved: Saved, row: ImportRow['payload']) {
 
 function reused(sourceId: string, saved: Saved, row: ImportRow['payload'], reason: string) {
   const { before, after } = accounts(saved, row)
-  return `Sent post ID "${fileId(sourceId)}" is already in the ledger for ${saved.network} account "${before}". This file uses it for ${row.network} account "${after}". ${reason} Give a different post its own lasting ID and use it in every later file. To correct the account, include the same permanent post URL or network_id. Preview the file again.`
+  const correction = saved.network === 'bluesky'
+    ? 'both files must give the same permanent post URL or the same complete at:// post URI in network_id'
+    : 'include the same permanent post URL or network_id'
+  return `Sent post ID "${fileId(sourceId)}" is already in the ledger for ${saved.network} account "${before}". This file uses it for ${row.network} account "${after}". ${reason} Give a different post its own lasting ID and use it in every later file. To correct the account, ${correction}. Preview the file again.`
 }
 
 /** An unchanged reading has no field difference. Keep the omitted figures for the review of an account correction. */

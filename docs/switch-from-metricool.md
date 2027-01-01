@@ -68,7 +68,9 @@ Write everything into one JSON file and import it with `source: "posts"`:
 | `note` | What a person needs to know, such as a first comment or "ask Priti first". It stays on the post and is never published |
 | `url`, `network_id`, `results`, `results_read_at` | For sent posts. `results` holds numbers such as `likes`, `reposts`, `replies`, `impressions`. Leave out a number the tool does not give: missing means unknown, and 0 means none. A number an earlier file gave stays when a later one leaves it out, and the ledger names it as [from an earlier report](/docs/ledger#figures-a-later-report-leaves-out). A [link or network ID](/docs/ledger#a-link-a-later-file-leaves-out) stays the same way. The ledger keeps no `pictures`, `note` or `content_warning` of a post another tool sent: the preview counts the posts that name them, and you keep the files |
 
-One post to three networks is three posts here. A field Stump does not know is refused, not dropped. The file cannot say that a post is a Reel, a Story or a video, so leave those out of it, and let the old tool or a person post them.
+One post to three networks is three posts here. Two Bluesky profiles can use the same record key. Give their posts [separate lasting IDs](/docs/ledger#when-a-posts-file-uses-a-sent-posts-id-again) even when the words and time match.
+
+A field Stump does not know is refused, not dropped. The file cannot say that a post is a Reel, a Story or a video, so leave those out of it, and let the old tool or a person post them.
 
 ## Bring the past
 

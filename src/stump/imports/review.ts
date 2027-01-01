@@ -65,9 +65,10 @@ const KEEPS_FIGURES = ['hootsuite', 'buffer', 'posts']
 /**
  * A review made by such a version and still waiting can remove figures its file
  * leaves out. The summary is kept per file, so only one written for this very
- * plan can clear it, and early versions wrote none. A posts file through v0.1.81
- * could also replace a sent post on another account. Its plan may already hold
- * the old link as if the file supplied it. A started job keeps its approval.
+ * plan can clear it, and early versions wrote none. The reader that wrote
+ * posts_fingerprint accepted a Bluesky record key across accounts. Require a
+ * fresh check because the plan may already hold the old link as if the file
+ * supplied it. A started job keeps its approval.
  */
 async function outdated({ db, name }: Pick<ImportRun, 'db' | 'name'>, planId: string): Promise<KitAnswer | null> {
   if (!KEEPS_FIGURES.includes(name)) return null
@@ -76,10 +77,10 @@ async function outdated({ db, name }: Pick<ImportRun, 'db' | 'name'>, planId: st
     WHERE p.installation_id=? AND p.namespace=? AND p.id=? AND p.previous_id IS NOT NULL AND p.job_id IS NULL
       AND NOT EXISTS(SELECT 1 FROM ik_jobs WHERE operation_key='door:'||p.id)
       AND s.summary->>'$.planned.updated' IS NOT 0 AND (s.summary->>'$.planned.keeps_figures' IS NULL
-        OR (p.namespace='posts' AND s.summary->>'$.sent' IS NOT 0 AND s.summary->>'$.planned.posts_fingerprint' IS NOT p.fingerprint))`)
+        OR (p.namespace='posts' AND s.summary->>'$.sent' IS NOT 0 AND s.summary->>'$.planned.posts_fingerprint_v2' IS NOT p.fingerprint))`)
     .bind(IMPORT_DOOR_KEY, name, planId).first()
   return found ? refused(name === 'hootsuite' ? 'x_report_review_required' : 'import_review_required', 409, {
-    reason: name === 'posts' ? 'This review predates checking sent post IDs against their accounts. Cancel the pending review and review the file again.'
+    reason: name === 'posts' ? 'This review predates the current checks on sent post IDs and accounts. Cancel the pending review and preview the file again.'
       : 'This review predates keeping the figures a later report leaves out. Cancel the pending review and review the file again.' }) : null
 }
 
@@ -170,7 +171,7 @@ export async function planImport(run: ImportRun, given: Record<string, unknown>)
   const { planned: _planned, ...stored } = summary ?? JSON.parse((await db.prepare('SELECT summary FROM stump_import_summaries WHERE namespace=? AND bundle_sha256=?').bind(name, bundle).first<{ summary: string }>())?.summary ?? '{}')
   const planned = { plan_id: result.planId, created: d.additions.length, updated: d.replacements.length,
     ...(x && catchup ? { x_fingerprint: result.fingerprint } : {}), ...(KEEPS_FIGURES.includes(name) ? { keeps_figures: true } : {}),
-    ...(name === 'posts' && result.created && summary ? { posts_fingerprint: result.fingerprint } : {}),
+    ...(name === 'posts' && result.created && summary ? { posts_fingerprint_v2: result.fingerprint } : {}),
     ...(result.summary.shared ? { shared: result.summary.shared } : {}), 
     changed: [...entry.destination === VENUE_DESTINATION ? [] : changedFigures(result.changes as PastPost[]), ...changedPosts(result.changes)] }
   await db.prepare('INSERT INTO stump_import_summaries(namespace,bundle_sha256,summary) VALUES(?,?,?) ON CONFLICT DO UPDATE SET summary=excluded.summary')

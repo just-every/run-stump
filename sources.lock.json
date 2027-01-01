@@ -501,7 +501,7 @@
       "executable": false
     },
     "docs/ledger.md": {
-      "sha256": "f2533c3a873e36aded884dca47b017e05642a3564c9a035c1fc061b090020b98",
+      "sha256": "80311d58d2ec63197a774f70d5bb0d532bc3e17b67f9ea37f7aebc94d0fa45c4",
       "executable": false
     },
     "docs/links.md": {
@@ -561,7 +561,7 @@
       "executable": false
     },
     "docs/switch-from-metricool.md": {
-      "sha256": "d73032c69cb266e3969f4a1d9746a64e7ecb755db86e2fd9e794e1e6fc344d38",
+      "sha256": "945ca392cae7b64184c25aac868480ff8478f87f195519f5f31740034c290522",
       "executable": false
     },
     "docs/switch-from-sprout-social.md": {
@@ -4929,7 +4929,7 @@
       "executable": false
     },
     "src/stump/imports/earlier-posts.ts": {
-      "sha256": "4f528be69bed5e9c4c6f90e2c38f153605504d1c25eef2b850697a4d25963a7f",
+      "sha256": "c54d4790cf0ecfb359bd1b034fdbc136e7569e791c18027d997d08eddf35deda",
       "executable": false
     },
     "src/stump/imports/figure-words.ts": {
@@ -4985,7 +4985,7 @@
       "executable": false
     },
     "src/stump/imports/review.ts": {
-      "sha256": "1831aa46186b9f16e51ed8072072e85b316fc4ef071ded1c6574f1d39792dd9d",
+      "sha256": "87a552be7f02b080d28190dd80fc9b05b8b28c35df2dc87be03e2341efa5a1a7",
       "executable": false
     },
     "src/stump/imports/social-changes.ts": {

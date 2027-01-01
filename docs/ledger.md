@@ -76,9 +76,15 @@ together. Check the ID and accounts named in the refusal, then preview again.
   post address as you would for an account correction.
 - To correct the account, include the same permanent post `url` or
   `network_id`. The network must be the same and the addresses must agree.
-  Stump recognizes different X links to the same status. The preview and the
-  owner's approval name account corrections and show examples of saved figures
-  that follow the post. Check **Settings → Import** for all changed fields.
+  Stump recognizes different X links to the same status. On Bluesky, a record
+  key such as `3kq2z4abcde22` identifies a post only within one profile.
+  A bare key works for the same account. To change accounts, both files must
+  give the same permanent post link or the same complete AT post URI in
+  `network_id`, such as `at://north.invalid/app.bsky.feed.post/3kq2z4abcde22`.
+
+The preview and the owner's approval name account corrections and show
+examples of saved figures that follow the post. Check **Settings → Import**
+for all changed fields.
 
 On v0.1.81 or earlier a reused ID could replace another account's entry.
 Updating leaves applied imports intact. If the affected file was the latest
