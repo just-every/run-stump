@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.1.82 — 2027-01-02
+
+**Correction to v0.1.81.** We were wrong to say a saved link needed the same account. When a posts file reused a sent post’s ID on another account, Stump could replace the original entry and give the other post its figures or link. In offline examples the wrong X post ranked first with 900 impressions and a TikTok post inherited another account’s link.
+
+**Give each post its own lasting ID across all accounts.** Keep the original ID on the original post. If Stump cannot match a sent post to the entry under that ID, preview now refuses the whole file. For a genuine account correction, supply the same permanent post link or matching network ID. On Bluesky a bare record key can repeat across profiles. Both files need the same permanent link or the same complete AT post URI for an account change.
+
+**Check new and changed counts before approving.** A new post should add an entry. If you see a change instead, stop. Open **Settings → Import → Waiting to be applied → Show every change** or use `import_review`. Compare the account or author, words, link and figures with the source files. The approval now names account corrections and gives examples of figures that follow the post.
+
+**Check past imports by hand.** Updating repairs nothing. Compare the original files with the Ledger and rankings for both accounts, including missing posts. Hold files that reuse IDs. If the affected import is the latest posts import, review the whole batch with the owner before using Undo. Check the original entry, fix the IDs and preview again.
+
+**Updating from v0.1.81.** Finish verified imports already running before switching. Cancel waiting reviews and decline outstanding requests. Preview older updates again on v0.1.82. Older waiting posts reviews that include sent posts and change records cannot start, even with approval. Back up first, switch the Worker and its assets together and refresh open tabs. Keep rer 0.2.282, frozen dependencies and migration 0779. No new migration.
+
+**Going back.** Use signed v0.1.81 with its matching assets and the latest state. Hold affected imports there because the same transfers can happen again. Never rewind, restore an older store or replay work.
+
+**Still open.** “Earlier report” does not identify the file, full change lists disappear once imports start, unattended Claude Code can miss an approval link (check Stump), older setup names may need checking in Settings → Brand and X charges remain estimates.
+
+Checks used fictional offline files at desktop and phone widths. No live export was used.
+
+See [sent post IDs](https://github.com/just-every/run-stump/blob/v0.1.82/docs/ledger.md#when-a-posts-file-uses-a-sent-posts-id-again), [update from v0.1.81](https://github.com/just-every/run-stump/blob/v0.1.82/docs/adapt-stump.md#check-sent-posts-when-updating-from-v0181), [return to v0.1.81](https://github.com/just-every/run-stump/blob/v0.1.82/docs/adapt-stump.md#go-back-from-v0182-to-v0181) and [hosted recovery](https://github.com/just-every/run-stump/blob/v0.1.82/OPERATIONS.md#hosted-worker-recovery).
+
 ## 0.1.81 — 2027-01-01
 
 **A later Buffer or posts file no longer erases what it leaves out.** Up to v0.1.80, a later Buffer file, or a posts file made from Metricool, Later or another tool, removed every saved figure it had no number for, and the post’s link and network ID if they were missing. The post could drop out of rankings. They now stay. A kept figure is marked as from an earlier report in review, the Ledger entry, rankings and the CSV. A number, link or ID that is in the file still replaces the saved one. In Buffer files 0 means no number, now also in Buffer’s old format.

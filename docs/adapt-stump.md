@@ -361,6 +361,51 @@ forward. Never restore an older backup over current data or replay requests.
 For [hosted recovery](../OPERATIONS.md#hosted-worker-recovery), follow the
 hosted procedure.
 
+## Check sent posts when updating from v0.1.81
+
+The v0.1.81 guidance was wrong about links staying on one account.
+A reused post ID could replace a different account's post and carry over
+figures or even a TikTok link. Updating leaves applied imports as they are.
+
+1. Keep the original files. Hold any file that reuses IDs. With the owner,
+   check `stump.data.import` → `import_status` for source `posts`. Finish a
+   verified running import on the old build. To take back an unsafe one,
+   use `import_apply` with its `plan_id` and `undo: true` and check the result.
+   Do not switch mid-job. Decline outstanding approval requests and cancel
+   waiting reviews with the same Undo action on the waiting plan.
+2. Stop writers, agents, timers, jobs and retries, drain writes and
+   [back up](../OPERATIONS.md#back-up). Follow the [local update
+   steps](../OPERATIONS.md#update-a-local-installation). Keep rer 0.2.282,
+   frozen dependencies and migration 0779. Switch Worker and assets together,
+   then refresh clients. Check version, permissions and scheduled work.
+3. Compare past exports from each tool by post ID across accounts. Check both
+   accounts in the Ledger against the originals for missing entries, wrong
+   words, links, campaign or figures. Check rankings with `stump.ledger.search`
+   and `rank_by: "impressions"`, including the unmeasured count. A transferred
+   figure may have no earlier-report label. If the latest posts import was
+   affected, review the whole batch before Undo. It can remove other records
+   in the batch and keeps local edits. Check both accounts again. For an
+   older or uncertain case, hold the file and reconcile with the owner.
+4. [Give different posts distinct IDs](ledger.md#when-a-posts-file-uses-a-sent-posts-id-again).
+   Preview again with `import_plan`. A waiting review from an older build
+   that includes sent posts and changes records cannot start, even after
+   approval. Use the new plan ID. Check new and changed counts and inspect
+   every change before approving. Check both accounts after applying.
+
+## Go back from v0.1.82 to v0.1.81
+
+Resolve running imports and cancel pending reviews first. Stop all writers,
+agents, timers, jobs and retries. Drain writes and back up. Verify signed
+v0.1.81 and switch its Worker and matching assets together on the latest
+stores, files, settings and erasure history. Refresh clients and check the
+version, Ledger, rankings and jobs. No migration needs reversing. Never
+rewind, restore an older backup over current records or replay work.
+
+Hold affected posts imports on v0.1.81. A reused ID can transfer figures
+and links again. Return to v0.1.82 with the latest state before previewing
+corrected files. For a hosted Stump follow [hosted
+recovery](../OPERATIONS.md#hosted-worker-recovery).
+
 ## Check Buffer and posts files when updating from v0.1.80
 
 On v0.1.80 or earlier, a later Buffer file or posts file (Metricool, Later and

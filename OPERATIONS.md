@@ -65,6 +65,10 @@ Take a new backup before every update, and after every erasure of a person.
 
 ## Update a local installation
 
+**Updating from v0.1.81?** [Check sent posts](docs/adapt-stump.md#check-sent-posts-when-updating-from-v0181)
+across accounts, finish or take back running imports and cancel waiting reviews.
+Preview updates again after switching. Past imports need manual checks.
+
 **Updating from v0.1.80?** Check [Buffer and posts files](docs/adapt-stump.md#check-buffer-and-posts-files-when-updating-from-v0180)
 that may have erased figures or links. The update does not bring them back.
 
@@ -115,6 +119,9 @@ requests on the new version with its own assets.
 If the start is interrupted, run it again: finished migrations are not repeated.
 
 ## Go back to the version before
+
+**For v0.1.82 to signed v0.1.81**, use [matching assets on the latest state](docs/adapt-stump.md#go-back-from-v0182-to-v0181).
+Hold affected imports because figures and links can cross accounts again.
 
 **For v0.1.81 to signed v0.1.80**, keep the same current stores and follow the
 [return steps](docs/adapt-stump.md#go-back-from-v0181-to-v0180). Apply no

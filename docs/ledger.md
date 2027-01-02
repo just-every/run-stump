@@ -82,17 +82,18 @@ together. Check the ID and accounts named in the refusal, then preview again.
   give the same permanent post link or the same complete AT post URI in
   `network_id`, such as `at://north.invalid/app.bsky.feed.post/3kq2z4abcde22`.
 
-The preview and the owner's approval name account corrections and show
-examples of saved figures that follow the post. Check **Settings → Import**
-for all changed fields.
+A new post should count as new. If it counts as changed, stop. Counts
+include other records such as accounts. For example, a new account can add
+one new record while the post replaces an existing entry. The approval
+summarizes account corrections with examples of figures that follow the post.
+Open **Settings → Import → Waiting to be applied → Show every change** or
+page through `import_review` with the plan ID. Compare account target, author,
+words, links and figures with the files before approving.
 
-On v0.1.81 or earlier a reused ID could replace another account's entry.
-Updating leaves applied imports intact. If the affected file was the latest
-posts import, undo it with `import_apply` and `undo` true, check the original
-entry and preview the corrected file. Finish any started import before
-updating. If an older review includes sent posts and updates records, Stump
-refuses to start it even when the owner approves a waiting request. Cancel the
-review and preview the file again.
+On v0.1.81 a reused ID could even carry a TikTok link across accounts.
+[Check earlier imports manually](adapt-stump.md#check-sent-posts-when-updating-from-v0181).
+Updating does not repair them. Finish or take back running imports before
+switching. Cancel older waiting reviews and preview the file again.
 
 ### Restore missing Hootsuite figures
 
