@@ -91,7 +91,7 @@ page through `import_review` with the plan ID. Compare account target, author,
 words, links and figures with the files before approving.
 
 On v0.1.81 a reused ID could even carry a TikTok link across accounts.
-[Check earlier imports manually](adapt-stump.md#check-sent-posts-when-updating-from-v0181).
+[Check earlier imports manually](https://github.com/just-every/run-stump/blob/57a13abb868346464a73fd3f337f257a12c6852e/docs/adapt-stump.md#check-sent-posts-when-updating-from-v0181).
 Updating does not repair them. Finish or take back running imports before
 switching. Cancel older waiting reviews and preview the file again.
 
